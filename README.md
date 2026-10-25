@@ -2,8 +2,6 @@
 
 # Apolune
 
-> Agent Infrastructure as Code. Declare your agents, skills, MCP servers, and automations. Apply them to your preferred AI provider.
-
 Agent environments are often assembled manually, leaving people on the same project with different configurations and workflows. Changes go untracked, and setups are hard to reproduce. Configuration is scattered across provider-specific files, project settings, onboarding instructions, and desktop applications – making it hard to see, review, and share the complete setup.
 
 Apolune uses **Agent Infrastructure as Code** to manage reproducible, reviewable, and shareable AI development environments.

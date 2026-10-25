@@ -2,15 +2,15 @@
 
 # Apolune
 
-Agent environments are often assembled manually, leaving people on the same project with different configurations and workflows. Changes go untracked, and setups are hard to reproduce. Configuration is scattered across provider-specific files, project settings, onboarding instructions, and desktop applications – making it hard to see, review, and share the complete setup.
+AI development environments are often assembled manually, leaving people on the same project with different configurations and workflows. Configuration is scattered across provider-specific files, local settings, onboarding instructions, and desktop applications – making it difficult to inspect, share, and reproduce the complete setup.
 
 **Apolune makes AI development infrastructure declarative, reproducible, and manageable as code.**
 
 ## Features
 
-- **Declaration-First:** Define agents, skills, MCP servers, automations, and provider settings in a version-controlled manifest. Describe how your AI development environment should look, and Apolune makes sure it's set up that way.
+- **Declaration-First:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and Apolune makes sure it's set up properly.
 
-- **Configuration Lifecycle:** Apolune configures your AI providers, tracks configuration changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
+- **Configuration Lifecycle:** Apolune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
 
 - **Runtime Management:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, Apolune handles the installation and configuration.
 

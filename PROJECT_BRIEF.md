@@ -77,7 +77,7 @@ Copy the supplied `AGENTS.md` and this brief to the new project root. Put `apolu
 Top-level shape:
 
 ```yaml
-apiVersion: apolune.dev/v1alpha1
+apiVersion: apolune.io/v1alpha1
 kind: AgentEnvironment
 metadata:
   name: example

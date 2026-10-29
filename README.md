@@ -1,4 +1,4 @@
-![Apolune](apolune-wordmark.svg)
+![Apolune](apolune-readme.svg)
 
 # Apolune
 

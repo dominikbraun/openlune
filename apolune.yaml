@@ -1,25 +1,30 @@
-# Proposed Apolune v1alpha1 syntax; implement its schema before using this file.
-# Keep this file beside agent-infra/, inside the target Git repository.
-# This offline starter declares configuration only; no MCP/runtime installation.
-apiVersion: apolune.io/v1alpha1
-kind: AgentEnvironment
-metadata:
-  name: apolune-starter
-target:
-  provider: copilot-cli
-  scope: repository
-resources:
-  - id: project-guidance
-    kind: instructions
-    spec:
-      source: agent-infra/instructions.md
-  - id: review-agent
-    kind: agent
-    spec:
-      name: reviewer
-      source: agent-infra/agents/reviewer.agent.md
-  - id: review-skill
-    kind: skill
-    spec:
-      name: review-checklist
-      source: agent-infra/skills/review-checklist
+# Illustrative manifest template; the schema and commands are not implemented yet.
+# Save as apolune/manifest.yaml and supply the referenced source files beside it.
+# Source paths are relative to the manifest; provider selection is local to each user.
+version: "0.1"
+
+instructions:
+  source: instructions.md
+
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities:
+      - files.read
+      - files.find
+      - files.search
+
+mcp:
+  codegraph:
+    install:
+      package: npm:@colbymchenry/codegraph
+      version: "1.6.0"
+    initialize:
+      command: codegraph
+      args: [init, --local-only]
+    transport: stdio
+    command: codegraph
+    args: [serve, --mcp]
+    tools:
+      - codegraph_explore

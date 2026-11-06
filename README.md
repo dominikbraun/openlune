@@ -57,3 +57,15 @@ mcp:
 - The `codegraph` entry declares an MCP server installed through npm. During provisioning, Apolune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
 
 - All source paths are relative to the manifest: project guidance lives in `apolune/instructions.md`, and the reviewer's instructions live in `apolune/agents/reviewer.md`.
+
+Choose your provider and preview the configuration changes:
+
+```sh
+apolune plan --provider copilot-cli
+```
+
+Then apply the manifest. This will provision the MCP servers and generate provider-specific configuration.
+
+```sh
+apolune apply
+```

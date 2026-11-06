@@ -58,6 +58,8 @@ mcp:
 
 - All source paths are relative to the manifest: project guidance lives in `apolune/instructions.md`, and the reviewer's instructions live in `apolune/agents/reviewer.md`.
 
+### Workflow
+
 Choose your provider and preview the configuration changes:
 
 ```sh

@@ -50,10 +50,10 @@ mcp:
       - codegraph_explore
 ```
 
-The `instructions` section provides project-wide context and conventions. Apolune generates the selected provider's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
+- The `instructions` section provides project-wide context and conventions. Apolune generates the selected provider's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
 
-The `reviewer` agent uses a single Markdown prompt across supported providers. Its capabilities allow reading and searching files, which Apolune maps to provider-specific tools. If a provider can't satisfy the declared capabilities, the execution fails.
+- The `reviewer` agent uses a single Markdown prompt across supported providers. Its capabilities allow reading and searching files, which Apolune maps to provider-specific tools. If a provider can't satisfy the declared capabilities, the execution fails.
 
-The `codegraph` entry declares an MCP server installed through npm. During provisioning, Apolune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
+- The `codegraph` entry declares an MCP server installed through npm. During provisioning, Apolune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
 
-All source paths are relative to the manifest: project guidance lives in `apolune/instructions.md`, and the reviewer's instructions live in `apolune/agents/reviewer.md`.
+- All source paths are relative to the manifest: project guidance lives in `apolune/instructions.md`, and the reviewer's instructions live in `apolune/agents/reviewer.md`.

@@ -6,10 +6,9 @@
      aria-labelledby="openlune-title openlune-description">
   <title id="openlune-title">OpenLune</title>
   <desc id="openlune-description">
-    OpenLune in eight custom capital letters, composed from the legacy Apolune
-    wordmark's original rounded, tapered lavender and blue-violet ribbons.
-    Gradient spheres form the E middle bars. Letter spacing is slightly tighter
-    than the legacy wordmark. The background is transparent.
+    OpenLune in eight custom capital letters, composed of rounded, tapered
+    lavender and blue-violet ribbons. Gradient spheres form the E middle bars.
+    The background is transparent.
   </desc>
 
   <defs>
@@ -64,7 +63,7 @@
                     gradientUnits="userSpaceOnUse"
                     x1="628" y1="634" x2="628" y2="766"/>
 
-    <!-- The wordmark preserves the legacy artwork's exact color stops. All glyphs
+    <!-- The wordmark uses consistent color stops. All glyphs
          share a 636-unit cap height; the spheres share a 132-unit diameter. -->
     <linearGradient id="openlune-front" href="#openlune-source-left"
                     gradientUnits="userSpaceOnUse"
@@ -252,11 +251,10 @@
     </g>
   </defs>
 
-  <!-- Exact legacy letterforms; only their order and placement change.
-       636-unit cap height and aligned baseline; 96-unit canvas padding.
-       Uniform gaps: 96 units (legacy nominal: 114); the sole optical
+  <!-- 636-unit cap height and aligned baseline; 96-unit canvas padding.
+       Uniform gaps: 96 units; the sole optical
        exception is L/U at 0 units between bounding boxes; the curved outlines
-       retain visible separation. N and E share their original glyph definitions. -->
+       retain visible separation. Repeated N and E letters share glyph definitions. -->
   <use id="openlune-letter-1-o" href="#openlune-glyph-o"
        transform="translate(0 0)"/>
   <use id="openlune-letter-2-p" href="#openlune-glyph-p"

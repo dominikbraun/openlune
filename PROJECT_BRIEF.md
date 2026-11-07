@@ -6,9 +6,9 @@ This document replaces the earlier proposed v0.1 implementation contract. The di
 
 ## 1. Product direction
 
-The project is named OpenLune. Use `openlune` for the executable, Go package and module paths, shared manifest directory, lockfile basename, and `.openlune/` local state. The existing monogram and wordmark are preserved as historical artwork under `assets/legacy/`; they do not define a new OpenLune visual identity.
+The project is named OpenLune. Use `openlune` for the executable, Go package and module paths, shared manifest directory, lockfile basename, and `.openlune/` local state. Retain only the current OpenLune icon and wordmark; superseded artwork and former-name references have been removed.
 
-The OpenLune wordmark at `assets/wordmark.svg` reuses the legacy Apolune wordmark's exact vector letterforms and gradients, rearranged as OPENLUNE with repeated N and E glyphs. Interletter gaps are uniformly 96 units, with L/U as the sole optical exception: their bounding boxes have no horizontal gap, while the curved outlines retain visible separation. This compensates for the L's empty right side.
+The OpenLune wordmark at `assets/wordmark.svg` spells OPENLUNE in rounded, tapered ribbon letterforms with lavender and blue-violet gradients, reusing the N and E glyphs. Interletter gaps are uniformly 96 units, with L/U as the sole optical exception: their bounding boxes have no horizontal gap, while the curved outlines retain visible separation. This compensates for the L's empty right side.
 
 Agreed icon/wordmark relationship: the added floating sphere belongs to the L icon composition. The wordmark retains the original O and L letterforms and the existing spheres in its E middle bars. Shared ribbon shapes, gradients, and the E sphere motif connect the two assets without repeating the icon composition inside the wordmark.
 

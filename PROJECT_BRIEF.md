@@ -8,6 +8,12 @@ This document replaces the earlier proposed v0.1 implementation contract. The di
 
 The project is named OpenLune. Use `openlune` for the executable, Go package and module paths, shared manifest directory, lockfile basename, and `.openlune/` local state. The existing monogram and wordmark are preserved as historical artwork under `assets/legacy/`; they do not define a new OpenLune visual identity.
 
+The OpenLune wordmark at `assets/wordmark.svg` reuses the legacy Apolune wordmark's exact vector letterforms and gradients, rearranged as OPENLUNE with repeated N and E glyphs. Interletter gaps are uniformly 96 units, with L/U as the sole optical exception: their bounding boxes have no horizontal gap, while the curved outlines retain visible separation. This compensates for the L's empty right side.
+
+Agreed icon/wordmark relationship: the added floating sphere belongs to the L icon composition. The wordmark retains the original O and L letterforms and the existing spheres in its E middle bars. Shared ribbon shapes, gradients, and the E sphere motif connect the two assets without repeating the icon composition inside the wordmark.
+
+The selected square icon at `assets/icon.svg` uses the wordmark's exact ribbon L with an identical E sphere above its lower sweep. The sphere has the same position relative to the stem and baseline as in E: center (264,318), radius 66, and an 86-unit gap from the stem's inner edge. It retains the wordmark's gradient palette and transparent background. The discarded open-orbit prototype has been removed.
+
 OpenLune is a FOSS CLI for declaring, reviewing, provisioning, and reproducing AI development setups in a repository. Teams maintain shared instructions, agents, skills, and MCP server definitions. Contributors choose a supported AI client, and OpenLune generates its native configuration.
 
 The central balance is portability with native meaning:

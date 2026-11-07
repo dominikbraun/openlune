@@ -1,4 +1,4 @@
-# OpenLune
+# ![OpenLune](assets/wordmark.svg)
 
 AI development environments are often assembled manually, leaving people on the same project with different configurations and workflows. Configuration is scattered across provider-specific files, local settings, onboarding instructions, and desktop applications – making it difficult to inspect, share, and reproduce the complete setup.
 

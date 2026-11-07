@@ -33,5 +33,6 @@ func (Service) Verify(ctx context.Context, _ Request) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+
 	return Result{}, fmt.Errorf("verify is not implemented: managed-state inspection is required: %w", errors.ErrUnsupported)
 }

@@ -4,8 +4,10 @@ package artifact
 import "github.com/dominikbraun/openlune/internal/spec"
 
 // File is a desired whole-file artifact, not an authorized write or ownership
-// claim. Providers must not use it to replace a shared JSON document; structured
-// entry updates need a separate representation before they are supported.
+// claim. It describes the entire file's contents. Do not use it for JSON files
+// that also contain user-managed settings: replacing the file could erase them.
+// Updating individual entries while preserving other settings requires a
+// separate artifact type, which is not implemented yet.
 type File struct {
 	Resource spec.Resource
 	// Path is slash-separated and relative to the target repository. The

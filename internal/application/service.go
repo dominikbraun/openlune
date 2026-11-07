@@ -30,5 +30,6 @@ func (Service) Apply(ctx context.Context, _ Request) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+
 	return Result{}, fmt.Errorf("apply is not implemented: reviewed execution, ownership, locking, and recovery are required: %w", errors.ErrUnsupported)
 }

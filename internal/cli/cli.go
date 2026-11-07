@@ -31,43 +31,59 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		fmt.Fprintln(stdout, "Project foundation: workflow commands and provider compilation are not implemented yet.")
 		return 0
 	}
+
 	command := args[0]
+
 	if command != "plan" && command != "apply" && command != "verify" {
 		fmt.Fprintf(stderr, "openlune: unknown command %q; run openlune --help\n", command)
 		return 2
 	}
+
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	manifestPath := flags.String("manifest", manifest.DefaultPath, "manifest path relative to the repository")
 	providerID := flags.String("provider", "", "provider integration (no automatic default)")
+
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+
 		return 2
 	}
+
 	if flags.NArg() != 0 {
 		fmt.Fprintf(stderr, "openlune %s: unexpected arguments %q\n", command, flags.Args())
 		return 2
 	}
+
 	var err error
+
 	switch command {
 	case "plan":
 		_, err = app.Plan(ctx, planning.Request{
-			RepositoryRoot: repositoryRoot, ManifestPath: *manifestPath, Provider: provider.ID(*providerID),
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   *manifestPath,
+			Provider:       provider.ID(*providerID),
 		})
 	case "apply":
 		_, err = app.Apply(ctx, application.Request{
-			RepositoryRoot: repositoryRoot, ManifestPath: *manifestPath, Provider: provider.ID(*providerID),
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   *manifestPath,
+			Provider:       provider.ID(*providerID),
 		})
 	case "verify":
 		_, err = app.Verify(ctx, verification.Request{
-			RepositoryRoot: repositoryRoot, ManifestPath: *manifestPath, Provider: provider.ID(*providerID),
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   *manifestPath,
+			Provider:       provider.ID(*providerID),
 		})
 	}
+
 	if err != nil {
 		fmt.Fprintf(stderr, "openlune %s: %v\n", command, err)
 		return 1
 	}
+
 	return 0
 }

@@ -31,5 +31,6 @@ func (Service) Plan(ctx context.Context, _ Request) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+
 	return Result{}, fmt.Errorf("plan is not implemented: manifest validation and guarded reconciliation are required: %w", errors.ErrUnsupported)
 }

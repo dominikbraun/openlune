@@ -16,7 +16,10 @@ var _ provider.Provider = Provider{}
 
 func (Provider) Definition() provider.Definition {
 	return provider.Definition{
-		Identity: provider.Identity{Provider: provider.CopilotCLI, AdapterVersion: "development"},
+		Identity: provider.Identity{
+			Provider:       provider.CopilotCLI,
+			AdapterVersion: "development",
+		},
 	}
 }
 

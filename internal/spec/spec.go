@@ -1,5 +1,6 @@
-// Package spec defines resolved, provider-independent inputs to compilation.
-// These Go types are not a manifest schema or a catalog of supported features.
+// Package spec defines resolved inputs to provider compilation.
+// These types model configuration after manifest validation, source loading,
+// and provider-specific override resolution.
 package spec
 
 // ResourceKind identifies an ownership namespace.

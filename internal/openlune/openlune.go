@@ -39,12 +39,15 @@ func New(services Services) (*OpenLune, error) {
 	if services.Planner == nil {
 		return nil, fmt.Errorf("create OpenLune: planner is required")
 	}
+
 	if services.Applier == nil {
 		return nil, fmt.Errorf("create OpenLune: applier is required")
 	}
+
 	if services.Verifier == nil {
 		return nil, fmt.Errorf("create OpenLune: verifier is required")
 	}
+
 	return &OpenLune{services: services}, nil
 }
 

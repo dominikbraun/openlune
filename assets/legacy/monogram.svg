@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="165.375" height="119.25" viewBox="192 289 882 636"
-     fill="none" role="img" aria-labelledby="apolune-title apolune-description">
-  <title id="apolune-title">Apolune</title>
-  <desc id="apolune-description">
+     width="1024" height="1024" viewBox="128 96 1024 1024"
+     fill="none" role="img" aria-labelledby="legacy-title legacy-description">
+  <title id="legacy-title">Legacy A monogram</title>
+  <desc id="legacy-description">
     A softly rounded, tapered lavender and blue-violet A with a small gradient
     dot as its stylized crossbar. The canvas is transparent.
   </desc>
@@ -11,7 +11,7 @@
   <defs>
     <!-- Separate gradients preserve the subtly brighter right-hand ribbon. -->
     <!-- Extend the fade through the pointed tip and ease into its final color. -->
-    <linearGradient id="apolune-left" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-left" gradientUnits="userSpaceOnUse"
                     x1="640" y1="289" x2="305.224" y2="974.647">
       <stop offset="0.000000" stop-color="#F2E3FB"/>
       <stop offset="0.158434" stop-color="#E4D4FA"/>
@@ -28,7 +28,7 @@
       <stop offset="1.000000" stop-color="#171727"/>
     </linearGradient>
 
-    <linearGradient id="apolune-right" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-right" gradientUnits="userSpaceOnUse"
                     x1="665" y1="303" x2="1007" y2="930">
       <stop offset="0" stop-color="#EEDDFB"/>
       <stop offset="0.16" stop-color="#DECBFA"/>
@@ -40,14 +40,14 @@
     </linearGradient>
 
     <!-- A faint light on the inside edge gives the ribbons their soft volume. -->
-    <linearGradient id="apolune-edge" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-edge" gradientUnits="userSpaceOnUse"
                     x1="636" y1="450" x2="901" y2="842">
       <stop offset="0" stop-color="#ECE1FF" stop-opacity="0.18"/>
       <stop offset="0.5" stop-color="#D5C6FF" stop-opacity="0.32"/>
       <stop offset="1" stop-color="#8882FF" stop-opacity="0"/>
     </linearGradient>
 
-    <linearGradient id="apolune-left-volume" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-left-volume" gradientUnits="userSpaceOnUse"
                     x1="431" y1="554" x2="535" y2="622">
       <stop offset="0" stop-color="#C9BBFF" stop-opacity="0"/>
       <stop offset="0.55" stop-color="#C9BBFF" stop-opacity="0"/>
@@ -55,7 +55,7 @@
       <stop offset="1" stop-color="#E0CFFF" stop-opacity="0.20"/>
     </linearGradient>
 
-    <linearGradient id="apolune-right-volume" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-right-volume" gradientUnits="userSpaceOnUse"
                     x1="850" y1="565" x2="750" y2="628">
       <stop offset="0" stop-color="#D1BEFF" stop-opacity="0"/>
       <stop offset="0.60" stop-color="#D1BEFF" stop-opacity="0"/>
@@ -64,18 +64,18 @@
     </linearGradient>
 
     <!-- Reuse the right ribbon's exact color stops across the dot's height. -->
-    <linearGradient id="apolune-dot-gradient" href="#apolune-right"
+    <linearGradient id="legacy-dot-gradient" href="#legacy-right"
                     gradientUnits="userSpaceOnUse"
                     x1="628" y1="634" x2="628" y2="766"/>
   </defs>
 
   <!-- Centered within the opening at the A's crossbar height. -->
-  <circle id="apolune-crossbar-dot" cx="628" cy="700" r="66"
-          fill="url(#apolune-dot-gradient)"/>
+  <circle id="legacy-crossbar-dot" cx="628" cy="700" r="66"
+          fill="url(#legacy-dot-gradient)"/>
 
-  <g id="apolune-monogram">
-    <g fill="url(#apolune-right)">
-      <path id="apolune-right-ribbon"
+  <g id="legacy-monogram">
+    <g fill="url(#legacy-right)">
+      <path id="legacy-right-ribbon"
             d="M640 289
                C666 289 686 301 701 326
                L1074 924
@@ -86,16 +86,16 @@
                L605 345
                C608 310 620 293 640 289Z"/>
     </g>
-    <use href="#apolune-right-ribbon" fill="url(#apolune-right-volume)"/>
+    <use href="#legacy-right-ribbon" fill="url(#legacy-right-volume)"/>
 
-    <path id="apolune-inner-edge" stroke="url(#apolune-edge)"
+    <path id="legacy-inner-edge" stroke="url(#legacy-edge)"
           stroke-width="1.5" stroke-linecap="round"
           d="M636 454L739 636
              C768 682 800 723 844 771
              C874 804 908 836 944 866"/>
 
-    <g fill="url(#apolune-left)">
-      <path id="apolune-left-ribbon"
+    <g fill="url(#legacy-left)">
+      <path id="legacy-left-ribbon"
             d="M192 919
                L580 326
                C594 302 614 289 640 289
@@ -106,6 +106,6 @@
                C397 778 347 825 297 865
                C255 899 224 916 192 919Z"/>
     </g>
-    <use href="#apolune-left-ribbon" fill="url(#apolune-left-volume)"/>
+    <use href="#legacy-left-ribbon" fill="url(#legacy-left-volume)"/>
   </g>
 </svg>

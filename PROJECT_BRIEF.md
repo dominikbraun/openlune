@@ -1,4 +1,4 @@
-# Apolune — product and design brief
+# OpenLune — product and design brief
 
 Status: design decisions and proposals from the manifest-design discussion, summarized 2026-11-06 and refined into an implementation starting contract. These are intended product interfaces, not a claim that the commands or integrations are implemented.
 
@@ -6,7 +6,9 @@ This document replaces the earlier proposed v0.1 implementation contract. The di
 
 ## 1. Product direction
 
-Apolune is a FOSS CLI for declaring, reviewing, provisioning, and reproducing AI development setups in a repository. Teams maintain shared instructions, agents, skills, and MCP server definitions. Contributors choose a supported AI client, and Apolune generates its native configuration.
+The project is named OpenLune. Use `openlune` for the executable, Go package and module paths, shared manifest directory, lockfile basename, and `.openlune/` local state. The existing monogram and wordmark are preserved as historical artwork under `assets/legacy/`; they do not define a new OpenLune visual identity.
+
+OpenLune is a FOSS CLI for declaring, reviewing, provisioning, and reproducing AI development setups in a repository. Teams maintain shared instructions, agents, skills, and MCP server definitions. Contributors choose a supported AI client, and OpenLune generates its native configuration.
 
 The central balance is portability with native meaning:
 
@@ -23,7 +25,7 @@ The README describes the intended finished product. Automations remain part of t
 Default layout:
 
 ```text
-apolune/
+openlune/
   manifest.yaml
   instructions.md
   agents/
@@ -31,12 +33,12 @@ apolune/
   skills/
     review-checklist/
       SKILL.md
-.apolune/                   # Local choices, ownership, and recovery records
+.openlune/                   # Local choices, ownership, and recovery records
 ```
 
-Use `apolune/manifest.yaml` as the default manifest. Source paths resolve relative to the manifest. The default directory layout is a convention, not a requirement; an explicit manifest-path option should support other layouts. Native output paths resolve relative to the target repository.
+Use `openlune/manifest.yaml` as the default manifest. Source paths resolve relative to the manifest. The default directory layout is a convention, not a requirement; an explicit manifest-path option should support other layouts. Native output paths resolve relative to the target repository.
 
-Use named sections for resource types, with map keys as stable resource IDs. Avoid repeating `kind`, `spec`, and `id`. Use a quoted format version such as `version: "0.1"`; it is independent of the Apolune release version.
+Use named sections for resource types, with map keys as stable resource IDs. Avoid repeating `kind`, `spec`, and `id`. Use a quoted format version such as `version: "0.1"`; it is independent of the OpenLune release version.
 
 For named resources, the native name defaults to the map key. An optional `name` override is useful only when they differ. IDs represent ownership identity: renaming an ID must not silently adopt an existing artifact.
 
@@ -101,7 +103,7 @@ Resolve the provider in this order:
 2. A saved local choice for this repository.
 3. An interactive selection if no choice exists.
 
-In a noninteractive environment, fail with an actionable message when no provider is selected. Installed clients may inform suggestions but must not trigger silent selection. Remember the selection locally under `.apolune/`; do not commit a contributor's choice into the shared manifest.
+In a noninteractive environment, fail with an actionable message when no provider is selected. Installed clients may inform suggestions but must not trigger silent selection. Remember the selection locally under `.openlune/`; do not commit a contributor's choice into the shared manifest.
 
 A saved plan binds to a concrete provider. Supporting multiple simultaneously applied providers and their interactions is an open design question.
 
@@ -112,7 +114,7 @@ Project-wide instruction destinations discussed:
 | Copilot CLI | `.github/copilot-instructions.md` |
 | Claude Code | `CLAUDE.md` |
 
-Claude Code also supports `.claude/CLAUDE.md`; root-level `CLAUDE.md` is the proposed Apolune default. File placement alone does not prove that a client loaded the configuration.
+Claude Code also supports `.claude/CLAUDE.md`; root-level `CLAUDE.md` is the proposed OpenLune default. File placement alone does not prove that a client loaded the configuration.
 
 ## 5. Shared agent instructions, configuration in YAML
 
@@ -120,7 +122,7 @@ Maintainers should not need a separate native agent profile for every provider.
 
 - The manifest owns agent description, capabilities, model settings, provider overrides, and provisioning declarations.
 - `agents.<id>.instructions` points to Markdown containing the agent's task and behavioral guidance.
-- Apolune generates native frontmatter and combines it with the Markdown body.
+- OpenLune generates native frontmatter and combines it with the Markdown body.
 
 This supersedes the original whole-native-agent-file `source` design. Instruction content can be reused by agents with different settings. Proposed validation rejects configuration frontmatter in agent instruction files and explains how to move it into the manifest, avoiding competing configuration sources.
 
@@ -154,7 +156,7 @@ capabilities:
   - files.search
 ```
 
-Tool availability, approval requirements, filesystem scope, execution restrictions, and sandbox enforcement are separate concerns. Apolune's capability mapping does not create a universal security or permission system. For example, removing an editing tool while allowing unrestricted shell execution does not make an agent read-only.
+Tool availability, approval requirements, filesystem scope, execution restrictions, and sandbox enforcement are separate concerns. OpenLune's capability mapping does not create a universal security or permission system. For example, removing an editing tool while allowing unrestricted shell execution does not make an agent read-only.
 
 Mapping rules:
 
@@ -182,7 +184,7 @@ Omitted model/effort settings intentionally inherit provider or session defaults
 
 ## 8. MCP provisioning through mise
 
-Delegate installation to mise rather than building a general package manager, runtime resolver, and package-recipe ecosystem inside Apolune.
+Delegate installation to mise rather than building a general package manager, runtime resolver, and package-recipe ecosystem inside OpenLune.
 
 Both `install` and `initialize` are optional. Without `install`, resolve the declared command from the external execution environment, diagnose missing prerequisites, and leave installation ownership with the user. An explicit `initialize` may use that external executable; omitting it means no initialization command runs.
 
@@ -201,22 +203,22 @@ The proposed `install.requires` map declares compatible prerequisites such as No
 
 Each MCP server has its own resolved execution environment. Servers may require different runtime versions without changing the contributor's global environment. Mise may reuse compatible installations internally, but one server's resolution must not change another's runtime selection.
 
-Apolune should translate declarations into controlled mise configuration, resolve and preserve exact versions and supported dependency locks, and launch using the selected tool environment. Do not modify unrelated personal or project mise configuration. Pin and test mise behavior, including configuration discovery and implicit-install behavior at launch. A top-level package version alone does not guarantee a locked transitive dependency graph.
+OpenLune should translate declarations into controlled mise configuration, resolve and preserve exact versions and supported dependency locks, and launch using the selected tool environment. Do not modify unrelated personal or project mise configuration. Pin and test mise behavior, including configuration discovery and implicit-install behavior at launch. A top-level package version alone does not guarantee a locked transitive dependency graph.
 
 CodeGraph supports a standalone release bundle containing its runtime as an alternative to npm. A `github:colbymchenry/codegraph` installation may need platform-specific archive options. The thread verified a documented stdio MCP launch, not an HTTP MCP endpoint. HTTP remains a desired future transport whose implementation and example need separate evidence.
 
-## 9. How Apolune obtains mise
+## 9. How OpenLune obtains mise
 
-Decision: download mise on demand, rather than shipping it alongside Apolune or embedding it inside the executable.
+Decision: download mise on demand, rather than shipping it alongside OpenLune or embedding it inside the executable.
 
-- Each Apolune release specifies a tested mise version and trusted per-platform digests.
-- During an explicit apply, lock, or future provision operation, reuse the verified managed binary if present; otherwise download, verify, and publish it atomically under private Apolune storage.
+- Each OpenLune release specifies a tested mise version and trusted per-platform digests.
+- During an explicit apply, lock, or future provision operation, reuse the verified managed binary if present; otherwise download, verify, and publish it atomically under private OpenLune storage.
 - Handle concurrent first-use installation and interrupted downloads safely.
 - Use the managed executable by absolute path rather than whichever mise is on `PATH`.
 - Validation and planning do not trigger downloads.
 - Provide a documented way to supply the verified binary for offline environments; exact interface remains open.
 
-This keeps Apolune a small single executable while automating setup. The first provisioning requires network access unless artifacts are already available. Mise is an implementation dependency and does not need a top-level user-facing manifest setting.
+This keeps OpenLune a small single executable while automating setup. The first provisioning requires network access unless artifacts are already available. Mise is an implementation dependency and does not need a top-level user-facing manifest setting.
 
 ## 10. Server initialization and launch
 
@@ -238,24 +240,24 @@ Initialization contract:
 
 Bind each successful receipt to the repository, server ID, initialization command/arguments, and resolved installation identity (or the recorded executable identity for an externally supplied command). Do not treat an existing directory as proof of completion. Known pre-existing initialization state, missing receipts for previously managed initialization, and interrupted attempts require an explicit recovery/rerun decision; do not blindly retry a potentially destructive command. Generic initialization cannot reliably detect every prior external side effect. Explain that limitation and show the command before execution. The exact recovery/rerun CLI remains a prerequisite for the initialization milestone. Do not promise rollback of arbitrary command effects.
 
-The selected AI client launches a stdio server when needed through the generated configuration. Apolune provisions and initializes it; this does not imply an Apolune background process supervisor. The exact launcher implementation remains open, but it must use the applied installation and runtime environment rather than an unrelated executable on `PATH` when `install` is declared.
+The selected AI client launches a stdio server when needed through the generated configuration. OpenLune provisions and initializes it; this does not imply an OpenLune background process supervisor. The exact launcher implementation remains open, but it must use the applied installation and runtime environment rather than an unrelated executable on `PATH` when `install` is declared.
 
-Launching must never download packages, resolve new versions, or run initialization implicitly. Missing or invalid managed installations fail with instructions to run `apolune apply`. External executables retain their documented environment-dependent behavior. With unchanged inputs, intact installations, valid receipts, and unedited outputs, repeated apply performs no installation, initialization, or configuration writes.
+Launching must never download packages, resolve new versions, or run initialization implicitly. Missing or invalid managed installations fail with instructions to run `openlune apply`. External executables retain their documented environment-dependent behavior. With unchanged inputs, intact installations, valid receipts, and unedited outputs, repeated apply performs no installation, initialization, or configuration writes.
 
 ## 11. User workflow
 
 Normal onboarding:
 
 ```sh
-apolune plan --provider copilot-cli
-apolune apply
+openlune plan --provider copilot-cli
+openlune apply
 ```
 
 `--provider` is optional under the selection rules above. `plan` remembers the selection locally, so it is read-only with respect to target configuration and execution, but not strictly free of all local writes. This intentionally revises the original blanket no-write plan requirement; the planning computation itself remains pure.
 
 `plan` is offline and never executes package or initialization code. It previews configuration changes, capability mappings, inherited settings, and declared installation/initialization work. With valid lock data, it shows exact package/runtime versions and artifacts. Missing dependencies are planned work, not necessarily blockers. Missing or stale resolution data is labeled **unresolved**, never presented as an exact installation plan.
 
-Use `apolune/apolune.lock` beside the default manifest for shared resolution data (or `apolune.lock` beside a custom manifest). Commit it with the manifest. Preserve supported native dependency-lock data alongside it as needed; exact serialization is an implementation detail to specify before provisioning. Record the platform, backend/recipe identity, selected versions, artifact integrity, and whether transitive dependencies are fully locked. Never claim full reproducibility for a version-only lock.
+Use `openlune/openlune.lock` beside the default manifest for shared resolution data (or `openlune.lock` beside a custom manifest). Commit it with the manifest. Preserve supported native dependency-lock data alongside it as needed; exact serialization is an implementation detail to specify before provisioning. Record the platform, backend/recipe identity, selected versions, artifact integrity, and whether transitive dependencies are fully locked. Never claim full reproducibility for a version-only lock.
 
 `apply` has a preparation phase and an execution phase:
 
@@ -268,14 +270,14 @@ The earlier `plan` output is advisory; the confirmed apply plan is authoritative
 
 Stop before publishing new provider configuration if installation or initialization fails. Keep completed managed installations reusable and report initialization effects and recovery requirements. A retry must not silently repeat an ambiguous initialization.
 
-An explicit `apolune lock` command resolves dependencies and writes reviewed lock data without applying provider configuration or initializing servers. It follows the same preparation boundary. It is useful for maintainers and exact-review workflows, but is not required for ordinary interactive onboarding. Existing valid locks remain unchanged unless the manifest requires a new resolution or the user explicitly requests an update.
+An explicit `openlune lock` command resolves dependencies and writes reviewed lock data without applying provider configuration or initializing servers. It follows the same preparation boundary. It is useful for maintainers and exact-review workflows, but is not required for ordinary interactive onboarding. Existing valid locks remain unchanged unless the manifest requires a new resolution or the user explicitly requests an update.
 
 Saved plans remain optional:
 
 ```sh
-apolune lock                       # Only needed when resolution is absent/stale
-apolune plan --out plan.json
-apolune apply --plan plan.json
+openlune lock                       # Only needed when resolution is absent/stale
+openlune plan --out plan.json
+openlune apply --plan plan.json
 ```
 
 `plan --out` requires sufficient valid resolution data for the selected platform; unresolved previews cannot become executable saved plans. Plans bind to provider, adapter identity, repository, manifest, sources, lock data, ownership, initialization receipts, and observed native targets. Apply recomputes allowed operations and rejects tampered or stale plans before executing package/setup operations. Do not silently re-resolve or update a saved plan. Replacing caches does not permit changing the locked artifact identity.
@@ -298,9 +300,20 @@ The discussion changes product scope; it does not authorize careless reconciliat
 
 Existing native configuration is protected even when its bytes match generated output. Initially, an unowned destination blocks apply with the exact conflicting path or JSON entry. Do not add an implicit adoption, merge, or overwrite mode. Users can review and explicitly relocate/remove their own conflicting configuration before replanning, or use a clean checkout. Generated files committed to Git will likewise be unowned on a fresh clone. Document that limitation and recommend committing manifest/source/lock inputs rather than generated outputs until an explicit adoption design is implemented. State loss must not trigger automatic takeover.
 
-A Go CLI remains the recommended implementation choice. Keep provider adapters, capability mapping, mise integration, initialization, and guarded file application as separate internal responsibilities. Centralize native writes; installing packages and running initialization are separate journaled phases with different recovery guarantees.
+The repository is initialized as the root Go module `github.com/dominikbraun/openlune`, requiring Go 1.27.3. The initial scaffold implements CLI routing, the delegating application service, provider registration, and in-memory contracts. Workflow services and both provider compilers explicitly return unsupported errors; manifest parsing, reconciliation, native writes, state persistence, provisioning, and initialization are not implemented. Keep provider adapters, capability mapping, mise integration, initialization, and guarded file application as separate internal responsibilities. Centralize native writes; installing packages and running initialization are separate journaled phases with different recovery guarantees.
 
-The original M0–M4 schedule, mandatory saved-plan workflow, native-only agent profiles, single fixed provider, and prohibition on provisioning during apply are superseded. AGENTS.md now links to this brief. The root apolune.yaml is an illustrative template for the new layout, not a complete runnable fixture with source files.
+Agreed architecture foundation (scaffolded; product behavior remains unimplemented):
+
+- An `OpenLune` application service exposes command operations such as plan, apply, and verify, delegating to specialized services. A separate CLI package handles arguments, presentation, and confirmation; the entry point wires dependencies.
+- Provider-independent specs are distinct from manifest loading and validation. A `provider` package defines the provider contract, with concrete integrations in separate implementation packages.
+- Providers compile resolved specs into desired native artifacts and structured disclosures, including exact capability mappings, granted tools, inherited settings, and compatibility limits. Compilation is deterministic and performs no filesystem writes, downloads, or process execution.
+- Providers return desired configuration rather than writing native files. Planning compares that configuration with observed targets and ownership; verification inspects managed state; application executes reviewed operations through the centralized guarded writer. Provider compilation does not itself establish ownership or authorize mutation.
+- Compilation may be composed from finer-grained agent, skill, instruction, and capability-mapping components. Whether capability mapping is a separate provider-interface method remains open; compilation must report its mapping so planning can display the actual grants. This architecture does not finalize skill specs or expand qualified resource support.
+- Implementation packages start under `internal/`; a public Go API is not required for the CLI foundation. `cmd/openlune` wires the application service and command services. The initial provider contract is `Definition() Definition` and `Compile(spec.Setup) (Compilation, error)`. The registry requires explicit, unique integration identities and never chooses a default. Both concrete integrations currently advertise no qualified resources or client contexts.
+- Specs and artifacts are in-memory Go contracts, not a manifest or persistence schema. The initial shapes represent instructions, agents, and desired whole files; shared-document edits require a separate structured representation before support is added. Omitted capability lists and model/effort settings remain distinguishable from explicit values without implementing unqualified provider behavior. Skill, MCP, and provisioning specs remain deferred to their design and qualification boundaries.
+- The CLI currently accepts plan/apply/verify routing with `--manifest` and `--provider`. It uses the working directory supplied by the entry point as the target root; repository discovery and provider-selection persistence are not implemented. Workflow invocations fail explicitly without mutating configuration. Apply confirmation, saved-plan flags, executable plan bindings, and guarded execution must be implemented together before apply can succeed.
+
+The original M0–M4 schedule, mandatory saved-plan workflow, native-only agent profiles, single fixed provider, and prohibition on provisioning during apply are superseded. AGENTS.md now links to this brief. The root openlune.yaml is an illustrative template for the new layout, not a complete runnable fixture with source files.
 
 ## 13. Implementation sequence and acceptance gates
 

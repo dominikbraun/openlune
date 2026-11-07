@@ -3,18 +3,18 @@
      width="1368" height="207" viewBox="-96 -96 5472 828"
      fill="none" role="img" focusable="false"
      preserveAspectRatio="xMidYMid meet"
-     aria-labelledby="apolune-wordmark-title apolune-wordmark-description">
-  <title id="apolune-wordmark-title">APOLUNE</title>
-  <desc id="apolune-wordmark-description">
+     aria-labelledby="legacy-wordmark-title legacy-wordmark-description">
+  <title id="legacy-wordmark-title">Legacy project wordmark</title>
+  <desc id="legacy-wordmark-description">
     A custom seven-letter wordmark in softly rounded, tapered lavender and
-    blue-violet ribbons. The original Apolune A is preserved, with its gradient
+    blue-violet ribbons. The original A monogram is preserved, with its gradient
     sphere repeated as the E's middle bar. The background is transparent.
   </desc>
 
   <defs>
     <!-- Separate gradients preserve the subtly brighter right-hand ribbon. -->
     <!-- Extend the fade through the pointed tip and ease into its final color. -->
-    <linearGradient id="apolune-left" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-left" gradientUnits="userSpaceOnUse"
                     x1="640" y1="289" x2="305.224" y2="974.647">
       <stop offset="0.000000" stop-color="#F2E3FB"/>
       <stop offset="0.158434" stop-color="#E4D4FA"/>
@@ -31,7 +31,7 @@
       <stop offset="1.000000" stop-color="#171727"/>
     </linearGradient>
 
-    <linearGradient id="apolune-right" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-right" gradientUnits="userSpaceOnUse"
                     x1="665" y1="303" x2="1007" y2="930">
       <stop offset="0" stop-color="#EEDDFB"/>
       <stop offset="0.16" stop-color="#DECBFA"/>
@@ -43,14 +43,14 @@
     </linearGradient>
 
     <!-- A faint light on the inside edge gives the ribbons their soft volume. -->
-    <linearGradient id="apolune-edge" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-edge" gradientUnits="userSpaceOnUse"
                     x1="636" y1="450" x2="901" y2="842">
       <stop offset="0" stop-color="#ECE1FF" stop-opacity="0.18"/>
       <stop offset="0.5" stop-color="#D5C6FF" stop-opacity="0.32"/>
       <stop offset="1" stop-color="#8882FF" stop-opacity="0"/>
     </linearGradient>
 
-    <linearGradient id="apolune-left-volume" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-left-volume" gradientUnits="userSpaceOnUse"
                     x1="431" y1="554" x2="535" y2="622">
       <stop offset="0" stop-color="#C9BBFF" stop-opacity="0"/>
       <stop offset="0.55" stop-color="#C9BBFF" stop-opacity="0"/>
@@ -58,7 +58,7 @@
       <stop offset="1" stop-color="#E0CFFF" stop-opacity="0.20"/>
     </linearGradient>
 
-    <linearGradient id="apolune-right-volume" gradientUnits="userSpaceOnUse"
+    <linearGradient id="legacy-right-volume" gradientUnits="userSpaceOnUse"
                     x1="850" y1="565" x2="750" y2="628">
       <stop offset="0" stop-color="#D1BEFF" stop-opacity="0"/>
       <stop offset="0.60" stop-color="#D1BEFF" stop-opacity="0"/>
@@ -67,24 +67,24 @@
     </linearGradient>
 
     <!-- Reuse the right ribbon's exact color stops across the dot's height. -->
-    <linearGradient id="apolune-dot-gradient" href="#apolune-right"
+    <linearGradient id="legacy-dot-gradient" href="#legacy-right"
                     gradientUnits="userSpaceOnUse"
                     x1="628" y1="634" x2="628" y2="766"/>
 
     <!-- The wordmark inherits the monogram's exact color stops. All glyphs
          share a 636-unit cap height; the spheres share a 132-unit diameter. -->
-    <linearGradient id="wordmark-front" href="#apolune-left"
+    <linearGradient id="wordmark-front" href="#legacy-left"
                     gradientUnits="userSpaceOnUse"
                     x1="0" y1="0" x2="0" y2="710"/>
-    <linearGradient id="wordmark-back" href="#apolune-right"
+    <linearGradient id="wordmark-back" href="#legacy-right"
                     gradientUnits="userSpaceOnUse"
                     x1="0" y1="14" x2="0" y2="641"/>
     <!-- Counter-transform the paint on reflected geometry so every ribbon
          retains the original light-at-top, dark-at-bottom color direction. -->
-    <linearGradient id="wordmark-back-reflected" href="#apolune-right"
+    <linearGradient id="wordmark-back-reflected" href="#legacy-right"
                     gradientUnits="userSpaceOnUse"
                     x1="0" y1="622" x2="0" y2="-5"/>
-    <linearGradient id="wordmark-volume" href="#apolune-left-volume"
+    <linearGradient id="wordmark-volume" href="#legacy-left-volume"
                     gradientUnits="objectBoundingBox"
                     x1="0" y1="0" x2="1" y2="0"/>
     <linearGradient id="wordmark-lap" gradientUnits="userSpaceOnUse"
@@ -92,7 +92,7 @@
       <stop offset="0" stop-color="#373C86" stop-opacity="0.055"/>
       <stop offset="1" stop-color="#373C86" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="wordmark-edge" href="#apolune-edge"
+    <linearGradient id="wordmark-edge" href="#legacy-edge"
                     gradientUnits="userSpaceOnUse"
                     x1="0" y1="110" x2="0" y2="636"/>
 
@@ -175,14 +175,14 @@
        New letters share a 636-unit cap height and aligned baseline. -->
 
   <!-- Original monogram: only translated, never redrawn or distorted. -->
-  <g id="apolune-letter-a" transform="translate(-192 -289)">
+  <g id="legacy-letter-a" transform="translate(-192 -289)">
     <!-- Centered within the opening at the A's crossbar height. -->
-    <circle id="apolune-crossbar-dot" cx="628" cy="700" r="66"
-            fill="url(#apolune-dot-gradient)"/>
+    <circle id="legacy-crossbar-dot" cx="628" cy="700" r="66"
+            fill="url(#legacy-dot-gradient)"/>
 
-    <g id="apolune-monogram">
-      <g fill="url(#apolune-right)">
-        <path id="apolune-right-ribbon"
+    <g id="legacy-monogram">
+      <g fill="url(#legacy-right)">
+        <path id="legacy-right-ribbon"
               d="M640 289
                  C666 289 686 301 701 326
                  L1074 924
@@ -193,16 +193,16 @@
                  L605 345
                  C608 310 620 293 640 289Z"/>
       </g>
-      <use href="#apolune-right-ribbon" fill="url(#apolune-right-volume)"/>
+      <use href="#legacy-right-ribbon" fill="url(#legacy-right-volume)"/>
 
-      <path id="apolune-inner-edge" stroke="url(#apolune-edge)"
+      <path id="legacy-inner-edge" stroke="url(#legacy-edge)"
             stroke-width="1.5" stroke-linecap="round"
             d="M636 454L739 636
                C768 682 800 723 844 771
                C874 804 908 836 944 866"/>
 
-      <g fill="url(#apolune-left)">
-        <path id="apolune-left-ribbon"
+      <g fill="url(#legacy-left)">
+        <path id="legacy-left-ribbon"
               d="M192 919
                  L580 326
                  C594 302 614 289 640 289
@@ -213,13 +213,13 @@
                  C397 778 347 825 297 865
                  C255 899 224 916 192 919Z"/>
       </g>
-      <use href="#apolune-left-ribbon" fill="url(#apolune-left-volume)"/>
+      <use href="#legacy-left-ribbon" fill="url(#legacy-left-volume)"/>
     </g>
   </g>
 
   <!-- P: a subtle upper overlap, with the lower bowl extending behind the
        upright to prevent an antialiasing hairline at their seamless join. -->
-  <g id="apolune-letter-p" transform="translate(990 0)">
+  <g id="legacy-letter-p" transform="translate(990 0)">
     <path id="wordmark-p-bowl" fill="url(#wordmark-back)"
           d="M64 0
              H360
@@ -240,7 +240,7 @@
   </g>
 
   <!-- O: two overlapping ribbons; the silhouette and counter are symmetric. -->
-  <g id="apolune-letter-o" transform="translate(1724 0)">
+  <g id="legacy-letter-o" transform="translate(1724 0)">
     <use href="#wordmark-o-outline" fill="url(#wordmark-back)"/>
     <g clip-path="url(#wordmark-o-clip)" mask="url(#wordmark-upper-ribbon)">
       <path id="wordmark-o-front" fill="url(#wordmark-front)"
@@ -253,7 +253,7 @@
   </g>
 
   <!-- L: a soft square turn resolves into the same swept ribbon terminal. -->
-  <g id="apolune-letter-l" transform="translate(2488 0)">
+  <g id="legacy-letter-l" transform="translate(2488 0)">
     <path fill="url(#wordmark-back)"
           d="M0 464H112V524H130
              C270 524 436 566 560 636
@@ -268,7 +268,7 @@
   </g>
 
   <!-- U: equal shoulders and bowls with a continuous lower gradient. -->
-  <g id="apolune-letter-u" transform="translate(3130 0)">
+  <g id="legacy-letter-u" transform="translate(3130 0)">
     <use href="#wordmark-u-outline" fill="url(#wordmark-back)"/>
     <g clip-path="url(#wordmark-u-clip)" mask="url(#wordmark-upper-ribbon)">
       <path id="wordmark-u-front" fill="url(#wordmark-front)"
@@ -281,7 +281,7 @@
   </g>
 
   <!-- N: rotationally symmetric outline with the diagonal behind its uprights. -->
-  <g id="apolune-letter-n" transform="translate(3926 0)">
+  <g id="legacy-letter-n" transform="translate(3926 0)">
     <path id="wordmark-n-diagonal" fill="url(#wordmark-back)"
           d="M64 0H112L650 572L586 636H538L0 64Z"/>
     <use href="#wordmark-n-diagonal" fill="url(#wordmark-volume)"/>
@@ -296,7 +296,7 @@
 
   <!-- E: the original sphere is centered at (264,318), leaving an 86-unit
        gap from the stem. Its 66-unit radius and original paint are unchanged. -->
-  <g id="apolune-letter-e" transform="translate(4690 0)">
+  <g id="legacy-letter-e" transform="translate(4690 0)">
     <g fill="url(#wordmark-back)">
       <use href="#wordmark-e-arm"/>
       <use href="#wordmark-e-arm" transform="translate(0 636) scale(1 -1)"
@@ -309,6 +309,6 @@
       <use href="#wordmark-e-stem" fill="url(#wordmark-front)"/>
       <use href="#wordmark-e-stem" fill="url(#wordmark-volume)"/>
     </g>
-    <use href="#apolune-crossbar-dot" transform="translate(-364 -382)"/>
+    <use href="#legacy-crossbar-dot" transform="translate(-364 -382)"/>
   </g>
 </svg>

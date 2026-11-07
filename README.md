@@ -1,26 +1,24 @@
-![Apolune](apolune-readme.svg)
-
-# Apolune
+# OpenLune
 
 AI development environments are often assembled manually, leaving people on the same project with different configurations and workflows. Configuration is scattered across provider-specific files, local settings, onboarding instructions, and desktop applications – making it difficult to inspect, share, and reproduce the complete setup.
 
-**Apolune makes AI development infrastructure declarative, reproducible, and manageable as code.**
+**OpenLune makes AI development infrastructure declarative, reproducible, and manageable as code.**
 
 ## Features
 
-- **Declaration-First:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and Apolune makes sure it's set up properly.
+- **Declaration-First:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and OpenLune makes sure it's set up properly.
 
-- **Configuration Lifecycle:** Apolune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
+- **Configuration Lifecycle:** OpenLune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
 
-- **Runtime Management:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, Apolune handles the installation and configuration.
+- **Runtime Management:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, OpenLune handles the installation and configuration.
 
-- **Native Capabilities:** Provider-specific features and instructions won't get lost. Apolune offers a consistent configuration model across AI providers, but also supports native capabilities.
+- **Native Capabilities:** Provider-specific features and instructions won't get lost. OpenLune offers a consistent configuration model across AI providers, but also supports native capabilities.
 
-- **Execution Policies:** Declare models, reasoning effort, and tool permissions where providers support them. Apolune makes execution policies and cost choices explicit, even when using different AI providers.
+- **Execution Policies:** Declare models, reasoning effort, and tool permissions where providers support them. OpenLune makes execution policies and cost choices explicit, even when using different AI providers.
 
 ## Example
 
-Define your AI development environment in `apolune/manifest.yaml`. Contributors apply the manifest to their preferred AI provider.
+Define your AI development environment in `openlune/manifest.yaml`. Contributors apply the manifest to their preferred AI provider.
 
 ```yaml
 version: "0.1"
@@ -50,24 +48,24 @@ mcp:
       - codegraph_explore
 ```
 
-- The `instructions` section provides project-wide context and conventions. Apolune generates the selected provider's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
+- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected provider's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
 
-- The `reviewer` agent uses a single Markdown prompt across supported providers. Its capabilities allow reading and searching files, which Apolune maps to provider-specific tools. If a provider can't satisfy the declared capabilities, the execution fails.
+- The `reviewer` agent uses a single Markdown prompt across supported providers. Its capabilities allow reading and searching files, which OpenLune maps to provider-specific tools. If a provider can't satisfy the declared capabilities, the execution fails.
 
-- The `codegraph` entry declares an MCP server installed through npm. During provisioning, Apolune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
+- The `codegraph` entry declares an MCP server installed through npm. During provisioning, OpenLune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
 
-- All source paths are relative to the manifest: project guidance lives in `apolune/instructions.md`, and the reviewer's instructions live in `apolune/agents/reviewer.md`.
+- All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.
 
 ### Workflow
 
 Choose your provider and preview the configuration changes:
 
 ```sh
-apolune plan --provider copilot-cli
+openlune plan --provider copilot-cli
 ```
 
 Then apply the manifest. This will provision the MCP servers and generate provider-specific configuration.
 
 ```sh
-apolune apply
+openlune apply
 ```

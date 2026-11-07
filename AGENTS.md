@@ -1,4 +1,4 @@
-# Apolune implementation instructions
+# OpenLune implementation instructions
 
 Read [PROJECT_BRIEF.md](PROJECT_BRIEF.md) before designing or implementing changes. It is the authoritative project reference for product decisions, manifest semantics, implementation boundaries, and safety requirements.
 

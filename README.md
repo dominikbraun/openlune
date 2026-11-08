@@ -14,11 +14,11 @@ The shared setup works across supported AI clients, so your team can work togeth
 
 - **Reproducible onboarding and updates:** Repeat the setup across machines, preview configuration changes, and detect drift as the project evolves.
 
-- **Dependencies included:** Automatically install MCP servers and their runtimes, run declared initialization steps, and configure the client to launch them.
+- **Dependencies included:** Automatically install MCP servers and their runtimes, run initialization steps, and configure the AI client to launch the servers.
 
-- **Client choice with native features:** Use a consistent configuration model across AI clients without losing native capabilities and explicit limits.
+- **Client choice with native features:** Use a consistent configuration model across AI clients, with native capabilities and explicit limitations.
 
-- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where supported. Make execution policies and cost choices visible.
+- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where needed. Make execution policies and cost choices visible.
 
 ## Example
 

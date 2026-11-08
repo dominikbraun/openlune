@@ -66,7 +66,7 @@ openlune apply
 
 What this OpenLune manifest does:
 
-- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected clients's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
+- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected client's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
 
 - The `reviewer` agent uses a single Markdown prompt across supported clients. Its capabilities allow reading and searching files, which OpenLune maps to client-specific tools. OpenLune rejects unsupported capability requirements before changing the setup.
 

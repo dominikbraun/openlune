@@ -10,13 +10,13 @@ The shared setup works across supported AI clients, so your team can work togeth
 
 ## Features
 
-- **One shared environment definition:** Keep project instructions, agents, skills, and MCP servers together in a version-controlled manifest.
+- **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one universal, version-controlled manifest.
 
-- **Reproducible onboarding and updates:** Repeat the setup across machines, preview configuration changes, and detect drift as the project evolves.
+- **Reproducible onboarding and updates:** Repeat the declared setup across machines, preview changes before applying them, and detect configuration drift.
 
-- **Dependencies included:** Automatically install MCP servers and their runtimes, run initialization steps, and configure the AI client to launch the servers.
+- **Dependencies included:** Automatically install MCP servers and their runtimes, run initialization steps, and configure your AI client to launch the servers.
 
-- **Client choice with native features:** Use a consistent configuration model across AI clients, with native capabilities and explicit limitations.
+- **Client choice with native features:** Apply the manifest to your preferred AI client, preserve native capabilities, and see where compability limits apply.
 
 - **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where needed. Make execution policies and cost choices visible.
 

@@ -13,9 +13,9 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/cli"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/openlune"
 	"github.com/dominikbraun/openlune/internal/planning"
-	"github.com/dominikbraun/openlune/internal/provider"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
@@ -39,13 +39,13 @@ func TestCommandRouting(t *testing.T) {
 			root := t.TempDir()
 			var stdout, stderr bytes.Buffer
 
-			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--provider", "claude-code"}, root, app, &stdout, &stderr)
+			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, app, &stdout, &stderr)
 
 			if code != 1 || !strings.Contains(stderr.String(), services.err.Error()) || stdout.Len() != 0 {
 				t.Fatalf("failed service: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 			}
 
-			want := call{command, root, "config/custom.yaml", provider.ClaudeCode, ctx}
+			want := call{command, root, "config/custom.yaml", client.ClaudeCode, ctx}
 
 			if !reflect.DeepEqual(services.calls, []call{want}) {
 				t.Fatalf("calls = %#v, want %#v", services.calls, want)
@@ -106,7 +106,7 @@ func TestFoundationCommandsDoNotMutateConfiguration(t *testing.T) {
 	for _, command := range []string{"plan", "apply", "verify"} {
 		var stdout, stderr bytes.Buffer
 
-		code := cli.Run(context.Background(), []string{command, "--provider", "copilot-cli"}, root, app, &stdout, &stderr)
+		code := cli.Run(context.Background(), []string{command, "--client", "copilot-cli"}, root, app, &stdout, &stderr)
 
 		if code != 1 || !strings.Contains(stderr.String(), "not implemented") || stdout.Len() != 0 {
 			t.Fatalf("%s: code=%d stdout=%q stderr=%q", command, code, &stdout, &stderr)
@@ -155,7 +155,7 @@ func snapshot(t *testing.T, root string) map[string]string {
 
 type call struct {
 	command, repositoryRoot, manifestPath string
-	provider                              provider.ID
+	client                                client.ID
 	ctx                                   context.Context
 }
 
@@ -165,19 +165,19 @@ type recordingServices struct {
 }
 
 func (s *recordingServices) Plan(ctx context.Context, req planning.Request) (planning.Result, error) {
-	s.calls = append(s.calls, call{"plan", req.RepositoryRoot, req.ManifestPath, req.Provider, ctx})
+	s.calls = append(s.calls, call{"plan", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
 	return planning.Result{}, s.err
 }
 
 func (s *recordingServices) Apply(ctx context.Context, req application.Request) (application.Result, error) {
-	s.calls = append(s.calls, call{"apply", req.RepositoryRoot, req.ManifestPath, req.Provider, ctx})
+	s.calls = append(s.calls, call{"apply", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
 	return application.Result{}, s.err
 }
 
 func (s *recordingServices) Verify(ctx context.Context, req verification.Request) (verification.Result, error) {
-	s.calls = append(s.calls, call{"verify", req.RepositoryRoot, req.ManifestPath, req.Provider, ctx})
+	s.calls = append(s.calls, call{"verify", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
 	return verification.Result{}, s.err
 }

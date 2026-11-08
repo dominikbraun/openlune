@@ -1,6 +1,6 @@
-// Package spec defines resolved inputs to provider compilation.
+// Package spec defines resolved inputs to adapter compilation.
 // These types model configuration after manifest validation, source loading,
-// and provider-specific override resolution.
+// and client-specific override resolution.
 package spec
 
 // ResourceKind identifies an ownership namespace.
@@ -20,7 +20,7 @@ type Resource struct {
 }
 
 // Source contains already-loaded input. Path is relative to the manifest.
-// Loading, containment checks, and validation precede provider compilation.
+// Loading, containment checks, and validation precede adapter compilation.
 type Source struct {
 	Path    string
 	Content []byte
@@ -31,24 +31,24 @@ type Instructions struct {
 }
 
 // Capability is a requirement, not a universal permission or sandbox policy.
-// Providers must qualify individual capabilities before accepting them.
+// Adapters must qualify individual capabilities before accepting them.
 type Capability string
 
-// Agent contains settings resolved for the selected provider. Native name
-// defaults and provider overrides must be resolved before compilation.
+// Agent contains settings resolved for the selected client. Native name
+// defaults and client overrides must be resolved before compilation.
 type Agent struct {
 	Name         string
 	Description  string
 	Instructions Source
 	// Preserve nil (omitted) versus non-nil empty (explicitly empty). Their
-	// behavior still requires qualification for each provider and context.
+	// behavior still requires qualification for each client and context.
 	Capabilities []Capability
-	// Nil model and effort intentionally inherit provider/session defaults.
+	// Nil model and effort intentionally inherit client/session defaults.
 	Model  *string
 	Effort *string
 }
 
-// Setup is the input to a provider, with map keys retaining ownership IDs.
+// Setup is the input to a client, with map keys retaining ownership IDs.
 // Skill metadata, MCP access, and provisioning specs are deliberately absent
 // until their contracts are designed. Loaders must reject unimplemented
 // declarations rather than discard them when constructing a Setup.

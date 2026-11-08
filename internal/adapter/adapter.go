@@ -1,25 +1,19 @@
-// Package provider defines pure translation from resolved specs to native
+// Package adapter defines pure translation from resolved specs to native
 // configuration. Implementations must not read files, write files, download
 // dependencies, or execute processes during compilation.
-package provider
+package adapter
 
 import (
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
-)
-
-type ID string
-
-const (
-	CopilotCLI ID = "copilot-cli"
-	ClaudeCode ID = "claude-code"
 )
 
 // Identity identifies the integration and adapter revision. The placeholder
 // "development" revision must be replaced with a reproducible adapter identity
 // before saved or executable plans are supported.
 type Identity struct {
-	Provider       ID
+	Client         client.ID
 	AdapterVersion string
 }
 
@@ -53,7 +47,7 @@ type CapabilityMapping struct {
 	Disclosures []string
 }
 
-// Setting makes provider/session inheritance visible to the reviewer.
+// Setting makes client/session inheritance visible to the reviewer.
 type Setting struct {
 	Value     string
 	Inherited bool
@@ -74,10 +68,10 @@ type Compilation struct {
 	Disclosures []string
 }
 
-// Provider compiles validated, already-loaded specs deterministically. Unknown
+// Adapter compiles validated, already-loaded specs deterministically. Unknown
 // or unsupported requirements must return an error, never a weaker setup.
 // Inputs are read-only; returned values must not alias mutable input data.
-type Provider interface {
+type Adapter interface {
 	Definition() Definition
 	Compile(spec.Setup) (Compilation, error)
 }

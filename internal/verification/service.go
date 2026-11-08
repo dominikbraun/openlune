@@ -7,14 +7,14 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/dominikbraun/openlune/internal/provider"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 type Request struct {
 	RepositoryRoot string
 	ManifestPath   string
-	Provider       provider.ID
+	Client         client.ID
 }
 
 type Finding struct {

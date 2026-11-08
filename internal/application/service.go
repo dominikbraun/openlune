@@ -2,7 +2,7 @@
 // Future execution must acquire the repository lock, revalidate reviewed inputs
 // and targets, journal completed stages, and preserve unmanaged configuration.
 // Provisioning and initialization are separate stages with separate recovery
-// guarantees; neither belongs in a provider compiler.
+// guarantees; neither belongs in a adapter compiler.
 package application
 
 import (
@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/dominikbraun/openlune/internal/provider"
+	"github.com/dominikbraun/openlune/internal/client"
 )
 
 // Request locates inputs; it does not authorize mutation. Preparation, review,
@@ -19,7 +19,7 @@ import (
 type Request struct {
 	RepositoryRoot string
 	ManifestPath   string
-	Provider       provider.ID
+	Client         client.ID
 }
 
 type Result struct{}

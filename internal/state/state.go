@@ -6,15 +6,15 @@ package state
 import (
 	"context"
 
-	"github.com/dominikbraun/openlune/internal/provider"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 // SelectionStore persists contributor choice separately from shared inputs.
 // Implementations may only modify OpenLune's private local selection state.
 type SelectionStore interface {
-	LoadProvider(ctx context.Context, repositoryRoot string) (provider.ID, error)
-	SaveProvider(ctx context.Context, repositoryRoot string, id provider.ID) error
+	LoadClient(ctx context.Context, repositoryRoot string) (client.ID, error)
+	SaveClient(ctx context.Context, repositoryRoot string, id client.ID) error
 }
 
 // Ownership describes an already-managed whole-file artifact. These are

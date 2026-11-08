@@ -10,9 +10,9 @@ import (
 	"io"
 
 	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
-	"github.com/dominikbraun/openlune/internal/provider"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
@@ -27,8 +27,8 @@ type Application interface {
 // supplied by the entry point; it is not discovered or changed during parsing.
 func Run(ctx context.Context, args []string, repositoryRoot string, app Application, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(stdout, "Usage: openlune <plan|apply|verify> [--manifest path] [--provider integration]")
-		fmt.Fprintln(stdout, "Project foundation: workflow commands and provider compilation are not implemented yet.")
+		fmt.Fprintln(stdout, "Usage: openlune <plan|apply|verify> [--manifest path] [--client integration]")
+		fmt.Fprintln(stdout, "Project foundation: workflow commands and adapter compilation are not implemented yet.")
 		return 0
 	}
 
@@ -42,7 +42,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	manifestPath := flags.String("manifest", manifest.DefaultPath, "manifest path relative to the repository")
-	providerID := flags.String("provider", "", "provider integration (no automatic default)")
+	clientID := flags.String("client", "", "client integration (no automatic default)")
 
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -64,19 +64,19 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		_, err = app.Plan(ctx, planning.Request{
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   *manifestPath,
-			Provider:       provider.ID(*providerID),
+			Client:         client.ID(*clientID),
 		})
 	case "apply":
 		_, err = app.Apply(ctx, application.Request{
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   *manifestPath,
-			Provider:       provider.ID(*providerID),
+			Client:         client.ID(*clientID),
 		})
 	case "verify":
 		_, err = app.Verify(ctx, verification.Request{
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   *manifestPath,
-			Provider:       provider.ID(*providerID),
+			Client:         client.ID(*clientID),
 		})
 	}
 

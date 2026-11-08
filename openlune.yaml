@@ -1,6 +1,6 @@
 # Illustrative manifest template; the schema and commands are not implemented yet.
 # Save as openlune/manifest.yaml and supply the referenced source files beside it.
-# Source paths are relative to the manifest; provider selection is local to each user.
+# Source paths are relative to the manifest; client selection is local to each user.
 version: "0.1"
 
 instructions:

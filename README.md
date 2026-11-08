@@ -10,13 +10,13 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 ## Features
 
-- **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one universal, version-controlled manifest.
+- **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one shared, version-controlled manifest.
 
 - **Reproducible onboarding and updates:** Repeat the declared setup across machines, preview changes before applying them, and detect configuration drift.
 
 - **Dependencies included:** Automatically install MCP servers and their runtimes, run initialization steps, and configure your AI client to launch the servers.
 
-- **Client choice with native features:** Apply the manifest to your preferred AI client, preserve native capabilities, and see where compability limits apply.
+- **Client choice with native features:** Apply the manifest to your preferred AI client, preserve native capabilities, and see where compatibility limits apply.
 
 - **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where needed. Make execution policies and cost choices visible.
 
@@ -52,24 +52,24 @@ mcp:
       - codegraph_explore
 ```
 
-- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected provider's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
-
-- The `reviewer` agent uses a single Markdown prompt across supported providers. Its capabilities allow reading and searching files, which OpenLune maps to provider-specific tools. If a provider can't satisfy the declared capabilities, the execution fails.
-
-- The `codegraph` entry declares an MCP server installed through npm. During provisioning, OpenLune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
-
-- All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.
-
-### Workflow
-
-Choose your provider and preview the configuration changes:
+Choose your AI client and preview the configuration changes:
 
 ```sh
-openlune plan --provider copilot-cli
+openlune plan --client copilot-cli
 ```
 
-Then apply the manifest. This will provision the MCP servers and generate provider-specific configuration.
+Then apply the manifest. This will provision the MCP servers and generate vendor-specific configuration.
 
 ```sh
 openlune apply
 ```
+
+What this OpenLune manifest does:
+
+- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected clients's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
+
+- The `reviewer` agent uses a single Markdown prompt across supported clients. Its capabilities allow reading and searching files, which OpenLune maps to client-specific tools. OpenLune rejects unsupported capability requirements before changing the setup.
+
+- The `codegraph` entry declares an MCP server installed through npm. During provisioning, OpenLune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
+
+- All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.

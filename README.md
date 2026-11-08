@@ -2,11 +2,11 @@
 
 **Your AI development environment, managed as code.**
 
-OpenLune brings your project’s instructions, agents, skills, and MCP servers together in one version-controlled setup. Define what your project needs in a shared manifest, and OpenLune installs the packages and runtimes, runs initialization steps, and configures your AI client.
+OpenLune brings your project's instructions, agents, skills, and MCP servers together in one setup. Define what your project needs in a shared manifest, and OpenLune configures your AI client, installs MCP servers and runtimes, and runs initialization steps.
 
-Teammates and contributors get a working AI setup without piecing it together by hand. Maintainers have one place to manage it, review changes, and preview updates before applying them.
+Developers get a working AI setup without piecing it together by hand. Maintainers have one place to manage it and review changes.
 
-The shared setup works across supported AI clients, so your team can work together without everyone using the same one. OpenLune preserves supported native features and makes compatibility limits clear.
+The shared setup works across supported AI clients, so your team can collaborate without everyone using the same one. OpenLune preserves native features and makes compatibility limits clear.
 
 ## Features
 

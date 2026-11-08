@@ -1,20 +1,24 @@
 # ![OpenLune](assets/wordmark.svg)
 
-AI development environments are often assembled manually, leaving people on the same project with different configurations and workflows. Configuration is scattered across provider-specific files, local settings, onboarding instructions, and desktop applications – making it difficult to inspect, share, and reproduce the complete setup.
+**Your AI development environment, managed as code.**
 
-**OpenLune makes AI development infrastructure declarative, reproducible, and manageable as code.**
+OpenLune brings your project’s instructions, agents, skills, and MCP servers together in one version-controlled setup. Define what your project needs in a shared manifest, and OpenLune installs the packages and runtimes, runs initialization steps, and configures your AI client.
+
+Teammates and contributors get a working AI setup without piecing it together by hand. Maintainers have one place to manage it, review changes, and preview updates before applying them.
+
+The shared setup works across supported AI clients, so your team can work together without everyone using the same one. OpenLune preserves supported native features and makes compatibility limits clear.
 
 ## Features
 
-- **Declaration-First:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and OpenLune makes sure it's set up properly.
+- **One shared environment definition:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and OpenLune makes sure it's set up properly.
 
-- **Configuration Lifecycle:** OpenLune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
+- **Reproducible onboarding and updates:** OpenLune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
 
-- **Runtime Management:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, OpenLune handles the installation and configuration.
+- **Dependencies included:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, OpenLune handles the installation and configuration.
 
-- **Native Capabilities:** Provider-specific features and instructions won't get lost. OpenLune offers a consistent configuration model across AI providers, but also supports native capabilities.
+- **Client choice with native features:** Provider-specific features and instructions won't get lost. OpenLune offers a consistent configuration model across AI providers, but also supports native capabilities.
 
-- **Execution Policies:** Declare models, reasoning effort, and tool permissions where providers support them. OpenLune makes execution policies and cost choices explicit, even when using different AI providers.
+- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where providers support them. OpenLune makes execution policies and cost choices explicit, even when using different AI providers.
 
 ## Example
 

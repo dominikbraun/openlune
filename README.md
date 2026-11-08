@@ -10,19 +10,19 @@ The shared setup works across supported AI clients, so your team can work togeth
 
 ## Features
 
-- **One shared environment definition:** Define agents, skills, MCP servers, and automations in a version-controlled manifest. Describe how your AI development environment should look, and OpenLune makes sure it's set up properly.
+- **One shared environment definition:** Keep project instructions, agents, skills, and MCP servers together in a version-controlled manifest.
 
-- **Reproducible onboarding and updates:** OpenLune configures your AI providers, tracks changes, and detects drift. Preview updates before applying them and reproduce your setup across machines.
+- **Reproducible onboarding and updates:** Repeat the setup across machines, preview configuration changes, and detect drift as the project evolves.
 
-- **Dependencies included:** Automatically provision your MCP servers and automations. Whether an MCP server requires Node.js, Python, or another runtime, OpenLune handles the installation and configuration.
+- **Dependencies included:** Automatically install MCP servers and their runtimes, run declared initialization steps, and configure the client to launch them.
 
-- **Client choice with native features:** Provider-specific features and instructions won't get lost. OpenLune offers a consistent configuration model across AI providers, but also supports native capabilities.
+- **Client choice with native features:** Use a consistent configuration model across AI clients without losing native capabilities and explicit limits.
 
-- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where providers support them. OpenLune makes execution policies and cost choices explicit, even when using different AI providers.
+- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where supported. Make execution policies and cost choices visible.
 
 ## Example
 
-Define your AI development environment in `openlune/manifest.yaml`. Contributors apply the manifest to their preferred AI provider.
+Define your AI development environment in `openlune/manifest.yaml`. Contributors apply the manifest to their preferred AI client.
 
 ```yaml
 version: "0.1"

@@ -1,4 +1,4 @@
-# ![OpenLune](assets/wordmark.svg)
+# ![OpenLune](assets/wordmark-readme.svg)
 
 **Your AI development environment, managed as code.**
 

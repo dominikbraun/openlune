@@ -10,7 +10,7 @@ The project is named OpenLune. Use `openlune` for the executable, Go package and
 
 Brand artwork (selected 2026-11-09): the wordmark at `assets/wordmark.svg` spells `OpenLune` in custom mixed-case geometric lettering, following the Lunar Precision / Soft Geometry direction. It uses rounded curves, a 10-unit stroke, aligned visible capital tops and baselines, and shared geometry for repeated lowercase n/e letters. The L/u spacing is optically tightened by 4 units. Its viewBox includes 12 units of clear space around the visible artwork, including the p descender.
 
-The README uses `assets/wordmark-readme.svg`, a copy of the master wordmark with a 380-pixel intrinsic width and proportional height. Keep its geometry, gradient, and viewBox synchronized with `assets/wordmark.svg`; only the intrinsic dimensions differ.
+The README uses `assets/wordmark-readme.svg`, a copy of the master wordmark with a 420-pixel intrinsic width and proportional height. Keep its geometry, gradient, and viewBox synchronized with `assets/wordmark.svg`; only the intrinsic dimensions differ.
 
 The square icon at `assets/icon.svg` is the selected fuller swept L with a circular moon, not the standalone crescent exploration. Its 14-unit upright flows into a broader, upward-curving tapered foot; the moon is centered at (42,39) with radius 14. The icon deliberately has more weight and a different foot from the wordmark's L. Its square viewBox retains the approved compact framing.
 

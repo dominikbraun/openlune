@@ -1,6 +1,6 @@
-// Package spec defines resolved inputs to adapter compilation.
-// These types model configuration after manifest validation, source loading,
-// and client-specific override resolution.
+// Package spec defines in-memory desired configuration for adapter compilation.
+// A Setup combines validated manifest declarations, loaded instruction bodies,
+// and the selected client's settings. These types do not define a file format.
 package spec
 
 // ResourceKind identifies an ownership namespace.
@@ -19,8 +19,10 @@ type Resource struct {
 	ID   string
 }
 
-// Source contains already-loaded input. Path is relative to the manifest.
-// Loading, containment checks, and validation precede adapter compilation.
+// Source contains one already-loaded instruction file, not the YAML manifest
+// or a complete native agent profile. Path is relative to the manifest directory;
+// Content preserves its bytes. Loading, containment checks, and validation
+// precede adapter compilation.
 type Source struct {
 	Path    string
 	Content []byte
@@ -43,7 +45,8 @@ type Agent struct {
 	// Preserve nil (omitted) versus non-nil empty (explicitly empty). Their
 	// behavior still requires qualification for each client and context.
 	Capabilities []Capability
-	// Nil model and effort intentionally inherit client/session defaults.
+	// Model and effort come only from the selected client's manifest settings.
+	// Nil values intentionally inherit client/session defaults.
 	Model  *string
 	Effort *string
 }

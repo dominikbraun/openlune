@@ -8,6 +8,16 @@ Developers get a working AI setup without piecing it together by hand. Maintaine
 
 The shared setup works across supported AI clients, so your team can collaborate without everyone using the same one. OpenLune preserves native features and makes compatibility limits clear.
 
+## Current implementation
+
+The internal strict manifest loader, client-specific settings resolution, and
+repository-local client selection store are implemented. A complete
+[offline loading example](examples/offline/README.md) includes all source files.
+Version-attributed native fixtures are checked offline; runtime compatibility is
+not qualified. Both adapter compilers and `plan`, `apply`, and `verify` still
+return explicit unsupported errors. The features and provisioning workflow below
+describe the intended product.
+
 ## Features
 
 - **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one shared, version-controlled manifest.

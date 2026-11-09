@@ -7,3 +7,8 @@ const (
 	CopilotCLI ID = "copilot-cli"
 	ClaudeCode ID = "claude-code"
 )
+
+// Valid identifies reserved integrations, not qualified adapter support.
+func (id ID) Valid() bool {
+	return id == CopilotCLI || id == ClaudeCode
+}

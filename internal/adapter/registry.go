@@ -40,7 +40,7 @@ func NewRegistry(adapters ...Adapter) (*Registry, error) {
 
 func (r *Registry) Lookup(id client.ID) (Adapter, error) {
 	if id == "" {
-		return nil, fmt.Errorf("no client selected: specify --client; saved and interactive selection are not implemented yet")
+		return nil, fmt.Errorf("no client selected: specify --client; workflow selection is not wired yet")
 	}
 
 	p, ok := r.adapters[id]

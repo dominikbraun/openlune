@@ -1,6 +1,6 @@
-// Package state defines access boundaries for repository-local choices and
-// ownership. Persistence, locking, journal formats, and recovery are not yet
-// implemented. State loss must never cause adoption of existing artifacts.
+// Package state persists repository-local client choices and defines ownership
+// access boundaries. Ownership persistence, apply locking, journals, and recovery
+// are not implemented. State loss must never cause adoption of existing artifacts.
 package state
 
 import (
@@ -12,6 +12,7 @@ import (
 
 // SelectionStore persists contributor choice separately from shared inputs.
 // Implementations may only modify OpenLune's private local selection state.
+// LoadClient returns an empty ID without an error when no choice exists.
 type SelectionStore interface {
 	LoadClient(ctx context.Context, repositoryRoot string) (client.ID, error)
 	SaveClient(ctx context.Context, repositoryRoot string, id client.ID) error

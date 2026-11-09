@@ -1,11 +1,19 @@
-// Package manifest owns manifest discovery, strict decoding, source loading,
-// containment checks, and validation before constructing a resolved spec.
-// Parsing and the first-slice schema are not implemented yet.
+// Package manifest owns discovery, strict decoding, source containment, and
+// validation. Loading never selects a client or executes configuration.
 package manifest
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -18,14 +26,264 @@ type Request struct {
 	Path string
 }
 
-// Document preserves source inputs for later stale-input checks. Setup must
-// not silently omit declarations that the loader cannot support.
-type Document struct {
+// Manifest contains validated declarations and loaded instruction sources,
+// including settings for all declared clients. Path is repository-relative;
+// Content preserves the original YAML bytes for future stale-input checks.
+// Resolve produces a selected client's spec with independent mutable data.
+type Manifest struct {
 	Path    string
 	Content []byte
-	Setup   spec.Setup
+	setup   spec.Setup
+	clients map[string]map[client.ID]agentSettings
+}
+
+type agentSettings struct {
+	Capabilities []spec.Capability
+	Model        *string
+	Effort       *string
 }
 
 type Loader interface {
-	Load(context.Context, Request) (Document, error)
+	Load(context.Context, Request) (Manifest, error)
+}
+
+type FileLoader struct{}
+
+var _ Loader = FileLoader{}
+
+// Load reads only the supplied repository and returns no partial manifest on
+// failure. Source reads are rooted at the selected manifest directory.
+func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
+	if err := ctx.Err(); err != nil {
+		return Manifest{}, err
+	}
+
+	if req.RepositoryRoot == "" {
+		return Manifest{}, fmt.Errorf("load manifest: RepositoryRoot is required")
+	}
+
+	manifestPath := req.Path
+
+	if manifestPath == "" {
+		manifestPath = DefaultPath
+	}
+
+	manifestPath, err := relativePath(manifestPath)
+
+	if err != nil {
+		return Manifest{}, fmt.Errorf("manifest path %q: %w", req.Path, err)
+	}
+
+	repository, err := os.OpenRoot(req.RepositoryRoot)
+
+	if err != nil {
+		return Manifest{}, fmt.Errorf("open repository %q: %w", req.RepositoryRoot, err)
+	}
+	defer repository.Close()
+
+	// Pin the directory rather than checking a path and later reading it
+	// through an unrestricted filesystem operation.
+	directory, err := repository.OpenRoot(path.Dir(manifestPath))
+
+	if err != nil {
+		return Manifest{}, fmt.Errorf("manifest %q: open directory: %w", manifestPath, err)
+	}
+	defer directory.Close()
+
+	manifestName := path.Base(manifestPath)
+	info, err := directory.Lstat(manifestName)
+
+	if err != nil {
+		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
+	}
+
+	if info.Mode()&os.ModeSymlink != 0 {
+		return Manifest{}, fmt.Errorf("manifest %q: manifest file must not be a symlink", manifestPath)
+	}
+
+	content, err := readRegular(directory, manifestName)
+
+	if err != nil {
+		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
+	}
+
+	document, err := (decoder{path: manifestPath}).decode(content)
+
+	if err != nil {
+		return Manifest{}, err
+	}
+
+	loadSource := func(source *spec.Source, field string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		content, err := readRegular(directory, source.Path)
+
+		if err != nil {
+			return fmt.Errorf("manifest %q: %s (%q): %w", manifestPath, field, source.Path, err)
+		}
+
+		text := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
+
+		if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 || text == "" {
+			return fmt.Errorf("manifest %q: %s (%q): source must contain nonblank UTF-8 text without NUL bytes", manifestPath, field, source.Path)
+		}
+
+		source.Content = content
+
+		return nil
+	}
+
+	if document.setup.Instructions != nil {
+		if err := loadSource(&document.setup.Instructions.Source, "instructions.source"); err != nil {
+			return Manifest{}, err
+		}
+	}
+
+	ids := make([]string, 0, len(document.setup.Agents))
+
+	for id := range document.setup.Agents {
+		ids = append(ids, id)
+	}
+
+	slices.Sort(ids)
+
+	for _, id := range ids {
+		agent := document.setup.Agents[id]
+		field := "agents." + id + ".instructions"
+
+		if err := loadSource(&agent.Instructions, field); err != nil {
+			return Manifest{}, err
+		}
+
+		if err := validateAgentInstructions(agent.Instructions.Content); err != nil {
+			return Manifest{}, fmt.Errorf("manifest %q: %s (%q): %w", manifestPath, field, agent.Instructions.Path, err)
+		}
+
+		document.setup.Agents[id] = agent
+	}
+
+	if err := ctx.Err(); err != nil {
+		return Manifest{}, err
+	}
+
+	return document, nil
+}
+
+// Agent configuration belongs to the manifest; its Markdown is only the prompt
+// body. This rule does not define metadata policy for other resource kinds.
+func validateAgentInstructions(content []byte) error {
+	text := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
+	firstLine, _, _ := strings.Cut(text, "\n")
+
+	if strings.TrimSpace(firstLine) == "---" {
+		return fmt.Errorf("leading YAML frontmatter is unsupported; move agent configuration into the manifest")
+	}
+
+	return nil
+}
+
+// Resolve applies only the selected client's settings. Nil model/effort mean
+// inheritance from that client/session, never another client's settings.
+// The caller owns the returned setup and may modify it. Maps, slices, source
+// bytes, and setting pointers are copied so those modifications cannot change
+// the loaded manifest or later resolutions, including for another client.
+func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
+	if !id.Valid() {
+		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)
+	}
+
+	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0) {
+		return spec.Setup{}, fmt.Errorf("resolve manifest: manifest has not been loaded")
+	}
+
+	setup := spec.Setup{Agents: make(map[string]spec.Agent, len(m.setup.Agents))}
+
+	if m.setup.Instructions != nil {
+		setup.Instructions = &spec.Instructions{Source: cloneSource(m.setup.Instructions.Source)}
+	}
+
+	for agentID, agent := range m.setup.Agents {
+		settings := m.clients[agentID][id]
+
+		if settings.Capabilities != nil {
+			agent.Capabilities = settings.Capabilities
+		}
+
+		agent.Instructions = cloneSource(agent.Instructions)
+		agent.Capabilities = slices.Clone(agent.Capabilities)
+		agent.Model = cloneString(settings.Model)
+		agent.Effort = cloneString(settings.Effort)
+		setup.Agents[agentID] = agent
+	}
+
+	return setup, nil
+}
+
+func cloneSource(source spec.Source) spec.Source {
+	source.Content = bytes.Clone(source.Content)
+
+	return source
+}
+
+func cloneString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+
+	copy := *value
+
+	return &copy
+}
+
+func relativePath(value string) (string, error) {
+	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "\\:\x00") {
+		return "", fmt.Errorf("expected a relative path without absolute, drive, tilde, backslash, or NUL syntax")
+	}
+
+	for _, component := range strings.Split(value, "/") {
+		if component == ".." {
+			return "", fmt.Errorf("parent path components are forbidden")
+		}
+	}
+
+	cleaned := path.Clean(value)
+
+	if cleaned == "." {
+		return "", fmt.Errorf("expected a file path")
+	}
+
+	return cleaned, nil
+}
+
+func readRegular(root *os.Root, name string) ([]byte, error) {
+	info, err := root.Stat(name)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q must be a regular file", name)
+	}
+
+	file, err := root.Open(name)
+
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	info, err = file.Stat()
+
+	if err != nil {
+		return nil, err
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q must be a regular file", name)
+	}
+
+	return io.ReadAll(file)
 }

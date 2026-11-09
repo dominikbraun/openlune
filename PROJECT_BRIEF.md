@@ -1,6 +1,6 @@
 # OpenLune — product and design brief
 
-Status: design decisions and proposals from the manifest-design discussion, summarized 2026-11-06 and refined into an implementation starting contract. These are intended product interfaces, not a claim that the commands or integrations are implemented.
+Status: design decisions and proposals from the manifest-design discussion, summarized 2026-11-06 and refined through increment 1 on 2026-11-08. These are intended product interfaces, not a claim that the commands or integrations are implemented.
 
 This document replaces the earlier proposed v0.1 implementation contract. The discussion deliberately expanded the product beyond its instructions-only, Copilot-only configuration slice. Distinguish decisions below from proposals and unresolved details; do not silently turn an example into a tested compatibility guarantee.
 
@@ -8,11 +8,11 @@ This document replaces the earlier proposed v0.1 implementation contract. The di
 
 The project is named OpenLune. Use `openlune` for the executable, Go package and module paths, shared manifest directory, lockfile basename, and `.openlune/` local state. Retain only the current OpenLune icon and wordmark; superseded artwork and former-name references have been removed.
 
-The OpenLune wordmark at `assets/wordmark.svg` spells OPENLUNE in rounded, tapered ribbon letterforms with lavender and blue-violet gradients, reusing the N and E glyphs. Interletter gaps are uniformly 96 units, with L/U as the sole optical exception: their bounding boxes have no horizontal gap, while the curved outlines retain visible separation. This compensates for the L's empty right side.
+Brand artwork (selected 2026-11-09): the wordmark at `assets/wordmark.svg` spells `OpenLune` in custom mixed-case geometric lettering, following the Lunar Precision / Soft Geometry direction. It uses rounded curves, a 10-unit stroke, aligned visible capital tops and baselines, and shared geometry for repeated lowercase n/e letters. The L/u spacing is optically tightened by 4 units. Its viewBox includes 12 units of clear space around the visible artwork, including the p descender.
 
-Agreed icon/wordmark relationship: the added floating sphere belongs to the L icon composition. The wordmark retains the original O and L letterforms and the existing spheres in its E middle bars. Shared ribbon shapes, gradients, and the E sphere motif connect the two assets without repeating the icon composition inside the wordmark.
+The square icon at `assets/icon.svg` is the selected fuller swept L with a circular moon, not the standalone crescent exploration. Its 14-unit upright flows into a broader, upward-curving tapered foot; the moon is centered at (42,39) with radius 14. The icon deliberately has more weight and a different foot from the wordmark's L. Its square viewBox retains the approved compact framing.
 
-The selected square icon at `assets/icon.svg` uses the wordmark's exact ribbon L with an identical E sphere above its lower sweep. The sphere has the same position relative to the stem and baseline as in E: center (264,318), radius 66, and an 86-unit gap from the stem's inner edge. It retains the wordmark's gradient palette and transparent background. The discarded open-orbit prototype has been removed.
+Both assets use the same vertical periwinkle-to-blue-violet gradient (`#A4A2ED` to `#5654B5`, y=0 to y=100) on a transparent background. The icon moon reuses those color stops in its own vertical gradient spanning its diameter (y=25 to y=53), adding depth without changing the palette. The same artwork is intended for light and dark surfaces, with no theme-specific recoloring. SVG geometry is self-contained and font-independent. These assets replace the former uppercase ribbon wordmark and ribbon L icon; exploratory alternatives remain outside the repository.
 
 OpenLune is a FOSS CLI for declaring, reviewing, provisioning, and reproducing AI development setups in a repository. Teams maintain shared instructions, agents, skills, and MCP server definitions. Contributors choose a supported AI client, and OpenLune generates its native configuration.
 
@@ -99,7 +99,7 @@ Skills retain named declarations pointing to skill directories, for example `ski
 
 ## 4. Client selection belongs to the contributor
 
-Terminology decision: use “AI client” for an AI tool or harness such as Codex, Claude Code, or Copilot CLI, distinct from a model vendor. An “adapter” is OpenLune’s software integration that translates resolved configuration for a client. Use `--client` for contributor selection, `clients` for proposed manifest overrides, `client.ID` for client identities, and `adapter.Adapter` for the integration contract. The shared manifest does not require a client selection; the earlier mandatory integration selector is superseded.
+Terminology decision: use “AI client” for an AI tool or harness such as Codex, Claude Code, or Copilot CLI, distinct from a model vendor. An “adapter” is OpenLune’s software integration that translates resolved configuration for a client. Use `--client` for contributor selection, `clients` for manifest client-specific settings, `client.ID` for client identities, and `adapter.Adapter` for the integration contract. The shared manifest does not require a client selection; the earlier mandatory integration selector is superseded.
 
 Use specific integration names such as `copilot-cli` and `claude-code`. Do not conflate different surfaces of the same vendor.
 
@@ -130,7 +130,7 @@ Maintainers should not need a separate native agent profile for every client.
 - `agents.<id>.instructions` points to Markdown containing the agent's task and behavioral guidance.
 - OpenLune generates native frontmatter and combines it with the Markdown body.
 
-This supersedes the original whole-native-agent-file `source` design. Instruction content can be reused by agents with different settings. Proposed validation rejects configuration frontmatter in agent instruction files and explains how to move it into the manifest, avoiding competing configuration sources.
+This supersedes the original whole-native-agent-file `source` design. Instruction content can be reused by agents with different settings. The loader rejects leading YAML frontmatter in agent instruction files and explains how to move it into the manifest, avoiding competing configuration sources.
 
 Client-specific values belong in the manifest too. Proposed shape:
 
@@ -147,7 +147,7 @@ agents:
         nativeTools: [LSP]
 ```
 
-Model identifiers, effort levels, and native features require validation against the actual client/model/version. Native overrides must not be accepted as arbitrary unvalidated fields. General scalar overrides replace shared values; list overrides replace rather than implicitly append. The separately named `nativeTools` proposal intentionally adds explicit native access to the shared capability baseline.
+Model and effort belong exclusively under `agents.<id>.clients.<client>`; there are no shared agent-level model or effort settings. The loader accepts nonblank strings without substituting values; compatibility still requires validation against the actual client/model/version before compilation can succeed. Native overrides must not be accepted as arbitrary unvalidated fields. Client capability lists replace the shared list rather than implicitly append. The separately named `nativeTools` proposal intentionally adds explicit native access to the shared capability baseline.
 
 `nativeTools` is a proposed escape hatch, not a finalized schema. In the example, LSP is an optional Claude enhancement. Copilot receives only the shared capabilities. If code intelligence is essential to the agent's job, it must become a shared, verified capability requirement rather than a hidden dependency in one client override.
 
@@ -174,7 +174,7 @@ Mapping rules:
 6. Record supported client versions, operating systems, execution contexts, side effects, and enforcement limitations for each mapping.
 7. Native workflow mechanisms do not all need portable equivalents. Client-injected mechanisms must be disclosed; reject contexts where they contradict an explicit restriction.
 
-Proposed omission semantics: absent `capabilities` inherits client defaults and is labeled accordingly; `capabilities: []` requests no optional tools. Unknown capabilities are errors. These edge cases require client qualification before implementation.
+Settled schema semantics: absent `capabilities` preserves inheritance from client defaults; `capabilities: []` requests no optional tools. The loader preserves that distinction and rejects unknown capabilities. Native rendering, default grants, and zero-tool behavior still require client qualification; accepting these inputs does not establish runtime support.
 
 Candidate families discussed: `files`, `notebooks`, `code`, `shell`, `web`, `agents`, `tasks`, `execution`, `planning`, `worktrees`, `skills`, `mcp.resources`, `schedules`, `interaction`, `publishing`, and `review`. This is exploratory vocabulary, not a supported capability catalog. Promote individual capabilities only after comparing and testing implementations.
 
@@ -306,9 +306,9 @@ The discussion changes product scope; it does not authorize careless reconciliat
 
 Existing native configuration is protected even when its bytes match generated output. Initially, an unowned destination blocks apply with the exact conflicting path or JSON entry. Do not add an implicit adoption, merge, or overwrite mode. Users can review and explicitly relocate/remove their own conflicting configuration before replanning, or use a clean checkout. Generated files committed to Git will likewise be unowned on a fresh clone. Document that limitation and recommend committing manifest/source/lock inputs rather than generated outputs until an explicit adoption design is implemented. State loss must not trigger automatic takeover.
 
-The repository is initialized as the root Go module `github.com/dominikbraun/openlune`, requiring Go 1.27.3. The initial scaffold implements CLI routing, the delegating application service, adapter registration, and in-memory contracts. Workflow services and both adapter compilers explicitly return unsupported errors; manifest parsing, reconciliation, native writes, state persistence, provisioning, and initialization are not implemented. Keep client adapters, capability mapping, mise integration, initialization, and guarded file application as separate internal responsibilities. Centralize native writes; installing packages and running initialization are separate journaled phases with different recovery guarantees.
+The repository is initialized as the root Go module `github.com/dominikbraun/openlune`, requiring Go 1.27.3. The initial scaffold implements CLI routing, the delegating application service, adapter registration, and in-memory contracts. Workflow services and both adapter compilers explicitly return unsupported errors; strict manifest loading and local selection persistence are implemented as internal foundations. Reconciliation, native writes, ownership persistence, provisioning, and initialization are not implemented. Keep client adapters, capability mapping, mise integration, initialization, and guarded file application as separate internal responsibilities. Centralize native writes; installing packages and running initialization are separate journaled phases with different recovery guarantees.
 
-Agreed architecture foundation (scaffolded; product behavior remains unimplemented):
+Agreed architecture foundation (workflow behavior remains unimplemented):
 
 - An `OpenLune` application service exposes command operations such as plan, apply, and verify, delegating to specialized services. A separate CLI package handles arguments, presentation, and confirmation; the entry point wires dependencies.
 - Client-independent specs are distinct from manifest loading and validation. A `client` package defines client identities; an `adapter` package defines the integration contract, with concrete integrations in separate implementation packages.
@@ -317,7 +317,7 @@ Agreed architecture foundation (scaffolded; product behavior remains unimplement
 - Compilation may be composed from finer-grained agent, skill, instruction, and capability-mapping components. Whether capability mapping is a separate adapter-interface method remains open; compilation must report its mapping so planning can display the actual grants. This architecture does not finalize skill specs or expand qualified resource support.
 - Implementation packages start under `internal/`; a public Go API is not required for the CLI foundation. `cmd/openlune` wires the application service and command services. The initial adapter contract is `Definition() Definition` and `Compile(spec.Setup) (Compilation, error)`. The registry requires explicit, unique integration identities and never chooses a default. Both concrete integrations currently advertise no qualified resources or client contexts.
 - Specs and artifacts are in-memory Go contracts, not a manifest or persistence schema. The initial shapes represent instructions, agents, and desired whole files; shared-document edits require a separate structured representation before support is added. Omitted capability lists and model/effort settings remain distinguishable from explicit values without implementing unqualified client behavior. Skill, MCP, and provisioning specs remain deferred to their design and qualification boundaries.
-- The CLI currently accepts plan/apply/verify routing with `--manifest` and `--client`. It uses the working directory supplied by the entry point as the target root; repository discovery and client-selection persistence are not implemented. Workflow invocations fail explicitly without mutating configuration. Apply confirmation, saved-plan flags, executable plan bindings, and guarded execution must be implemented together before apply can succeed.
+- The CLI currently accepts plan/apply/verify routing with `--manifest` and `--client`. It uses the working directory supplied by the entry point as the target root; ancestor repository discovery is not implemented. Local client selection and persistence exist internally but are not wired into these unsupported commands. Workflow invocations fail explicitly without mutating configuration. Apply confirmation, saved-plan flags, executable plan bindings, and guarded execution must be implemented together before apply can succeed.
 
 The original M0–M4 schedule, mandatory saved-plan workflow, native-only agent profiles, single fixed client, and prohibition on provisioning during apply are superseded. AGENTS.md now links to this brief. The root openlune.yaml is an illustrative template for the new layout, not a complete runnable fixture with source files.
 
@@ -349,7 +349,7 @@ Cross-cutting acceptance criteria:
 
 ## 14. Decisions needed at each implementation boundary
 
-Before the first slice, specify the schema's exact constraints, identity rules, source containment, default-manifest discovery, state format, host support, and client-selection persistence. Select and record tested client versions and execution contexts. These are concrete engineering tasks within increment 1, not reasons to postpone all implementation.
+Increment 1 decisions and evidence are recorded in section 15. Compatibility fixtures are version-attributed offline references, not runtime qualification. Before increment 2 advertises client support, qualify the exact client versions, hosts, and execution contexts, including full tool footprints, inherited settings, and explicit empty capabilities.
 
 Before provisioning, specify mise version/platform digests, backend options, prerequisite selection, lock serialization, resolver preparation effects, and the managed launcher. Test external executable resolution separately from managed packages. Before initialization, settle receipt validation and explicit retry/recovery commands.
 
@@ -375,3 +375,158 @@ Useful official evidence consulted during the discussion; recheck and pin fixtur
 - [mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html)
 - [CodeGraph MCP server](https://colbymchenry.github.io/codegraph/reference/mcp-server/)
 - [CodeGraph CLI](https://colbymchenry.github.io/codegraph/reference/cli/)
+
+## 15. Increment 1 contract (implemented 2026-11-08)
+
+### Manifest schema and resolution
+
+The initial loader supports only project instructions and agents. It uses
+`go.yaml.in/yaml/v3` v3.0.5 and accepts exactly one YAML mapping document with
+required string `version: "0.1"`. A numeric `0.1` is invalid. At least one project
+instruction or agent resource is required; an empty agents map alone is invalid.
+
+| Field | Contract |
+| --- | --- |
+| `instructions` | Optional singleton mapping with required `source` |
+| `agents` | Optional map keyed by stable resource IDs |
+| `agents.<id>.description` | Required nonblank string |
+| `agents.<id>.instructions` | Required Markdown instruction source path |
+| `agents.<id>.name` | Optional native name, defaults to the resource ID |
+| `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search` |
+| `agents.<id>.clients` | Optional map keyed only by `copilot-cli` and `claude-code` |
+| `agents.<id>.clients.<client>.capabilities` | Optional replacement capability list |
+| `agents.<id>.clients.<client>.model` | Optional nonblank string |
+| `agents.<id>.clients.<client>.effort` | Optional nonblank string |
+
+IDs and native names must match `[a-z][a-z0-9]*(?:-[a-z0-9]+)*` and contain at most
+64 ASCII characters. Duplicate effective native names are errors. IDs retain
+ownership identity independently of names. Description and settings strings are
+preserved verbatim after a nonblank check. Source paths are normalized as below.
+
+Absent capabilities remain nil; explicit `[]` remains a non-nil empty slice.
+Client capabilities replace rather than append to shared capabilities; omission
+keeps the shared value. Model and effort are exclusively client-specific:
+direct agent-level fields are rejected with relocation guidance. Missing settings
+resolve to nil pointers and inherit from the selected client/session. Another
+client's settings never supply defaults. Model/effort strings are structurally
+validated, not checked against accounts, models, or client releases yet. A future
+compiler must honor or reject explicit requirements before any native mutation.
+
+Unknown fields at every object level, unsupported format versions, duplicate
+mapping keys, incorrect scalar/container types, non-string keys, explicit nulls,
+anchors, aliases, merge keys, and custom tags are errors. Null is never a reset
+or an alias for omission. Unimplemented declarations, including skills, MCP,
+provisioning, automations, scoped instructions, and `nativeTools`, are rejected
+even when empty. Both clients' settings are validated during loading, including
+the unselected client's settings. YAML diagnostics include the manifest path,
+field path, and available line/column; source failures include the field and path.
+
+`manifest.FileLoader.Load` takes an explicit repository root and an optional
+manifest path, and returns no partial manifest on error. `manifest.Manifest`
+contains validated declarations, loaded sources, and all client-specific settings.
+`Manifest.Resolve`
+requires a known client and returns an independent `spec.Setup`, including copies
+of source bytes, capability lists, and optional setting values. Raw manifest
+bytes and normalized source paths/bytes are retained for future stale-input
+binding. Loading itself does not require or remember a client choice.
+
+### Discovery, sources, and containment
+
+The supplied repository root is authoritative: no Git process or ancestor search
+runs. With no explicit path, the only candidate is `openlune/manifest.yaml`.
+`openlune.yaml` is not a fallback. Custom manifests must be repository-relative;
+source paths are relative to and confined beneath the selected manifest directory,
+not merely the repository root. Source files need no particular filename suffix.
+
+Reject absolute paths, any `..` component (even if cleaning would remain inside),
+backslashes, colon/drive syntax, initial tilde syntax, NUL bytes, and paths cleaning
+to `.`. Normalize `.` components and repeated separators using slash paths.
+Use `os.Root` for repository and pinned manifest-directory access: containment
+must apply during opens, not only an earlier string or symlink check. Relative
+symlinks within the relevant root are allowed; absolute links, escapes, dangling
+links, and loops are rejected. The manifest file itself cannot be a symlink.
+A manifest-directory symlink is permitted only when it remains inside the supplied
+repository root; its opened directory becomes the source boundary.
+
+Accept only regular UTF-8 files with nonblank text and no NUL bytes. A UTF-8 BOM
+is preserved but does not make an otherwise blank source nonblank. For agent
+instructions, the first nonblank line after an optional BOM cannot be `---`;
+that delimiter is reserved for configuration frontmatter, which must move into
+the manifest. This is an agent-specific validation rule, not a general Markdown
+metadata policy. Project instruction files do not have this delimiter restriction:
+their frontmatter-shaped text is preserved verbatim, without parsing, validating,
+or applying metadata. This does not promise portable native frontmatter semantics.
+Skills remain unsupported; their metadata contract is still open and must not
+inherit the agent rule automatically.
+
+`spec.Setup` is resolved in-memory configuration, not a YAML or Markdown format.
+It combines manifest declarations with loaded instruction bodies and the selected
+client's settings. A `spec.Source` represents the contents of a referenced
+instruction file; an agent Markdown source is the prompt body, not a complete
+agent definition or native frontmatter profile.
+
+Accepted content is preserved byte-for-byte. Markdown references, includes,
+commands, templates, environment substitutions, and URLs are never evaluated.
+
+Containment constrains path traversal; it is not a sandbox against hard links,
+mounts, or an administrator moving directories. Loading is not an atomic snapshot
+of all repository inputs; increment 2 must bind and revalidate observed inputs.
+This implementation is tested on macOS arm64. Other hosts and client execution
+contexts are not runtime-qualified by the offline fixtures.
+
+### Contributor selection state
+
+`selection.Resolver` is an internal boundary with an injected selection store and
+optional interactive prompt callback. Precedence is explicit client, saved choice,
+then prompt. A missing prompt means noninteractive operation and requires
+`--client copilot-cli` or `--client claude-code` when no saved choice exists.
+No installed-client detection, default selection, or client execution occurs.
+Successful explicit/interactive choices must be persisted; persistence errors and
+prompt cancellation are returned. Saved choices are reused without writes.
+
+`state.FileSelectionStore` uses only `.openlune/selection.json`:
+
+```json
+{"version":1,"client":"copilot-cli"}
+```
+
+Require exactly the integer version and known string client fields, rejecting
+unknown/duplicate keys, malformed JSON, missing fields, and trailing values.
+Missing state means no choice; malformed state is an error. A valid explicit
+selection bypasses reading the saved choice and may replace corrupt selection
+JSON, but cannot bypass unsafe filesystem paths. It never grants ownership.
+
+New state directories/files use 0700/0600 permissions. Existing directory
+permissions are preserved. Symlinked state directories/files and non-regular
+state files are rejected. Files are published by syncing a private temporary
+file and atomically renaming it in the pinned local state directory. Equivalent
+valid saved choices are not rewritten. Concurrent publications use the last
+successful rename; a detected replacement during an observed read may fail and
+require retry. This is contributor preference storage, not apply locking or a
+configuration recovery journal; no power-loss durability guarantee is made.
+
+The resolver/store are not wired into `plan`, `apply`, or `verify` until those
+workflows exist. Those commands remain unsupported without state/configuration
+writes, as do both adapter compilers. No new CLI command is introduced.
+
+### Offline evidence and the next boundary
+
+`examples/offline` contains a complete default manifest, project instructions,
+reviewer instructions, an instructions-only variant, and client-setting examples.
+It can be loaded/resolved through the internal API without installed clients or
+network access; it is not an executable plan/apply example yet.
+
+`internal/adapter/testdata/compatibility` records reference fixtures attributed to
+[Copilot CLI 1.0.107](https://github.com/github/copilot-cli/releases/tag/v1.0.107)
+and [Claude Code 2.1.318](https://github.com/anthropics/claude-code/releases/tag/v2.1.318),
+reviewed on 2026-11-08 against their linked official documentation. Each records
+an intended project-local context, candidate tool mappings, inheritance and empty
+list examples, and limitations. They are documentation-backed, structurally
+checked offline, and runtime-unqualified. Live documentation may describe newer
+behavior than the attributed release. No client binary/model call was used to
+qualify them, and no qualified adapter support is advertised.
+
+Increment 2 must qualify both renderers and the instructions/reviewer → plan →
+confirmed apply → verify → no-change plan slice, with ownership, containment,
+locking, stale-input checks, and recovery. Provisioning follows that working
+configuration slice; initialization follows provisioning.

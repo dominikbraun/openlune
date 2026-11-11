@@ -8,6 +8,19 @@ Developers get a working AI setup without piecing it together by hand. Maintaine
 
 The shared setup works across supported AI clients, so your team can collaborate without everyone using the same one. OpenLune preserves native features and makes compatibility limits clear.
 
+## Implementation status
+
+The configuration workflow currently renders project instructions and agents for
+Copilot CLI and Claude Code, with plan/apply/verify, ownership checks, and
+atomic writes for individual files. Partial application can
+require manual repair; saved executable plans and automatic recovery are deferred.
+Claude renders explicit model/effort settings; Copilot rejects them. Empty
+capability requests are rejected, and client runtime behavior remains unqualified.
+See the runnable [offline example](examples/offline/README.md) and
+[project brief](PROJECT_BRIEF.md).
+Skills, MCP provisioning, and initialization in the product example below remain
+unimplemented and are rejected by the current manifest loader.
+
 ## Features
 
 - **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one shared, version-controlled manifest.
@@ -32,9 +45,11 @@ instructions:
 
 agents:
   reviewer:
+    description: Review changes for correctness and maintainability.
     instructions: agents/reviewer.md
     capabilities:
       - files.read
+      - files.find
       - files.search
 
 mcp:

@@ -72,13 +72,11 @@ func TestVersionAttributedNativeReferenceFixtures(t *testing.T) {
 			}
 
 			document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
-
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			setup, err := document.Resolve(id)
-
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -136,7 +134,6 @@ func TestVersionAttributedNativeReferenceFixtures(t *testing.T) {
 			}
 
 			entries, err := os.ReadDir(home)
-
 			if err != nil || len(entries) != 0 {
 				t.Fatalf("fixture checks changed home: %v", err)
 			}
@@ -147,7 +144,6 @@ func TestVersionAttributedNativeReferenceFixtures(t *testing.T) {
 func readFixture(t *testing.T, root, name string) []byte {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(root, name))
-
 	if err != nil {
 		t.Fatal(err)
 	}

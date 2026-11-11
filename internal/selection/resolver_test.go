@@ -25,7 +25,6 @@ func TestExplicitSelectionBypassesSavedState(t *testing.T) {
 		RepositoryRoot: t.TempDir(),
 		ExplicitClient: client.ClaudeCode,
 	})
-
 	if err != nil || id != client.ClaudeCode || store.loads != 0 || !reflect.DeepEqual(store.saves, []client.ID{client.ClaudeCode}) {
 		t.Fatalf("explicit precedence: %q, %v, %#v", id, err, store)
 	}
@@ -49,7 +48,6 @@ func TestSavedChoiceAndInteractiveSelection(t *testing.T) {
 				},
 			}
 			id, err := resolver.Resolve(context.Background(), selection.Request{RepositoryRoot: t.TempDir()})
-
 			if err != nil {
 				t.Fatal(err)
 			}

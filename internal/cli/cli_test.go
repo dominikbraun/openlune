@@ -30,7 +30,6 @@ func TestCommandRouting(t *testing.T) {
 				Applier:  services,
 				Verifier: services,
 			})
-
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -39,7 +38,10 @@ func TestCommandRouting(t *testing.T) {
 			root := t.TempDir()
 			var stdout, stderr bytes.Buffer
 
-			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, app, &stdout, &stderr)
+			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, app, cli.Options{
+				Output:      &stdout,
+				ErrorOutput: &stderr,
+			})
 
 			if code != 1 || !strings.Contains(stderr.String(), services.err.Error()) || stdout.Len() != 0 {
 				t.Fatalf("failed service: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
@@ -63,14 +65,20 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"--help"}, 0},
 		{[]string{"plan", "--help"}, 0},
 		{[]string{"unknown"}, 2},
-		{[]string{"apply", "--yes"}, 2}, // Confirmation is not implemented.
+		{[]string{"apply", "--out", "plan.json"}, 2},
+		{[]string{"plan", "--out", "review.json"}, 2},
+		{[]string{"apply", "--plan", "review.json"}, 2},
+		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			services := &recordingServices{}
 			var stdout, stderr bytes.Buffer
 
-			code := cli.Run(context.Background(), test.args, t.TempDir(), services, &stdout, &stderr)
+			code := cli.Run(context.Background(), test.args, t.TempDir(), services, cli.Options{
+				Output:      &stdout,
+				ErrorOutput: &stderr,
+			})
 
 			if code != test.code || len(services.calls) != 0 {
 				t.Fatalf("code=%d calls=%v stdout=%q stderr=%q", code, services.calls, &stdout, &stderr)
@@ -79,9 +87,9 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 	}
 }
 
-// Real scaffold services must fail closed and preserve both the target
-// repository and a fake home, even with pre-existing native configuration.
-func TestFoundationCommandsDoNotMutateConfiguration(t *testing.T) {
+// Unwired verification must fail closed without persisting a choice or changing
+// either repository configuration or the fake home.
+func TestUnwiredServicesFailWithoutNativeWrites(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
 
 	t.Setenv("HOME", home)
@@ -98,17 +106,19 @@ func TestFoundationCommandsDoNotMutateConfiguration(t *testing.T) {
 		Applier:  application.Service{},
 		Verifier: verification.Service{},
 	})
-
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, command := range []string{"plan", "apply", "verify"} {
+	for _, command := range []string{"verify"} {
 		var stdout, stderr bytes.Buffer
 
-		code := cli.Run(context.Background(), []string{command, "--client", "copilot-cli"}, root, app, &stdout, &stderr)
+		code := cli.Run(context.Background(), []string{command, "--client", "copilot-cli"}, root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		})
 
-		if code != 1 || !strings.Contains(stderr.String(), "not implemented") || stdout.Len() != 0 {
+		if code != 1 || !strings.Contains(stderr.String(), "planner requires") || stdout.Len() != 0 {
 			t.Fatalf("%s: code=%d stdout=%q stderr=%q", command, code, &stdout, &stderr)
 		}
 	}
@@ -129,7 +139,6 @@ func snapshot(t *testing.T, root string) map[string]string {
 		}
 
 		rel, err := filepath.Rel(root, path)
-
 		if err != nil {
 			return err
 		}
@@ -145,7 +154,6 @@ func snapshot(t *testing.T, root string) map[string]string {
 
 		return err
 	})
-
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package adapter_test
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -15,14 +14,12 @@ import (
 func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 	copilot, claude := copilotcli.Adapter{}, claudecode.Adapter{}
 	registry, err := adapter.NewRegistry(copilot, claude)
-
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
 		p, err := registry.Lookup(id)
-
 		if err != nil || p.Definition().Identity.Client != id {
 			t.Fatalf("lookup %q: adapter=%v error=%v", id, p, err)
 		}
@@ -43,33 +40,27 @@ func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 	}
 }
 
-// Reserved integration names must not imply native-format or tool support.
-func TestUnqualifiedCompilersRejectRatherThanSilentlyDropSpecs(t *testing.T) {
-	for _, p := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
-		t.Run(string(p.Definition().Identity.Client), func(t *testing.T) {
-			definition := p.Definition()
+func TestRegistryDefinitionsAreDeterministicAndIndependent(t *testing.T) {
+	first, err := adapter.NewRegistry(copilotcli.Adapter{}, claudecode.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			if len(definition.SupportedResources) != 0 || len(definition.Compatibility) != 0 {
-				t.Fatal("placeholder adapter advertises qualified support")
-			}
+	second, err := adapter.NewRegistry(claudecode.Adapter{}, copilotcli.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			for _, setup := range []spec.Setup{
-				{},
-				{Instructions: &spec.Instructions{Source: spec.Source{Content: []byte("project guidance")}}},
-				{Agents: map[string]spec.Agent{
-					"reviewer": {
-						Name:         "reviewer",
-						Capabilities: []spec.Capability{"files.read"},
-					},
-				}},
-			} {
-				compilation, err := p.Compile(setup)
+	definitions := first.Definitions()
 
-				if !errors.Is(err, errors.ErrUnsupported) || !reflect.DeepEqual(compilation, adapter.Compilation{}) {
-					t.Fatalf("unqualified compile returned artifacts or success: %#v, %v", compilation, err)
-				}
-			}
-		})
+	if !reflect.DeepEqual(definitions, second.Definitions()) {
+		t.Fatal("registration order changed adapter definitions")
+	}
+
+	definitions[0].InstructionPaths[0] = "changed"
+
+	if !reflect.DeepEqual(first.Definitions(), second.Definitions()) {
+		t.Fatal("definition slices alias adapter state")
 	}
 }
 
@@ -79,3 +70,5 @@ func (invalidAdapter) Definition() adapter.Definition { return adapter.Definitio
 func (invalidAdapter) Compile(spec.Setup) (adapter.Compilation, error) {
 	panic("registry validation must not compile specs")
 }
+
+func (invalidAdapter) AllowsNativePath(string) bool { return false }

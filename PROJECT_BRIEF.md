@@ -1,6 +1,6 @@
 # OpenLune — product and design brief
 
-Status: design decisions and proposals from the manifest-design discussion, summarized 2026-11-06 and refined through increment 1 on 2026-11-08. These are intended product interfaces, not a claim that the commands or integrations are implemented.
+Status: design decisions and proposals from the manifest-design discussion, summarized 2026-11-06, refined through increment 1 on 2026-11-08, increment 2 on 2026-11-09, and an agreed operational simplification on 2026-11-11. The increment 2 runtime-qualification gate remains open; see section 16. These are intended product interfaces, not a claim that the commands or integrations are implemented.
 
 This document replaces the earlier proposed v0.1 implementation contract. The discussion deliberately expanded the product beyond its instructions-only, Copilot-only configuration slice. Distinguish decisions below from proposals and unresolved details; do not silently turn an example into a tested compatibility guarantee.
 
@@ -41,12 +41,12 @@ openlune/
   skills/
     review-checklist/
       SKILL.md
-.openlune/                   # Local choices, ownership, and recovery records
+.openlune/                   # Local client choice and whole-file ownership
 ```
 
 Use `openlune/manifest.yaml` as the default manifest. Source paths resolve relative to the manifest. The default directory layout is a convention, not a requirement; an explicit manifest-path option should support other layouts. Native output paths resolve relative to the target repository.
 
-Use named sections for resource types, with map keys as stable resource IDs. Avoid repeating `kind`, `spec`, and `id`. Use a quoted format version such as `version: "0.1"`; it is independent of the OpenLune release version.
+Use named sections for resource types, with map keys as stable resource IDs. Avoid repeating `kind`, `spec`, and `id`. Use a format version such as `version: "0.1"`; quoting is the preferred example style, while ordinary YAML scalar conversion also accepts `version: 0.1`. It is independent of the OpenLune release version.
 
 For named resources, the native name defaults to the map key. An optional `name` override is useful only when they differ. IDs represent ownership identity: renaming an ID must not silently adopt an existing artifact.
 
@@ -113,7 +113,7 @@ Resolve the client in this order:
 
 In a noninteractive environment, fail with an actionable message when no client is selected. Installed clients may inform suggestions but must not trigger silent selection. Remember the selection locally under `.openlune/`; do not commit a contributor's choice into the shared manifest.
 
-A saved plan binds to a concrete client. Supporting multiple simultaneously applied clients and their interactions is an open design question.
+Each plan and apply uses one concrete client. Supporting multiple simultaneously applied clients and their interactions is an open design question.
 
 Project-wide instruction destinations discussed:
 
@@ -149,7 +149,7 @@ agents:
         nativeTools: [LSP]
 ```
 
-Model and effort belong exclusively under `agents.<id>.clients.<client>`; there are no shared agent-level model or effort settings. The loader accepts nonblank strings without substituting values; compatibility still requires validation against the actual client/model/version before compilation can succeed. Native overrides must not be accepted as arbitrary unvalidated fields. Client capability lists replace the shared list rather than implicitly append. The separately named `nativeTools` proposal intentionally adds explicit native access to the shared capability baseline.
+Model and effort belong exclusively under `agents.<id>.clients.<client>`; there are no shared agent-level model or effort settings. The loader accepts nonblank strings without substituting values. Adapters validate supported settings against documented native syntax and preserve accepted values in generated configuration. Plans show the configured requests and known runtime override behavior. Effective client/model/version behavior requires separate runtime qualification, as described in section 16. Native overrides must not be accepted as arbitrary unvalidated fields. Client capability lists replace the shared list rather than implicitly append. The separately named `nativeTools` proposal intentionally adds explicit native access to the shared capability baseline.
 
 `nativeTools` is a proposed escape hatch, not a finalized schema. In the example, LSP is an optional Claude enhancement. Copilot receives only the shared capabilities. If code intelligence is essential to the agent's job, it must become a shared, verified capability requirement rather than a hidden dependency in one client override.
 
@@ -173,8 +173,15 @@ Mapping rules:
 3. Evaluate the full capability set of each native tool. A combined find/search tool may satisfy a request for both capabilities, but not a request for only one without granting extra access.
 4. Show exact granted native tools and optional additions in plans.
 5. Do not introduce implicit namespace wildcards that grow as capabilities are added.
-6. Record supported client versions, operating systems, execution contexts, side effects, and enforcement limitations for each mapping.
+6. Record the documentation or runtime evidence and known limitations for each mapping. Do not imply security enforcement from a tool allowlist.
 7. Native workflow mechanisms do not all need portable equivalents. Client-injected mechanisms must be disclosed; reject contexts where they contradict an explicit restriction.
+
+Each adapter defines an explicit capability-to-tools map, with every tool's full
+capability footprint and a declared native output order. A shared pure resolver
+looks up each requested capability, rejects missing mappings or unrequested
+grants, and emits shared tools once in the adapter's order. It copies returned
+metadata so callers cannot mutate the predefined mappings. Inheritance, explicit
+empty-list policy, native tool definitions, and disclosures belong to each adapter.
 
 Settled schema semantics: absent `capabilities` preserves inheritance from client defaults; `capabilities: []` requests no optional tools. The loader preserves that distinction and rejects unknown capabilities. Native rendering, default grants, and zero-tool behavior still require client qualification; accepting these inputs does not establish runtime support.
 
@@ -188,7 +195,7 @@ Promise to reproduce the declared setup and make local variation visible.
 - Execution conditions can still vary by inherited model, effort, session permissions, account access, external services, and client behavior.
 - Identical AI output is not promised.
 
-Omitted model/effort settings intentionally inherit client or session defaults. Plans must identify that inheritance rather than imply a pinned model. Explicit settings must be honored or rejected, never silently substituted. Client independence permits intentional variation; hidden variation is the problem.
+Omitted model/effort settings intentionally inherit client or session defaults. Plans must identify that inheritance rather than imply a pinned model. Adapters must preserve explicit settings in native configuration or reject them, never substitute values during compilation. Native client overrides, model fallback, and effort limits are disclosed execution conditions whose effective behavior requires runtime qualification. Client independence permits intentional variation; hidden variation is the problem.
 
 ## 8. MCP provisioning through mise
 
@@ -221,10 +228,10 @@ Decision: download mise on demand, rather than shipping it alongside OpenLune or
 
 - Each OpenLune release specifies a tested mise version and trusted per-platform digests.
 - During an explicit apply, lock, or future provision operation, reuse the verified managed binary if present; otherwise download, verify, and publish it atomically under private OpenLune storage.
-- Handle concurrent first-use installation and interrupted downloads safely.
+- Use a temporary download, verify its digest, and publish it when complete. Failed downloads can be discarded and retried; a generic cache recovery system is not required.
 - Use the managed executable by absolute path rather than whichever mise is on `PATH`.
 - Validation and planning do not trigger downloads.
-- Provide a documented way to supply the verified binary for offline environments; exact interface remains open.
+- Offline binary loading and cross-process installation coordination are later requirements; neither blocks the first online provisioning slice.
 
 This keeps OpenLune a small single executable while automating setup. The first provisioning requires network access unless artifacts are already available. Mise is an implementation dependency and does not need a top-level user-facing manifest setting.
 
@@ -246,7 +253,14 @@ Initialization contract:
 - Failed or interrupted steps remain incomplete; report partial effects before retrying.
 - Changed commands or installed versions invalidate the receipt and require an explicit rerun decision.
 
-Bind each successful receipt to the repository, server ID, initialization command/arguments, and resolved installation identity (or the recorded executable identity for an externally supplied command). Do not treat an existing directory as proof of completion. Known pre-existing initialization state, missing receipts for previously managed initialization, and interrupted attempts require an explicit recovery/rerun decision; do not blindly retry a potentially destructive command. Generic initialization cannot reliably detect every prior external side effect. Explain that limitation and show the command before execution. The exact recovery/rerun CLI remains a prerequisite for the initialization milestone. Do not promise rollback of arbitrary command effects.
+Keep a local success receipt keyed by server ID and the initialization command
+and installation identity. Do not infer completion from an existing directory.
+Show initialization commands before execution. Failure or interruption may leave
+arbitrary effects; make retries explicit and explain that the command may need
+manual cleanup. Detailed receipt fields and retry flags belong to increment 4.
+Do not build generic side-effect detection or rollback, or bind receipts to
+filesystem inodes. Missing local state cannot prove whether a command ran before;
+make that limitation visible rather than trying to solve it universally.
 
 The selected AI client launches a stdio server when needed through the generated configuration. OpenLune provisions and initializes it; this does not imply an OpenLune background process supervisor. The exact launcher implementation remains open, but it must use the applied installation and runtime environment rather than an unrelated executable on `PATH` when `install` is declared.
 
@@ -267,38 +281,49 @@ openlune apply
 
 Use `openlune/openlune.lock` beside the default manifest for shared resolution data (or `openlune.lock` beside a custom manifest). Commit it with the manifest. Preserve supported native dependency-lock data alongside it as needed; exact serialization is an implementation detail to specify before provisioning. Record the platform, backend/recipe identity, selected versions, artifact integrity, and whether transitive dependencies are fully locked. Never claim full reproducibility for a version-only lock.
 
-`apply` has a preparation phase and an execution phase:
+`apply` computes a fresh plan, asks for confirmation, and recomputes the plan
+once before writing. If the reviewed result
+changed, it stops and asks the user to run apply again. Noninteractive apply
+requires `--yes`; it does not bypass ownership or compatibility conflicts.
 
-1. Validate the manifest, source files, selected client, and native targets; reject known conflicts before provisioning.
-2. Reuse valid locked resolutions. When needed, resolve registry/release metadata and prepare a candidate lock. On first use this may download and verify the pinned mise executable. These preparation effects must be disclosed; they do not include server initialization or installing the declared server packages.
-3. Present the resolved plan, including candidate lock changes, exact versions, downloads, supported integrity checks, initialization commands, and native configuration changes. Ask for confirmation.
-4. Acquire the repository apply lock, recheck reviewed inputs and target preconditions, install dependencies, initialize servers, then publish native configuration and applied bindings. Revalidate native targets after external commands before writing them. Journal completed stages and commit approved lock data without claiming that arbitrary external effects are transactional.
+Saved executable plans (`plan --out` / `apply --plan`) and automatic configuration
+recovery (`apply --recover`) are deferred. Ordinary `plan` output is advisory;
+apply always reviews the current inputs. No persisted approval or repository
+inode binding is required.
 
-The earlier `plan` output is advisory; the confirmed apply plan is authoritative. If a package backend needs additional runtime installation or executable build steps merely to resolve dependencies, it must surface a separate preparation operation for approval, or block with an actionable diagnostic. It cannot hide execution behind “metadata resolution.” First support backends for which this boundary can be demonstrated.
+For future provisioning, prefer a small, explicit sequence: validate known native
+conflicts, resolve missing dependency information, review the concrete operations,
+install packages, run any approved initialization, then generate configuration.
+Preparation effects must be disclosed. Planning remains offline. Launching a
+managed MCP server must not implicitly install packages or initialize a repository.
 
-Stop before publishing new client configuration if installation or initialization fails. Keep completed managed installations reusable and report initialization effects and recovery requirements. A retry must not silently repeat an ambiguous initialization.
+An explicit `openlune lock` command remains a future option for writing shared
+resolution data without initialization or client configuration. Implement one
+qualified backend first. Version pinning, download integrity, command/argument
+execution without an implicit shell, and no silent initialization rerun remain
+important boundaries. Lock serialization, installation reuse, and initialization
+receipts are decisions for those increments, not reasons to build a generic
+transaction engine now.
 
-An explicit `openlune lock` command resolves dependencies and writes reviewed lock data without applying client configuration or initializing servers. It follows the same preparation boundary. It is useful for maintainers and exact-review workflows, but is not required for ordinary interactive onboarding. Existing valid locks remain unchanged unless the manifest requires a new resolution or the user explicitly requests an update.
+Installation and initialization can leave partial effects. Report the failed
+operation and completed work; do not promise rollback of packages or arbitrary
+commands. Design retry behavior around the specific backend and initializer.
 
-Saved plans remain optional:
+## 12. Proportionate safety and implementation foundations
 
-```sh
-openlune lock                       # Only needed when resolution is absent/stale
-openlune plan --out plan.json
-openlune apply --plan plan.json
-```
-
-`plan --out` requires sufficient valid resolution data for the selected platform; unresolved previews cannot become executable saved plans. Plans bind to client, adapter identity, repository, manifest, sources, lock data, ownership, initialization receipts, and observed native targets. Apply recomputes allowed operations and rejects tampered or stale plans before executing package/setup operations. Do not silently re-resolve or update a saved plan. Replacing caches does not permit changing the locked artifact identity.
-
-Noninteractive apply requires explicit `--yes`, including with a saved plan. It approves the declared operation but does not bypass conflicts, compatibility failures, integrity checks, or stale-plan validation. Missing client selection and ambiguous recovery remain errors. An optional standalone `provision` command can come later; normal onboarding uses `plan` and `apply`.
-
-## 12. Safety and implementation foundations retained
-
-The discussion changes product scope; it does not authorize careless reconciliation.
+Agreed simplification (2026-11-11): prioritize useful feature breadth and readable
+code over broad operational guarantees. This supersedes earlier requirements for
+executable saved plans, durable configuration journals, automatic rollback,
+publication evidence, apply locking, repository/lock inode binding, and exhaustive
+race or power-loss handling. Keep ordinary ownership and path checks and atomic
+replacement of each file. A multi-file apply is not a transaction.
+Concurrent applies or editors, abrupt termination, power loss, and partial application can
+require manual repair. Do not add infrastructure for these cases without a
+concrete product need.
 
 - Preserve unmanaged native configuration and detect local edits to owned artifacts.
 - Never infer ownership from matching bytes, silently adopt existing files, or automatically delete removed resources.
-- Centralize native configuration writes behind path containment, ownership checks, stale-input validation, locking, and recovery records.
+- Centralize native writes with repository-relative path checks, ownership/edit detection, and a pre-write plan comparison.
 - Preserve unrelated entries in shared JSON documents.
 - Keep planning logic pure and separate from provisioning and filesystem execution.
 - Use official client documentation and version-attributed fixtures; do not invent native fields or promise capabilities from documentation alone.
@@ -308,52 +333,57 @@ The discussion changes product scope; it does not authorize careless reconciliat
 
 Existing native configuration is protected even when its bytes match generated output. Initially, an unowned destination blocks apply with the exact conflicting path or JSON entry. Do not add an implicit adoption, merge, or overwrite mode. Users can review and explicitly relocate/remove their own conflicting configuration before replanning, or use a clean checkout. Generated files committed to Git will likewise be unowned on a fresh clone. Document that limitation and recommend committing manifest/source/lock inputs rather than generated outputs until an explicit adoption design is implemented. State loss must not trigger automatic takeover.
 
-The repository is initialized as the root Go module `github.com/dominikbraun/openlune`, requiring Go 1.27.3. The initial scaffold implements CLI routing, the delegating application service, adapter registration, and in-memory contracts. Workflow services and both adapter compilers explicitly return unsupported errors; strict manifest loading and local selection persistence are implemented as internal foundations. Reconciliation, native writes, ownership persistence, provisioning, and initialization are not implemented. Keep client adapters, capability mapping, mise integration, initialization, and guarded file application as separate internal responsibilities. Centralize native writes; installing packages and running initialization are separate journaled phases with different recovery guarantees.
+The repository is initialized as the root Go module `github.com/dominikbraun/openlune`, requiring Go 1.27.3. The initial scaffold provided CLI routing, the delegating application service, adapter registration, and in-memory contracts. Strict manifest loading and local selection persistence were implemented in increment 1. Increment 2 now implements documentation-backed native rendering and the guarded configuration workflow described in section 16. Provisioning and initialization remain unimplemented. Keep client adapters, capability mapping, mise integration, initialization, and file application as focused internal responsibilities. Centralize native writes without requiring a general transaction or recovery framework.
 
-Agreed architecture foundation (workflow behavior remains unimplemented):
+Agreed architecture foundation:
 
 - An `OpenLune` application service exposes command operations such as plan, apply, and verify, delegating to specialized services. A separate CLI package handles arguments, presentation, and confirmation; the entry point wires dependencies.
 - Client-independent specs are distinct from manifest loading and validation. A `client` package defines client identities; an `adapter` package defines the integration contract, with concrete integrations in separate implementation packages.
 - Adapters compile resolved specs into desired native artifacts and structured disclosures, including exact capability mappings, granted tools, inherited settings, and compatibility limits. Compilation is deterministic and performs no filesystem writes, downloads, or process execution.
+- Each concrete client adapter owns native file formats and frontmatter, output paths, capability mappings, setting validation, discovery locations, compatibility disclosures, and its adapter revision. It implements these decisions through the adapter interface. Shared helpers may provide pure encoding or data operations and must remain free of client identities and native policy. Adding an adapter extends registration and the supported-client catalog without adding client branches to shared rendering or workflow code.
+- Native file layouts use fixed, embedded templates within each client adapter package. Adapters populate typed native data after validation and capability mapping; templates handle layout and safely encode metadata without evaluating source instruction text. Project instructions pass through byte-for-byte while no native wrapper is required. Agent templates are part of increment 2; skill templates follow the skill metadata contract in increment 5. These are implementation templates, not user-configurable templates or a shared format with client branches.
 - Adapters return desired configuration rather than writing native files. Planning compares that configuration with observed targets and ownership; verification inspects managed state; application executes reviewed operations through the centralized guarded writer. Adapter compilation does not itself establish ownership or authorize mutation.
 - Compilation may be composed from finer-grained agent, skill, instruction, and capability-mapping components. Whether capability mapping is a separate adapter-interface method remains open; compilation must report its mapping so planning can display the actual grants. This architecture does not finalize skill specs or expand qualified resource support.
-- Implementation packages start under `internal/`; a public Go API is not required for the CLI foundation. `cmd/openlune` wires the application service and command services. The initial adapter contract is `Definition() Definition` and `Compile(spec.Setup) (Compilation, error)`. The registry requires explicit, unique integration identities and never chooses a default. Both concrete integrations currently advertise no qualified resources or client contexts.
+- Implementation packages start under `internal/`; a public Go API is not required for the CLI foundation. `cmd/openlune` wires the application service and command services. The adapter contract is `Definition() Definition`, `Compile(spec.Setup) (Compilation, error)`, and `AllowsNativePath(string) bool`. Definitions declare repository-relative instruction discovery locations. Planning uses these declarations for overlap detection and validates output paths against the selected adapter. The writer checks paths and observed file contents before replacing files. The registry requires explicit, unique integration identities and never chooses a default. Both concrete integrations still advertise no runtime-qualified resources or client contexts. Their current rendering is documentation-backed and discloses this limitation.
 - Specs and artifacts are in-memory Go contracts, not a manifest or persistence schema. The initial shapes represent instructions, agents, and desired whole files; shared-document edits require a separate structured representation before support is added. Omitted capability lists and model/effort settings remain distinguishable from explicit values without implementing unqualified client behavior. Skill, MCP, and provisioning specs remain deferred to their design and qualification boundaries.
-- The CLI currently accepts plan/apply/verify routing with `--manifest` and `--client`. It uses the working directory supplied by the entry point as the target root; ancestor repository discovery is not implemented. Local client selection and persistence exist internally but are not wired into these unsupported commands. Workflow invocations fail explicitly without mutating configuration. Apply confirmation, saved-plan flags, executable plan bindings, and guarded execution must be implemented together before apply can succeed.
+- The CLI accepts plan/apply/verify with `--manifest` and `--client`, plus `apply --yes` for noninteractive confirmation. It uses the working directory supplied by the entry point as the target root; ancestor repository discovery is not implemented. The CLI persists selection for plan/apply, while verify only reads it. The workflow performs no client execution, provisioning, or initialization.
+
+The internal `cli.Run` entry point takes context, arguments, repository root,
+and application explicitly. Its `Options` groups `Input`, `Output`, `ErrorOutput`,
+and `Interactive` as the caller's communication settings.
 
 The original M0–M4 schedule, mandatory saved-plan workflow, native-only agent profiles, single fixed client, and prohibition on provisioning during apply are superseded. AGENTS.md now links to this brief. The root openlune.yaml is an illustrative template for the new layout, not a complete runnable fixture with source files.
 
 ## 13. Implementation sequence and acceptance gates
 
-Start implementation now in these increments; later product questions do not block earlier slices.
+These increments describe feature slices, not a requirement to finish every operational edge case before moving on. Later product questions do not block earlier slices. Skills may move forward once their small metadata contract is agreed, independently of provisioning hardening.
 
 | Increment | Deliverable | Required evidence |
 | --- | --- | --- |
-| 1. Contract and fixtures | Strict schema for the first slice, complete offline source fixture, local client selection, recorded Copilot CLI and Claude Code compatibility | Unknown fields/versions, duplicate keys, unsafe paths, and invalid declarations fail; no client configuration or external execution during validation |
-| 2. Portable configuration slice | Instructions and reviewer rendering for both clients; plan/apply/verify with ownership, locking, and recovery | Create → verify → no-change plan for both clients; explicit file capability mappings and inherited settings visible; incompatible mappings rejected |
-| 3. Provisioning slice | Verified on-demand mise acquisition, lock resolution, one qualified CodeGraph installation backend, exact managed launch environment | Fresh-machine installation/replay; missing/corrupt artifacts fail safely; different server runtime requirements coexist; launch never installs implicitly |
-| 4. Initialization slice | Initialization receipts, rerun/recovery interface, full apply orchestration | Failed/interrupted initialization prevents new configuration publication; successful unchanged initialization never repeats; ambiguous retries require resolution |
-| 5. Broaden qualified support | Skills, additional capability mappings and package backends, then other explicitly designed features | Each new feature has client/version fixtures and preservation/replay tests before being advertised as supported |
+| 1. Contract and fixtures | Strict schema for the first slice, complete offline source fixture, local client selection, recorded Copilot CLI and Claude Code reference fixtures | Unknown fields/versions, duplicate keys, unsafe paths, and invalid declarations fail; no client configuration or external execution during validation |
+| 2. Portable configuration slice | Instructions and reviewer rendering for both clients; plan/apply/verify with ownership and per-file atomic writes | Create → verify → no-change plan for both clients; explicit file capability mappings and inherited settings visible; incompatible mappings rejected |
+| 3. Provisioning slice | Verified on-demand mise acquisition, minimal lock data, one qualified CodeGraph installation backend, managed launch environment | One fresh installation and repeat apply; corrupt downloads rejected; selected runtime used; launch never installs implicitly |
+| 4. Initialization slice | Initialization receipts, explicit retry behavior, sequential apply orchestration | Failed/interrupted initialization prevents new configuration publication; successful unchanged initialization never repeats; ambiguous retries require resolution |
+| 5. Broaden qualified support | Skills, additional capability mappings and package backends, then other explicitly designed features | Each feature has focused behavior tests and honest documentation of client/runtime evidence |
 
 The initial supported resource subset must reject unimplemented declarations honestly. Do not silently accept the full README example before provisioning and initialization exist. Keep that example as the intended product workflow and provide a separate runnable offline fixture from the first increment.
 
 Cross-cutting acceptance criteria:
 
-- Unmanaged collisions and local edits block replacement, including identical unowned bytes and modifications to shared documents.
+- Unmanaged collisions and local edits block replacement, including identical unowned bytes.
 - Removed resources retain their artifacts and ownership records; no automatic deletion.
-- Unchanged inputs converge: no package reinstall, initialization rerun, or native rewrite on subsequent apply.
-- Saved-plan changes to any bound input, tampering, and target races are rejected before execution; target state is checked again after external commands.
-- Invalid checksums, interrupted extraction, unsafe archive paths, and concurrent installation never publish a partial usable installation.
-- Inject failures at native-write, journal, and ownership-state boundaries. Recovery restores only artifacts that still match the interrupted transaction's writes; intervening user edits are preserved.
-- Configuration recovery does not claim rollback of initialization side effects. Partial execution has a clear, durable report.
-- Fake homes and temporary repositories isolate all tests from contributor settings. Ordinary tests need no paid model calls; real download/client tests are explicit integration checks.
-- A qualified fresh-machine replay using the same committed inputs and selected client produces equivalent managed configuration and a subsequent no-change plan. Runtime identities and any partial locking limits are reported.
+- Unchanged inputs produce no native rewrites, package reinstalls, or initialization reruns.
+- Confirmation refusal and detected changes during review stop before native writes.
+- Configuration files are replaced individually; failures can leave partial application and require manual repair. Tests cover that limitation rather than automatic rollback.
+- Future downloads verify integrity before use. Backend-specific installation and retry behavior needs focused tests, without an exhaustive crash-consistency framework.
+- Temporary repositories and fake homes isolate tests from contributor settings. Network/client checks are explicit integration work; ordinary tests need no paid model calls.
+- Record actual runtime evidence before claiming runtime-qualified support. Do not make exhaustive platform qualification a prerequisite for broader implementation.
 
 ## 14. Decisions needed at each implementation boundary
 
-Increment 1 decisions and evidence are recorded in section 15. Compatibility fixtures are version-attributed offline references, not runtime qualification. Before increment 2 advertises client support, qualify the exact client versions, hosts, and execution contexts, including full tool footprints, inherited settings, and explicit empty capabilities.
+Increment 1 decisions and evidence are recorded in section 15. Compatibility fixtures are version-attributed offline references, not runtime qualification. Before advertising runtime-qualified client support, exercise the generated instructions and reviewer in the actual clients and record versions and context. Documentation-backed rendering can ship with its limitations stated. Unsupported requests may remain rejected; an exhaustive host/context/tool matrix is not an increment 2 prerequisite.
 
-Before provisioning, specify mise version/platform digests, backend options, prerequisite selection, lock serialization, resolver preparation effects, and the managed launcher. Test external executable resolution separately from managed packages. Before initialization, settle receipt validation and explicit retry/recovery commands.
+Before provisioning, settle the smallest mise/backend/lock/launcher contract needed for one working installation. Before initialization, settle successful receipt recording and explicit retries after failure. Avoid speculative machinery for additional backends and generic recovery.
 
 Later design work, which does not block the initial slices:
 
@@ -382,10 +412,11 @@ Useful official evidence consulted during the discussion; recheck and pin fixtur
 
 ### Manifest schema and resolution
 
-The initial loader supports only project instructions and agents. It uses
-`go.yaml.in/yaml/v3` v3.0.5 and accepts exactly one YAML mapping document with
-required string `version: "0.1"`. A numeric `0.1` is invalid. At least one project
-instruction or agent resource is required; an empty agents map alone is invalid.
+The loader supports only project instructions and agents. As simplified on
+2026-11-11, it decodes typed declarations with `go.yaml.in/yaml/v3` v3.0.5 and
+`KnownFields(true)`. Exactly one YAML document and format version `0.1` are
+required. The library's scalar conversion accepts quoted or unquoted `0.1`.
+At least one instruction or agent is required; an empty agents map alone is invalid.
 
 | Field | Contract |
 | --- | --- |
@@ -408,29 +439,41 @@ preserved verbatim after a nonblank check. Source paths are normalized as below.
 Absent capabilities remain nil; explicit `[]` remains a non-nil empty slice.
 Client capabilities replace rather than append to shared capabilities; omission
 keeps the shared value. Model and effort are exclusively client-specific:
-direct agent-level fields are rejected with relocation guidance. Missing settings
+direct agent-level fields are unknown fields and are rejected by the YAML decoder. Missing settings
 resolve to nil pointers and inherit from the selected client/session. Another
 client's settings never supply defaults. Model/effort strings are structurally
-validated, not checked against accounts, models, or client releases yet. A future
-compiler must honor or reject explicit requirements before any native mutation.
+validated by the loader, without checking accounts, models, or client releases.
+Adapters preserve supported explicit settings in native configuration or reject
+unsupported values before any native mutation. Section 16 records current rendering.
 
-Unknown fields at every object level, unsupported format versions, duplicate
-mapping keys, incorrect scalar/container types, non-string keys, explicit nulls,
-anchors, aliases, merge keys, and custom tags are errors. Null is never a reset
-or an alias for omission. Unimplemented declarations, including skills, MCP,
-provisioning, automations, scoped instructions, and `nativeTools`, are rejected
-even when empty. Both clients' settings are validated during loading, including
-the unselected client's settings. YAML diagnostics include the manifest path,
-field path, and available line/column; source failures include the field and path.
+Unknown fields and duplicate mapping keys are rejected by the YAML decoder.
+Unsupported versions, blank required values, invalid resource/native names,
+unsafe paths, duplicate native names, and unsupported or duplicate capabilities
+are checked after decoding. Unimplemented declarations, including skills, MCP,
+provisioning, automations, scoped instructions, and `nativeTools`, remain unknown
+fields even when empty. Both clients' settings are validated during loading.
+
+Ordinary YAML behavior replaces custom syntax restrictions: anchors, aliases,
+merge keys, and scalar tags are handled by the library; scalar values may be
+converted to strings. Null optional fields behave like omission, including
+`capabilities: null`; explicit `capabilities: []` remains distinct and requests
+no optional tools. A null required field fails the corresponding nonblank check.
+No custom tags or source contents are executed. A mistyped optional null can
+therefore inherit defaults; users wanting no optional tools must use `[]` (which
+current adapters reject until supported), not null.
+
+Decode diagnostics include the manifest path and the library's available line
+and field/type information. Product validation errors identify the semantic field;
+source errors also identify the path. Detailed custom YAML columns and full
+nested paths for decode errors are no longer promised.
 
 `manifest.FileLoader.Load` takes an explicit repository root and an optional
 manifest path, and returns no partial manifest on error. `manifest.Manifest`
 contains validated declarations, loaded sources, and all client-specific settings.
 `Manifest.Resolve`
 requires a known client and returns an independent `spec.Setup`, including copies
-of source bytes, capability lists, and optional setting values. Raw manifest
-bytes and normalized source paths/bytes are retained for future stale-input
-binding. Loading itself does not require or remember a client choice.
+of source bytes, capability lists, and optional setting values. Normalized source paths and source bytes are retained for compilation; raw
+manifest bytes do not participate in approval or persistence. Loading itself does not require or remember a client choice.
 
 ### Discovery, sources, and containment
 
@@ -443,8 +486,7 @@ not merely the repository root. Source files need no particular filename suffix.
 Reject absolute paths, any `..` component (even if cleaning would remain inside),
 backslashes, colon/drive syntax, initial tilde syntax, NUL bytes, and paths cleaning
 to `.`. Normalize `.` components and repeated separators using slash paths.
-Use `os.Root` for repository and pinned manifest-directory access: containment
-must apply during opens, not only an earlier string or symlink check. Relative
+Use `os.Root` for repository and manifest-directory access to confine file opens. Relative
 symlinks within the relevant root are allowed; absolute links, escapes, dangling
 links, and loops are rejected. The manifest file itself cannot be a symlink.
 A manifest-directory symlink is permitted only when it remains inside the supplied
@@ -472,7 +514,7 @@ commands, templates, environment substitutions, and URLs are never evaluated.
 
 Containment constrains path traversal; it is not a sandbox against hard links,
 mounts, or an administrator moving directories. Loading is not an atomic snapshot
-of all repository inputs; increment 2 must bind and revalidate observed inputs.
+of all repository inputs; apply recomputes its plan once after confirmation.
 This implementation is tested on macOS arm64. Other hosts and client execution
 contexts are not runtime-qualified by the offline fixtures.
 
@@ -492,31 +534,28 @@ prompt cancellation are returned. Saved choices are reused without writes.
 {"version":1,"client":"copilot-cli"}
 ```
 
-Require exactly the integer version and known string client fields, rejecting
-unknown/duplicate keys, malformed JSON, missing fields, and trailing values.
-Missing state means no choice; malformed state is an error. A valid explicit
-selection bypasses reading the saved choice and may replace corrupt selection
-JSON, but cannot bypass unsafe filesystem paths. It never grants ownership.
+Require version 1 and a known client. Missing state means no choice; malformed
+or unsupported state is an error. An explicit selection may replace malformed
+JSON but cannot bypass unsafe paths or confer native-file ownership. Local JSON
+uses the standard decoder with unknown-field and trailing-value checks; it is
+not an executable review format.
 
-New state directories/files use 0700/0600 permissions. Existing directory
-permissions are preserved. Symlinked state directories/files and non-regular
-state files are rejected. Files are published by syncing a private temporary
-file and atomically renaming it in the pinned local state directory. Equivalent
-valid saved choices are not rewritten. Concurrent publications use the last
-successful rename; a detected replacement during an observed read may fail and
-require retry. This is contributor preference storage, not apply locking or a
-configuration recovery journal; no power-loss durability guarantee is made.
+Selection reuses the same small repository file writer as configuration. New
+state directories/files use 0700/0600; unchanged valid choices are not rewritten.
+Symlinks and non-regular files are rejected. Concurrent choice writes can fail
+and be retried. No directory/inode replacement or power-loss guarantee is made.
 
-The resolver/store are not wired into `plan`, `apply`, or `verify` until those
-workflows exist. Those commands remain unsupported without state/configuration
-writes, as do both adapter compilers. No new CLI command is introduced.
+At the increment 1 boundary, the resolver/store were not wired into workflow
+commands and the commands/compilers returned unsupported errors. Section 16
+records their subsequent implementation. No validation command was introduced.
 
 ### Offline evidence and the next boundary
 
 `examples/offline` contains a complete default manifest, project instructions,
 reviewer instructions, an instructions-only variant, and client-setting examples.
 It can be loaded/resolved through the internal API without installed clients or
-network access; it is not an executable plan/apply example yet.
+network access. At the increment 1 boundary it was not executable; section 16
+now records the offline plan/apply workflow and its qualification limitations.
 
 `internal/adapter/testdata/compatibility` records reference fixtures attributed to
 [Copilot CLI 1.0.107](https://github.com/github/copilot-cli/releases/tag/v1.0.107)
@@ -528,7 +567,105 @@ checked offline, and runtime-unqualified. Live documentation may describe newer
 behavior than the attributed release. No client binary/model call was used to
 qualify them, and no qualified adapter support is advertised.
 
-Increment 2 must qualify both renderers and the instructions/reviewer → plan →
-confirmed apply → verify → no-change plan slice, with ownership, containment,
-locking, stale-input checks, and recovery. Provisioning follows that working
+Increment 2 exercises both renderers and the instructions/reviewer → plan →
+confirmed apply → verify → no-change plan slice, with ownership, path checks,
+a basic lock, and a fresh-plan comparison after confirmation. Provisioning follows that working
 configuration slice; initialization follows provisioning.
+
+
+## 16. Increment 2 configuration implementation (simplified 2026-11-11)
+
+### Scope
+
+Both adapters render project instructions and native agent profiles with
+deterministic ordering and byte-preserving prompt bodies. Copilot writes
+`.github/copilot-instructions.md` and `.github/agents/<name>.agent.md`; Claude
+writes `CLAUDE.md` and `.claude/agents/<name>.md`. Embedded templates lay out
+profiles; metadata is safely quoted. Shared JSON document edits, skills, MCP
+provisioning, and initialization remain unimplemented.
+
+Claude renders explicit native model identifiers and effort (`low`, `medium`,
+`high`, `xhigh`, `max`), preserving values and omission. Copilot rejects explicit
+model/effort. Omitted capabilities inherit defaults; explicit empty capabilities
+are rejected. Copilot's combined search tool requires both `files.find` and
+`files.search`; Claude maps read/find/search separately. These are native tool
+mappings, not a sandbox or universal permission policy.
+
+Rendering remains documentation-backed and runtime-unqualified. No exact-version
+client/model session has established discovery or effective tools/settings.
+`verify` checks managed file consistency, not actual client behavior. Real client
+smoke checks are the next evidence priority; an exhaustive qualification matrix
+is not required before proceeding with other feature work.
+
+### Workflow and ownership
+
+```sh
+openlune plan --client claude-code
+openlune apply --yes
+openlune verify
+openlune plan                         # No configuration changes
+```
+
+Use separate clean repositories for each client. Plan/apply save explicit or
+interactive client choices; verify only reads selection. Interactive apply shows
+the current plan and asks for confirmation; noninteractive apply requires `--yes`.
+Refusal or EOF does not publish native files. Selection may have been saved.
+Plans show native content changes, tool mappings, inherited/configured settings,
+retained resources, and known limitations. Preview text escapes terminal controls;
+generated files retain the original source bytes.
+
+Apply computes the plan again after confirmation. A changed result requires
+another apply. No process lock is acquired or created. Run one apply at a time
+per checkout; concurrent applies can conflict or leave inconsistent configuration
+and ownership requiring manual repair. Per-file checks may catch conflicts but
+do not serialize writers. Existing lock files from earlier development versions
+are ignored. Removing the platform-specific lock does not establish runtime
+qualification on additional hosts. No persisted executable plans, automatic
+recovery command, or transaction journal are produced.
+
+`.openlune/ownership.json` version 1 records the client and each whole-file resource
+identity, path, and content hash. Permission bits are not ownership metadata or
+configuration drift. Older permission fields are ignored by normal JSON decoding. Unowned files (even identical
+ones), changed/missing owned files, renamed IDs at owned paths, malformed state,
+and different-client ownership block application. Removed resources and their
+ownership remain. Unchanged apply rewrites neither native files nor ownership.
+Known instruction overlap between registered clients is diagnosed; comprehensive
+client discovery isolation is not promised. Commit manifest/source inputs rather
+than generated outputs: a fresh clone cannot adopt those outputs automatically.
+
+The file writer uses repository-relative paths through `os.Root`, rejects existing
+symlink components and non-regular destinations, checks the observed target, and
+publishes a sibling temporary file atomically. New private state is 0700/0600;
+new native files are 0644 and updates preserve the destination
+permissions observed by the writer. A chmod does not invalidate planning,
+verification, or review. Temporary
+files are cleaned on ordinary errors but can remain after abrupt termination.
+No filesystem sync or power-loss durability guarantee is made. Path checks do
+not defend against hostile concurrent directory replacement, hard links, or mounts.
+
+### Accepted failure behavior
+
+Native files are written sequentially and ownership is published last. Apply is
+not atomic across files. A failure or interruption can leave some files changed
+with old or missing ownership. The error reports completed writes where possible;
+there is no automatic rollback, retry, adoption, or repair. Later ownership and
+collision checks usually stop further changes, but there is no durable completion
+log after process death.
+
+To repair, inspect the outputs against the manifest and previous configuration.
+Restore modified owned files to their previous content, or relocate newly
+created unowned outputs, then replan. Preserve any user edits. Do not delete
+ownership state to bypass conflicts. Backups and version control are the user's
+responsibility. Legacy `transaction.json` files from the earlier implementation
+block application with a manual-resolution diagnostic; they are never replayed.
+
+### Evidence
+
+Focused offline tests cover both clients' create → verify → no-change flow,
+updates, settings/mappings, confirmation, changes during review, ownership and
+unmanaged collisions, retained resources, path rejection,
+permission changes without drift, typed YAML decoding and ordinary YAML syntax,
+and partial-write failure with manual repair. No fault-injection checkpoints,
+inode publication evidence, saved-plan tampering tests, or rollback machinery
+remain. Client runtime qualification and all provisioning/initialization work
+remain outstanding.

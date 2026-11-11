@@ -1,0 +1,7 @@
+---
+name: {{json .Name}}
+description: {{json .Description}}
+{{if not .InheritTools}}tools: {{json .Tools}}
+{{end}}---
+
+{{.Instructions -}}

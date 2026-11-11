@@ -17,7 +17,7 @@ Distinguish settled decisions from proposals and open questions. Keep implementa
 
 ## Go code style
 
-- Use blank lines within functions to separate logical steps and control structures from surrounding variable definitions and function calls. Keep closely related statements grouped together.
+- Use blank lines within functions to separate logical steps and control structures from surrounding variable definitions and function calls. Keep closely related statements grouped together. Exception: an error check such as `if err != nil` should follow the operation it checks directly, without an intervening blank line. Apply this to named error variables and checks combined with other conditions as well.
 - Put each field assignment in a struct literal with multiple named fields on its own line, including nested literals and test fixtures. Keep single-field literals compact where readable.
 - Follow the existing variable naming style: use clear, descriptive names of moderate length, such as `repositoryRoot`, `manifestPath`, and `clientID`. Short conventional names such as `ctx`, `err`, and loop variables are appropriate when their meaning is clear from the immediate context.
 - Apply these conventions to production code and tests, and run `gofmt` after Go changes.

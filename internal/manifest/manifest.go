@@ -27,20 +27,21 @@ type Request struct {
 }
 
 // Manifest contains validated declarations and loaded instruction sources,
-// including settings for all declared clients. Path is repository-relative;
-// Content preserves the original YAML bytes for future stale-input checks.
+// including settings for all declared clients. Path is repository-relative.
 // Resolve produces a selected client's spec with independent mutable data.
 type Manifest struct {
-	Path    string
-	Content []byte
-	setup   spec.Setup
-	clients map[string]map[client.ID]agentSettings
+	Path string
+	// DependencyLockPresent observes openlune.lock in the pinned manifest
+	// directory, including any symlink entry, without interpreting its contents.
+	DependencyLockPresent bool
+	setup                 spec.Setup
+	clients               map[string]map[client.ID]agentSettings
 }
 
 type agentSettings struct {
-	Capabilities []spec.Capability
-	Model        *string
-	Effort       *string
+	Capabilities []spec.Capability `yaml:"capabilities"`
+	Model        *string           `yaml:"model"`
+	Effort       *string           `yaml:"effort"`
 }
 
 type Loader interface {
@@ -69,13 +70,11 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	}
 
 	manifestPath, err := relativePath(manifestPath)
-
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest path %q: %w", req.Path, err)
 	}
 
 	repository, err := os.OpenRoot(req.RepositoryRoot)
-
 	if err != nil {
 		return Manifest{}, fmt.Errorf("open repository %q: %w", req.RepositoryRoot, err)
 	}
@@ -84,7 +83,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	// Pin the directory rather than checking a path and later reading it
 	// through an unrestricted filesystem operation.
 	directory, err := repository.OpenRoot(path.Dir(manifestPath))
-
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: open directory: %w", manifestPath, err)
 	}
@@ -92,7 +90,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 
 	manifestName := path.Base(manifestPath)
 	info, err := directory.Lstat(manifestName)
-
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
 	}
@@ -102,16 +99,21 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	}
 
 	content, err := readRegular(directory, manifestName)
-
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
 	}
 
-	document, err := (decoder{path: manifestPath}).decode(content)
-
+	document, err := decode(content, manifestPath)
 	if err != nil {
-		return Manifest{}, err
+		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
 	}
+
+	_, err = directory.Lstat("openlune.lock")
+	if err != nil && !os.IsNotExist(err) {
+		return Manifest{}, fmt.Errorf("manifest %q: inspect openlune.lock: %w", manifestPath, err)
+	}
+
+	document.DependencyLockPresent = err == nil
 
 	loadSource := func(source *spec.Source, field string) error {
 		if err := ctx.Err(); err != nil {
@@ -119,7 +121,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		}
 
 		content, err := readRegular(directory, source.Path)
-
 		if err != nil {
 			return fmt.Errorf("manifest %q: %s (%q): %w", manifestPath, field, source.Path, err)
 		}
@@ -259,7 +260,6 @@ func relativePath(value string) (string, error) {
 
 func readRegular(root *os.Root, name string) ([]byte, error) {
 	info, err := root.Stat(name)
-
 	if err != nil {
 		return nil, err
 	}
@@ -269,14 +269,12 @@ func readRegular(root *os.Root, name string) ([]byte, error) {
 	}
 
 	file, err := root.Open(name)
-
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 
 	info, err = file.Stat()
-
 	if err != nil {
 		return nil, err
 	}

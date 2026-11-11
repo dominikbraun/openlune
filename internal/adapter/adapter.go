@@ -9,9 +9,8 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// Identity identifies the integration and adapter revision. The placeholder
-// "development" revision must be replaced with a reproducible adapter identity
-// before saved or executable plans are supported.
+// Identity identifies the integration and adapter revision. The revision describes
+// the current native rendering behavior.
 type Identity struct {
 	Client         client.ID
 	AdapterVersion string
@@ -31,6 +30,9 @@ type Definition struct {
 	Identity           Identity
 	SupportedResources []spec.ResourceKind
 	Compatibility      []Compatibility
+	// InstructionPaths lists repository-wide instruction discovery locations,
+	// including supported aliases. Other adapters' paths are checked for overlap.
+	InstructionPaths []string
 }
 
 // Tool describes the full capabilities of a native tool. Mapping must evaluate
@@ -47,13 +49,15 @@ type CapabilityMapping struct {
 	Disclosures []string
 }
 
-// Setting makes client/session inheritance visible to the reviewer.
+// Setting makes client/session inheritance visible to the reviewer. Inherited
+// means the native field is omitted. Explicit values, including native inheritance
+// selectors such as Claude's "inherit", are preserved in Value.
 type Setting struct {
 	Value     string
 	Inherited bool
 }
 
-type AgentReport struct {
+type AgentCompilation struct {
 	Capabilities CapabilityMapping
 	Model        Setting
 	Effort       Setting
@@ -64,14 +68,17 @@ type AgentReport struct {
 type Compilation struct {
 	Identity    Identity
 	Files       []artifact.File
-	Agents      map[string]AgentReport
+	Agents      map[string]AgentCompilation
 	Disclosures []string
 }
 
 // Adapter compiles validated, already-loaded specs deterministically. Unknown
 // or unsupported requirements must return an error, never a weaker setup.
 // Inputs are read-only; returned values must not alias mutable input data.
+// Definitions return independent slices that callers may inspect or modify.
 type Adapter interface {
 	Definition() Definition
 	Compile(spec.Setup) (Compilation, error)
+	// AllowsNativePath defines the whole-file output boundary for planning. Permission to write still requires centralized ownership checks.
+	AllowsNativePath(string) bool
 }

@@ -35,15 +35,8 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 	for _, name := range []string{"manifest.yaml", "instructions-only.yaml", "client-settings.yaml"} {
 		t.Run(name, func(t *testing.T) {
 			document := load(t, root, "openlune/"+name)
-			original, err := os.ReadFile(filepath.Join(root, "openlune", name))
-
-			if err != nil || string(document.Content) != string(original) {
-				t.Fatalf("manifest bytes changed: %v", err)
-			}
-
 			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
 				setup, err := document.Resolve(id)
-
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -100,7 +93,6 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 
 				setup.Agents["reviewer"] = spec.Agent{}
 				fresh, err := document.Resolve(id)
-
 				if err != nil || fresh.Agents["reviewer"].Name != "reviewer" || fresh.Instructions.Source.Content[0] == '!' || fresh.Agents["reviewer"].Instructions.Content[0] == '!' {
 					t.Fatalf("resolution aliases mutable data: %#v, %v", fresh, err)
 				}
@@ -137,7 +129,6 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 	write(t, root, "config/text/guide.txt", "Literal @outside.md and $(touch marker) are not evaluated.\n")
 	document = load(t, root, "./config//custom.yaml")
 	setup, err := document.Resolve(client.ClaudeCode)
-
 	if err != nil || document.Path != "config/custom.yaml" || setup.Instructions.Source.Path != "text/guide.txt" {
 		t.Fatalf("custom discovery: %#v, %v", document, err)
 	}
@@ -186,15 +177,11 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: "[]",
-			want:    "expected a mapping",
+			want:    "cannot unmarshal",
 		},
 		{
 			content: "{}",
 			want:    "version",
-		},
-		{
-			content: "version: 0.1\n",
-			want:    "nonblank string",
 		},
 		{
 			content: "version: \"0.2\"\n",
@@ -214,7 +201,7 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: minimal + "version: \"0.1\"\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: minimal + "unexpected: {}\n",
@@ -237,12 +224,8 @@ func TestStrictSchema(t *testing.T) {
 			want:    "automations",
 		},
 		{
-			content: "version: \"0.1\"\ninstructions: null\n",
-			want:    "explicit null",
-		},
-		{
 			content: "version: \"0.1\"\ninstructions: []\n",
-			want:    "instructions",
+			want:    "cannot unmarshal",
 		},
 		{
 			content: "version: \"0.1\"\ninstructions: {}\n",
@@ -250,11 +233,11 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: minimal + "  scoped: {}\n",
-			want:    "instructions.scoped",
+			want:    "field scoped",
 		},
 		{
 			content: minimal + "  source: other.md\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: strings.ReplaceAll(minimal, "instructions.md", "123"),
@@ -265,32 +248,20 @@ func TestStrictSchema(t *testing.T) {
 			want:    "instructions.source",
 		},
 		{
-			content: strings.ReplaceAll(minimal, "instructions.md", "!command value"),
-			want:    "unsupported YAML tag",
-		},
-		{
-			content: strings.ReplaceAll(minimal, "instructions.md", "&source instructions.md"),
-			want:    "anchors",
-		},
-		{
 			content: minimal + "  other: *missing\n",
 			want:    "YAML",
 		},
 		{
-			content: minimal + "  <<: {source: instructions.md}\n",
-			want:    "merge",
-		},
-		{
 			content: minimal + "  ? [complex, key]\n  : value\n",
-			want:    "mapping keys",
+			want:    "cannot unmarshal",
 		},
 		{
 			content: reviewer + "    model: sonnet\n",
-			want:    "clients.<client>.model",
+			want:    "field model",
 		},
 		{
 			content: reviewer + "    effort: high\n",
-			want:    "clients.<client>.effort",
+			want:    "field effort",
 		},
 		{
 			content: reviewer + "    nativeTools: [LSP]\n",
@@ -310,11 +281,11 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: reviewer + "    name: renamed-reviewer\n    name: another\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: reviewer + "    description: Again\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: strings.ReplaceAll(reviewer, "    description: Review changes.\n", ""),
@@ -330,7 +301,7 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: reviewer + "    capabilities: files.read\n",
-			want:    "expected a list",
+			want:    "cannot unmarshal",
 		},
 		{
 			content: reviewer + "    capabilities: [files.read, files.read]\n",
@@ -345,12 +316,8 @@ func TestStrictSchema(t *testing.T) {
 			want:    "capabilities[0]",
 		},
 		{
-			content: reviewer + "    capabilities: null\n",
-			want:    "explicit null",
-		},
-		{
 			content: reviewer + "    clients: []\n",
-			want:    "expected a mapping",
+			want:    "cannot unmarshal",
 		},
 		{
 			content: reviewer + "    clients:\n      unknown: {}\n",
@@ -359,10 +326,6 @@ func TestStrictSchema(t *testing.T) {
 		{
 			content: reviewer + "    clients:\n      claude-code:\n        nativeTools: [LSP]\n",
 			want:    "nativeTools",
-		},
-		{
-			content: reviewer + "    clients:\n      claude-code:\n        model: 123\n",
-			want:    "clients.claude-code.model",
 		},
 		{
 			content: reviewer + "    clients:\n      claude-code:\n        effort: \"\"\n",
@@ -374,15 +337,15 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: reviewer + "    clients:\n      claude-code:\n        model: sonnet\n        model: opus\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: reviewer + "    clients:\n      claude-code: {}\n      claude-code: {}\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: reviewer + "  reviewer: {}\n",
-			want:    "duplicate key",
+			want:    "already defined",
 		},
 		{
 			content: reviewer + "  another:\n    name: reviewer\n    description: Another.\n    instructions: agents/reviewer.md\n",
@@ -419,7 +382,6 @@ func TestClientSettingsResolvePerField(t *testing.T) {
 
 	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
 		setup, err := document.Resolve(id)
-
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -450,7 +412,6 @@ func TestInstructionFrontmatterDependsOnResource(t *testing.T) {
 			write(t, root, "openlune/instructions.md", content)
 			loadedManifest := load(t, root, "")
 			setup, err := loadedManifest.Resolve(client.ClaudeCode)
-
 			if err != nil || string(setup.Instructions.Source.Content) != content {
 				t.Fatalf("project instruction text was rejected or changed: %v", err)
 			}
@@ -474,7 +435,6 @@ func TestInstructionFrontmatterDependsOnResource(t *testing.T) {
 	write(t, root, "openlune/agents/reviewer.md", content)
 	loadedManifest := load(t, root, "")
 	setup, err := loadedManifest.Resolve(client.ClaudeCode)
-
 	if err != nil || string(setup.Agents["reviewer"].Instructions.Content) != content {
 		t.Fatalf("ordinary Markdown separator was rejected or changed: %v", err)
 	}
@@ -484,7 +444,7 @@ func TestDiagnosticLocations(t *testing.T) {
 	root := repository(t, reviewer+"    model: sonnet\n")
 	_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 
-	for _, part := range []string{manifest.DefaultPath, "agents.reviewer.model", "line 6, column 5", "clients.<client>.model"} {
+	for _, part := range []string{manifest.DefaultPath, "line 6", "field model"} {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Fatalf("diagnostic missing %q: %v", part, err)
 		}
@@ -561,7 +521,6 @@ func TestFilesystemContainment(t *testing.T) {
 				source = "link/secret.md"
 			case "relative-outside-directory":
 				relative, err := filepath.Rel(filepath.Join(root, "openlune"), outside)
-
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -643,7 +602,6 @@ func load(t *testing.T, root, manifestPath string) manifest.Manifest {
 		RepositoryRoot: root,
 		Path:           manifestPath,
 	})
-
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -675,7 +633,6 @@ func link(t *testing.T, target, name string) {
 func assertSource(t *testing.T, root string, source spec.Source) {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(root, "openlune", source.Path))
-
 	if err != nil || string(content) != string(source.Content) {
 		t.Fatalf("source %q bytes changed: %v", source.Path, err)
 	}
@@ -690,7 +647,6 @@ func snapshot(t *testing.T, root string) map[string]string {
 		}
 
 		relative, err := filepath.Rel(root, name)
-
 		if err != nil {
 			return err
 		}
@@ -713,10 +669,64 @@ func snapshot(t *testing.T, root string) map[string]string {
 
 		return err
 	})
-
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return files
+}
+
+func TestStandardYAMLBehavior(t *testing.T) {
+	for name, content := range map[string]string{
+		"unquoted version": strings.Replace(minimal, `"0.1"`, `0.1`, 1),
+		"anchor":           strings.Replace(minimal, "source: instructions.md", "source: &source instructions.md", 1),
+		"alias":            minimal + "agents:\n  reviewer:\n    description: Review changes.\n    instructions: instructions.md\n    capabilities: &tools [files.read]\n    clients:\n      claude-code:\n        capabilities: *tools\n",
+		"merge":            "version: \"0.1\"\ninstructions:\n  <<: {source: instructions.md}\n",
+		"scalar tag":       strings.Replace(minimal, "source: instructions.md", "source: !text instructions.md", 1),
+		"null optional":    reviewer + "    name: null\n    capabilities: null\n    clients:\n      claude-code:\n        capabilities: null\n        model: null\n        effort: null\ninstructions: null\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			load(t, repository(t, content), "")
+		})
+	}
+}
+
+func TestYAMLScalarConversionAndEmptyOverrides(t *testing.T) {
+	root := repository(t, `version: 0.1
+agents:
+  reviewer:
+    description: 123
+    instructions: 456
+    capabilities: [files.read]
+    clients:
+      claude-code:
+        capabilities: []
+        model: 789
+        effort: null
+`)
+	write(t, root, "openlune/456", "Review these changes.\n")
+	document := load(t, root, "")
+	claude, err := document.Resolve(client.ClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	agent := claude.Agents["reviewer"]
+
+	if agent.Description != "123" || agent.Instructions.Path != "456" || agent.Model == nil || *agent.Model != "789" || agent.Effort != nil {
+		t.Fatalf("standard scalar conversion was lost: %+v", agent)
+	}
+
+	if agent.Capabilities == nil || len(agent.Capabilities) != 0 {
+		t.Fatal("empty client capabilities did not replace the shared list")
+	}
+
+	copilot, err := document.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(copilot.Agents["reviewer"].Capabilities, []spec.Capability{"files.read"}) {
+		t.Fatal("omitted client capabilities did not preserve the shared list")
+	}
 }

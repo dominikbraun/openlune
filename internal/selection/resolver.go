@@ -1,5 +1,6 @@
 // Package selection resolves contributor choice separately from manifest
-// loading and pure planning. It is not wired into unsupported workflows yet.
+// loading and pure planning. The CLI invokes it before plan/apply; verification
+// reads an existing choice without persisting one.
 package selection
 
 import (
@@ -39,7 +40,6 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (client.ID, error) {
 
 	if id == "" {
 		saved, err := r.Store.LoadClient(ctx, req.RepositoryRoot)
-
 		if err != nil {
 			return "", fmt.Errorf("resolve saved client: %w", err)
 		}
@@ -61,7 +61,6 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (client.ID, error) {
 		}
 
 		id, err = r.Prompt(ctx, []client.ID{client.CopilotCLI, client.ClaudeCode})
-
 		if err != nil {
 			return "", fmt.Errorf("select client: %w", err)
 		}

@@ -94,7 +94,7 @@ will discover or execute them as intended.
 | 3a. Managed mise acquisition | Implemented for mise 2026.11.6 on macOS arm64; explicit apply can acquire it. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
 | 3b. Locked installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
-| 4. Initialization | In progress: [4a](#increment-4-milestones) contract and attempt matching implemented. Execution (4b) and apply integration (4c) remain planned. The loader still rejects initialization. |
+| 4. Initialization | In progress: [4a–4b](#increment-4-milestones) contracts, attempt matching and internal execution implemented. Apply integration (4c) remains planned. The loader still rejects initialization. |
 | 5. Broader support | Planned: skills, capabilities, backends and hosts, each with focused tests and honest runtime evidence. |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
@@ -106,8 +106,9 @@ does not need to wait for tests of every platform and client combination.
 The current loader accepts stdio MCP servers with optional ordered mise tool
 requirements. Plan and verify stay offline. Explicit apply may execute package or
 backend code. The client launches servers through saved local OpenLune state.
-Skills, initialization, automations, scoped instructions, agent MCP access and
-native-tool additions remain unimplemented and are rejected by the loader.
+Initialization has an internal executor but no manifest or apply support yet.
+Skills, initialization declarations, automations, scoped instructions, agent MCP
+access and native-tool additions are rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
 or JSON entry once and records which clients use it. Client-specific outputs stay
@@ -131,14 +132,14 @@ permissions. See the architecture for the settled schema and workflow contracts.
 ## Increment 4 milestones
 
 Treat increment 4 as one milestone with three ordered subtasks. Each subtask
-should produce a reviewable commit. Subtask 4a is implemented; 4b and 4c remain
+should produce a reviewable commit. Subtasks 4a and 4b are implemented; 4c remains
 planned. Technical contracts belong in
-[Initialization](ARCHITECTURE.md#initialization--contract-settled-execution-planned).
+[Initialization](ARCHITECTURE.md#initialization--execution-current-apply-planned).
 
 | Subtask | Scope | Completion gate |
 | --- | --- | --- |
-| 4a. Initialization contract and attempts | Implemented: literal command/args/env contract, versioned per-server attempts and input matching independent of client selection. Explicit per-server retry/rerun decisions are settled; CLI flags are deferred to 4c. | Architecture records schema, environment, attempt and CLI contracts. Offline tests distinguish fresh work, unchanged success, changed inputs and failed/interrupted attempts, and validate retry/rerun decisions. No initializer runs or attempt files are written. |
-| 4b. Execution and failure handling | Execute the reviewed initializer in the selected environment from the repository root. Save success atomically and require explicit retries after failure or interruption. | Execution tests cover literal commands/arguments, environment, failure, cancellation and attempt publication. Errors identify completed effects and any manual cleanup needed. |
+| 4a. Initialization contract and attempts | Implemented: literal command/args/env contract, versioned per-server attempts and input matching independent of client selection. Explicit per-server retry/rerun decisions are settled; CLI flags are deferred to 4c. | Architecture records schema, environment, attempt and CLI contracts. Offline tests distinguish fresh work, unchanged success, changed inputs and failed/interrupted attempts, and validate retry/rerun decisions. Matching and encoding run no commands and write no files. |
+| 4b. Execution and failure handling | Implemented internally: execute a supplied reviewed command in its selected environment from the repository root. Save attempts atomically and require explicit retries after failure or interruption. | Fixture execution tests cover literal arguments, complete environment, EOF input, output streams, failure, cancellation, reuse and attempt-publication failure. Errors identify completed execution, possible remaining effects and manual cleanup. No manifest or apply integration, managed initializer lookup or real initializer qualification yet. |
 | 4c. Apply integration and qualification | Connect initialization after installation and before configuration publication. Review its effects before execution and reuse successful attempts across clients. | End-to-end tests cover fresh initialization, unchanged reuse, changed inputs with explicit rerun, failure with explicit retry, cancellation and applying a second client. Record a real initializer smoke check. |
 
 Increment 4 is complete when a real initializer succeeds once, an unchanged apply
@@ -150,11 +151,12 @@ Keep initialization focused on execution and local attempts. Automatic repair,
 rollback and general process supervision remain deferred. Package installation
 and initializer effects can remain after a failed apply.
 
-Successful unchanged initialization will be reused across clients. Changed inputs
-after success need an explicit per-server rerun; failed or interrupted attempts
-need an explicit retry, possibly after manual cleanup. Ordinary apply approval
-does not replace these choices. Contributors may also explicitly rerun an unchanged
-success after repository changes. These execution behaviors remain planned.
+The internal executor reuses successful unchanged initialization independently
+of client selection. Changed inputs after success need an explicit per-server
+rerun; failed or interrupted attempts need an explicit retry, possibly after
+manual cleanup. Ordinary apply approval does not replace these choices. An
+explicit rerun may repeat unchanged inputs after repository changes. Connecting
+these behaviors to apply and qualifying a real initializer remain planned in 4c.
 
 ## Open design questions
 

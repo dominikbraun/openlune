@@ -36,7 +36,8 @@ runtime behavior remain unqualified. See the
 [3c evidence](internal/cli/testdata/qualification/README.md),
 [provisioning evidence](internal/provision/testdata/qualification/README.md),
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
-Skills, initialization, HTTP MCP and agent MCP references remain unimplemented.
+Initialization is not yet available through the CLI. Skills, HTTP MCP and agent
+MCP references remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs
 coexist. A shared managed file or JSON entry is tracked once and can be updated

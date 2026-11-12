@@ -453,20 +453,22 @@ The [3c qualification evidence](internal/cli/testdata/qualification/README.md)
 records actual Copilot MCP discovery, managed launch, explicit tool exposure and
 unchanged repeat apply on macOS arm64. Claude MCP rendering is documentation-backed
 and offline-tested only. Client trust, approvals, other configuration and invocation
-overrides can change effective availability. HTTP, credentials, agent MCP access
-and initialization remain unimplemented.
+overrides can change effective availability. HTTP, credentials and agent MCP
+access remain unimplemented. Initialization is not yet connected to apply.
 
-## Initialization — contract settled, execution planned
+## Initialization — execution current, apply planned
 
-Installation and initialization are separate declarations. Increment 4a implements
-data validation, attempt encoding and input matching in `internal/initialization`.
-It reads and writes no files and runs no commands. Execution is 4b; manifest, CLI
-and apply integration are 4c. The loader still rejects `initialize`, including
-empty and null declarations. The CLI does not yet accept retry/rerun flags.
+Installation and initialization are separate declarations. `internal/initialization`
+implements data validation, attempt encoding, input matching and execution.
+Matching and encoding read and write no files. `Execute` runs a supplied reviewed
+command and persists its attempt. Manifest, CLI and apply integration remain 4c.
+The loader still rejects `initialize`, including empty and null declarations.
+The CLI does not yet accept retry/rerun flags.
 
 The product brief defines [subtasks 4a–4c](PROJECT_BRIEF.md#increment-4-milestones)
-and the increment's completion gate. The following schema and execution rules are
-settled contracts for that work, not claims that initialization already runs.
+and the increment's completion gate. The schema and command lookup rules below
+are settled contracts for apply integration. The internal executor is implemented;
+the CLI does not yet run initialization.
 
 ### 4a. Initialization contract and attempts — current
 
@@ -516,8 +518,10 @@ initializer's command independently from the server's launch command:
   execution. Absolute commands do not require PATH lookup. Dependencies and
   interpreters of external commands remain user managed.
 
-These lookup and execution operations belong to 4b/4c. The implemented 4a types
-validate literal data without looking up commands or checking files.
+Command lookup and environment assembly belong to 4c. The 4a types validate
+literal data. The 4b executor consumes the selected absolute executable and
+complete effective environment supplied in `Inputs`. It does not query mise,
+search PATH, install tools or inherit additional process environment values.
 
 #### Identity and matching
 
@@ -614,25 +618,59 @@ There is no blanket retry/rerun-all option or separate initialization command.
 Planning shows requirements without executing. Verify and `mcp run` never initialize.
 
 `Assess` and `Requirement.Authorize` implement this decision table independently
-of CLI parsing. Execution, attempt storage, review rendering and CLI flags remain
-unimplemented until the later subtasks.
+of CLI parsing. The executor uses it before writing an attempt or running a
+command. Review rendering and CLI flags remain unimplemented until 4c.
 
-### 4b. Execution and failure handling — planned
+### 4b. Execution and failure handling — current
 
-- Execute argument lists directly, without an implicit shell, from the repository
-  root in the environment agreed in 4a. Use the command context for cancellation.
-- Record success only after the command exits successfully. Publish the complete
-  attempt atomically through contained local-state storage. An error saving it
-  must not be reported as successful initialization; command effects may remain.
-- Preserve enough attempt state to require explicit retry after failure or
-  interruption. Report the server and operation, possible remaining effects and
-  manual cleanup guidance. Do not roll back package or initializer effects.
-- Test successful execution, exact arguments/environment, nonzero exit,
-  cancellation, interrupted attempts and attempt-publication failure. Use temporary
-  repositories and fixture executables for ordinary tests.
+`initialization.Execute` receives context, reviewed `Inputs`, an explicit
+`Decision`, and stdout/stderr writers. The caller obtains ordinary approval
+before calling it and supplies checked dependency results. Execute runs one
+initializer or returns reuse. It does not load a manifest, resolve commands,
+acquire mise, install tools or publish native configuration.
+
+The executor checks that the repository root is canonical and reads the attempt
+through `state.Workspace`. Invalid or unsafe state fails before execution. An
+unchanged success returns reuse without writing or running the initializer.
+For a run, it checks that the selected absolute executable is a regular
+owner-executable file, then atomically saves `started` before starting the child.
+An error saving `started` executes nothing. Managed installation containment and
+environment checks remain the caller's provisioning responsibility.
+
+The child receives the declared arguments directly, with no implicit shell. Its
+working directory is the repository root. Its environment is exactly the supplied
+map, emitted in sorted key order; an empty map supplies an empty environment.
+Standard input is EOF. Supplied writers receive stdout and stderr; nil writers
+discard output. The executor does not capture or interpret command output.
+
+Successful exit and a noncanceled context permit publication of `succeeded`.
+Start errors, nonzero exits and cancellation publish `failed` when possible.
+The final write compares the saved `started` snapshot before atomically replacing
+it. A failed final write returns an error. Detected changes to state are preserved.
+If the saved `started` remains, it continues to require explicit retry. No earlier
+success is restored. Errors preserve process and context errors, name the server
+and operation, and describe possible remaining effects and manual cleanup. A
+successful process followed by a failed save is explicitly reported as such.
+
+An already canceled context returns without writing an attempt. Cancellation
+after `started` is saved remains an unsuccessful attempt even if the process has
+not started. Cancellation kills the direct child through `exec.CommandContext`.
+It does not supervise descendants or guarantee they have exited. Initializer and
+installation effects are not rolled back. Callers must run one apply at a time
+and trust the selected executable, managed checks and local storage. Existing
+writer limits for concurrent replacement and power-loss durability still apply.
+
+Offline tests execute a fixture binary in temporary repositories. They cover
+literal values, arguments, complete and empty environments, EOF input, output
+streams, saved `started` before effects, success, reuse, explicit retry/rerun,
+nonzero exit, start errors, cancellation, unsafe state and publication failures.
+These tests do not qualify a real package initializer or managed command lookup;
+those checks remain 4c.
 
 ### 4c. Apply integration and qualification — planned
 
+- Resolve the initializer command and assemble its complete environment using
+  the lookup rules above. Keep managed lookup and path checks in mise/provisioning.
 - Add manifest loading, review and apply support together. Plan and verify remain
   offline and execute no initialization code. `mcp run` continues to launch saved
   state without initializing.
@@ -711,7 +749,7 @@ does not mean every combination has been tested. Real tests cover Node 24.22.3,
 Python 3.13.9 and npm CodeGraph 1.6.0 together, plus native jq 1.8.1 without a runtime.
 
 The MCP workflow connects these services to manifest declarations, review and
-native client launch. Initialization is still unimplemented.
+native client launch. Initialization is not yet connected to that workflow.
 
 Creating `provision.Service` requires an absolute private storage directory and
 a concrete `*mise.Client`. Create that client with

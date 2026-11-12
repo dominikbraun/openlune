@@ -16,9 +16,10 @@ const (
 )
 
 // Attempt describes the latest initialization run for one server, independently
-// of client selection. Started must be saved before execution. Only a successful exit and
-// successful attempt publication may replace it with Succeeded. A saved Started
-// attempt is treated as interrupted. Earlier successes are not retained for reuse.
+// of client selection. Started must be saved before execution. Only a successful
+// exit and successful attempt publication may replace it with Succeeded. A saved
+// Started attempt is treated as interrupted. Earlier successes are not retained
+// for reuse.
 type Attempt struct {
 	FormatVersion int           `json:"version"`
 	ServerID      string        `json:"serverID"`

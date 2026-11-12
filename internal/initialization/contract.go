@@ -1,6 +1,6 @@
-// Package initialization defines initializer inputs and local attempt matching.
-// It reads and writes no files and runs no commands. Execution and apply support
-// are separate work; manifests still reject initialization declarations.
+// Package initialization executes reviewed initializer commands and saves local
+// attempts. Input matching and encoding read and write no files. Manifest and
+// apply support remain separate work.
 package initialization
 
 import (

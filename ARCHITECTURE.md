@@ -468,6 +468,63 @@ A directory's existence or missing receipt cannot prove successful initializatio
 Successful unchanged initialization must not rerun. Receipt fields and the
 retry/rerun interface remain open. The loader rejects `initialize` even when empty.
 
+The product brief defines [subtasks 4a–4c](PROJECT_BRIEF.md#increment-4-milestones--planned)
+and the increment's completion gate. Implement them in order with these technical
+boundaries. These are planned contracts, not shipped behavior.
+
+### 4a. Initialization contract and receipts — planned
+
+- Settle the manifest schema and explicit retry/rerun CLI before connecting
+  execution to apply. Keep installation and initialization declarations separate.
+- Define receipt identity and input matching around the server ID, initialization
+  command, arguments, relevant environment and installation identity. Record
+  which inputs affect reuse. Do not include the selected client in that identity.
+- Decide how a fresh declaration differs from a failed or interrupted attempt.
+  A missing success receipt alone cannot make a retry implicit. Settle attempt
+  state, receipt fields, format version and validation without introducing a
+  general recovery system.
+- Define command lookup and environment selection, including declarations with
+  and without managed installation. Preserve literal values and use dependency
+  results rather than guessing package or interpreter rules.
+- Test matching and validation without running initializers. Keep the loader's
+  unsupported-field rejection until 4c connects the complete workflow.
+
+### 4b. Execution and failure handling — planned
+
+- Execute argument lists directly, without an implicit shell, from the repository
+  root in the environment agreed in 4a. Use the command context for cancellation.
+- Record success only after the command exits successfully. Publish the complete
+  receipt atomically through contained local-state storage. A receipt-write error
+  must not be reported as successful initialization; command effects may remain.
+- Preserve enough attempt state to require explicit retry after failure or
+  interruption. Report the server and operation, possible remaining effects and
+  manual cleanup guidance. Do not roll back package or initializer effects.
+- Test successful execution, exact arguments/environment, nonzero exit,
+  cancellation, interrupted attempts and receipt-publication failure. Use temporary
+  repositories and fixture executables for ordinary tests.
+
+### 4c. Apply integration and qualification — planned
+
+- Add manifest loading, review and apply support together. Plan and verify remain
+  offline and execute no initialization code. `mcp run` continues to launch saved
+  state without initializing.
+- Review the initialization command and its effects before execution. Run required
+  initialization after installation and before publishing new locks, launch state
+  or native configuration. Failure or cancellation stops that publication.
+- Reuse unchanged successful receipts across clients. A second client's apply
+  must not repeat an initializer for the same server and initialization identity.
+  Shared users must agree on initialization inputs before shared state changes.
+- Require the explicit rerun decision agreed in 4a for changed inputs, and an
+  explicit retry for failed or interrupted attempts. Ordinary apply confirmation
+  must not silently substitute for either decision.
+- Recheck reviewed inputs before configuration publication. Extend focused
+  workflow tests for fresh execution, unchanged reuse, changed inputs, failure,
+  cancellation and second-client reuse. Keep existing ownership protections.
+- Record a real initializer run and repeat-apply evidence in qualification
+  documentation. Include a failure/retry check proving that failed initialization
+  prevents configuration publication. This qualifies the initializer context,
+  not AI-client discovery or model behavior.
+
 ### Managed mise boundary — current
 
 `internal/mise.Downloader` receives an absolute private storage directory and an

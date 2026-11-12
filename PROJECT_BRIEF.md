@@ -94,7 +94,7 @@ will discover or execute them as intended.
 | 3a. Managed mise acquisition | Implemented for mise 2026.11.6 on macOS arm64; explicit apply can acquire it. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
 | 3b. Locked installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
-| 4. Initialization | Planned: save local success receipts and require explicit retries. Failures prevent new configuration from being published. Successful initialization does not rerun when inputs are unchanged. |
+| 4. Initialization | Planned: one milestone with three ordered subtasks, [4a–4c](#increment-4-milestones--planned). Successful unchanged initialization is reused across clients; failures prevent new configuration from being published. |
 | 5. Broader support | Planned: skills, capabilities, backends and hosts, each with focused tests and honest runtime evidence. |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
@@ -128,6 +128,27 @@ and keeps removed resources. Copilot supports explicit server exposure; Claude
 rejects it rather than broadening the request. These are distinct from agent
 permissions. See the architecture for the settled schema and workflow contracts.
 
+## Increment 4 milestones — planned
+
+Treat increment 4 as one milestone with three ordered subtasks. Each subtask
+should produce a reviewable commit. All three remain unimplemented. Technical
+contracts belong in [Initialization](ARCHITECTURE.md#initialization--planned).
+
+| Subtask | Scope | Completion gate |
+| --- | --- | --- |
+| 4a. Initialization contract and receipts | Settle manifest fields, receipt identity and matching, and the retry/rerun interface. Keep receipts independent of client selection. | Record the schema and CLI decisions in the architecture. Focused tests distinguish fresh work, unchanged success, changed inputs and a failed or interrupted attempt. |
+| 4b. Execution and failure handling | Execute the reviewed initializer in the selected environment from the repository root. Save success atomically and require explicit retries after failure or interruption. | Execution tests cover literal commands/arguments, environment, failure, cancellation and receipt publication. Errors identify completed effects and any manual cleanup needed. |
+| 4c. Apply integration and qualification | Connect initialization after installation and before configuration publication. Review its effects before execution and reuse successful receipts across clients. | End-to-end tests cover fresh initialization, unchanged reuse, changed inputs with explicit rerun, failure with explicit retry, cancellation and applying a second client. Record a real initializer smoke check. |
+
+Increment 4 is complete when a real initializer succeeds once, an unchanged apply
+and a second client reuse that success, and failure prevents new configuration
+from being published. The failure/retry path must also pass. Record the commands,
+environment and observed results; no AI model call is needed for this gate.
+
+Keep initialization focused on execution and local receipts. Automatic repair,
+rollback and general process supervision remain deferred. Package installation
+and initializer effects can remain after a failed apply.
+
 ## Open design questions
 
 Settle each contract when its feature is implemented; examples are not schema commitments.
@@ -136,7 +157,8 @@ Settle each contract when its feature is implemented; examples are not schema co
   combinations. Exhaustive installed-file drift detection is deferred. Current
   checks cover saved launch metadata and paths; tools may change their installed
   files without triggering an audit.
-- Initialization: receipt fields and explicit retry/rerun interface.
+- Initialization: manifest fields, receipt identity and matching, attempt-state
+  handling, and the explicit retry/rerun interface; settle these in 4a.
 - Portability: skill metadata, scoped instructions, agent MCP-tool references,
   native-tool additions, and additional capability families.
 - Client lifecycle: explicit client removal or release of retained claims,

@@ -8,7 +8,8 @@ const (
 	ClaudeCode ID = "claude-code"
 )
 
-// Valid identifies reserved integrations, not qualified adapter support.
+// Valid reports whether the ID names a reserved integration. It does not mean
+// the adapter's runtime behavior has been tested.
 func (id ID) Valid() bool {
 	return id == CopilotCLI || id == ClaudeCode
 }

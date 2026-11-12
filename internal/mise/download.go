@@ -1,5 +1,3 @@
-// Package mise owns OpenLune's pinned, private mise executable. Acquisition is
-// explicit; this package neither executes mise nor participates in planning.
 package mise
 
 import (
@@ -16,8 +14,8 @@ import (
 	"runtime"
 )
 
-// TestedMiseVersion identifies the upstream release checked for acquisition and
-// the bounded provisioning pre-check. It is independent of client/adapter versions.
+// TestedMiseVersion is the mise release checked for downloading and the initial
+// provisioning tests. It is separate from AI-client and adapter versions.
 const TestedMiseVersion = "2026.11.6"
 
 const (
@@ -34,8 +32,8 @@ type release struct {
 	size     int64
 }
 
-// pinnedRelease contains only platforms checked for this implementation. Digests
-// and sizes come from the official release, not from the download response.
+// pinnedRelease lists the platforms checked for this implementation. Sizes and
+// digests come from the official release, not the response being downloaded.
 func pinnedRelease(goos, goarch string) (release, error) {
 	if goos != "darwin" || goarch != "arm64" {
 		return release{}, fmt.Errorf("managed mise %s is unsupported on %s/%s; no tested release is pinned for this platform", TestedMiseVersion, goos, goarch)
@@ -50,19 +48,22 @@ func pinnedRelease(goos, goarch string) (release, error) {
 	}, nil
 }
 
-// Downloader is constructed with NewDownloader. The caller owns the HTTP client and
-// supplies an absolute private OpenLune storage directory, separate from personal
-// mise storage. Its ancestors are trusted; symlinks at or below it are rejected.
-// Use one acquisition at a time per storage directory. There is no cross-process
-// coordination or power-loss durability guarantee.
+// Downloader fetches and verifies mise. Create it with NewDownloader and supply
+// an HTTP client and an absolute private storage directory. The caller owns the
+// client. Storage must be separate from personal mise storage, with trusted parent
+// directories. Symlinks at or below the storage directory are rejected.
+//
+// Run one acquisition at a time per storage directory. Downloader does not
+// coordinate processes or guarantee that writes survive a power loss.
 type Downloader struct {
 	storageDirectory string
 	client           *http.Client
 	release          release
 }
 
-// NewDownloader performs no filesystem or network operations. The HTTP client must
-// supply a finite timeout; request cancellation is also propagated to downloads.
+// NewDownloader creates a downloader without reading files or using the network.
+// The HTTP client must have a finite timeout. Canceling a request also cancels
+// its download.
 func NewDownloader(storageDirectory string, client *http.Client) (*Downloader, error) {
 	if !filepath.IsAbs(storageDirectory) {
 		return nil, fmt.Errorf("managed mise requires an absolute private storage directory")
@@ -93,8 +94,8 @@ func (d *Downloader) executablePath() string {
 }
 
 // Lookup verifies the stored executable without writing or downloading anything.
-// A missing executable returns an error matching os.ErrNotExist. Invalid stored
-// files fail explicitly; neither Lookup nor Ensure executes or trusts them.
+// A missing executable returns an error matching os.ErrNotExist. Invalid files
+// cause an error. Neither Lookup nor Ensure runs the executable.
 func (d *Downloader) Lookup(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -113,12 +114,13 @@ func (d *Downloader) Lookup(ctx context.Context) (string, error) {
 	return d.executablePath(), nil
 }
 
-// Ensure returns a verified stored executable, downloading it if missing.
-// Existing executables are rehashed before reuse. Downloads are staged beside
-// the destination to keep partial or unverified bytes unpublished and allow
-// atomic publication with a hard link on the same filesystem.
-// Invalid existing files require manual removal before retrying. Ensure neither
-// installs packages nor runs mise.
+// Ensure returns a verified mise executable, downloading it if missing.
+// It checks an existing file's hash before reuse. Downloads go into a temporary
+// file beside the destination. Once verified, a hard link publishes the complete
+// file atomically on the same filesystem.
+//
+// Invalid existing files must be removed manually before retrying. Ensure does
+// not run mise or install packages.
 func (d *Downloader) Ensure(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

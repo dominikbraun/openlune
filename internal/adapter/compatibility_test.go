@@ -16,8 +16,8 @@ import (
 	"github.com/dominikbraun/openlune/internal/manifest"
 )
 
-// These assertions check the shape of documentation-backed reference files,
-// not client discovery, execution, or enforced capability restrictions.
+// Check the reference files against documented formats. These tests do not run
+// clients, check discovery or prove that capability restrictions are enforced.
 func TestVersionAttributedNativeReferenceFixtures(t *testing.T) {
 	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
 		t.Run(string(id), func(t *testing.T) {

@@ -46,7 +46,7 @@ type Adapter struct{}
 var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
-	// Compatibility remains empty until exact client runtime qualification.
+	// Leave Compatibility empty until runtime tests cover this client version and context.
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.CopilotCLI,
@@ -163,8 +163,8 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath limits reconciliation to this adapter's
-// instruction file and named agent profiles. It grants no ownership.
+// AllowsNativePath accepts only this adapter's instruction file and named agent
+// profiles. Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
 	if name == instructionPath {
 		return true

@@ -1,6 +1,6 @@
-// Package selection resolves contributor choice separately from manifest
-// loading and pure planning. The CLI invokes it before plan/apply; verification
-// reads an existing choice without persisting one.
+// Package selection chooses the contributor's client before plan or apply.
+// Manifest loading and planning do not choose a client. Verification reads an
+// existing choice without saving one.
 package selection
 
 import (
@@ -25,8 +25,8 @@ type Request struct {
 	ExplicitClient client.ID
 }
 
-// Resolve remembers successful explicit/interactive choices. Persistence errors
-// are returned, so callers cannot imply that a choice was remembered when it was not.
+// Resolve saves successful explicit or interactive choices. If saving fails,
+// it returns the error so callers cannot report that the choice was remembered.
 func (r Resolver) Resolve(ctx context.Context, req Request) (client.ID, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

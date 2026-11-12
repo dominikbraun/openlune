@@ -10,18 +10,28 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 ## Implementation status
 
-The configuration workflow currently renders project instructions and agents for
-Copilot CLI and Claude Code, with plan/apply/verify, ownership checks, and
-atomic writes for individual files. Partial application can
-require manual repair; saved executable plans and automatic recovery are deferred.
-Claude renders explicit model/effort settings; Copilot rejects them. Empty
-capability requests are rejected, and client runtime behavior remains unqualified.
-See the runnable [offline example](examples/offline/README.md) and
+The CLI renders project instructions and agents for Copilot CLI and Claude Code.
+It supports plan, apply and verify, checks ownership, and writes each file
+atomically. A partially completed apply may need manual repair. Saved executable
+plans and automatic recovery remain deferred.
+
+Claude supports explicit model and effort settings; Copilot rejects them. Both
+reject empty capability lists. Actual client discovery and execution have not
+been verified. See the runnable [offline example](examples/offline/README.md) and
 [project brief](PROJECT_BRIEF.md).
-Internal verified mise acquisition is implemented for macOS arm64; it is not yet
-connected to CLI provisioning.
-Skills, MCP provisioning, and initialization in the product example below remain
-unimplemented and are rejected by the current manifest loader.
+
+To try the built CLI on a small project in a temporary directory, follow the
+[manual test walkthrough](testdata/manual/README.md).
+
+Internal services can download and verify mise, install locked tools and launch
+them on macOS arm64. Users supply tool identifiers, version requests and launch
+settings. Mise manages runtimes and packages. Real checks cover Node, Python and
+CodeGraph together, plus native jq, including unchanged reuse. See the
+[qualification evidence](internal/provision/testdata/qualification/README.md).
+
+The CLI and native MCP files do not use these services yet. Skills, MCP provisioning
+from the manifest, and initialization in the example below remain unimplemented.
+The current loader rejects those declarations.
 
 ## Features
 
@@ -75,13 +85,14 @@ Choose your AI client and preview the configuration changes:
 openlune plan --client copilot-cli
 ```
 
-Then apply the manifest. This will provision the MCP servers and generate vendor-specific configuration.
+In the intended workflow, applying the manifest will install the MCP servers and
+generate client-specific configuration:
 
 ```sh
 openlune apply
 ```
 
-What this OpenLune manifest does:
+What this example is intended to do:
 
 - The `instructions` section provides project-wide context and conventions. OpenLune generates the selected client's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
 

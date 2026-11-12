@@ -1,9 +1,9 @@
 # Increment 3a qualification evidence
 
-Checked 2026-11-11 on macOS arm64. These are acquisition and bounded package/MCP
-checks, not qualification of Copilot CLI, Claude Code, initialization, or OpenLune's
-future provisioning commands. No contributor settings, project index, or model
-session was used. All execution used temporary directories and a fake home.
+Checked 2026-11-11 on macOS arm64. These checks covered downloading mise and one
+package/MCP combination. They did not test Copilot CLI, Claude Code, initialization
+or OpenLune's future provisioning commands. All execution used temporary directories
+and a fake home, without contributor settings, a project index or a model session.
 
 ## Exact inputs and primary sources
 
@@ -83,14 +83,15 @@ install --locked
 
 ## Observed outcomes
 
-- Fresh lock/install succeeded. Native lock format 4 recorded the Node platform
-  URL/SHA-256 and the npm aube dependency-sidecar path/digest. The npm installation
-  directory included the sidecar-derived suffix `1.6.0~aube~a1be254e1c51ce99`.
-  Preserve the native dependency graph; this record is not a replacement lockfile.
-- Repeat locked installation reported zero installed tools and two already
-  installed. Comparing every regular installed file's relative path, byte count,
-  and nanosecond modification time found no changes. This is reuse evidence,
-  not a complete byte-level integrity verification of installed dependencies.
+- Fresh resolution and locked installation succeeded. Mise's lock format 4
+  recorded the Node platform URL and SHA-256. It also recorded the path and digest
+  of the npm dependency lock file produced by aube. The npm installation directory
+  included the suffix `1.6.0~aube~a1be254e1c51ce99`, derived from that file.
+  Keep the native dependency graph; this evidence record cannot replace the lockfile.
+- Repeat locked installation reported zero newly installed tools and two already
+  installed. Every regular installed file kept its relative path, size and
+  nanosecond modification time. This shows reuse, but does not verify every byte
+  of the installed dependencies.
 - Conflicting `mise.toml` files in the parent/project directories and
   `config.toml`/`mise.toml` in fake global/system directories requested Node 0.0.0
   and set `OPENLUNE_UNRELATED=must-not-load`. Configuration inspection showed only
@@ -118,12 +119,12 @@ install --locked
   attempted PATH fallback. Plain version arguments did not retain the native
   dependency-lock context used at installation.
 - With only the platform bundle temporarily renamed, direct Node/shim execution
-  exited 1 with the shim's download-disabled diagnostic and did not create its
-  private fallback cache. Restore the bundle after testing. The shim's source
-  checks an existing cache before the download-disabled flag, so 3b must also
-  validate the applied bundle and isolate that cache.
+  exited 1. It reported that downloads were disabled and did not create its private
+  fallback cache. Restore the bundle after testing. The shim checks an existing
+  cache before checking the download-disabled flag. Slice 3b therefore also needs
+  to verify the installed bundle and isolate that cache.
 
-These checks establish a candidate backend/runtime/launch combination for 3b.
-They do not implement OpenLune's package or launch records, qualify arbitrary
-package versions/platforms, prove offline installation, initialize CodeGraph,
-query an actual index, or demonstrate MCP discovery in an AI client.
+These checks identify a backend, runtime and launch combination to try in 3b.
+They do not implement OpenLune's package or launch records or test other package
+versions and platforms. They also do not prove offline installation, initialize
+CodeGraph, query an actual index or show MCP discovery in an AI client.

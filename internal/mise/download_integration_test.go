@@ -13,7 +13,7 @@ import (
 )
 
 // This opt-in test downloads and executes the pinned official mise release.
-// Ordinary tests use fake HTTP transports and never contact the network.
+// Ordinary tests use fakes and never contact the network.
 func TestManagedReleaseIntegration(t *testing.T) {
 	if os.Getenv("OPENLUNE_MISE_INTEGRATION") != "1" {
 		t.Skip("set OPENLUNE_MISE_INTEGRATION=1 to download and execute the pinned release")

@@ -1,10 +1,10 @@
 # Offline configuration example
 
-This directory is a complete repository-shaped fixture with project instructions
-and a reviewer. Its default manifest is `openlune/manifest.yaml`; every source is
-included beneath that directory. `openlune/instructions-only.yaml` provides the
-instructions-only variant. Source text is preserved; includes and commands are
-never evaluated by OpenLune.
+This directory is a complete example repository with project instructions and a
+reviewer agent. The default manifest is `openlune/manifest.yaml`, with all source
+files beneath that directory. `openlune/instructions-only.yaml` contains just
+project instructions. OpenLune keeps source text unchanged and does not evaluate
+includes or commands.
 
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:
@@ -20,31 +20,36 @@ The last plan reports no configuration changes. Use another clean copy for
 `--client claude-code`. To use only instructions, pass
 `--manifest openlune/instructions-only.yaml` on each invocation.
 
-Rendering is documentation-backed and **client runtime behavior remains
-unqualified**. These commands generate and verify files without executing a
-client, downloading packages, or making model calls. They do not establish client
-discovery, sandbox enforcement, or runtime tool availability. Plans disclose tool
-mappings and explicit or inherited model/effort. Claude renders declared model
-identifiers and effort levels with runtime override/fallback disclosures. Copilot combines filename/content search,
-so it requires both `files.find` and `files.search` for its `search` tool.
+Rendering follows client documentation, but **client runtime behavior has not
+been verified**. These commands generate and check files without running a client,
+downloading packages or making model calls. They do not prove that a client will
+discover the files, enforce a sandbox or make the requested tools available.
 
-`openlune/client-settings.yaml` is a loader example, demonstrating omitted versus
-empty capabilities and client-specific settings. It is not an apply fixture:
-its explicit empty capabilities remain rejected until qualified. Claude's
-model/effort fields can be used with the default manifest's supported capabilities.
-Explicit model/effort remain unsupported for Copilot CLI.
+Plans show tool mappings and declared or inherited model and effort settings.
+Claude renders declared model identifiers and effort levels. The plan explains
+where the runtime may override them or fall back to another value. Copilot combines
+filename and content search, so its `search` tool requires both `files.find` and
+`files.search`.
+
+`openlune/client-settings.yaml` demonstrates how the loader handles omitted and
+empty capabilities and client-specific settings. It cannot be applied: explicit
+empty capabilities are rejected until their runtime behavior is checked. Claude's
+model and effort fields can be used with the default manifest's supported
+capabilities. Copilot CLI does not support explicit model or effort settings.
 
 Apply always computes a fresh plan. Noninteractive apply requires `--yes`;
 interactive apply asks for confirmation. `verify` never writes selection or
 configuration. Saved executable plans and automatic recovery are deferred.
 
-OpenLune refuses existing unowned outputs even when bytes match; local edits to
-owned outputs also block application. Removed resources retain their artifacts
-and ownership. Commit manifest/source inputs rather than generated configuration.
-Do not delete `.openlune/` and expect its outputs to be adopted automatically.
-Run one apply at a time per checkout; concurrent applies are not serialized.
-Apply writes files sequentially and ownership last. Failure or interruption can
-leave partial configuration, with no automatic rollback. Inspect the outputs;
-restore previously owned files or relocate new unowned outputs before retrying.
-Preserve user edits and ownership state. See the [architecture contract](../../ARCHITECTURE.md#plan-apply-verify-and-ownership--current)
-for these accepted limitations.
+OpenLune refuses existing unowned outputs even when their bytes match. Local edits
+to owned outputs also block apply. Removing a declaration keeps its output and
+ownership. Commit the manifest and source inputs rather than generated configuration.
+Deleting `.openlune/` does not let OpenLune adopt its outputs automatically.
+
+Run one apply at a time per checkout; OpenLune does not coordinate concurrent
+applies. It writes files one at a time, with ownership last. Failure or interruption
+can leave partial configuration, with no automatic rollback. Before retrying,
+inspect outputs, preserve user edits and ownership state, then restore previously
+owned files or move new unowned outputs. The
+[architecture contract](../../ARCHITECTURE.md#plan-apply-verify-and-ownership--current)
+explains these limits.

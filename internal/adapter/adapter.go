@@ -1,6 +1,5 @@
-// Package adapter defines pure translation from resolved specs to native
-// configuration. Implementations must not read files, write files, download
-// dependencies, or execute processes during compilation.
+// Package adapter defines how to render resolved settings as client configuration.
+// Rendering must not read or write files, download dependencies or run processes.
 package adapter
 
 import (
@@ -16,8 +15,8 @@ type Identity struct {
 	AdapterVersion string
 }
 
-// Compatibility describes a qualified client and execution context, not an
-// inferred guarantee based on the client's name or output file locations.
+// Compatibility records the client and execution context checked in runtime tests.
+// A client's name or output paths alone do not prove compatibility.
 type Compatibility struct {
 	ClientVersion    string
 	OS               string
@@ -35,8 +34,8 @@ type Definition struct {
 	InstructionPaths []string
 }
 
-// Tool describes the full capabilities of a native tool. Mapping must evaluate
-// the complete requested set and reject grants broader than that set.
+// Tool lists every capability a native tool grants. Mapping must check the full
+// request and reject tools that grant capabilities the user did not request.
 type Tool struct {
 	Name         string
 	Capabilities []spec.Capability
@@ -49,9 +48,9 @@ type CapabilityMapping struct {
 	Disclosures []string
 }
 
-// Setting makes client/session inheritance visible to the reviewer. Inherited
-// means the native field is omitted. Explicit values, including native inheritance
-// selectors such as Claude's "inherit", are preserved in Value.
+// Setting shows whether a value was declared or left to the client. Inherited
+// means the native field is omitted. Value keeps explicit settings, including
+// client-specific values such as Claude's "inherit".
 type Setting struct {
 	Value     string
 	Inherited bool
@@ -72,13 +71,14 @@ type Compilation struct {
 	Disclosures []string
 }
 
-// Adapter compiles validated, already-loaded specs deterministically. Unknown
-// or unsupported requirements must return an error, never a weaker setup.
-// Inputs are read-only; returned values must not alias mutable input data.
-// Definitions return independent slices that callers may inspect or modify.
+// Adapter renders validated, already-loaded settings with repeatable output.
+// Unknown or unsupported requirements must return an error. Implementations must
+// leave inputs unchanged and copy any mutable data they return. Callers may
+// inspect or change the slices returned by Definition.
 type Adapter interface {
 	Definition() Definition
 	Compile(spec.Setup) (Compilation, error)
-	// AllowsNativePath defines the whole-file output boundary for planning. Permission to write still requires centralized ownership checks.
+	// AllowsNativePath reports whether this adapter may render a whole file at
+	// the path. Writing it still requires the shared ownership checks.
 	AllowsNativePath(string) bool
 }

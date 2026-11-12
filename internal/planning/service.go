@@ -1,5 +1,5 @@
-// Package planning observes inputs and computes offline previews. Reconcile is
-// pure; contributor selection and execution belong to their own boundaries.
+// Package planning reads inputs and computes offline previews. Reconcile only
+// computes a result. Other packages handle client selection and apply changes.
 package planning
 
 import (
@@ -34,8 +34,8 @@ type Record struct {
 	SHA256   [32]byte
 }
 
-// Ownership retains removed resources and the selected client. A later client
-// cannot silently repurpose the previous client's state or outputs.
+// Ownership records the client and its resources, including removed declarations.
+// Choosing another client does not let it take over existing state or outputs.
 type Ownership struct {
 	Version int
 	Client  client.ID
@@ -49,8 +49,8 @@ type Change struct {
 	Action string
 }
 
-// Result is an in-memory preview. Apply recomputes it after confirmation;
-// it is not a persistence format or a promise of transactional execution.
+// Result is a preview kept in memory. Apply computes it again after confirmation.
+// It is not a saved plan and does not guarantee that all writes succeed together.
 type Result struct {
 	Client        client.ID
 	Compilation   adapter.Compilation
@@ -240,8 +240,9 @@ func DecodeOwnership(snapshot state.Snapshot, implementation adapter.Adapter) (O
 	return ownership, nil
 }
 
-// Reconcile never infers ownership from bytes. Local changes, missing owned
-// files, and identical unowned files all block execution. Removed records stay.
+// Reconcile compares desired files with observed files and recorded ownership.
+// Local edits, missing owned files and unowned destinations block apply, even if
+// an unowned file already has the desired bytes. Removed ownership records stay.
 func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot) (Result, error) {
 	result := Result{
 		Compilation: compilation,

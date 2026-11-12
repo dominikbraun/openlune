@@ -8,10 +8,10 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// MapTools resolves explicit capabilities through an adapter-owned table. Each
-// tool must declare its full footprint. All grants must be requested, shared
-// tools are emitted once, and toolOrder preserves the adapter's native ordering.
-// Inputs are read-only and returned capability slices are independent copies.
+// MapTools maps requested capabilities to tools using the adapter's table.
+// Each tool must list every capability it grants. Tools that grant unrequested
+// capabilities are rejected. Shared tools appear once, in toolOrder order.
+// Inputs stay unchanged; returned capability slices are independent copies.
 func MapTools(requested []spec.Capability, capabilityTools map[spec.Capability][]Tool, toolOrder []string) ([]Tool, error) {
 	mappedTools := make(map[string]Tool)
 

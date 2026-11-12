@@ -53,7 +53,7 @@ type Adapter struct{}
 var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
-	// Compatibility remains empty until exact client runtime qualification.
+	// Leave Compatibility empty until runtime tests cover this client version and context.
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.ClaudeCode,
@@ -161,8 +161,8 @@ func modelSetting(value *string) (adapter.Setting, error) {
 		return adapter.Setting{Inherited: true}, nil
 	}
 
-	// Provider deployment names and model IDs are opaque offline. Validate their
-	// token syntax, preserving aliases and the documented [1m] suffix verbatim.
+	// Offline checks cannot resolve provider deployment names or model IDs.
+	// Check syntax only, keeping aliases and the documented [1m] suffix unchanged.
 	if !modelIdentifierPattern.MatchString(*value) {
 		return adapter.Setting{}, fmt.Errorf("invalid model %q: expected an alias or model identifier using letters, digits, . _ : / @ + - and an optional [1m] suffix", *value)
 	}
@@ -215,8 +215,8 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath limits reconciliation to this adapter's
-// instruction file and named agent profiles. It grants no ownership.
+// AllowsNativePath accepts only this adapter's instruction file and named agent
+// profiles. Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
 	if name == instructionPath {
 		return true

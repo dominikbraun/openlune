@@ -87,8 +87,8 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 	}
 }
 
-// Unwired verification must fail closed without persisting a choice or changing
-// either repository configuration or the fake home.
+// Verification without a service must fail without saving a choice or changing
+// repository configuration or the fake home.
 func TestUnwiredServicesFailWithoutNativeWrites(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
 

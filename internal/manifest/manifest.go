@@ -1,5 +1,6 @@
-// Package manifest owns discovery, strict decoding, source containment, and
-// validation. Loading never selects a client or executes configuration.
+// Package manifest finds and validates the manifest and reads its source files.
+// It keeps sources within the manifest directory. Loading does not select a
+// client or execute configuration.
 package manifest
 
 import (
@@ -28,11 +29,11 @@ type Request struct {
 
 // Manifest contains validated declarations and loaded instruction sources,
 // including settings for all declared clients. Path is repository-relative.
-// Resolve produces a selected client's spec with independent mutable data.
+// Resolve returns the selected client's settings and copies data the caller may change.
 type Manifest struct {
 	Path string
-	// DependencyLockPresent observes openlune.lock in the pinned manifest
-	// directory, including any symlink entry, without interpreting its contents.
+	// DependencyLockPresent reports whether openlune.lock exists in the opened
+	// manifest directory. It includes symlink entries and does not read the lock.
 	DependencyLockPresent bool
 	setup                 spec.Setup
 	clients               map[string]map[client.ID]agentSettings
@@ -185,11 +186,11 @@ func validateAgentInstructions(content []byte) error {
 	return nil
 }
 
-// Resolve applies only the selected client's settings. Nil model/effort mean
-// inheritance from that client/session, never another client's settings.
-// The caller owns the returned setup and may modify it. Maps, slices, source
-// bytes, and setting pointers are copied so those modifications cannot change
-// the loaded manifest or later resolutions, including for another client.
+// Resolve returns a setup using only the selected client's settings. A nil model
+// or effort inherits that client's session defaults.
+//
+// The caller may change the returned setup. Maps, slices, source bytes and setting
+// pointers are copied, so changes cannot affect the manifest or later resolutions.
 func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 	if !id.Valid() {
 		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)

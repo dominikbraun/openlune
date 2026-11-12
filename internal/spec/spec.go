@@ -1,6 +1,6 @@
-// Package spec defines in-memory desired configuration for adapter compilation.
-// A Setup combines validated manifest declarations, loaded instruction bodies,
-// and the selected client's settings. These types do not define a file format.
+// Package spec describes the configuration an adapter will render. A Setup holds
+// validated declarations, loaded instruction text and the selected client's
+// settings. These types are used in memory and do not define a file format.
 package spec
 
 // ResourceKind identifies an ownership namespace.
@@ -11,18 +11,18 @@ const (
 	AgentKind        ResourceKind = "agent"
 )
 
-// Resource identifies a declared resource independently of its native name.
-// Instructions are a singleton and have an empty ID; named resources use their
-// manifest map key. Changing an ID must never imply ownership adoption.
+// Resource identifies a declaration separately from its native name. Project
+// instructions have an empty ID because there is only one such resource. Named
+// resources use their manifest map key. Changing an ID does not transfer ownership.
 type Resource struct {
 	Kind ResourceKind
 	ID   string
 }
 
-// Source contains one already-loaded instruction file, not the YAML manifest
-// or a complete native agent profile. Path is relative to the manifest directory;
-// Content preserves its bytes. Loading, containment checks, and validation
-// precede adapter compilation.
+// Source holds the path and original bytes of one instruction file. Path is
+// relative to the manifest directory. The file must be read and validated within
+// that directory before the adapter runs. Source does not contain the YAML
+// manifest or a complete native agent profile.
 type Source struct {
 	Path    string
 	Content []byte
@@ -32,8 +32,9 @@ type Instructions struct {
 	Source Source
 }
 
-// Capability is a requirement, not a universal permission or sandbox policy.
-// Adapters must qualify individual capabilities before accepting them.
+// Capability declares a required ability. Adapters must check support for each
+// capability before accepting it. This does not define a universal permission
+// system or sandbox.
 type Capability string
 
 // Agent contains settings resolved for the selected client. Native name
@@ -51,10 +52,9 @@ type Agent struct {
 	Effort *string
 }
 
-// Setup is the input to a client, with map keys retaining ownership IDs.
-// Skill metadata, MCP access, and provisioning specs are deliberately absent
-// until their contracts are designed. Loaders must reject unimplemented
-// declarations rather than discard them when constructing a Setup.
+// Setup is the configuration to render for a client. Map keys keep the resource
+// IDs used for ownership. Skills, MCP access and provisioning are not represented
+// yet. Loaders must reject those declarations rather than silently discard them.
 type Setup struct {
 	Instructions *Instructions
 	Agents       map[string]Agent

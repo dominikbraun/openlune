@@ -19,9 +19,9 @@ type Snapshot struct {
 	Content []byte
 }
 
-// Workspace confines repository file access. Existing symlink components are
-// rejected; concurrent directory replacement and power-loss durability are outside
-// this writer's contract. A workspace belongs to one operation.
+// Workspace reads and writes files within a repository for one operation.
+// It rejects existing symlinks in file paths. It does not protect against concurrent
+// directory replacement or guarantee that writes survive a power loss.
 type Workspace struct {
 	root *os.Root
 }
@@ -115,10 +115,11 @@ func (w *Workspace) Check(name string, expected Snapshot) error {
 	return nil
 }
 
-// Replace publishes one file atomically after checking its observed contents.
-// Mode applies to new files; existing files retain their current permissions.
-// Creates refuse an existing destination. Updates use rename; an editor can still
-// race the final check. No multi-file transaction, deletion, or rollback is offered.
+// Replace checks the observed contents, then publishes one complete file
+// atomically. Mode applies to new files; existing files keep their permissions.
+// Creating a file fails if the destination exists. Updates use rename, so an
+// editor can still change the file between the final check and replacement.
+// Replace does not delete files, roll back writes or group files into a transaction.
 func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode os.FileMode) error {
 	if err := w.Check(name, expected); err != nil {
 		return err

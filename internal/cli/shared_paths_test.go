@@ -94,8 +94,14 @@ func TestSharedInstructionDiscoveryPreservesOwnership(t *testing.T) {
 			case "other-path":
 				write("OTHER.md", "Other client only.\n")
 			case "other-client":
-				if run("apply", "--client", "copilot-cli", "--yes") != 1 || !strings.Contains(stderr.String(), "different client") {
-					t.Fatal("shared path transferred ownership across clients", &stderr)
+				if run("apply", "--client", "copilot-cli", "--yes") != 0 {
+					t.Fatal("shared path could not record the second client", &stderr)
+				}
+
+				for _, id := range []string{"copilot-cli", "claude-code"} {
+					if run("verify", "--client", id) != 0 || run("apply", "--client", id, "--yes") != 0 {
+						t.Fatal("shared client did not converge", &stderr)
+					}
 				}
 
 				return

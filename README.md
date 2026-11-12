@@ -38,6 +38,16 @@ runtime behavior remain unqualified. See the
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
 Skills, initialization, HTTP MCP and agent MCP references remain unimplemented.
 
+Apply can target different clients in the same checkout. Their private outputs
+coexist. A shared managed file or JSON entry is tracked once and can be updated
+only when every client using it agrees on its contents. Existing unmanaged files
+still block apply. Shared-output checks use each client's last-applied manifest
+path. Client removal and automatic cleanup remain deferred.
+
+Copilot and Claude render different MCP entry formats, so using the same native
+server name in `.mcp.json` conflicts. Use distinct names in separate manifests
+when applying MCP configuration for both clients.
+
 To try the built CLI in a temporary directory, follow the
 [manual test walkthrough](testdata/manual/README.md).
 

@@ -46,6 +46,13 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		})
 	}
 
+	if plan.OwnershipChanged && len(plan.Changes) == 0 {
+		result.Findings = append(result.Findings, Finding{
+			Path:    planning.OwnershipPath,
+			Message: "client ownership metadata needs updating; run apply",
+		})
+	}
+
 	for _, server := range plan.MCP.Servers {
 		if server.Recipe != nil && server.Status != mcp.Reuse {
 			result.Findings = append(result.Findings, Finding{

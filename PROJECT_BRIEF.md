@@ -17,7 +17,8 @@ instructions. Record each decision in the document responsible for it.
   explicit requirements, and allow client-specific enhancements. Reject unsupported
   requests instead of silently weakening them or granting broader tools.
 - **Contributor choice.** Select an AI client locally rather than imposing one in
-  the shared manifest. Each plan/apply targets one client.
+  the shared manifest. Each plan/apply targets one client. Several clients may
+  have managed outputs in one checkout.
 - **Visible variation.** Show how requirements map to client tools, which settings
   are inherited, what will run, and where compatibility is limited. Reproduce
   declared configuration and locked dependencies. Do not promise identical AI
@@ -108,6 +109,19 @@ backend code. The client launches servers through saved local OpenLune state.
 Skills, initialization, automations, scoped instructions, agent MCP access and
 native-tool additions remain unimplemented and are rejected by the loader.
 
+Multiple clients can coexist in one checkout. OpenLune owns each generated file
+or JSON entry once and records which clients use it. Client-specific outputs stay
+independent. Shared outputs require agreement across the participating clients'
+current manifests before publication. Conflicting formats or settings fail rather
+than overwrite another client's configuration. Local selection changes which
+client the next command targets; it does not remove previous outputs.
+
+Client coexistence and shared-output updates have offline workflow coverage.
+Actual simultaneous client discovery and runtime behavior remain unqualified.
+The current Copilot and Claude MCP entry formats conflict at the same native
+server name; distinct names in separate manifests can coexist. Removed client
+claims remain protected. Explicit client removal and claim release are deferred.
+
 Installation storage is local to each checkout. Commit the combined dependency
 lock beside the manifest. JSON entry ownership preserves unrelated client settings
 and keeps removed resources. Copilot supports explicit server exposure; Claude
@@ -125,8 +139,8 @@ Settle each contract when its feature is implemented; examples are not schema co
 - Initialization: receipt fields and explicit retry/rerun interface.
 - Portability: skill metadata, scoped instructions, agent MCP-tool references,
   native-tool additions, and additional capability families.
-- Client lifecycle: switching clients or applying more than one, overlapping
-  instruction discovery, and explicitly adopting or importing ownership.
+- Client lifecycle: explicit client removal or release of retained claims,
+  runtime qualification of overlapping discovery, and explicit adoption/import.
 - Later features: HTTP MCP and credentials, automations, additional distribution
   channels, and offline artifact-loading UX.
 

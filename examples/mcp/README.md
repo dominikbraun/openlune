@@ -32,6 +32,11 @@ rejects an explicit list because it has no supported equivalent. Omission expose
 every tool the server advertises, including future additions. Exposure does not
 grant agents access to the tool.
 
+To configure both clients in one checkout, use distinct native server names in
+separate manifests. Their current native entry formats conflict at the same name.
+Use distinct server IDs for independent launch settings and locks. The same ID
+can be shared when both clients agree on its saved launch binding.
+
 Start your client from the copied project and follow its folder trust and MCP
 approval flow. OpenLune does not start the client. Ordinary model calls may incur
 charges. The separate [native check](../../internal/cli/testdata/qualification/README.md)

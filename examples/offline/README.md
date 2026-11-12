@@ -16,8 +16,10 @@ fixture into a temporary repository and run from that copy:
 /tmp/openlune plan
 ```
 
-The last plan reports no configuration changes. Use another clean copy for
-`--client claude-code`. To use only instructions, pass
+The last plan reports no configuration changes. Apply `--client claude-code` in
+the same copy to keep both clients' generated outputs. Each command still targets
+one client, and selecting another client does not remove existing outputs. To use
+only instructions, pass
 `--manifest openlune/instructions-only.yaml` on each invocation.
 
 Rendering follows client documentation, but **client runtime behavior has not

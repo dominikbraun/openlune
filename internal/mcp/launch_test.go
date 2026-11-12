@@ -75,7 +75,7 @@ func TestInvalidSavedLaunches(t *testing.T) {
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"PATH-fallback"}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{},"unknown":true}`,
 	} {
-		if _, err := decodeLaunches([]byte(content), "/repo"); err == nil {
+		if _, err := decodeLaunches([]byte(content), "/repo", false); err == nil {
 			t.Fatalf("accepted invalid launch state: %s", content)
 		}
 	}

@@ -222,6 +222,10 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		}
 
 		view.outcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed))
+		if result.OwnershipChanged {
+			fmt.Fprintln(view.output, "Client ownership updated.")
+		}
+
 		if result.Resolved != 0 || result.Installed != 0 {
 			fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
 		}

@@ -32,7 +32,7 @@ type Definition struct {
 	Compatibility []Compatibility
 	// InstructionPaths lists repository-wide instruction discovery locations,
 	// including supported aliases. Several adapters may share a path. Planning
-	// checks existing paths exclusive to other adapters for overlap.
+	// discloses managed instructions and rejects unmanaged other-client overlaps.
 	InstructionPaths []string
 }
 

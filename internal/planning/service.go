@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
@@ -28,24 +29,6 @@ type Request struct {
 	Client         client.ID
 }
 
-// Record owns either a whole file (empty Object and Key) or one JSON entry (both
-// set). SHA256 covers file bytes or the entry's deterministic JSON encoding.
-type Record struct {
-	Resource spec.Resource
-	Path     string
-	SHA256   [32]byte
-	Object   string `json:",omitempty"`
-	Key      string `json:",omitempty"`
-}
-
-// Ownership records the client and its resources, including removed declarations.
-// Choosing another client does not let it take over existing state or outputs.
-type Ownership struct {
-	Version int
-	Client  client.ID
-	Records []Record
-}
-
 type Change struct {
 	File   artifact.File
 	Before state.Snapshot
@@ -56,14 +39,15 @@ type Change struct {
 // Result is a preview kept in memory. Apply computes it again after confirmation.
 // It is not a saved plan and does not guarantee that all writes succeed together.
 type Result struct {
-	Client        client.ID
-	Compilation   adapter.Compilation
-	Ownership     state.Snapshot
-	Observed      map[string]state.Snapshot
-	Changes       []Change
-	NextOwnership Ownership
-	Retained      []string
-	MCP           mcp.Plan
+	Client           client.ID
+	Compilation      adapter.Compilation
+	Ownership        state.Snapshot
+	Observed         map[string]state.Snapshot
+	Changes          []Change
+	NextOwnership    Ownership
+	OwnershipChanged bool
+	Retained         []string
+	MCP              mcp.Plan
 }
 
 type Service struct {
@@ -110,7 +94,11 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		return Result{}, err
 	}
 
-	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, document.Path, s.Executable, setup.MCP, lock)
+	installationStatuses := make(map[string]mcp.ServerStatus)
+	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, document.Path, s.Executable, setup.MCP, mcp.Overrides{
+		Lock:                 lock,
+		InstallationStatuses: installationStatuses,
+	})
 	if err != nil {
 		return Result{}, err
 	}
@@ -141,7 +129,6 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		return Result{}, fmt.Errorf("legacy transaction at .openlune/transaction.json; automatic recovery is no longer supported; inspect the recorded files and resolve manually before removing the journal")
 	}
 
-	// Dependency locks are observed by the loader in its pinned source directory.
 	// Initialization receipts remain unsupported private workflow state.
 	receipt, err := workspace.Read(".openlune/initialization.json")
 	if err != nil {
@@ -157,9 +144,22 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		return Result{}, err
 	}
 
-	ownership, err := DecodeOwnership(ownershipSnapshot, implementation)
+	ownership, legacy, err := decodeOwnership(ownershipSnapshot, s.Registry)
 	if err != nil {
 		return Result{}, err
+	}
+
+	manifestPath, err := canonicalManifestPath(req.RepositoryRoot, document.Path)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if legacy && ownership.Clients[req.Client].ManifestPath == "" {
+		for id := range ownership.Clients {
+			if id != req.Client {
+				return Result{}, fmt.Errorf("legacy ownership has no manifest path; first run apply --client %s with its original --manifest to upgrade it", id)
+			}
+		}
 	}
 
 	// Only discovery paths exclusive to other adapters are overlaps. Clients can
@@ -199,7 +199,9 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	}
 
 	for _, record := range ownership.Records {
-		observed[record.Path] = state.Snapshot{}
+		if _, used := record.Claims[req.Client]; used {
+			observed[record.Path] = state.Snapshot{}
+		}
 	}
 
 	for name := range observed {
@@ -217,16 +219,42 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 			return Result{}, err
 		}
 
+		if snapshot.Exists && !ownsWholeFile(ownership, name) {
+			return Result{}, fmt.Errorf("unmanaged client instruction overlap at %s; relocate it before applying another client", name)
+		}
+
 		if snapshot.Exists {
-			return Result{}, fmt.Errorf("client instruction overlap at %s; client switching/discovery isolation is unqualified", name)
+			compilation.Disclosures = append(compilation.Disclosures, fmt.Sprintf("Managed instructions at %s are retained for another client; discovery can overlap and client isolation is not guaranteed.", name))
 		}
 
 		observed[name] = snapshot
 	}
 
-	result, err := Reconcile(compilation, ownership, observed)
+	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, installationStatuses)
 	if err != nil {
 		return Result{}, err
+	}
+
+	result, err := Reconcile(compilation, ownership, observed, agreements)
+	if err != nil {
+		return Result{}, err
+	}
+
+	result.NextOwnership.Clients[req.Client] = AppliedClient{ManifestPath: manifestPath}
+	result.OwnershipChanged = legacy || !reflect.DeepEqual(ownership, result.NextOwnership)
+
+	for _, record := range result.NextOwnership.Records {
+		if _, used := record.Claims[req.Client]; !used || len(record.Claims) < 2 {
+			continue
+		}
+
+		var users []string
+
+		for _, id := range slices.Sorted(maps.Keys(record.Claims)) {
+			users = append(users, fmt.Sprintf("%s (%s)", id, result.NextOwnership.Clients[id].ManifestPath))
+		}
+
+		result.Compilation.Disclosures = append(result.Compilation.Disclosures, fmt.Sprintf("Shared output %s is used by %s; updates require agreement.", recordIdentity(record), strings.Join(users, ", ")))
 	}
 
 	result.Client = req.Client
@@ -240,75 +268,23 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	return result, nil
 }
 
-func DecodeOwnership(snapshot state.Snapshot, implementation adapter.Adapter) (Ownership, error) {
-	id := implementation.Definition().Identity.Client
-	ownership := Ownership{
-		Version: 1,
-		Client:  id,
-	}
-
-	if !snapshot.Exists {
-		return ownership, nil
-	}
-
-	ownership = Ownership{}
-
-	if err := json.Unmarshal(snapshot.Content, &ownership); err != nil {
-		return Ownership{}, fmt.Errorf("decode %s: %w", OwnershipPath, err)
-	}
-
-	if ownership.Version != 1 || ownership.Client != id || !id.Valid() || len(ownership.Records) == 0 {
-		return Ownership{}, fmt.Errorf("%s has an unsupported version or belongs to a different client; switching is unqualified", OwnershipPath)
-	}
-
-	seen := make(map[string]bool)
-
-	for _, record := range ownership.Records {
-		identity := recordIdentity(record)
-		if seen[identity] {
-			return Ownership{}, fmt.Errorf("invalid/duplicate ownership record for %s", record.Path)
-		}
-
-		if record.Key != "" || record.Object != "" {
-			validIdentity := record.Resource.Kind == spec.MCPKind && record.Resource.ID != "" && record.Object != "" && record.Key != ""
-			if !validIdentity || !allowsEntry(implementation, record.Path, record.Object, record.Key) {
-				return Ownership{}, fmt.Errorf("invalid JSON ownership record for %s", record.Path)
-			}
-		} else {
-			validIdentity := false
-
-			switch record.Resource.Kind {
-			case spec.InstructionsKind, spec.MCPLaunchKind:
-				validIdentity = record.Resource.ID == ""
-			case spec.AgentKind:
-				validIdentity = record.Resource.ID != ""
-			}
-
-			if !validIdentity || !allowsFile(implementation, record.Path, record.Resource) {
-				return Ownership{}, fmt.Errorf("invalid resource identity or path for %s", record.Path)
-			}
-		}
-
-		seen[identity] = true
-	}
-
-	return ownership, nil
-}
-
 // Reconcile compares desired files with observed files and recorded ownership.
 // Local edits, missing owned files and unowned destinations block apply, even if
 // an unowned file already has the desired bytes. Removed ownership records stay.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot) (Result, error) {
+// Agreements contains the desired hashes approved by every other client claiming
+// a shared output. The caller must check their manifests before reconciliation.
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string][32]byte) (Result, error) {
 	result := Result{
-		Compilation: compilation,
-		Observed:    observed,
-		NextOwnership: Ownership{
-			Version: ownership.Version,
-			Client:  ownership.Client,
-			Records: slices.Clone(ownership.Records),
-		},
+		Compilation:   compilation,
+		Observed:      observed,
+		NextOwnership: ownership.clone(),
 	}
 	records := make(map[string]int)
+	desiredPaths := make(map[string]bool)
+
+	for _, file := range compilation.Files {
+		desiredPaths[file.Path] = true
+	}
 
 	for index, record := range ownership.Records {
 		if record.Key != "" {
@@ -317,6 +293,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		records[record.Path] = index
 		snapshot := observed[record.Path]
+
+		if _, used := record.Claims[compilation.Identity.Client]; !used && !desiredPaths[record.Path] {
+			continue
+		}
 
 		if !snapshot.Exists || sha256.Sum256(snapshot.Content) != record.SHA256 {
 			return Result{}, fmt.Errorf("managed artifact %s is missing or locally modified; restore it before replanning", record.Path)
@@ -339,8 +319,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		recordIndex, owned := records[file.Path]
 
-		if owned && ownership.Records[recordIndex].Resource != file.Resource {
-			return Result{}, fmt.Errorf("ownership identity conflict at %s", file.Path)
+		if owned {
+			if err := checkClaim(ownership.Records[recordIndex], compilation.Identity.Client, file.Resource, sha256.Sum256(file.Content), agreements); err != nil {
+				return Result{}, err
+			}
 		}
 
 		if !owned && before.Exists {
@@ -368,12 +350,14 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		record := Record{
-			Resource: file.Resource,
-			Path:     file.Path,
-			SHA256:   sha256.Sum256(file.Content),
+			Claims: map[client.ID]spec.Resource{compilation.Identity.Client: file.Resource},
+			Path:   file.Path,
+			SHA256: sha256.Sum256(file.Content),
 		}
 
 		if owned {
+			record.Claims = result.NextOwnership.Records[recordIndex].Claims
+			record.Claims[compilation.Identity.Client] = file.Resource
 			result.NextOwnership.Records[recordIndex] = record
 		} else {
 			result.NextOwnership.Records = append(result.NextOwnership.Records, record)
@@ -381,12 +365,12 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 	}
 
 	for _, record := range ownership.Records {
-		if record.Key == "" && !seen[record.Path] {
+		if _, used := record.Claims[compilation.Identity.Client]; used && record.Key == "" && !seen[record.Path] {
 			result.Retained = append(result.Retained, record.Path)
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements); err != nil {
 		return Result{}, err
 	}
 

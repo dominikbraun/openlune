@@ -226,23 +226,57 @@ Refusal/EOF publishes no native files, although selection may have been saved.
 writes or client execution. No saved executable plans, persisted approval or
 repository inode binding is used.
 
-`.openlune/ownership.json` version 1 records the client, resource ID, path and
-content hash. JSON-entry records also carry `Object` and `Key`. Older whole-file
-records keep their meaning. The local `.openlune/mcp.json` launch map is owned as
-a whole file with the singleton `mcp-launch` resource identity. Apply fails for:
+`.openlune/ownership.json` version 2 owns generated artifacts independently of
+client selection. Each record contains one path and content hash. JSON-entry
+records also contain `Object` and `Key`. A `Claims` map associates each client
+using the artifact with its resource identity. `Clients` records the canonical,
+repository-relative manifest path last applied for each client. One file or JSON
+entry is recorded once, even when several clients use it.
 
-- Unowned destinations, **even if their bytes match**.
-- Local edits or missing owned files.
-- A changed resource ID at an owned path.
-- Malformed state or ownership belonging to another client.
+Each apply targets one client. Its private outputs can coexist with those of
+other clients and are updated independently. Planning checks only the selected
+client's claimed artifacts and any new artifacts it wants to share. It preserves
+other clients' private records and outputs, including local edits. Verify for a
+client checks its private and shared artifacts, including retained declarations.
 
-Keep outputs and ownership for removed declarations. Never delete or adopt them
-automatically. Permission changes do not count as drift or ownership; older
-permission fields are ignored. An unchanged apply rewrites neither files nor
-ownership. Discovery paths shared with the selected adapter are not other-client
-overlaps. Generated files at those paths still require normal ownership checks.
-Existing paths exclusive to another adapter block planning. Switching clients must
-not delete previous outputs or promise complete isolation.
+A client can add a claim to an already managed output when its desired content
+agrees with every existing user's current requirements. Planning loads each such
+client's saved manifest and compiles its output offline. Whole files must agree
+byte for byte. JSON entries must agree after deterministic JSON encoding. Before
+updating a shared output, all users must agree on the new content. Missing or
+invalid participating manifests, incompatible native formats and resource identity
+changes fail with context. Other clients' private outputs are not published by
+that apply. Shared users and their manifest paths are named in the review.
+
+Adding a claim without changing native bytes still requires confirmation and
+publication of ownership. Verify reports unrecorded client usage. Unchanged
+applies rewrite neither native files nor ownership. Permission changes do not
+count as drift or ownership. Apply fails for:
+
+- Unmanaged destinations, even when their bytes match.
+- Missing or locally edited artifacts used by the selected client.
+- A changed resource ID within an existing client's claim.
+- Invalid ownership, overlapping whole-file/entry records, or conflicting shared contents.
+
+Removed declarations retain their output and client claims. A retained shared
+claim whose declaration no longer renders that artifact preserves its applied
+content; it cannot authorize another client to change those bytes. There is no
+client removal, claim-release, automatic deletion, or adoption workflow yet.
+
+Version-1 single-client ownership is read without adopting files. Apply for the
+original owning client upgrades it to version 2, recording the supplied manifest
+path and preserving every resource, path and hash. The original manifest must be
+supplied with `--manifest` when it was not the default. Plan and verify never
+publish the upgrade. Switching directly from version 1 fails with guidance to
+apply for the original client first, because version 1 did not save its manifest
+location. Old permission metadata is ignored during this upgrade. Invalid or
+locally edited legacy outputs still block apply.
+
+Discovery paths shared with the selected adapter are not other-client overlaps.
+Other clients' managed instructions may coexist and are disclosed during review.
+Unmanaged instruction files at paths exclusive to another adapter still block
+planning. Multiple clients in a checkout do not guarantee discovery isolation or
+identical effective instructions and tools. No client is executed to check this.
 
 Commit manifest/source/lock inputs rather than generated outputs: a fresh clone
 cannot adopt committed generated files. Lost state never authorizes takeover.
@@ -371,6 +405,33 @@ locks and native entries for removed servers are retained. Updating a resource
 updates its binding, including retained native names that refer to that ID.
 Changing repository location requires inspecting the saved state and reapplying;
 there is no automatic relocation or migration.
+
+The launch map is shared by participating clients and merges their server IDs.
+It is owned as one whole file with a singleton `mcp-launch` claim for each user.
+Different IDs can coexist. Clients using the same ID must agree on the saved
+binding, even when their native server names differ. Managed recipe inputs must
+also agree before preparation. Shared launch-map checks use
+the prospective merged map, so one client's new bindings can be added while the
+other clients' bindings stay intact. Unresolved bindings exist only in in-memory
+previews; saved launch state and `mcp run` reject them. Locks remain independent
+per manifest. When clients share a lock path, agreement checks use the concrete
+locks proposed by the current apply.
+
+An unresolved replacement recipe keeps its applied launch binding in the first
+preview. Concrete resolution determines the proposed replacement. Agreement is
+checked again before installation and publication; the old binding is never
+treated as proof that the unresolved recipe is installed or ready to publish.
+
+Retained native entries keep their server-ID claims. A prospective launch map
+cannot change a binding for another client's retained server merely because that
+server is absent from its current manifest. Restore the declaration and align
+requirements before changing a retained shared binding.
+
+Current Copilot and Claude entries use different native `type` values. The same
+`.mcp.json#/mcpServers/<name>` entry therefore conflicts between these adapters.
+Use distinct server names in separate manifests for coexistence. Different native
+formats are never silently substituted or broadened to make sharing succeed.
+
 
 `mcp run` reads only saved local state, validates paths and starts the selected
 server in the saved repository root. Managed launch checks the saved environment,

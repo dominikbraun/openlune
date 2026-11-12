@@ -151,11 +151,24 @@ func (lock Lock) Validate() error {
 	return nil
 }
 
+// Overrides supplies concrete locks and prospective launch state for offline
+// checks during apply. Nil fields use the files currently in the workspace.
+// InstallationStatuses shares inspected readiness across clients within one plan.
+// Supply a new empty map for each plan; never reuse it after filesystem changes.
+type Overrides struct {
+	Lock                 *Lock
+	LaunchState          *state.Snapshot
+	InstallationStatuses map[string]ServerStatus
+	// ClaimedServers includes retained server IDs used by this client. Bindings
+	// absent from current declarations must survive prospective state changes.
+	ClaimedServers []string
+}
+
 // Prepare reads locks, external prerequisites and installation metadata. It
 // returns a new server map with stable launcher commands and shares the remaining
 // caller-owned server data without changing it. An override supplies locks
 // resolved during this apply, without publishing them first.
-func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable string, servers map[string]spec.MCPServer, override *Lock) (Plan, map[string]spec.MCPServer, error) {
+func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
 	workspace, err := state.OpenWorkspace(repositoryRoot)
 	if err != nil {
 		return Plan{}, nil, err
@@ -198,7 +211,7 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		}
 	}
 
-	if override != nil {
+	if override := overrides.Lock; override != nil {
 		if err := override.Validate(); err != nil {
 			return Plan{}, nil, err
 		}
@@ -246,17 +259,35 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 	}
 
 	if snapshot.Exists {
-		launches, err = decodeLaunches(snapshot.Content, root)
+		launches, err = decodeLaunches(snapshot.Content, root, false)
 		if err != nil {
 			return Plan{}, nil, err
 		}
+	}
+
+	if overrides.LaunchState != nil {
+		proposed, err := decodeLaunches(overrides.LaunchState.Content, root, true)
+		if err != nil {
+			return Plan{}, nil, err
+		}
+
+		for _, id := range overrides.ClaimedServers {
+			if _, active := servers[id]; !active && !reflect.DeepEqual(launches.Servers[id], proposed.Servers[id]) {
+				return Plan{}, nil, fmt.Errorf("shared output conflict for retained MCP server %s; restore its declaration before changing its launch binding", id)
+			}
+		}
+
+		launches = proposed
 	}
 
 	resolved := maps.Clone(servers)
 	ids := slices.Sorted(maps.Keys(servers))
 	// Several server IDs may use the same locked environment. Recheck it on
 	// every plan, but inspect it only once within this plan.
-	installationStatuses := make(map[string]ServerStatus)
+	installationStatuses := overrides.InstallationStatuses
+	if installationStatuses == nil {
+		installationStatuses = make(map[string]ServerStatus)
+	}
 
 	for _, id := range ids {
 		server := servers[id]
@@ -290,8 +321,12 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 			operation.Recipe = &recipe
 			lock, found := result.NextLock.Servers[id]
 
-			if !found || !sameRecipe(lock.Recipe, recipe) {
+			if !found || !SameRecipe(lock.Recipe, recipe) {
 				operation.Status = Unresolved
+				// Preparation has not chosen the new installation yet. Keep the
+				// applied binding in this preview; concrete locks determine the
+				// replacement and shared-client agreement at the second review.
+				launch = launches.Servers[id]
 			} else {
 				operation.Lock = &lock
 				operation.RecordPath, err = provision.RecordPath(Storage(root), lock)
@@ -369,7 +404,9 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 	return result, resolved, nil
 }
 
-func sameRecipe(left, right provision.Recipe) bool {
+// SameRecipe compares declared inputs through their portable encoding. Empty
+// argument lists and environment maps encode like omission. It resolves no tools.
+func SameRecipe(left, right provision.Recipe) bool {
 	leftBytes, _ := json.Marshal(left)
 	rightBytes, _ := json.Marshal(right)
 

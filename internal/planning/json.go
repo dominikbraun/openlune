@@ -11,6 +11,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -105,13 +106,16 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string][32]byte) error {
 	paths := make(map[string]bool)
 	records := make(map[string]int)
 
 	for index, record := range ownership.Records {
 		if record.Key != "" {
-			paths[record.Path] = true
+			if _, used := record.Claims[result.Compilation.Identity.Client]; used {
+				paths[record.Path] = true
+			}
+
 			records[recordIdentity(record)] = index
 		} else {
 			wholeFiles[record.Path] = true
@@ -123,6 +127,15 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	}
 
 	seen := make(map[string]bool)
+	wantedEntries := make(map[string]bool)
+
+	for _, entry := range result.Compilation.Entries {
+		wantedEntries[recordIdentity(Record{
+			Path:   entry.Path,
+			Object: entry.Object,
+			Key:    entry.Key,
+		})] = true
+	}
 
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		if wholeFiles[name] {
@@ -175,6 +188,11 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				continue
 			}
 
+			_, used := record.Claims[result.Compilation.Identity.Client]
+			if !used && !wantedEntries[recordIdentity(record)] {
+				continue
+			}
+
 			object, err := objectAt(record.Object)
 			if err != nil {
 				return err
@@ -195,10 +213,10 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			record := Record{
-				Resource: entry.Resource,
-				Path:     entry.Path,
-				Object:   entry.Object,
-				Key:      entry.Key,
+				Claims: map[client.ID]spec.Resource{result.Compilation.Identity.Client: entry.Resource},
+				Path:   entry.Path,
+				Object: entry.Object,
+				Key:    entry.Key,
 			}
 			identity := recordIdentity(record)
 			if seen[identity] {
@@ -212,10 +230,6 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			index, owned := records[identity]
-			if owned && ownership.Records[index].Resource != entry.Resource {
-				return fmt.Errorf("ownership identity conflict at %s", identity)
-			}
-
 			previous, exists := object[entry.Key]
 			if !owned && exists {
 				return fmt.Errorf("unmanaged collision at %s (even matching entries cannot be adopted); relocate/remove the entry before replanning", identity)
@@ -231,6 +245,11 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			record.SHA256 = entryHash(value)
+			if owned {
+				if err := checkClaim(ownership.Records[index], result.Compilation.Identity.Client, entry.Resource, record.SHA256, agreements); err != nil {
+					return err
+				}
+			}
 
 			if !exists || entryHash(previous) != record.SHA256 {
 				object[entry.Key] = value
@@ -239,6 +258,8 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			if owned {
+				record.Claims = result.NextOwnership.Records[index].Claims
+				record.Claims[result.Compilation.Identity.Client] = entry.Resource
 				result.NextOwnership.Records[index] = record
 			} else {
 				result.NextOwnership.Records = append(result.NextOwnership.Records, record)
@@ -274,7 +295,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	}
 
 	for _, record := range ownership.Records {
-		if record.Key != "" && !seen[recordIdentity(record)] {
+		if _, used := record.Claims[result.Compilation.Identity.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
 			result.Retained = append(result.Retained, recordIdentity(record))
 		}
 	}

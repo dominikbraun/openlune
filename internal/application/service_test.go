@@ -1,7 +1,9 @@
 package application_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -174,7 +176,7 @@ func TestCreateVerifyConvergeAndUpdateBothClients(t *testing.T) {
 }
 
 func TestUnownedAndOwnedConflicts(t *testing.T) {
-	for _, scenario := range []string{"identical-unowned", "different-unowned", "edited-owned", "missing-owned", "renamed-id", "lost-state", "corrupt-state", "empty-state", "other-client"} {
+	for _, scenario := range []string{"identical-unowned", "different-unowned", "edited-owned", "missing-owned", "renamed-id", "lost-state", "corrupt-state", "empty-state"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := fixture(t)
 			planner := planner(t)
@@ -214,8 +216,6 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 					write(t, root, planning.OwnershipPath, []byte("not json"))
 				case "empty-state":
 					write(t, root, planning.OwnershipPath, []byte("{}"))
-				case "other-client":
-					id = client.ClaudeCode
 				}
 			}
 
@@ -555,7 +555,7 @@ func TestPermissionChangesArePreservedWithoutDrift(t *testing.T) {
 	}
 }
 
-func TestOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
+func TestLegacyOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
 	root := fixture(t)
 	service := application.Service{Planner: planner(t)}
 
@@ -563,10 +563,43 @@ func TestOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ownership := strings.ReplaceAll(string(read(t, root, planning.OwnershipPath)), `"Resource": {`, `"Mode": 420, "Resource": {`)
-	write(t, root, planning.OwnershipPath, []byte(ownership))
+	var current planning.Ownership
+	if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &current); err != nil {
+		t.Fatal(err)
+	}
 
-	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
+	legacy := map[string]any{
+		"Version": 1,
+		"Client":  client.ClaudeCode,
+	}
+	var records []map[string]any
+	for _, record := range current.Records {
+		records = append(records, map[string]any{
+			"Resource": record.Claims[client.ClaudeCode],
+			"Path":     record.Path,
+			"SHA256":   record.SHA256,
+			"Mode":     420,
+		})
+	}
+	legacy["Records"] = records
+	content, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, planning.OwnershipPath, content)
+	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "original --manifest") {
+		t.Fatalf("legacy manifest path was guessed for another client: %v", err)
+	}
+
+	if !bytes.Equal(content, read(t, root, planning.OwnershipPath)) {
+		t.Fatal("failed legacy switch changed ownership")
+	}
+
+	if result, err := service.Apply(ctx, request(root, client.ClaudeCode)); err != nil || !result.OwnershipChanged || result.Changed != 0 {
 		t.Fatal("old permission metadata blocked apply", err)
+	}
+
+	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+		t.Fatal("upgraded ownership blocked another client", err)
 	}
 }

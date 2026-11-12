@@ -47,8 +47,10 @@ Inspect the files in the sandbox:
 | Claude Code | `CLAUDE.md` | `.claude/agents/reviewer.md` |
 | Copilot CLI | `.github/copilot-instructions.md` | `.github/agents/reviewer.agent.md` |
 
-Selection and ownership are in `.openlune/`. Use a fresh copy for the other
-client; changing the selected client does not migrate existing ownership.
+Selection and ownership are in `.openlune/`. Apply for the other client in the
+same copy to keep both configurations. Selecting a client changes the next command's
+target; it does not remove earlier outputs. Local edits still block commands for
+the client using those outputs.
 
 ## Try updates and drift detection
 

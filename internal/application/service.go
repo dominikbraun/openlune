@@ -69,9 +69,10 @@ func (r Request) finish(progress ProvisioningProgress, err error) {
 }
 
 type Result struct {
-	Changed   int
-	Resolved  int
-	Installed int
+	Changed          int
+	Resolved         int
+	Installed        int
+	OwnershipChanged bool
 }
 
 // Provisioner owns resolution and installation. Planning and launch never use it.
@@ -303,7 +304,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
-	if len(current.Changes) == 0 {
+	if len(current.Changes) == 0 && !current.OwnershipChanged {
 		return result, nil
 	}
 
@@ -342,6 +343,8 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 	if err := workspace.Replace(planning.OwnershipPath, current.Ownership, append(content, '\n'), 0600); err != nil {
 		return partial(err)
 	}
+
+	result.OwnershipChanged = true
 
 	return result, nil
 }

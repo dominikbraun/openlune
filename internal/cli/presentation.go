@@ -257,6 +257,10 @@ func (p *presenter) plan(command, manifestPath string, result planning.Result) {
 		fmt.Fprintln(p.output, "Dependency lock will be published.")
 	}
 
+	if result.OwnershipChanged {
+		fmt.Fprintln(p.output, "Client ownership will be updated.")
+	}
+
 	if command == "plan" {
 		fmt.Fprintln(p.output, p.styled(p.muted, "Next: openlune apply (reviews a fresh plan)"))
 	}

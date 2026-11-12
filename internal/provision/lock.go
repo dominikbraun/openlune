@@ -128,7 +128,9 @@ func DecodeLock(content []byte) (Lock, error) {
 	return lock, nil
 }
 
-func (lock Lock) identity() (string, error) {
+// Identity returns the SHA-256 of the encoded lock used for local installation
+// storage and initialization matching. It reads and writes no files.
+func (lock Lock) Identity() (string, error) {
 	content, err := lock.Encode()
 	if err != nil {
 		return "", err

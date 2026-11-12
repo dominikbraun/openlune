@@ -129,14 +129,14 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		return Result{}, fmt.Errorf("legacy transaction at .openlune/transaction.json; automatic recovery is no longer supported; inspect the recorded files and resolve manually before removing the journal")
 	}
 
-	// Initialization receipts remain unsupported private workflow state.
-	receipt, err := workspace.Read(".openlune/initialization.json")
+	// Initialization attempts remain unsupported private workflow state.
+	attempt, err := workspace.Read(".openlune/initialization.json")
 	if err != nil {
 		return Result{}, err
 	}
 
-	if receipt.Exists {
-		return Result{}, fmt.Errorf(".openlune/initialization.json exists but initialization receipts are not supported by this configuration slice")
+	if attempt.Exists {
+		return Result{}, fmt.Errorf(".openlune/initialization.json exists but initialization attempts are not supported by this configuration slice")
 	}
 
 	ownershipSnapshot, err := workspace.Read(OwnershipPath)

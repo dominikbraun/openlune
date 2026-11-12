@@ -158,7 +158,7 @@ func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
 				t.Fatal("unsafe/failed discovery published an installation")
 			}
 
-			identity, err := lock.identity()
+			identity, err := lock.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}

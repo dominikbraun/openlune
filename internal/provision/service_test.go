@@ -537,7 +537,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 		t.Run(redirect, func(t *testing.T) {
 			service, client := newTestService(t)
 			lock := resolveTestLock(t, service)
-			identity, err := lock.identity()
+			identity, err := lock.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -663,7 +663,7 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				t.Fatal("installation unexpectedly succeeded")
 			}
 
-			identity, err := lock.identity()
+			identity, err := lock.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}

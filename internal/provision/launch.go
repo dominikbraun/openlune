@@ -103,7 +103,7 @@ func loadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 		return Launch{}, fmt.Errorf("decode launch record: %w", err)
 	}
 
-	identity, err := record.Lock.identity()
+	identity, err := record.Lock.Identity()
 	if err != nil {
 		return Launch{}, err
 	}

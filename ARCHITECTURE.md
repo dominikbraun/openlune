@@ -456,51 +456,179 @@ and offline-tested only. Client trust, approvals, other configuration and invoca
 overrides can change effective availability. HTTP, credentials, agent MCP access
 and initialization remain unimplemented.
 
-## Initialization — planned
+## Initialization — contract settled, execution planned
 
-Installation and initialization remain independent concepts. Initialize from the
-repository root in the selected environment after installation and before native
-publication. Review commands and arguments, and execute directly without an
-implicit shell. Save a success receipt tied to the server ID, command and
-installation identity. Changed inputs need an explicit rerun decision. Failed or
-interrupted initialization needs an explicit retry, possibly after manual cleanup.
-A directory's existence or missing receipt cannot prove successful initialization.
-Successful unchanged initialization must not rerun. Receipt fields and the
-retry/rerun interface remain open. The loader rejects `initialize` even when empty.
+Installation and initialization are separate declarations. Increment 4a implements
+data validation, attempt encoding and input matching in `internal/initialization`.
+It reads and writes no files and runs no commands. Execution is 4b; manifest, CLI
+and apply integration are 4c. The loader still rejects `initialize`, including
+empty and null declarations. The CLI does not yet accept retry/rerun flags.
 
-The product brief defines [subtasks 4a–4c](PROJECT_BRIEF.md#increment-4-milestones--planned)
-and the increment's completion gate. Implement them in order with these technical
-boundaries. These are planned contracts, not shipped behavior.
+The product brief defines [subtasks 4a–4c](PROJECT_BRIEF.md#increment-4-milestones)
+and the increment's completion gate. The following schema and execution rules are
+settled contracts for that work, not claims that initialization already runs.
 
-### 4a. Initialization contract and receipts — planned
+### 4a. Initialization contract and attempts — current
 
-- Settle the manifest schema and explicit retry/rerun CLI before connecting
-  execution to apply. Keep installation and initialization declarations separate.
-- Define receipt identity and input matching around the server ID, initialization
-  command, arguments, relevant environment and installation identity. Record
-  which inputs affect reuse. Do not include the selected client in that identity.
-- Decide how a fresh declaration differs from a failed or interrupted attempt.
-  A missing success receipt alone cannot make a retry implicit. Settle attempt
-  state, receipt fields, format version and validation without introducing a
-  general recovery system.
-- Define command lookup and environment selection, including declarations with
-  and without managed installation. Preserve literal values and use dependency
-  results rather than guessing package or interpreter rules.
-- Test matching and validation without running initializers. Keep the loader's
-  unsupported-field rejection until 4c connects the complete workflow.
+#### Declaration and execution context
+
+The agreed manifest shape adds one optional command per MCP server:
+
+```yaml
+mcp:
+  repository-index:
+    transport: stdio
+    command: indexer
+    args: [serve]
+    initialize:
+      command: indexer
+      args: [init, --path, .]
+      env:
+        INDEX_MODE: full
+```
+
+`initialize.command` is required and nonblank. `args` is an optional ordered list;
+`env` is an optional map of literal overrides. Empty strings in arguments and
+environment values are preserved. Omitted and explicitly empty lists/maps have
+the same behavior here. Omitted or null `initialize` will mean no initializer;
+`initialize: {}` will fail for a missing command when loading is enabled in 4c.
+Unknown fields will fail under the existing strict loader. There is no implicit
+shell, interpolation, inherited server argument list, configurable working
+directory, sequence of commands or output-directory success heuristic. A user
+can explicitly invoke an installed shell with arguments when needed.
+
+Run from the canonical repository root after installation and before publishing
+new shared locks, MCP launch bindings or native configuration. Select the
+initializer's command independently from the server's launch command:
+
+- With `install`, the command must be an executable name. The mise integration
+  queries `mise which <command>` using the installed configuration and unchanged
+  locks. Apply the existing provisioning checks to the reported executable and
+  installation roots. Do not search the contributor's PATH or guess a launcher.
+  Start with the checked managed environment from mise, overlay the server's
+  `env`, then `initialize.env`. Both override maps follow mise's existing reserved
+  `HOME`, `PATH` and `MISE_*` rules. Do not inherit the apply process environment.
+- Without `install`, accept an executable name or absolute path, as for external
+  MCP launch. Start with the apply process environment, overlay the server's `env`,
+  then `initialize.env`. Look up the command in this effective PATH, rejecting
+  empty or relative PATH entries used for lookup. Save the selected absolute
+  path for review and check that it is a regular owner-executable file before
+  execution. Absolute commands do not require PATH lookup. Dependencies and
+  interpreters of external commands remain user managed.
+
+These lookup and execution operations belong to 4b/4c. The implemented 4a types
+validate literal data without looking up commands or checking files.
+
+#### Identity and matching
+
+One saved `initialization.Attempt` belongs to each stable MCP resource ID at
+`.openlune/initialization/<server-id>.json`, regardless of selected client,
+native server name or manifest path. IDs use the existing manifest ID syntax.
+Renaming an ID creates a different identity. Removed declarations retain attempts.
+
+`initialization.Inputs.Digest` computes lowercase SHA-256 over compact Go JSON
+encoding of `{version: 1, inputs: ...}`. Inputs contain the server ID, canonical
+repository root, complete initialization declaration, selected absolute executable,
+complete effective environment map and installation identity. JSON field names
+and order follow the `Inputs` and `Declaration` structs; map keys are sorted by
+the JSON encoder.
+Empty argument/environment collections normalize through `omitempty`.
+Argument order and empty argument values remain significant. An absent environment
+variable differs from a variable set to an empty string.
+
+For managed tools, installation identity is `provision.Lock.Identity()`, the same
+SHA-256 of the encoded portable lock used for installation storage. It includes
+the existing recipe, platform, pinned mise version and opaque native locks.
+An empty installation identity means an external command. Effective environment
+includes all inherited external values or all checked managed values, after
+overrides. Any change requires rerun after success, including inherited values
+that may be unrelated to the command. This is deliberately conservative; OpenLune
+does not infer which variables a command reads.
+
+Client selection, native names, tool exposure and manifest paths do not affect
+matching. Neither repository contents nor executable contents are hashed.
+Changes to source files or an external executable at the same path therefore
+need an explicit forced rerun when appropriate. Managed checks retain their
+existing installed-file audit limits. Attempts store only the digest, not command
+arguments or environment values. They are local reuse records, not proof of
+package origin or an audit of initializer effects.
+
+#### Attempt format and transitions
+
+The version-1 JSON representation of `Attempt` contains exactly these fields:
+
+```json
+{
+  "version": 1,
+  "serverID": "repository-index",
+  "inputDigest": "<64 lowercase hexadecimal SHA-256 characters>",
+  "status": "started"
+}
+```
+
+Validate the version, server ID, digest and status. Reject unknown fields,
+trailing JSON values and malformed or incompatible records. A record for another
+server fails rather than becoming fresh work. There is no migration or automatic
+repair. The only statuses are `started`, `failed` and `succeeded`.
+
+Before starting a process, atomically publish `started` through contained local
+storage. If that write fails, execute nothing. After a successful exit, atomically
+replace it with `succeeded`. Only successful publication counts as success.
+On execution failure or cancellation, try to publish `failed`; if that write
+fails or the process is interrupted, the saved `started` still requires retry.
+New attempt files use 0600 and private directories use 0700, following the shared
+writer's path checks and permission-preservation rules. Callers run one apply at
+a time. Power-loss durability and process coordination remain outside scope.
+
+The latest attempt replaces any previous success before execution. A failed
+rerun followed by a return to older inputs still requires retry. There is no
+attempt history or search for an earlier successful identity.
+
+| Local state | Assessment | Default action |
+| --- | --- | --- |
+| No attempt | Fresh | Run after ordinary apply approval. |
+| Matching `succeeded` | Unchanged | Reuse without executing or rewriting the attempt. |
+| Changed inputs after `succeeded` | Rerun required | Stop until explicit rerun. |
+| `failed` or `started`, with any inputs | Retry required | Stop until explicit retry. |
+| Invalid attempt | Error | Inspect and repair local state; no automatic execution. |
+
+A missing successful attempt alone does not imply fresh work: a saved failed or
+started attempt prevents implicit retry. If no attempt is saved, work is fresh.
+Deleting saved attempts loses this protection and must not be used to
+bypass retry decisions. Directory existence or generated output never proves
+that initialization succeeded.
+
+#### Explicit retry and rerun interface
+
+In 4c, `apply` will accept repeatable `--retry-initialize <server-id>` and
+`--rerun-initialize <server-id>` options. They use resource IDs and only authorize
+the current reviewed inputs for those servers. `--yes` approves normal review;
+it supplies neither decision. Interactive confirmation does not supply them either.
+
+Retry authorizes only failed or interrupted attempts, even if inputs changed.
+Rerun authorizes changed successful inputs or deliberately repeats an unchanged
+success. Rerun cannot bypass a retry requirement; retry cannot repeat a success.
+Reject both options for the same server, duplicate IDs, invalid/unknown IDs,
+servers without initialization, and decisions that do not match the assessment.
+There is no blanket retry/rerun-all option or separate initialization command.
+Planning shows requirements without executing. Verify and `mcp run` never initialize.
+
+`Assess` and `Requirement.Authorize` implement this decision table independently
+of CLI parsing. Execution, attempt storage, review rendering and CLI flags remain
+unimplemented until the later subtasks.
 
 ### 4b. Execution and failure handling — planned
 
 - Execute argument lists directly, without an implicit shell, from the repository
   root in the environment agreed in 4a. Use the command context for cancellation.
 - Record success only after the command exits successfully. Publish the complete
-  receipt atomically through contained local-state storage. A receipt-write error
+  attempt atomically through contained local-state storage. An error saving it
   must not be reported as successful initialization; command effects may remain.
 - Preserve enough attempt state to require explicit retry after failure or
   interruption. Report the server and operation, possible remaining effects and
   manual cleanup guidance. Do not roll back package or initializer effects.
 - Test successful execution, exact arguments/environment, nonzero exit,
-  cancellation, interrupted attempts and receipt-publication failure. Use temporary
+  cancellation, interrupted attempts and attempt-publication failure. Use temporary
   repositories and fixture executables for ordinary tests.
 
 ### 4c. Apply integration and qualification — planned
@@ -511,7 +639,7 @@ boundaries. These are planned contracts, not shipped behavior.
 - Review the initialization command and its effects before execution. Run required
   initialization after installation and before publishing new locks, launch state
   or native configuration. Failure or cancellation stops that publication.
-- Reuse unchanged successful receipts across clients. A second client's apply
+- Reuse unchanged successful attempts across clients. A second client's apply
   must not repeat an initializer for the same server and initialization identity.
   Shared users must agree on initialization inputs before shared state changes.
 - Require the explicit rerun decision agreed in 4a for changed inputs, and an

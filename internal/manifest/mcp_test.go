@@ -102,6 +102,16 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			want:   "field initialize",
 		},
 		{
+			name:   "null initialization",
+			server: "transport: stdio\n    command: server\n    initialize: null",
+			want:   "field initialize",
+		},
+		{
+			name:   "populated initialization",
+			server: "transport: stdio\n    command: server\n    initialize: {command: server, args: [init], env: {MODE: full}}",
+			want:   "field initialize",
+		},
+		{
 			name:   "package proposal",
 			server: "transport: stdio\n    command: server\n    install: {package: 'npm:package'}",
 			want:   "field package",

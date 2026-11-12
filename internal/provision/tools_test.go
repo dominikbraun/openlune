@@ -167,7 +167,7 @@ func TestRuntimeEnvironmentIsData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	identity, err := lock.identity()
+	identity, err := lock.Identity()
 	if err != nil {
 		t.Fatal(err)
 	}

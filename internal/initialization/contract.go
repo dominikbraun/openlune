@@ -1,0 +1,152 @@
+// Package initialization defines initializer inputs and local attempt matching.
+// It reads and writes no files and runs no commands. Execution and apply support
+// are separate work; manifests still reject initialization declarations.
+package initialization
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/dominikbraun/openlune/internal/mise"
+)
+
+// Declaration describes one direct command, without shell or variable expansion.
+// Arguments retain their order and empty strings. Omitted and empty argument
+// lists or environment maps have the same meaning. No server arguments are inherited.
+type Declaration struct {
+	Command     string            `json:"command" yaml:"command"`
+	Arguments   []string          `json:"args,omitempty" yaml:"args"`
+	Environment map[string]string `json:"env,omitempty" yaml:"env"`
+}
+
+// Validate checks literal settings without looking up or executing the command.
+// Managed commands must name an installed executable and cannot override the
+// environment variables reserved by mise. External commands may use absolute paths.
+func (declaration Declaration) Validate(managed bool) error {
+	command := declaration.Command
+	if !literal(command) || strings.TrimSpace(command) == "" {
+		return fmt.Errorf("initialize.command must be nonblank UTF-8 without NUL")
+	}
+
+	if managed {
+		if command == "." || command == ".." || strings.ContainsAny(command, "/\\:") {
+			return fmt.Errorf("initialize.command must name an executable installed by mise")
+		}
+	} else if !filepath.IsAbs(command) && (command == "." || command == ".." || strings.ContainsAny(command, "/\\")) {
+		return fmt.Errorf("initialize.command must name an executable or use an absolute path")
+	}
+
+	for _, argument := range declaration.Arguments {
+		if !literal(argument) {
+			return fmt.Errorf("initialize.args must contain UTF-8 strings without NUL")
+		}
+	}
+
+	if err := validateEnvironment(declaration.Environment); err != nil {
+		return fmt.Errorf("initialize.env: %w", err)
+	}
+
+	if managed {
+		if err := mise.ValidateEnvironment(declaration.Environment); err != nil {
+			return fmt.Errorf("initialize.env: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// Inputs contains everything that affects attempt reuse. Executable is the
+// selected absolute command path. Environment is the complete effective command
+// environment, including inherited values for external commands. InstallationID
+// is provision.Lock.Identity for managed tools and empty for external commands.
+// RepositoryRoot is the canonical absolute working directory for execution.
+//
+// Callers supply checked dependency results and prevent concurrent changes.
+// These checks validate data, not executable files or installation contents.
+// Inputs keeps caller-owned slices and maps; do not change them during a call.
+type Inputs struct {
+	ServerID       string            `json:"serverID"`
+	RepositoryRoot string            `json:"repositoryRoot"`
+	Declaration    Declaration       `json:"initialize"`
+	Executable     string            `json:"executable"`
+	Environment    map[string]string `json:"environment,omitempty"`
+	InstallationID string            `json:"installationID,omitempty"`
+}
+
+func (inputs Inputs) Validate() error {
+	if !validServerID(inputs.ServerID) {
+		return fmt.Errorf("invalid initialization server ID %q", inputs.ServerID)
+	}
+
+	if !literal(inputs.RepositoryRoot) || !filepath.IsAbs(inputs.RepositoryRoot) || filepath.Clean(inputs.RepositoryRoot) != inputs.RepositoryRoot {
+		return fmt.Errorf("MCP server %s initialization requires an absolute clean repository root", inputs.ServerID)
+	}
+
+	if inputs.InstallationID != "" && !validDigest(inputs.InstallationID) {
+		return fmt.Errorf("MCP server %s initialization requires a SHA-256 installation identity", inputs.ServerID)
+	}
+
+	if err := inputs.Declaration.Validate(inputs.InstallationID != ""); err != nil {
+		return fmt.Errorf("MCP server %s: %w", inputs.ServerID, err)
+	}
+
+	if !literal(inputs.Executable) || !filepath.IsAbs(inputs.Executable) || filepath.Clean(inputs.Executable) != inputs.Executable {
+		return fmt.Errorf("MCP server %s initializer executable must be an absolute clean path", inputs.ServerID)
+	}
+
+	if err := validateEnvironment(inputs.Environment); err != nil {
+		return fmt.Errorf("MCP server %s initializer environment: %w", inputs.ServerID, err)
+	}
+
+	return nil
+}
+
+// Digest hashes the versioned inputs deterministically. It includes every
+// effective environment value but saves none of those values in an attempt.
+// Client choice, native name, manifest path and server tool exposure are absent.
+func (inputs Inputs) Digest() (string, error) {
+	if err := inputs.Validate(); err != nil {
+		return "", err
+	}
+
+	content, err := json.Marshal(struct {
+		Version int    `json:"version"`
+		Inputs  Inputs `json:"inputs"`
+	}{
+		Version: 1,
+		Inputs:  inputs,
+	})
+	if err != nil {
+		return "", fmt.Errorf("encode initialization inputs: %w", err)
+	}
+
+	return fmt.Sprintf("%x", sha256.Sum256(content)), nil
+}
+
+var serverIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func validServerID(value string) bool {
+	return len(value) <= 64 && serverIDPattern.MatchString(value)
+}
+
+func validDigest(value string) bool { return digestPattern.MatchString(value) }
+
+func literal(value string) bool {
+	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
+}
+
+func validateEnvironment(values map[string]string) error {
+	for name, value := range values {
+		if name == "" || strings.ContainsRune(name, '=') || !literal(name) || !literal(value) {
+			return fmt.Errorf("expected nonempty variable names without = or NUL and UTF-8 values without NUL")
+		}
+	}
+
+	return nil
+}

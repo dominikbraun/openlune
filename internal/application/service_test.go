@@ -379,7 +379,7 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 }
 
 func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
-	for _, mutation := range []string{"source", "target", "ownership", "lock", "receipt", "overlap"} {
+	for _, mutation := range []string{"source", "target", "ownership", "lock", "attempt", "overlap"} {
 		t.Run(mutation, func(t *testing.T) {
 			root := fixture(t)
 			req := request(root, client.ClaudeCode)
@@ -389,7 +389,7 @@ func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
 					"target":    ".claude/agents/reviewer.md",
 					"ownership": planning.OwnershipPath,
 					"lock":      "openlune/openlune.lock",
-					"receipt":   ".openlune/initialization.json",
+					"attempt":   ".openlune/initialization.json",
 					"overlap":   ".github/copilot-instructions.md",
 				}[mutation]
 				write(t, root, name, []byte("changed during review\n"))

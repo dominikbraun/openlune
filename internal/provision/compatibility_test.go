@@ -30,12 +30,12 @@ func TestPortableLockRemainsCompatible(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	previousIdentity, err := previousLock.identity()
+	previousIdentity, err := previousLock.Identity()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	identity, err := lock.identity()
+	identity, err := lock.Identity()
 	if err != nil || identity != previousIdentity {
 		t.Fatalf("portable lock identity changed: %s, %v", identity, err)
 	}

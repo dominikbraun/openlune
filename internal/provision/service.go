@@ -45,7 +45,7 @@ func RecordPath(storageDirectory string, lock Lock) (string, error) {
 		return "", fmt.Errorf("launch storage must be an absolute clean path")
 	}
 
-	identity, err := lock.identity()
+	identity, err := lock.Identity()
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +114,7 @@ func (service *Service) Install(ctx context.Context, lock Lock) (string, error) 
 		return "", err
 	}
 
-	identity, err := lock.identity()
+	identity, err := lock.Identity()
 	if err != nil {
 		return "", err
 	}

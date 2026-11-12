@@ -86,8 +86,8 @@ func TestLockedProvisionIntegration(t *testing.T) {
 		Tool:           "python",
 		VersionRequest: "3.13.9",
 	})
-	// Full-file drift checking requires immutable installations. Keep the
-	// fixture's Python imports from writing bytecode into that installation.
+
+	// Disable Python bytecode writes for the recorded smoke recipe.
 	recipe.Launch.Environment["PYTHONDONTWRITEBYTECODE"] = "1"
 	lock, err := service.Resolve(ctx, recipe)
 	if err != nil {
@@ -167,8 +167,6 @@ func TestLockedProvisionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	paths = append(paths, filepath.Join(record.Requirements["npm:@colbymchenry/codegraph"], platformBundle))
-
 	for _, name := range paths {
 		original := filepath.Join(record.Directory, name)
 		hidden := original + ".hidden"
@@ -192,7 +190,7 @@ func TestLockedProvisionIntegration(t *testing.T) {
 		t.Fatalf("MCP handshake changed repository: %v", err)
 	}
 
-	t.Logf("fresh locked install; %d native lock files; %d applied inventory entries; mise-discovered launcher/environment; initialize/tools/list and zero-write reuse with mise unavailable; missing runtimes/package/bundle rejected", len(lock.NativeFiles), len(record.Files))
+	t.Logf("fresh locked install; %d native lock files; mise-discovered launcher/environment; initialize/tools/list and zero-write reuse with mise unavailable; missing installation roots rejected", len(lock.NativeFiles))
 }
 
 func TestNativeToolIntegration(t *testing.T) {

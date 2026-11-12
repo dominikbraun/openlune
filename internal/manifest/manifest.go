@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -31,12 +32,9 @@ type Request struct {
 // including settings for all declared clients. Path is repository-relative.
 // Resolve returns the selected client's settings and copies data the caller may change.
 type Manifest struct {
-	Path string
-	// DependencyLockPresent reports whether openlune.lock exists in the opened
-	// manifest directory. It includes symlink entries and does not read the lock.
-	DependencyLockPresent bool
-	setup                 spec.Setup
-	clients               map[string]map[client.ID]agentSettings
+	Path    string
+	setup   spec.Setup
+	clients map[string]map[client.ID]agentSettings
 }
 
 type agentSettings struct {
@@ -113,8 +111,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return Manifest{}, fmt.Errorf("manifest %q: inspect openlune.lock: %w", manifestPath, err)
 	}
-
-	document.DependencyLockPresent = err == nil
 
 	loadSource := func(source *spec.Source, field string) error {
 		if err := ctx.Err(); err != nil {
@@ -196,7 +192,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)
 	}
 
-	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0) {
+	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0 && len(m.setup.MCP) == 0) {
 		return spec.Setup{}, fmt.Errorf("resolve manifest: manifest has not been loaded")
 	}
 
@@ -218,6 +214,22 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		agent.Model = cloneString(settings.Model)
 		agent.Effort = cloneString(settings.Effort)
 		setup.Agents[agentID] = agent
+	}
+
+	if len(m.setup.MCP) != 0 {
+		setup.MCP = make(map[string]spec.MCPServer, len(m.setup.MCP))
+
+		for id, server := range m.setup.MCP {
+			server.Arguments = slices.Clone(server.Arguments)
+			server.Environment = maps.Clone(server.Environment)
+			server.Tools = slices.Clone(server.Tools)
+
+			if server.Install != nil {
+				server.Install = &spec.MCPInstallation{Tools: slices.Clone(server.Install.Tools)}
+			}
+
+			setup.MCP[id] = server
+		}
 	}
 
 	return setup, nil

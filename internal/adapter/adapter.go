@@ -18,6 +18,8 @@ type Identity struct {
 // Compatibility records the client and execution context checked in runtime tests.
 // A client's name or output paths alone do not prove compatibility.
 type Compatibility struct {
+	// Resources bounds this evidence. Testing MCP launch does not qualify agents.
+	Resources        []spec.ResourceKind
 	ClientVersion    string
 	OS               string
 	Arch             string
@@ -26,11 +28,11 @@ type Compatibility struct {
 }
 
 type Definition struct {
-	Identity           Identity
-	SupportedResources []spec.ResourceKind
-	Compatibility      []Compatibility
+	Identity      Identity
+	Compatibility []Compatibility
 	// InstructionPaths lists repository-wide instruction discovery locations,
-	// including supported aliases. Other adapters' paths are checked for overlap.
+	// including supported aliases. Several adapters may share a path. Planning
+	// checks existing paths exclusive to other adapters for overlap.
 	InstructionPaths []string
 }
 
@@ -62,13 +64,30 @@ type AgentCompilation struct {
 	Effort       Setting
 }
 
+// MCPCompilation describes server exposure separately from agent access.
+// Inherited exposure includes all tools the server advertises, including future
+// additions. An explicit Tools list names only the declared tools.
+type MCPCompilation struct {
+	NativeName string
+	Tools      []string
+	Inherited  bool
+}
+
 // Compilation contains desired artifacts and review information. Agents is
 // keyed by the source resource ID. It is not an executable or approved plan.
 type Compilation struct {
 	Identity    Identity
 	Files       []artifact.File
+	Entries     []artifact.JSONEntry
 	Agents      map[string]AgentCompilation
+	MCP         map[string]MCPCompilation
 	Disclosures []string
+}
+
+// JSONAdapter declares the shared-document locations supported by an adapter.
+// Whole-file permission never grants permission to edit a JSON entry.
+type JSONAdapter interface {
+	AllowsJSONEntry(path, object, key string) bool
 }
 
 // Adapter renders validated, already-loaded settings with repeatable output.

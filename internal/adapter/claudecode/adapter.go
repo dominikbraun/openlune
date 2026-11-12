@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	adapterVersion           = "configuration-4"
+	adapterVersion           = "mcp-1"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
@@ -68,7 +68,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
-			"Documentation-backed rendering only; client runtime behavior is unqualified (Claude Code 2.1.318 reference).",
+			"Instructions and agents use documentation-backed rendering; their runtime behavior is unqualified (Claude Code 2.1.318 reference).",
 			"Project-local profiles, launched from the repository root; other user/project configuration can affect discovery and execution.",
 			"Tool selection is not a filesystem boundary, approval policy, or sandbox. No client is executed by OpenLune.",
 		},
@@ -151,6 +151,32 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Model:        model,
 			Effort:       effort,
 		}
+	}
+
+	entries, err := compileMCP(setup.MCP)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Entries = entries
+
+	if len(setup.MCP) != 0 {
+		result.MCP = make(map[string]adapter.MCPCompilation, len(setup.MCP))
+
+		for id, server := range setup.MCP {
+			result.MCP[id] = adapter.MCPCompilation{
+				NativeName: server.Name,
+				Tools:      slices.Clone(server.Tools),
+				Inherited:  server.Tools == nil,
+			}
+		}
+	}
+
+	if len(entries) != 0 {
+		result.Disclosures = append(result.Disclosures,
+			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
+			"MCP servers launch through saved local OpenLune state; launch never resolves, downloads or initializes.",
+		)
 	}
 
 	return result, nil

@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"path"
 	"reflect"
 	"slices"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
@@ -28,10 +28,14 @@ type Request struct {
 	Client         client.ID
 }
 
+// Record owns either a whole file (empty Object and Key) or one JSON entry (both
+// set). SHA256 covers file bytes or the entry's deterministic JSON encoding.
 type Record struct {
 	Resource spec.Resource
 	Path     string
 	SHA256   [32]byte
+	Object   string `json:",omitempty"`
+	Key      string `json:",omitempty"`
 }
 
 // Ownership records the client and its resources, including removed declarations.
@@ -59,14 +63,27 @@ type Result struct {
 	Changes       []Change
 	NextOwnership Ownership
 	Retained      []string
+	MCP           mcp.Plan
 }
 
 type Service struct {
 	Loader   manifest.Loader
 	Registry *adapter.Registry
+	// Executable is the absolute installed OpenLune binary used by MCP clients.
+	// It is required only when the manifest declares MCP servers.
+	Executable string
 }
 
 func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
+	return s.plan(ctx, req, nil)
+}
+
+// PlanWithLock previews locks resolved by this apply before publishing them.
+func (s Service) PlanWithLock(ctx context.Context, req Request, lock mcp.Lock) (Result, error) {
+	return s.plan(ctx, req, &lock)
+}
+
+func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -83,10 +100,6 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	if document.DependencyLockPresent {
-		return Result{}, fmt.Errorf("%s exists but dependency locks are not supported by this configuration slice", path.Join(path.Dir(document.Path), "openlune.lock"))
-	}
-
 	setup, err := document.Resolve(req.Client)
 	if err != nil {
 		return Result{}, err
@@ -97,9 +110,19 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
+	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, document.Path, s.Executable, setup.MCP, lock)
+	if err != nil {
+		return Result{}, err
+	}
+
+	setup.MCP = servers
 	compilation, err := implementation.Compile(setup)
 	if err != nil {
 		return Result{}, err
+	}
+
+	if mcpPlan.LaunchFile != nil {
+		compilation.Files = append(compilation.Files, *mcpPlan.LaunchFile)
 	}
 
 	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
@@ -139,12 +162,18 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	// Each adapter declares discovery locations without exposing native formats.
+	// Only discovery paths exclusive to other adapters are overlaps. Clients can
+	// share instruction conventions; ownership still protects selected outputs.
 	var overlap []string
+	selectedPaths := implementation.Definition().InstructionPaths
 
 	for _, definition := range s.Registry.Definitions() {
 		if definition.Identity.Client != req.Client {
-			overlap = append(overlap, definition.InstructionPaths...)
+			for _, name := range definition.InstructionPaths {
+				if !slices.Contains(selectedPaths, name) {
+					overlap = append(overlap, name)
+				}
+			}
 		}
 	}
 
@@ -154,11 +183,19 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	observed := make(map[string]state.Snapshot)
 
 	for _, file := range compilation.Files {
-		if !implementation.AllowsNativePath(file.Path) {
+		if !allowsFile(implementation, file.Path, file.Resource) {
 			return Result{}, fmt.Errorf("adapter returned unsupported output %s", file.Path)
 		}
 
 		observed[file.Path] = state.Snapshot{}
+	}
+
+	for _, entry := range compilation.Entries {
+		if !allowsEntry(implementation, entry.Path, entry.Object, entry.Key) {
+			return Result{}, fmt.Errorf("adapter returned unsupported JSON entry %s#/%s/%s", entry.Path, entry.Object, entry.Key)
+		}
+
+		observed[entry.Path] = state.Snapshot{}
 	}
 
 	for _, record := range ownership.Records {
@@ -194,6 +231,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 
 	result.Client = req.Client
 	result.Ownership = ownershipSnapshot
+	result.MCP = mcpPlan
 
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
@@ -226,15 +264,32 @@ func DecodeOwnership(snapshot state.Snapshot, implementation adapter.Adapter) (O
 	seen := make(map[string]bool)
 
 	for _, record := range ownership.Records {
-		if !implementation.AllowsNativePath(record.Path) || seen[record.Path] {
+		identity := recordIdentity(record)
+		if seen[identity] {
 			return Ownership{}, fmt.Errorf("invalid/duplicate ownership record for %s", record.Path)
 		}
 
-		if record.Resource.Kind != spec.InstructionsKind && record.Resource.Kind != spec.AgentKind || record.Resource.Kind == spec.InstructionsKind && record.Resource.ID != "" || record.Resource.Kind == spec.AgentKind && record.Resource.ID == "" {
-			return Ownership{}, fmt.Errorf("invalid resource identity for %s", record.Path)
+		if record.Key != "" || record.Object != "" {
+			validIdentity := record.Resource.Kind == spec.MCPKind && record.Resource.ID != "" && record.Object != "" && record.Key != ""
+			if !validIdentity || !allowsEntry(implementation, record.Path, record.Object, record.Key) {
+				return Ownership{}, fmt.Errorf("invalid JSON ownership record for %s", record.Path)
+			}
+		} else {
+			validIdentity := false
+
+			switch record.Resource.Kind {
+			case spec.InstructionsKind, spec.MCPLaunchKind:
+				validIdentity = record.Resource.ID == ""
+			case spec.AgentKind:
+				validIdentity = record.Resource.ID != ""
+			}
+
+			if !validIdentity || !allowsFile(implementation, record.Path, record.Resource) {
+				return Ownership{}, fmt.Errorf("invalid resource identity or path for %s", record.Path)
+			}
 		}
 
-		seen[record.Path] = true
+		seen[identity] = true
 	}
 
 	return ownership, nil
@@ -256,6 +311,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 	records := make(map[string]int)
 
 	for index, record := range ownership.Records {
+		if record.Key != "" {
+			continue
+		}
+
 		records[record.Path] = index
 		snapshot := observed[record.Path]
 
@@ -322,17 +381,35 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 	}
 
 	for _, record := range ownership.Records {
-		if !seen[record.Path] {
+		if record.Key == "" && !seen[record.Path] {
 			result.Retained = append(result.Retained, record.Path)
 		}
 	}
 
+	if err := reconcileEntries(&result, ownership, seen); err != nil {
+		return Result{}, err
+	}
+
 	slices.SortFunc(result.NextOwnership.Records, func(left, right Record) int {
-		return bytes.Compare([]byte(left.Path), []byte(right.Path))
+		return bytes.Compare([]byte(recordIdentity(left)), []byte(recordIdentity(right)))
 	})
 	slices.Sort(result.Retained)
 
 	return result, nil
+}
+
+func allowsFile(implementation adapter.Adapter, name string, resource spec.Resource) bool {
+	if resource.Kind == spec.MCPLaunchKind {
+		return resource.ID == "" && name == mcp.LaunchPath
+	}
+
+	return implementation.AllowsNativePath(name)
+}
+
+func allowsEntry(implementation adapter.Adapter, name, object, key string) bool {
+	jsonAdapter, ok := implementation.(adapter.JSONAdapter)
+
+	return ok && jsonAdapter.AllowsJSONEntry(name, object, key)
 }
 
 // Equal compares the reviewed behavior, not raw manifest bytes or repository

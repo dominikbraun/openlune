@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	adapterVersion  = "configuration-3"
+	adapterVersion  = "mcp-1"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
@@ -46,13 +46,23 @@ type Adapter struct{}
 var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
-	// Leave Compatibility empty until runtime tests cover this client version and context.
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.CopilotCLI,
 			AdapterVersion: adapterVersion,
 		},
 		InstructionPaths: []string{instructionPath},
+		Compatibility: []adapter.Compatibility{{
+			Resources:        []spec.ResourceKind{spec.MCPKind},
+			ClientVersion:    "1.0.83",
+			OS:               "darwin",
+			Arch:             "arm64",
+			ExecutionContext: "Project-root stdio MCP session with an isolated home and local model stub",
+			Limitations: []string{
+				"Managed Python 3.13.9 smoke server; discovery, initialization, explicit exposure and unchanged repeat apply only.",
+				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
+			},
+		}},
 	}
 }
 
@@ -61,7 +71,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
-			"Documentation-backed rendering only; client runtime behavior is unqualified (Copilot CLI 1.0.107 reference).",
+			"Instructions and agents use documentation-backed rendering; their runtime behavior is unqualified (Copilot CLI 1.0.107 reference).",
 			"Project-local profiles, launched from the repository root; other user/project configuration can affect discovery and execution.",
 			"Tool selection is not a filesystem boundary, approval policy, or sandbox. No client is executed by OpenLune.",
 		},
@@ -128,6 +138,33 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Model:        adapter.Setting{Inherited: true},
 			Effort:       adapter.Setting{Inherited: true},
 		}
+	}
+
+	entries, err := compileMCP(setup.MCP)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Entries = entries
+
+	if len(setup.MCP) != 0 {
+		result.MCP = make(map[string]adapter.MCPCompilation, len(setup.MCP))
+
+		for id, server := range setup.MCP {
+			result.MCP[id] = adapter.MCPCompilation{
+				NativeName: server.Name,
+				Tools:      slices.Clone(server.Tools),
+				Inherited:  server.Tools == nil,
+			}
+		}
+	}
+
+	if len(entries) != 0 {
+		result.Disclosures = append(result.Disclosures,
+			"MCP discovery, managed stdio launch and explicit exposure were tested with Copilot CLI 1.0.83 on macOS arm64 against a local model stub. Other versions and contexts remain unqualified.",
+			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
+			"MCP servers launch through saved local OpenLune state; launch never resolves, downloads or initializes.",
+		)
 	}
 
 	return result, nil

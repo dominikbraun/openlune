@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -21,6 +22,17 @@ type declaration struct {
 	Version      string                      `yaml:"version"`
 	Instructions *instructionDeclaration     `yaml:"instructions"`
 	Agents       map[string]agentDeclaration `yaml:"agents"`
+	MCP          map[string]mcpDeclaration   `yaml:"mcp"`
+}
+
+type mcpDeclaration struct {
+	Name        *string               `yaml:"name"`
+	Transport   string                `yaml:"transport"`
+	Command     string                `yaml:"command"`
+	Arguments   []string              `yaml:"args"`
+	Environment map[string]string     `yaml:"env"`
+	Install     *spec.MCPInstallation `yaml:"install"`
+	Tools       []string              `yaml:"tools"`
 }
 
 type instructionDeclaration struct {
@@ -64,6 +76,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		Path: manifestPath,
 		setup: spec.Setup{
 			Agents: make(map[string]spec.Agent, len(declared.Agents)),
+			MCP:    make(map[string]spec.MCPServer, len(declared.MCP)),
 		},
 		clients: make(map[string]map[client.ID]agentSettings, len(declared.Agents)),
 	}
@@ -143,8 +156,53 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		document.clients[id] = declaredAgent.Clients
 	}
 
-	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 {
-		return Manifest{}, fmt.Errorf("at least one instruction or agent resource is required")
+	names = make(map[string]string)
+
+	for id, declaredServer := range declared.MCP {
+		field := "mcp." + id
+		name := id
+
+		if declaredServer.Name != nil {
+			name = *declaredServer.Name
+		}
+
+		if !validName(id) || !validName(name) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID or native name; use lowercase hyphen-separated words, at most 64 characters", field)
+		}
+
+		if previous, found := names[name]; found {
+			return Manifest{}, fmt.Errorf("%s.name: duplicate native name %q, also used by mcp.%s", field, name, previous)
+		}
+
+		seenTools := make(map[string]bool)
+
+		for _, tool := range declaredServer.Tools {
+			if tool == "" || strings.ContainsAny(tool, "*\x00") || strings.TrimSpace(tool) != tool || seenTools[tool] {
+				return Manifest{}, fmt.Errorf("%s.tools: expected unique explicit tool names without wildcards or surrounding whitespace", field)
+			}
+
+			seenTools[tool] = true
+		}
+
+		server := spec.MCPServer{
+			Name:        name,
+			Transport:   declaredServer.Transport,
+			Command:     declaredServer.Command,
+			Arguments:   declaredServer.Arguments,
+			Environment: declaredServer.Environment,
+			Install:     declaredServer.Install,
+			Tools:       declaredServer.Tools,
+		}
+		if err := mcp.Validate(server); err != nil {
+			return Manifest{}, fmt.Errorf("%s: %w", field, err)
+		}
+
+		names[name] = id
+		document.setup.MCP[id] = server
+	}
+
+	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.MCP) == 0 {
+		return Manifest{}, fmt.Errorf("at least one instruction, agent or MCP resource is required")
 	}
 
 	return document, nil

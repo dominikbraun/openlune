@@ -370,7 +370,7 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 
 				write(t, root, "config/openlune.lock", []byte("unsupported lock"))
 
-				if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "dependency locks") {
+				if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "dependency lock") {
 					t.Fatalf("lock beside aliased manifest was ignored: %v", err)
 				}
 			})

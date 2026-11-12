@@ -6,17 +6,25 @@ OpenLune passes tool and version requests to mise without interpreting them.
 Callers supply tool identifiers, runtime requirements and launch settings;
 production code does not limit them to the examples tested here.
 
-The manifest, CLI and native adapters do not call these services yet. These checks
-ran no AI client or initializer.
+These 3b checks ran no AI client or initializer. The later
+[3c workflow](../../../cli/testdata/qualification/README.md) connects manifest and
+CLI declarations to these services and records a separate native client smoke check.
 
 The checks were rerun after extracting `mise.Client` on 2026-11-12. Both real tests
 passed: the mixed installation recorded three native files and 9,140 inventory
 entries, completed the MCP handshake and reused without writes; native jq also
 launched and reused successfully. Both worked with the managed mise binary moved
-away. The integration now owns commands and response decoding, while provisioning
-owns launch records, file inventories and reuse. Offline compatibility fixtures
-also confirm that pre-refactor version-2 locks and version-3 launch records keep
-their encoding and installation identities.
+away. After that refactor, the integration owned commands and response decoding,
+while provisioning owned launch records, file inventories and reuse. At that time,
+offline compatibility fixtures also confirmed that pre-refactor version-2 locks
+and version-3 launch records kept their encoding and installation identities.
+
+The real checks above describe the earlier inventory-based implementation. The
+current implementation writes version-4 launch records and defers installed-file
+audits. It checks saved locks, environment, installation roots and executable
+paths. Version-3 records require manual inspection and reinstallation. Portable
+version-2 locks retain their encoding and installation identities. Offline tests
+cover the reduced checks; real qualification has not been rerun for this change.
 
 ## Inputs and reproduction
 
@@ -58,7 +66,7 @@ values. Parent `openlune.mise.toml`, `.miserc.toml` and `.tool-versions` files a
 request conflicting tools. The supplied environment excludes inherited values,
 and configuration search stops at the resolved environment directory. None of
 the conflicting settings are loaded. See the
-[storage and environment contract](../../../../ARCHITECTURE.md#locked-installation-and-launch--current-internal-only).
+[storage and environment contract](../../../../ARCHITECTURE.md#locked-installation-and-launch--current).
 The overall timeouts are six minutes for mixed/MCP and four minutes for native jq.
 
 The process interface is identical for both recipes:
@@ -135,21 +143,21 @@ Together they cover:
 - Literal TOML and launch settings, and copies that callers can change independently.
 - Links between tool roots, native file modes, failed or malformed discovery, and
   mappings from requirements to installations.
-- Missing, edited or extra installed files, unsafe paths, changed state or
-  configuration, cancellation and partial installs.
+- Missing installation roots or executables, unsafe launch paths, changed state
+  or configuration, cancellation and partial installs.
+- Package-managed edits and caches without inventory checks or implicit repair.
 - Invalid launch or reuse failing without writes or process execution.
 
 These checks cover the recorded host and tool combinations. They do not establish
 compatibility with every backend. Mise's backend determines lock and integrity
 coverage, including transitive dependencies. Some locks pin only top-level versions.
 
-Full-file verification requires installed files to stay unchanged. Tools that write
-caches or change files inside their installations need explicit vendor-supported
-output or cache settings, or a later decision about verification policy. External
-installation roots and links outside recorded private tool roots are unsupported.
+Installed-file auditing is deferred. Edits, additions or missing files within
+existing installation roots can go undetected. External installation roots and
+executable or PATH links outside recorded private tool roots are unsupported.
 
 There is no automatic repair, filesystem or network sandbox, or independent proof
 of package origin. The tests do not prove fully offline installation. The service
 does not coordinate processes or protect against hostile concurrent changes.
-Hashing the full inventory costs work on every launch. Increment 3 still requires
-3c's native AI-client launch and repeat apply workflow.
+The separate 3c evidence records native AI-client launch and repeat apply; it
+does not expand these 3b package/backend qualification claims.

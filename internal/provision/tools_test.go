@@ -55,7 +55,7 @@ func TestNativeLockFilesAreOpaqueAndOptional(t *testing.T) {
 	}
 }
 
-func TestAllMiseReportedInstallationsAreVerified(t *testing.T) {
+func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 	service, client := newTestService(t)
 	helper := mise.ToolRequirement{
 		Tool:           "installer-helper",
@@ -83,7 +83,9 @@ func TestAllMiseReportedInstallationsAreVerified(t *testing.T) {
 	}
 
 	operations := client.calls
-	mustRemove(t, filepath.Join(record.Directory, fixtureInstallPath(helper), "bin/tool"))
+	if err := os.RemoveAll(filepath.Join(record.Directory, fixtureInstallPath(helper))); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := LoadLaunch(context.Background(), recordPath); err == nil || client.calls != operations {
 		t.Fatalf("missing mise-managed helper was accepted or retriggered mise: %v", err)
@@ -117,7 +119,7 @@ func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
 	}
 }
 
-func TestTrackedCrossToolSymlinks(t *testing.T) {
+func TestExecutableCrossToolSymlinks(t *testing.T) {
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -142,11 +144,6 @@ func TestTrackedCrossToolSymlinks(t *testing.T) {
 		t.Fatalf("cross-tool executable symlink rejected: %v", err)
 	}
 
-	files, err := inventory(context.Background(), directory, first, second)
-	if err != nil || len(files) == 0 {
-		t.Fatalf("mise-managed cross-tool symlink/native file mode rejected: %v", err)
-	}
-
 	mustRemove(t, link)
 
 	if err := os.Symlink("/bin/sh", link); err != nil {
@@ -157,9 +154,6 @@ func TestTrackedCrossToolSymlinks(t *testing.T) {
 		t.Fatal("external executable symlink accepted")
 	}
 
-	if _, err := inventory(context.Background(), directory, first, second); err == nil {
-		t.Fatal("external symlink accepted")
-	}
 }
 
 func TestRuntimeEnvironmentIsData(t *testing.T) {

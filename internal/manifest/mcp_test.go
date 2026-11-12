@@ -1,0 +1,119 @@
+package manifest_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/manifest"
+)
+
+func TestMCPDeclarationsCopyChoicesAndMultipleRequirements(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, manifest.DefaultPath, `version: "0.1"
+mcp:
+  managed:
+    name: native-name
+    transport: stdio
+    command: future-command
+    args: ["", '${literal}', --stdio]
+    env: {LITERAL: '${not-expanded}'}
+    tools: []
+    install:
+      tools:
+        - {tool: runtime-one, version: candidate}
+        - {tool: runtime-two, version: '>=3'}
+        - {tool: 'future:package', version: latest}
+  external:
+    transport: stdio
+    command: user-command
+`)
+	document := load(t, root, manifest.DefaultPath)
+	setup, err := document.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	managed, external := setup.MCP["managed"], setup.MCP["external"]
+	if len(managed.Install.Tools) != 3 || managed.Tools == nil || external.Tools != nil || external.Install != nil || external.Name != "external" || managed.Name != "native-name" || managed.Arguments[0] != "" {
+		t.Fatalf("lost MCP declaration distinctions: %#v / %#v", managed, external)
+	}
+
+	managed.Install.Tools[0].Version = "changed"
+	managed.Arguments[1] = "changed"
+	managed.Environment["LITERAL"] = "changed"
+	setup.MCP["external"] = managed
+	fresh, err := document.Resolve(client.ClaudeCode)
+	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["external"].Install != nil {
+		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
+	}
+}
+
+func TestInvalidMCPDeclarations(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		server string
+		want   string
+	}{
+		{
+			name:   "transport",
+			server: "transport: http\n    command: server",
+			want:   "transport must be stdio",
+		},
+		{
+			name:   "missing command",
+			server: "transport: stdio",
+			want:   "command",
+		},
+		{
+			name:   "relative executable",
+			server: "transport: stdio\n    command: ./server",
+			want:   "absolute path",
+		},
+		{
+			name:   "empty install",
+			server: "transport: stdio\n    command: server\n    install: {tools: []}",
+			want:   "at least one managed tool",
+		},
+		{
+			name:   "duplicate requirements",
+			server: "transport: stdio\n    command: server\n    install: {tools: [{tool: node, version: latest}, {tool: node, version: '24'}]}",
+			want:   "duplicate tool",
+		},
+		{
+			name:   "managed environment",
+			server: "transport: stdio\n    command: server\n    env: {PATH: guessed}\n    install: {tools: [{tool: node, version: latest}]}",
+			want:   "PATH",
+		},
+		{
+			name:   "tool wildcard",
+			server: "transport: stdio\n    command: server\n    tools: ['*']",
+			want:   "without wildcards",
+		},
+		{
+			name:   "duplicate tools",
+			server: "transport: stdio\n    command: server\n    tools: [one, one]",
+			want:   "unique explicit tool",
+		},
+		{
+			name:   "initialization",
+			server: "transport: stdio\n    command: server\n    initialize: {}",
+			want:   "field initialize",
+		},
+		{
+			name:   "package proposal",
+			server: "transport: stdio\n    command: server\n    install: {package: 'npm:package'}",
+			want:   "field package",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: \"0.1\"\nmcp:\n  server:\n    "+test.server+"\n")
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), manifest.DefaultPath) {
+				t.Fatalf("error = %v, want %q with manifest path", err, test.want)
+			}
+		})
+	}
+}

@@ -52,6 +52,10 @@ func (recipe Recipe) validate() error {
 	return mise.ValidateEnvironment(recipe.Launch.Environment)
 }
 
+// Validate checks the recipe's structure without resolving or installing tools.
+// Mise owns the meaning of tool identifiers and version requests.
+func (recipe Recipe) Validate() error { return recipe.validate() }
+
 func literalValue(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
 }

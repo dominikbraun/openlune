@@ -38,6 +38,21 @@ func NewService(storageDirectory string, client *mise.Client) (*Service, error) 
 	}, nil
 }
 
+// RecordPath returns a lock's local launch-record location without reading or
+// writing files. Storage must use the same canonical path for install and launch.
+func RecordPath(storageDirectory string, lock Lock) (string, error) {
+	if !filepath.IsAbs(storageDirectory) || filepath.Clean(storageDirectory) != storageDirectory {
+		return "", fmt.Errorf("launch storage must be an absolute clean path")
+	}
+
+	identity, err := lock.identity()
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(storageDirectory, "installations", identity, "launch.json"), nil
+}
+
 // Resolve asks mise to resolve the requested tools and returns its lock files
 // unchanged, including any dependency lock files. It may download mise and contact
 // registries, but does not install or run the requested tools.
@@ -145,7 +160,7 @@ func (service *Service) Install(ctx context.Context, lock Lock) (string, error) 
 	}
 
 	record := launchRecord{
-		FormatVersion:   3,
+		FormatVersion:   4,
 		Lock:            lock,
 		Directory:       directory,
 		Installations:   discovered.Installations,
@@ -154,17 +169,12 @@ func (service *Service) Install(ctx context.Context, lock Lock) (string, error) 
 		MiseEnvironment: discovered.Environment,
 		Arguments:       slices.Clone(lock.Recipe.Launch.Arguments),
 	}
-	launch, paths, err := record.appliedLaunch()
+	launch, err := record.appliedLaunch()
 	if err != nil {
 		return "", fmt.Errorf("validate installed launch: %w", err)
 	}
 
 	record.Environment = launch.Environment
-	record.Files, err = inventory(ctx, directory, paths...)
-	if err != nil {
-		return "", err
-	}
-
 	content, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return "", err

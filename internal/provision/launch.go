@@ -2,31 +2,20 @@ package provision
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-type appliedFile struct {
-	Path   string      `json:"path"`
-	Mode   fs.FileMode `json:"mode"`
-	SHA256 string      `json:"sha256,omitempty"`
-	Link   string      `json:"link,omitempty"`
-}
-
 // launchRecord saves a local installation and how to launch it. It cannot be
-// shared as a portable lock or used to resolve dependencies. Files detect changes
-// since installation; they do not prove the packages' origin. Callers must trust
-// both the record and its private storage.
+// shared as a portable lock or used to resolve dependencies. Callers must trust
+// the record, installed tools and private storage.
 type launchRecord struct {
 	FormatVersion   int                     `json:"version"`
 	Lock            Lock                    `json:"lock"`
@@ -37,7 +26,6 @@ type launchRecord struct {
 	MiseEnvironment map[string]string       `json:"miseEnvironment"`
 	Arguments       []string                `json:"arguments"`
 	Environment     []string                `json:"environment"`
-	Files           []appliedFile           `json:"files"`
 }
 
 // Launch describes a checked command and its arguments. Callers own the returned
@@ -49,17 +37,14 @@ type Launch struct {
 	Environment []string
 }
 
-// LoadLaunch reads a launch record and checks every installed file, including
-// bundled dependencies and runtimes. Bytes, modes and symlink targets must match
-// the saved inventory, with no missing or extra files. Symlinks must stay within
-// recorded installations.
-//
-// It writes nothing and does not check network access or AI-client discovery.
-// Callers must prevent changes to storage while it runs.
+// LoadLaunch checks the saved lock, environment, installation roots and executable.
+// It reads no installed file contents and does not detect dependency edits or
+// missing files within an existing installation. It writes nothing and never
+// acquires or runs mise. Callers must prevent changes to storage while it runs.
 func LoadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 	launch, err := loadLaunch(ctx, recordPath)
 	if err != nil {
-		return Launch{}, fmt.Errorf("managed launch: %w; inspect the installation and run openlune apply once provisioning is connected", err)
+		return Launch{}, fmt.Errorf("managed launch: %w; inspect the installation and run openlune apply", err)
 	}
 
 	return launch, nil
@@ -123,7 +108,7 @@ func loadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 		return Launch{}, err
 	}
 
-	if record.FormatVersion != 3 || record.Directory != directory || filepath.Base(directory) != identity {
+	if record.FormatVersion != 4 || record.Directory != directory || filepath.Base(directory) != identity {
 		return Launch{}, fmt.Errorf("launch record version, location or lock identity mismatch")
 	}
 
@@ -131,22 +116,13 @@ func loadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 		return Launch{}, err
 	}
 
-	launch, paths, err := record.appliedLaunch()
+	launch, err := record.appliedLaunch()
 	if err != nil {
 		return Launch{}, err
 	}
 
 	if !slices.Equal(record.Arguments, launch.Arguments) || !slices.Equal(record.Environment, launch.Environment) {
 		return Launch{}, fmt.Errorf("applied command or environment does not match the locked recipe")
-	}
-
-	files, err := inventory(ctx, directory, paths...)
-	if err != nil {
-		return Launch{}, err
-	}
-
-	if !slices.Equal(files, record.Files) {
-		return Launch{}, fmt.Errorf("installed file inventory changed or is incomplete")
 	}
 
 	return launch, nil
@@ -180,119 +156,4 @@ func Run(ctx context.Context, recordPath, repositoryRoot string, input io.Reader
 	}
 
 	return nil
-}
-
-func inventory(ctx context.Context, directory string, installations ...string) ([]appliedFile, error) {
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-
-	var files []appliedFile
-	installationRoots := make([]string, 0, len(installations))
-	seen := make(map[string]bool)
-
-	for _, installation := range installations {
-		resolvedRoot, err := filepath.EvalSymlinks(filepath.Join(directory, installation))
-		if err != nil {
-			return nil, fmt.Errorf("resolve installed directory %s: %w", installation, err)
-		}
-
-		installationRoots = append(installationRoots, resolvedRoot)
-	}
-
-	for _, installation := range installations {
-		// WalkDir does not follow symlinks. Check parents separately so even an
-		// entire installation redirected to another tree is rejected.
-		components := strings.Split(installation, "/")
-
-		for index := range components {
-			name := strings.Join(components[:index+1], "/")
-			info, err := root.Lstat(name)
-			if err != nil {
-				return nil, fmt.Errorf("inspect installed directory %s: %w", name, err)
-			}
-
-			if !info.IsDir() {
-				return nil, fmt.Errorf("installed directory %s must not be a symlink", name)
-			}
-		}
-
-		err = fs.WalkDir(root.FS(), installation, func(name string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-
-			if seen[name] {
-				return nil
-			}
-
-			seen[name] = true
-
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-
-			file := appliedFile{
-				Path: name,
-				Mode: info.Mode(),
-			}
-
-			switch {
-			case info.IsDir():
-			case info.Mode()&os.ModeSymlink != 0:
-				file.Link, err = root.Readlink(name)
-				if err != nil {
-					return err
-				}
-
-				target, err := filepath.EvalSymlinks(filepath.Join(directory, name))
-				if err != nil {
-					return err
-				}
-
-				if !pathWithinAny(installationRoots, target) {
-					return fmt.Errorf("installed symlink %s escapes the applied installations", name)
-				}
-			case info.Mode().IsRegular():
-				reader, err := root.Open(name)
-				if err != nil {
-					return err
-				}
-
-				hash := sha256.New()
-				_, copyErr := io.Copy(hash, reader)
-				closeErr := reader.Close()
-				if copyErr != nil {
-					return copyErr
-				}
-				if closeErr != nil {
-					return closeErr
-				}
-
-				file.SHA256 = fmt.Sprintf("%x", hash.Sum(nil))
-			default:
-				return fmt.Errorf("installed path %s is not a regular file, directory or confined symlink", name)
-			}
-
-			files = append(files, file)
-
-			return nil
-		})
-		if err != nil {
-			return nil, fmt.Errorf("verify installed files in %s: %w", installation, err)
-		}
-	}
-
-	slices.SortFunc(files, func(left, right appliedFile) int {
-		return strings.Compare(left.Path, right.Path)
-	})
-
-	return files, ctx.Err()
 }

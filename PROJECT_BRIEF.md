@@ -33,7 +33,7 @@ instructions. Record each decision in the document responsible for it.
 Keep shared inputs in `openlune/manifest.yaml`, with referenced Markdown and skill
 directories beside it. Preview with `openlune plan --client <client>`, then run
 `openlune apply`. The contributor's choice and ownership state live in local
-`.openlune/`; future shared dependency resolution belongs in
+`.openlune/`; shared dependency resolution lives in
 `openlune/openlune.lock`.
 
 The manifest declares project instructions, named agents with shared Markdown
@@ -51,6 +51,36 @@ artwork is in `assets/`: keep the README wordmark's geometry, gradient, and view
 synchronized with the master, changing only intrinsic dimensions. Use the same
 artwork on light and dark surfaces.
 
+CLI output uses a compact OpenLune heading, grouped review details, colored diffs
+and a change summary. Keep complete review information visible, including inherited
+settings, native grants, dependency locks, retained resources and compatibility
+limits. Color supplements labels rather than carrying meaning alone.
+
+Apply shows delayed spinners while resolving recipes and installing environments.
+For multiple operations, progress bars count completed recipes or distinct
+environments; they do not estimate download bytes or elapsed time. Completed and
+failed operations leave permanent status lines. Redirected output stays plain and
+unanimated. Configuration commands accept `--color auto|always|never` and `--plain`;
+automatic color respects nonempty `NO_COLOR`. MCP launch output remains reserved
+for the server protocol. Richer selection forms and interactive review are deferred.
+
+## Website and user documentation — planned
+
+Publish a custom product homepage at `openlune.io/` and user documentation at
+`openlune.io/docs/`. Keep their source in this repository so implementation and
+documentation can change together. The README remains a short introduction and
+entry point. The brief and architecture remain contributor-facing contracts.
+
+Start with getting started, task guides, CLI and manifest references, client
+compatibility, and troubleshooting. Describe shipped behavior separately from
+planned features and distinguish rendered configuration from actual runtime
+qualification. Initially maintain one documentation set with an explicit release
+or development label. Multiple versioned sets and interactive tools are deferred.
+
+This work is not implemented. The [website implementation plan](WEBSITE_PLAN.md)
+records the sequence and completion checks. The architecture records the planned
+build approach; hosting prerequisites remain to be checked before publication.
+
 ## Current status and next slices
 
 Status as of 2026-11-12. Rendering a client's files does not prove that the client
@@ -60,30 +90,38 @@ will discover or execute them as intended.
 | --- | --- |
 | 1. Manifest and fixtures | Implemented: strict instructions/agents subset, source loading, local selection, offline examples and version-attributed native references. |
 | 2. Configuration workflow | Implemented: Copilot CLI and Claude Code rendering, plan/apply/verify, ownership and per-file atomic writes. Actual client discovery and effective tools/settings remain runtime-unqualified. |
-| 3a. Managed mise acquisition | Implemented internally for mise 2026.11.6 on macOS arm64. CLI commands do not use it yet. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
-| 3b. Locked installation and launch | Implemented internally. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing or edited installations fail before launch without downloading. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
-| 3c. Native MCP workflow | Next: accept MCP declarations and connect the CLI to installation and launch. Track ownership of JSON entries while preserving unrelated settings. Check conflicts, local edits, actual client launch and unchanged repeat apply. |
+| 3a. Managed mise acquisition | Implemented for mise 2026.11.6 on macOS arm64; explicit apply can acquire it. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
+| 3b. Locked installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
+| 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Planned: save local success receipts and require explicit retries. Failures prevent new configuration from being published. Successful initialization does not rerun when inputs are unchanged. |
 | 5. Broader support | Planned: skills, capabilities, backends and hosts, each with focused tests and honest runtime evidence. |
 
-Increment 3 is complete only when fresh apply → actual client launch → unchanged
-repeat apply works end to end. Skills may proceed separately once their small
+Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
+for the recorded Copilot/Python smoke case. This does not qualify every package,
+client or execution context. Skills may proceed separately once their small
 metadata contract is agreed. Prioritize real client smoke checks. Broader work
 does not need to wait for tests of every platform and client combination.
 
-The current loader rejects skills, MCP, provisioning, initialization, automations,
-scoped instructions, and native-tool additions. Configuration commands execute no
-clients or package code. Keep the intended README workflow distinct from this
-implemented subset.
+The current loader accepts stdio MCP servers with optional ordered mise tool
+requirements. Plan and verify stay offline. Explicit apply may execute package or
+backend code. The client launches servers through saved local OpenLune state.
+Skills, initialization, automations, scoped instructions, agent MCP access and
+native-tool additions remain unimplemented and are rejected by the loader.
+
+Installation storage is local to each checkout. Commit the combined dependency
+lock beside the manifest. JSON entry ownership preserves unrelated client settings
+and keeps removed resources. Copilot supports explicit server exposure; Claude
+rejects it rather than broadening the request. These are distinct from agent
+permissions. See the architecture for the settled schema and workflow contracts.
 
 ## Open design questions
 
 Settle each contract when its feature is implemented; examples are not schema commitments.
 
-- Provisioning: how multiple servers share a lock, where the CLI stores tools,
-  how the manifest declares tool requirements, backend options and more tested
-  combinations. Tools that change their installed files need a separate verification
-  policy. OpenLune does not guess which runtime caches to ignore.
+- Provisioning: backend options, explicit lock refresh and more tested
+  combinations. Exhaustive installed-file drift detection is deferred. Current
+  checks cover saved launch metadata and paths; tools may change their installed
+  files without triggering an audit.
 - Initialization: receipt fields and explicit retry/rerun interface.
 - Portability: skill metadata, scoped instructions, agent MCP-tool references,
   native-tool additions, and additional capability families.

@@ -2,20 +2,19 @@
 package cli
 
 import (
-	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/selection"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -29,26 +28,47 @@ type Application interface {
 }
 
 // Options supplies caller-owned streams and whether prompts are permitted.
-// Output and ErrorOutput are required. A nil Input behaves as EOF.
+// Output and ErrorOutput are required. A nil Input behaves as EOF. Terminal
+// descriptions control presentation independently of permission to prompt.
+// Cancellation interrupts file input without closing it. For other readers,
+// callers must unblock any pending Read after cancellation before reusing Input.
 type Options struct {
-	Input       io.Reader
-	Output      io.Writer
-	ErrorOutput io.Writer
-	Interactive bool
+	Input          io.Reader
+	Output         io.Writer
+	ErrorOutput    io.Writer
+	Interactive    bool
+	OutputTerminal Terminal
+	ErrorTerminal  Terminal
 }
 
 func Run(ctx context.Context, args []string, repositoryRoot string, app Application, options Options) int {
 	stdout, stderr := options.Output, options.ErrorOutput
 
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(stdout, "Usage: openlune <plan|apply|verify> [--manifest path] [--client integration]")
-		fmt.Fprintln(stdout, "apply [--yes]; each apply reviews the current configuration")
-		fmt.Fprintln(stdout, "Offline configuration rendering; client runtime qualification and provisioning remain incomplete.")
+		view := newPresenter(stdout, options.OutputTerminal, "auto", false)
+		view.heading("help")
+		fmt.Fprintln(view.output, "Usage: openlune <command> [options]")
+		view.section("Commands")
+		view.field("plan", "Preview configuration and declared MCP work offline")
+		view.field("apply", "Review and apply; may resolve and install MCP tools")
+		view.field("verify", "Check managed configuration and installations offline")
+		view.field("mcp run", "Launch saved MCP state without downloads")
+		view.section("Configuration options")
+		view.field("--client", "Client integration; no automatic default")
+		view.field("--manifest", "Repository-relative path (default: "+manifest.DefaultPath+")")
+		view.field("--yes", "Approve reviewed apply operations without prompting")
+		view.field("--color", "auto, always, never (default: auto)")
+		view.field("--plain", "Disable styling and animation")
+		fmt.Fprintln(view.output, "\nRun openlune <command> --help for command options.")
 
 		return 0
 	}
 
 	command := args[0]
+
+	if command == "mcp" {
+		return runMCP(ctx, args[1:], options)
+	}
 
 	if command != "plan" && command != "apply" && command != "verify" {
 		fmt.Fprintf(stderr, "openlune: unknown command %q; run openlune --help\n", command)
@@ -60,6 +80,8 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 	flags.SetOutput(stderr)
 	manifestPath := flags.String("manifest", "", "repository-relative manifest (default: "+manifest.DefaultPath+")")
 	clientID := flags.String("client", "", "client integration (no automatic default)")
+	colorMode := flags.String("color", "auto", "color output: auto, always, never")
+	plain := flags.Bool("plain", false, "disable styling and animation")
 	var yes bool
 
 	if command == "apply" {
@@ -80,17 +102,32 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		return 2
 	}
 
+	if *colorMode != "auto" && *colorMode != "always" && *colorMode != "never" {
+		fmt.Fprintln(stderr, "--color must be auto, always, or never")
+
+		return 2
+	}
+
+	view := newPresenter(stdout, options.OutputTerminal, *colorMode, *plain)
+	diagnostics := newPresenter(stderr, options.ErrorTerminal, *colorMode, *plain)
+	display := newProgressDisplay(ctx, diagnostics)
+	defer display.close()
+
+	reviewManifest := *manifestPath
+
+	if reviewManifest == "" {
+		reviewManifest = manifest.DefaultPath
+	}
+
 	fail := func(err error) int {
-		fmt.Fprintf(stderr, "openlune %s: %s\n", command, terminalText(err.Error()))
+		display.close()
+		fmt.Fprintf(diagnostics.output, "%s %s: %s\n", diagnostics.styled(diagnostics.failure, "openlune"), command, terminalText(err.Error()))
 
 		return 1
 	}
 
-	reader := bufio.NewReader(strings.NewReader(""))
-
-	if options.Input != nil {
-		reader = bufio.NewReader(options.Input)
-	}
+	reader := promptReader{input: options.Input}
+	defer reader.close()
 
 	chosen := client.ID(*clientID)
 	store := state.FileSelectionStore{}
@@ -112,8 +149,14 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 
 		if options.Interactive {
 			resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
-				fmt.Fprintf(stdout, "Choose client (%s): ", strings.Join([]string{string(choices[0]), string(choices[1])}, ", "))
-				answer, err := reader.ReadString('\n')
+				labels := make([]string, len(choices))
+
+				for index, choice := range choices {
+					labels[index] = string(choice)
+				}
+
+				fmt.Fprintf(view.output, "Choose client (%s): ", strings.Join(labels, ", "))
+				answer, err := reader.readLine(ctx)
 				if err != nil {
 					return "", fmt.Errorf("read client selection: %w", err)
 				}
@@ -143,15 +186,17 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 			return fail(err)
 		}
 
-		printPlan(stdout, result)
+		view.plan(command, reviewManifest, result)
 
 	case "apply":
 		result, err := app.Apply(ctx, application.Request{
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   *manifestPath,
 			Client:         chosen,
+			Progress:       display.observe,
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
-				printPlan(stdout, result)
+				display.close()
+				view.plan(command, reviewManifest, result)
 
 				if yes {
 					return true, ctx.Err()
@@ -161,8 +206,8 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 					return false, fmt.Errorf("noninteractive apply requires --yes")
 				}
 
-				fmt.Fprint(stdout, "Proceed? [y/N] ")
-				answer, err := reader.ReadString('\n')
+				fmt.Fprint(view.output, view.styled(view.accent, "Proceed? [y/N] "))
+				answer, err := reader.readLine(ctx)
 				if err != nil {
 					return false, fmt.Errorf("read confirmation: %w", err)
 				}
@@ -176,7 +221,10 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 			return fail(err)
 		}
 
-		fmt.Fprintf(stdout, "Applied %d configuration change(s).\n", result.Changed)
+		view.outcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed))
+		if result.Resolved != 0 || result.Installed != 0 {
+			fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
+		}
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{
 			RepositoryRoot: repositoryRoot,
@@ -187,117 +235,60 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 			return fail(err)
 		}
 
+		view.heading(command)
+		view.field("Client", string(chosen))
+
 		for _, finding := range result.Findings {
-			fmt.Fprintf(stdout, "%s: %s\n", terminalText(finding.Path), terminalText(finding.Message))
+			view.note(finding.Path + ": " + finding.Message)
 		}
 
 		if len(result.Findings) != 0 {
 			return 1
 		}
 
-		fmt.Fprintln(stdout, "Managed configuration matches declared inputs. Client runtime behavior is not verified.")
+		view.outcome("Managed configuration matches declared inputs.")
+		view.note("Client runtime behavior is not verified by this check.")
 	}
 
 	return 0
 }
 
-func printPlan(output io.Writer, result planning.Result) {
-	fmt.Fprintf(output, "Client: %s; adapter: %s\n", result.Client, result.Compilation.Identity.AdapterVersion)
+func jsonText(value any) string {
+	content, _ := json.Marshal(value)
 
-	for _, disclosure := range result.Compilation.Disclosures {
-		fmt.Fprintf(output, "Note: %s\n", terminalText(disclosure))
-	}
-
-	ids := make([]string, 0, len(result.Compilation.Agents))
-
-	for id := range result.Compilation.Agents {
-		ids = append(ids, id)
-	}
-
-	slices.Sort(ids)
-
-	for _, id := range ids {
-		agentCompilation := result.Compilation.Agents[id]
-		tools := make([]string, 0, len(agentCompilation.Capabilities.Granted))
-
-		for _, tool := range agentCompilation.Capabilities.Granted {
-			tools = append(tools, fmt.Sprintf("%s=%v", tool.Name, tool.Capabilities))
-		}
-
-		fmt.Fprintf(output, "Agent %s: requested=%v; native tools=%s; inherited tools=%t; model=%s; effort=%s\n", id, agentCompilation.Capabilities.Requested, strings.Join(tools, ", "), agentCompilation.Capabilities.Inherited, settingText(agentCompilation.Model), settingText(agentCompilation.Effort))
-
-		for _, disclosure := range agentCompilation.Capabilities.Disclosures {
-			fmt.Fprintf(output, "  %s\n", terminalText(disclosure))
-		}
-	}
-
-	for _, change := range result.Changes {
-		fmt.Fprintf(output, "%s %s\n", change.Action, terminalText(change.File.Path))
-		printDiff(output, change)
-	}
-
-	for _, name := range result.Retained {
-		fmt.Fprintf(output, "retain %s (resource removed; ownership preserved)\n", terminalText(name))
-	}
-
-	if len(result.Changes) == 0 {
-		fmt.Fprintln(output, "No configuration changes.")
-	}
+	return string(content)
 }
 
-func settingText(setting adapter.Setting) string {
-	if setting.Inherited {
-		return "inherited"
+func runMCP(ctx context.Context, args []string, options Options) int {
+	if len(args) == 0 || args[0] != "run" {
+		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run --root <absolute repository> --server <id>")
+		return 2
 	}
 
-	return strconv.Quote(setting.Value)
-}
+	flags := flag.NewFlagSet("mcp run", flag.ContinueOnError)
+	flags.SetOutput(options.ErrorOutput)
+	root := flags.String("root", "", "absolute repository root saved by apply")
+	id := flags.String("server", "", "saved MCP server resource ID")
 
-// A single diff hunk shows all changed lines. Common prefix/suffix lines are
-// omitted; this is intentionally simpler than a minimum-edit diff algorithm.
-func printDiff(output io.Writer, change planning.Change) {
-	before := strings.SplitAfter(string(change.Before.Content), "\n")
-	after := strings.SplitAfter(string(change.After.Content), "\n")
-	prefix := 0
-
-	for prefix < len(before) && prefix < len(after) && before[prefix] == after[prefix] {
-		prefix++
-	}
-
-	beforeEnd, afterEnd := len(before), len(after)
-
-	for beforeEnd > prefix && afterEnd > prefix && before[beforeEnd-1] == after[afterEnd-1] {
-		beforeEnd--
-		afterEnd--
-	}
-
-	fmt.Fprintf(output, "--- %s (before)\n+++ %s (after)\n", terminalText(change.File.Path), terminalText(change.File.Path))
-
-	for _, group := range []struct {
-		marker string
-		lines  []string
-	}{
-		{
-			marker: "-",
-			lines:  before[prefix:beforeEnd],
-		},
-		{
-			marker: "+",
-			lines:  after[prefix:afterEnd],
-		},
-	} {
-		for _, line := range group.lines {
-			if line == "" {
-				continue
-			}
-
-			fmt.Fprintf(output, "%s%s\n", group.marker, terminalText(strings.TrimSuffix(line, "\n")))
-
-			if !strings.HasSuffix(line, "\n") {
-				fmt.Fprintln(output, "\\ No newline at end of file")
-			}
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
 		}
+
+		return 2
 	}
+
+	if flags.NArg() != 0 || *root == "" || *id == "" {
+		fmt.Fprintln(options.ErrorOutput, "MCP launch requires --root and --server, with no extra arguments")
+		return 2
+	}
+
+	if err := mcp.Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {
+		fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
+		return 1
+	}
+
+	return 0
 }
 
 // Escape controls and format characters for review, retaining printable Unicode.

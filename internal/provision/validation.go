@@ -5,44 +5,59 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
 )
 
 // appliedLaunch checks the saved paths and environment. Mise chooses runtimes;
-// OpenLune does not guess interpreter names or inspect their commands. The file
-// inventory is checked separately using the returned installation paths.
-func (record launchRecord) appliedLaunch() (Launch, []string, error) {
+// OpenLune does not guess interpreter names or inspect installed file contents.
+func (record launchRecord) appliedLaunch() (Launch, error) {
 	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Lock.Recipe.Tools)
 	if err != nil {
-		return Launch{}, nil, err
+		return Launch{}, err
 	}
 
 	roots := make([]string, 0, len(paths))
 
 	for _, name := range paths {
+		// Check each reported root and its parents without walking installed files.
+		components := strings.Split(name, "/")
+
+		for index := range components {
+			parent := filepath.Join(record.Directory, filepath.Join(components[:index+1]...))
+			info, err := os.Lstat(parent)
+			if err != nil {
+				return Launch{}, fmt.Errorf("inspect installation directory %s: %w", parent, err)
+			}
+
+			if !info.IsDir() {
+				return Launch{}, fmt.Errorf("installation directory %s must be a directory, not a symlink", parent)
+			}
+		}
+
 		roots = append(roots, filepath.Join(record.Directory, name))
 	}
 
 	if err := installedExecutable(roots, record.Command); err != nil {
-		return Launch{}, nil, fmt.Errorf("applied MCP executable: %w", err)
+		return Launch{}, fmt.Errorf("applied MCP executable: %w", err)
 	}
 
 	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, record.Lock.Recipe.Launch.Environment)
 	if err != nil {
-		return Launch{}, nil, err
+		return Launch{}, err
 	}
 
 	discoveredPath := record.MiseEnvironment["PATH"]
 	if err := validateLaunchPath(discoveredPath, roots); err != nil {
-		return Launch{}, nil, err
+		return Launch{}, err
 	}
 
 	return Launch{
 		Command:     record.Command,
 		Arguments:   slices.Clone(record.Lock.Recipe.Launch.Arguments),
 		Environment: environment,
-	}, paths, nil
+	}, nil
 }
 
 func installedExecutable(installations []string, executable string) error {

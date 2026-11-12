@@ -87,7 +87,7 @@ func (client *Client) Resolve(ctx context.Context, directory string, tools []Too
 
 // Install restores native locks, installs with --locked and discovers the command,
 // installations and environment. Lock changes fail before discovery. It does not
-// save an OpenLune launch record or inventory installed files.
+// save an OpenLune launch record or audit installed file contents.
 func (client *Client) Install(ctx context.Context, directory string, tools []ToolRequirement, lock Lock, command string) (Discovery, error) {
 	if err := CheckPlatform(); err != nil {
 		return Discovery{}, err

@@ -9,6 +9,8 @@ type ResourceKind string
 const (
 	InstructionsKind ResourceKind = "instructions"
 	AgentKind        ResourceKind = "agent"
+	MCPKind          ResourceKind = "mcp"
+	MCPLaunchKind    ResourceKind = "mcp-launch"
 )
 
 // Resource identifies a declaration separately from its native name. Project
@@ -53,9 +55,39 @@ type Agent struct {
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource
-// IDs used for ownership. Skills, MCP access and provisioning are not represented
-// yet. Loaders must reject those declarations rather than silently discard them.
+// IDs used for ownership. Skills and agent access to MCP tools are not represented.
 type Setup struct {
 	Instructions *Instructions
 	Agents       map[string]Agent
+	MCP          map[string]MCPServer
+}
+
+// MCPServer declares a stdio server. Tools preserves omitted versus explicitly
+// empty exposure. Exposure does not grant an agent access to those tools.
+type MCPServer struct {
+	Name        string
+	Transport   string
+	Command     string
+	Arguments   []string
+	Environment map[string]string
+	Install     *MCPInstallation
+	Tools       []string
+	// Launcher is supplied by planning. Adapters render only this saved launch
+	// command, keeping literal server settings out of native interpolation rules.
+	Launcher MCPLauncher
+}
+
+type MCPInstallation struct {
+	Tools []MCPToolRequirement `yaml:"tools"`
+}
+
+// MCPToolRequirement passes the tool identifier and version request to mise.
+type MCPToolRequirement struct {
+	Tool    string `yaml:"tool"`
+	Version string `yaml:"version"`
+}
+
+type MCPLauncher struct {
+	Command   string
+	Arguments []string
 }

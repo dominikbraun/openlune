@@ -10,28 +10,48 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 ## Implementation status
 
-The CLI renders project instructions and agents for Copilot CLI and Claude Code.
-It supports plan, apply and verify, checks ownership, and writes each file
-atomically. A partially completed apply may need manual repair. Saved executable
-plans and automatic recovery remain deferred.
+The CLI renders project instructions, agents and stdio MCP entries for Copilot CLI
+and Claude Code. It supports offline plan/verify, reviewed apply, whole-file and
+JSON entry ownership, and atomic publication of each file. A partially completed
+apply may need manual repair. Saved executable plans and automatic recovery remain
+deferred.
 
-Claude supports explicit model and effort settings; Copilot rejects them. Both
-reject empty capability lists. Actual client discovery and execution have not
-been verified. See the runnable [offline example](examples/offline/README.md) and
-[project brief](PROJECT_BRIEF.md).
+Apply can resolve and install declared MCP tools through managed mise on macOS
+arm64. Declare every package/runtime requirement as data; mise interprets tool
+identifiers and versions. OpenLune saves shared locks and local launch state, and
+the AI client starts the server through OpenLune without resolving or downloading.
+Unchanged valid apply installs and writes nothing. Launch and reuse check saved
+metadata, installation roots and executable paths. They do not audit installed
+file contents; changes to package files can go undetected.
 
-To try the built CLI on a small project in a temporary directory, follow the
+Copilot supports explicit MCP server exposure. Claude rejects explicit exposure
+because its native MCP format has no supported equivalent. This does not grant
+agents access to MCP tools. Claude supports explicit model/effort settings for
+agents; Copilot rejects them. Both reject empty agent capability lists.
+
+A real Copilot CLI 1.0.83/Python smoke check on macOS arm64 covered discovery,
+managed launch, explicit tool exposure and unchanged repeat apply using a local
+model stub. It made no paid model call. Claude MCP runtime, instructions and agent
+runtime behavior remain unqualified. See the
+[3c evidence](internal/cli/testdata/qualification/README.md),
+[provisioning evidence](internal/provision/testdata/qualification/README.md),
+[offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
+Skills, initialization, HTTP MCP and agent MCP references remain unimplemented.
+
+To try the built CLI in a temporary directory, follow the
 [manual test walkthrough](testdata/manual/README.md).
 
-Internal services can download and verify mise, install locked tools and launch
-them on macOS arm64. Users supply tool identifiers, version requests and launch
-settings. Mise manages runtimes and packages. Real checks cover Node, Python and
-CodeGraph together, plus native jq, including unchanged reuse. See the
-[qualification evidence](internal/provision/testdata/qualification/README.md).
+## Terminal output
 
-The CLI and native MCP files do not use these services yet. Skills, MCP provisioning
-from the manifest, and initialization in the example below remain unimplemented.
-The current loader rejects those declarations.
+Plan and apply show grouped review details, full changed-line diffs and a change
+summary. Apply reports MCP resolution and installation progress on stderr; bars
+count completed recipes or environments, not download percentages. Redirected
+output uses plain text without animation.
+
+Use `--plain` to disable styling and animation, or `--color auto|always|never` to
+control color for `plan`, `apply` and `verify`. Automatic color respects any nonempty
+`NO_COLOR` value. Explicit `--color always` overrides it; `--plain` takes precedence.
+MCP launch stdout remains unchanged for protocol traffic.
 
 ## Features
 
@@ -67,11 +87,13 @@ agents:
 mcp:
   codegraph:
     install:
-      package: npm:@colbymchenry/codegraph
-      version: "1.6.0"
-    initialize:
-      command: codegraph
-      args: [init, --local-only]
+      tools:
+        - tool: node
+          version: "24.22.3"
+        - tool: npm:@colbymchenry/codegraph
+          version: "1.6.0"
+    env:
+      CODEGRAPH_NO_DOWNLOAD: "1"
     transport: stdio
     command: codegraph
     args: [serve, --mcp]
@@ -85,19 +107,29 @@ Choose your AI client and preview the configuration changes:
 openlune plan --client copilot-cli
 ```
 
-In the intended workflow, applying the manifest will install the MCP servers and
-generate client-specific configuration:
+Apply installs the locked tools and generates the selected client’s configuration.
+Use a durably installed or built OpenLune executable because native MCP entries
+refer to its absolute path:
 
 ```sh
 openlune apply
 ```
 
-What this example is intended to do:
+What this example does:
 
 - The `instructions` section provides project-wide context and conventions. OpenLune generates the selected client's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
 
 - The `reviewer` agent uses a single Markdown prompt across supported clients. Its capabilities allow reading and searching files, which OpenLune maps to client-specific tools. OpenLune rejects unsupported capability requirements before changing the setup.
 
-- The `codegraph` entry declares an MCP server installed through npm. During provisioning, OpenLune automatically downloads its runtime and installs the package, then initializes the server. Your AI client launches it when needed.
+- The `codegraph` entry declares Node and an npm package independently. Mise resolves and installs them. Your AI client launches the server through saved OpenLune state. Initialization is not implemented; indexing or other setup needed for tool queries must be performed separately.
+
+- The explicit `tools` list targets Copilot. Omit it for Claude to expose all server tools. OpenLune rejects an explicit list for Claude rather than silently exposing more tools. Client trust and approval settings still apply.
 
 - All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.
+
+Commit the manifest, sources and `openlune/openlune.lock`. Keep `.openlune/` and
+generated outputs local: a fresh checkout cannot adopt existing native entries.
+The first apply reviews unresolved requirements, resolves them, then reviews the
+concrete locks before installing. `--yes` approves both reviews. Package and backend
+effects are kept on failure. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
+for storage, ownership, launch and repair limits.

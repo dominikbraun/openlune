@@ -1,0 +1,283 @@
+package planning
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+
+	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/state"
+)
+
+func recordIdentity(record Record) string {
+	if record.Key == "" {
+		return record.Path
+	}
+
+	return record.Path + "#/" + record.Object + "/" + record.Key
+}
+
+// Read JSON tokens so duplicate members cannot hide a conflicting definition.
+// UseNumber preserves numbers instead of rounding unrelated user settings.
+func decodeJSON(content []byte) (any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber()
+	value, err := readJSONValue(decoder)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, fmt.Errorf("trailing JSON content")
+	}
+
+	return value, nil
+}
+
+func readJSONValue(decoder *json.Decoder) (any, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+
+	switch token {
+	case json.Delim('{'):
+		object := make(map[string]any)
+
+		for decoder.More() {
+			nameToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+
+			name, ok := nameToken.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected a JSON member name")
+			}
+
+			if _, found := object[name]; found {
+				return nil, fmt.Errorf("duplicate JSON member %q", name)
+			}
+
+			value, err := readJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+
+			object[name] = value
+		}
+
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+
+		return object, nil
+	case json.Delim('['):
+		array := make([]any, 0)
+
+		for decoder.More() {
+			value, err := readJSONValue(decoder)
+			if err != nil {
+				return nil, err
+			}
+
+			array = append(array, value)
+		}
+
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+
+		return array, nil
+	default:
+		return token, nil
+	}
+}
+
+func entryHash(value any) [32]byte {
+	content, _ := json.Marshal(value)
+
+	return sha256.Sum256(content)
+}
+
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool) error {
+	paths := make(map[string]bool)
+	records := make(map[string]int)
+
+	for index, record := range ownership.Records {
+		if record.Key != "" {
+			paths[record.Path] = true
+			records[recordIdentity(record)] = index
+		} else {
+			wholeFiles[record.Path] = true
+		}
+	}
+
+	for _, entry := range result.Compilation.Entries {
+		paths[entry.Path] = true
+	}
+
+	seen := make(map[string]bool)
+
+	for _, name := range slices.Sorted(maps.Keys(paths)) {
+		if wholeFiles[name] {
+			return fmt.Errorf("whole-file and JSON-entry ownership overlap at %s", name)
+		}
+
+		before, found := result.Observed[name]
+		if !found {
+			return fmt.Errorf("no target observation for %s", name)
+		}
+
+		document := make(map[string]any)
+
+		if before.Exists {
+			value, err := decodeJSON(before.Content)
+			if err != nil {
+				return fmt.Errorf("read shared JSON %s: %w", name, err)
+			}
+
+			var ok bool
+			document, ok = value.(map[string]any)
+			if !ok {
+				return fmt.Errorf("shared JSON %s must contain an object", name)
+			}
+
+			if _, wrapped := document["mcpServers"]; !wrapped && len(document) != 0 && result.Compilation.Identity.Client == client.CopilotCLI {
+				return fmt.Errorf("%s uses a bare or ambiguous Copilot MCP layout; explicitly convert it to an mcpServers object before applying", name)
+			}
+		}
+
+		objectAt := func(objectName string) (map[string]any, error) {
+			value, exists := document[objectName]
+			if !exists {
+				object := make(map[string]any)
+				document[objectName] = object
+
+				return object, nil
+			}
+
+			object, ok := value.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("%s#/%s must be an object", name, objectName)
+			}
+
+			return object, nil
+		}
+
+		for _, record := range ownership.Records {
+			if record.Path != name || record.Key == "" {
+				continue
+			}
+
+			object, err := objectAt(record.Object)
+			if err != nil {
+				return err
+			}
+
+			value, exists := object[record.Key]
+			if !before.Exists || !exists || entryHash(value) != record.SHA256 {
+				return fmt.Errorf("managed JSON entry %s is missing or locally modified; restore it before replanning", recordIdentity(record))
+			}
+		}
+
+		changed := false
+		var changedEntry artifact.JSONEntry
+
+		for _, entry := range result.Compilation.Entries {
+			if entry.Path != name {
+				continue
+			}
+
+			record := Record{
+				Resource: entry.Resource,
+				Path:     entry.Path,
+				Object:   entry.Object,
+				Key:      entry.Key,
+			}
+			identity := recordIdentity(record)
+			if seen[identity] {
+				return fmt.Errorf("duplicate JSON output %s", identity)
+			}
+
+			seen[identity] = true
+			object, err := objectAt(entry.Object)
+			if err != nil {
+				return err
+			}
+
+			index, owned := records[identity]
+			if owned && ownership.Records[index].Resource != entry.Resource {
+				return fmt.Errorf("ownership identity conflict at %s", identity)
+			}
+
+			previous, exists := object[entry.Key]
+			if !owned && exists {
+				return fmt.Errorf("unmanaged collision at %s (even matching entries cannot be adopted); relocate/remove the entry before replanning", identity)
+			}
+
+			value, err := decodeJSON(entry.Content)
+			if err != nil {
+				return fmt.Errorf("adapter JSON entry %s: %w", identity, err)
+			}
+
+			if _, ok := value.(map[string]any); !ok {
+				return fmt.Errorf("adapter JSON entry %s must contain an object", identity)
+			}
+
+			record.SHA256 = entryHash(value)
+
+			if !exists || entryHash(previous) != record.SHA256 {
+				object[entry.Key] = value
+				changed = true
+				changedEntry = entry
+			}
+
+			if owned {
+				result.NextOwnership.Records[index] = record
+			} else {
+				result.NextOwnership.Records = append(result.NextOwnership.Records, record)
+			}
+		}
+
+		if changed {
+			content, err := json.MarshalIndent(document, "", "  ")
+			if err != nil {
+				return err
+			}
+
+			content = append(content, '\n')
+			action := "create"
+			if before.Exists {
+				action = "update"
+			}
+
+			result.Changes = append(result.Changes, Change{
+				File: artifact.File{
+					Resource: changedEntry.Resource,
+					Path:     name,
+					Content:  content,
+				},
+				Before: before,
+				After: state.Snapshot{
+					Exists:  true,
+					Content: content,
+				},
+				Action: action,
+			})
+		}
+	}
+
+	for _, record := range ownership.Records {
+		if record.Key != "" && !seen[recordIdentity(record)] {
+			result.Retained = append(result.Retained, recordIdentity(record))
+		}
+	}
+
+	return nil
+}

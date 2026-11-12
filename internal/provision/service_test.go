@@ -397,51 +397,47 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 		name   string
 		mutate func(*testing.T, string)
 	}{
-		{
-			name: "missing launcher runtime",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				mustRemove(t, filepath.Join(directory, fixtureNode, "bin/node"))
-			},
-		},
-		{
-			name: "missing bundled runtime",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				mustRemove(t, filepath.Join(directory, fixturePackage, fixtureBundle, "node"))
-			},
-		},
-		{
-			name: "edited transitive dependency",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				writeTestFile(t, filepath.Join(directory, fixturePackage, fixtureBundle, "lib/dist/bin/codegraph.js"), "edited", 0600)
-			},
-		},
-		{
-			name: "extra injected dependency",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				writeTestFile(t, filepath.Join(directory, fixturePackage, "node_modules/injected.js"), "injected", 0600)
-			},
-		},
-		{
-			name: "changed npm bin metadata",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				writeTestFile(t, filepath.Join(directory, fixturePackage, "node_modules/@colbymchenry/codegraph/package.json"), `{}`, 0600)
-			},
-		},
-		{
-			name: "escaping dependency symlink",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				name := filepath.Join(directory, fixturePackage, fixtureBundle, "lib/dist/bin/link.js")
-				mustRemove(t, name)
 
-				if err := os.Symlink("/bin/sh", name); err != nil {
+		{
+			name: "missing installation root",
+			mutate: func(t *testing.T, directory string) {
+				if err := os.RemoveAll(filepath.Join(directory, fixtureNode)); err != nil {
 					t.Fatal(err)
 				}
+			},
+		},
+		{
+			name: "redirected installation root",
+			mutate: func(t *testing.T, directory string) {
+				root := filepath.Join(directory, fixtureNode)
+				if err := os.Rename(root, root+".moved"); err != nil {
+					t.Fatal(err)
+				}
+
+				if err := os.Symlink(root+".moved", root); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "missing executable",
+			mutate: func(t *testing.T, directory string) {
+				mustRemove(t, filepath.Join(directory, fixtureExecutablePath(qualifiedRecipe())))
+			},
+		},
+		{
+			name: "executable permissions",
+			mutate: func(t *testing.T, directory string) {
+				if err := os.Chmod(filepath.Join(directory, fixtureExecutablePath(qualifiedRecipe())), 0600); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+
+		{
+			name: "inventory-era record format",
+			mutate: func(t *testing.T, directory string) {
+				editRecord(t, directory, func(record *launchRecord) { record.FormatVersion = 3 })
 			},
 		},
 		{
@@ -505,23 +501,6 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 				if err := os.Symlink(t.TempDir(), name); err != nil {
 					t.Fatal(err)
 				}
-			},
-		},
-		{
-			name: "runtime no longer executable",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-
-				if err := os.Chmod(filepath.Join(directory, fixtureNode, "bin/node"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			},
-		},
-		{
-			name: "empty inventory",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				editRecord(t, directory, func(record *launchRecord) { record.Files = nil })
 			},
 		},
 	} {

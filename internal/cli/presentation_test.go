@@ -1,0 +1,225 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/dominikbraun/openlune/internal/state"
+)
+
+func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		terminal Terminal
+		mode     string
+		plain    bool
+		colored  bool
+	}{
+		{
+			name: "redirected",
+			mode: "auto",
+		},
+		{
+			name: "terminal",
+			terminal: Terminal{
+				IsTerminal: true,
+				Profile:    colorprofile.TrueColor,
+			},
+			mode:    "auto",
+			colored: true,
+		},
+		{
+			name: "no color profile",
+			terminal: Terminal{
+				IsTerminal: true,
+				Profile:    colorprofile.ASCII,
+			},
+			mode: "auto",
+		},
+		{
+			name:    "forced color in pipe",
+			mode:    "always",
+			colored: true,
+		},
+		{
+			name: "never",
+			terminal: Terminal{
+				IsTerminal: true,
+				Profile:    colorprofile.TrueColor,
+			},
+			mode: "never",
+		},
+		{
+			name: "plain overrides forced color",
+			terminal: Terminal{
+				IsTerminal: true,
+				Profile:    colorprofile.TrueColor,
+			},
+			mode:  "always",
+			plain: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, test.terminal, test.mode, test.plain)
+			view.plan("plan", "openlune/manifest.yaml", planning.Result{
+				Client: client.ClaudeCode,
+				Compilation: adapter.Compilation{
+					Disclosures: []string{"warning\x1b[2J\u202e"},
+					Agents: map[string]adapter.AgentCompilation{
+						"reviewer": {
+							Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{}},
+							Model:        adapter.Setting{Value: "unsafe\x1b[31m"},
+							Effort:       adapter.Setting{Inherited: true},
+						},
+						"defaults": {Capabilities: adapter.CapabilityMapping{Inherited: true}},
+					},
+				},
+				Changes: []planning.Change{
+					{
+						File:   artifact.File{Path: "CLAUDE.md"},
+						Action: "create",
+						After:  state.Snapshot{Content: []byte("日本語\x1b[2J\nlast line")},
+					},
+				},
+				Retained: []string{"old.md"},
+			})
+			actual := output.String()
+
+			if strings.Contains(actual, "\x1b[") != test.colored {
+				t.Fatalf("unexpected color policy: %q", actual)
+			}
+
+			if strings.Contains(actual, "\x1b[2J") || strings.Contains(actual, "\u202e") {
+				t.Fatalf("untrusted terminal controls survived styling: %q", actual)
+			}
+
+			plain := ansi.Strip(actual)
+
+			for _, want := range []string{"OpenLune  /  PLAN", "Capabilities  []", "Capabilities  inherited", "Effort        inherited", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line\n\\ No newline at end of file", "1 to create · 0 to update · 1 retained"} {
+				if !strings.Contains(plain, want) {
+					t.Fatalf("missing %q in %s", want, plain)
+				}
+			}
+
+			if strings.Index(plain, "Agent defaults") > strings.Index(plain, "Agent reviewer") {
+				t.Fatal("agent review order is unstable")
+			}
+		})
+	}
+}
+
+func TestNarrowPresentationPreservesValues(t *testing.T) {
+	var output bytes.Buffer
+	view := newPresenter(&output, Terminal{Width: 28}, "never", false)
+	view.section("MCP server")
+	value := "日本語" + strings.Repeat("a", 45)
+	view.field("Environment", value)
+	view.note(strings.Repeat("warning ", 10))
+
+	for _, line := range strings.Split(output.String(), "\n") {
+		if width := ansi.StringWidth(line); width > 28 {
+			t.Fatalf("line occupies %d cells: %q", width, line)
+		}
+	}
+
+	joined := strings.ReplaceAll(output.String(), "\n", "")
+	joined = strings.ReplaceAll(joined, " ", "")
+
+	if !strings.Contains(joined, value) {
+		t.Fatal("narrow rendering dropped content", output.String())
+	}
+}
+
+func TestProgressLeavesHonestPermanentStatus(t *testing.T) {
+	var output bytes.Buffer
+	view := newPresenter(&output, Terminal{}, "auto", false)
+	display := newProgressDisplay(context.Background(), view)
+	event := application.ProvisioningProgress{
+		Operation: application.InstallOperation,
+		ServerID:  "server\x1b[2J",
+		Completed: 1,
+		Total:     3,
+	}
+	display.observe(event)
+	event.Done = true
+	event.Err = errors.New("install failed")
+	display.observe(event)
+	display.close()
+
+	actual := output.String()
+
+	if strings.ContainsAny(actual, "\x1b\r") || strings.Contains(actual, "OK") || !strings.Contains(actual, "FAILED") || !strings.Contains(actual, "1/3 complete") {
+		t.Fatal("failed operation produced misleading or animated output", actual)
+	}
+}
+
+func TestProgressStopsRendererBeforeReturning(t *testing.T) {
+	output := renderingOutput{rendered: make(chan struct{})}
+	view := newPresenter(&output, Terminal{
+		IsTerminal: true,
+		Width:      72,
+		Profile:    colorprofile.TrueColor,
+	}, "auto", false)
+	display := newProgressDisplay(context.Background(), view)
+	defer display.close()
+	event := application.ProvisioningProgress{
+		Operation: application.ResolveOperation,
+		ServerID:  "reviewer",
+		Total:     2,
+	}
+	display.observe(event)
+
+	select {
+	case <-output.rendered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("progress did not render before the operation finished")
+	}
+
+	event.Completed = 1
+	event.Done = true
+	display.observe(event)
+	display.close()
+	fmtOutput := ansi.Strip(output.String())
+
+	if !strings.Contains(fmtOutput, "Resolving MCP server reviewer") || !strings.HasSuffix(fmtOutput, "1/2 complete\n") {
+		t.Fatalf("renderer cleanup lost final status: %q", output.String())
+	}
+
+	// No terminal queries can consume the following confirmation answer.
+	for _, query := range []string{"\x1b[6n", "\x1b]11;?", "\x1b[?2026$p"} {
+		if strings.Contains(output.String(), query) {
+			t.Fatalf("progress renderer sent an input-dependent query %q", query)
+		}
+	}
+}
+
+type renderingOutput struct {
+	bytes.Buffer
+	rendered chan struct{}
+	once     sync.Once
+}
+
+func (w *renderingOutput) Write(content []byte) (int, error) {
+	written, err := w.Buffer.Write(content)
+
+	if bytes.Contains(content, []byte("recipes complete")) {
+		w.once.Do(func() { close(w.rendered) })
+	}
+
+	return written, err
+}

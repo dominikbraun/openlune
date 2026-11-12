@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -43,6 +44,19 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			Path:     change.File.Path,
 			Message:  "declared configuration has not been applied (" + change.Action + ")",
 		})
+	}
+
+	for _, server := range plan.MCP.Servers {
+		if server.Recipe != nil && server.Status != mcp.Reuse {
+			result.Findings = append(result.Findings, Finding{
+				Resource: spec.Resource{
+					Kind: spec.MCPKind,
+					ID:   server.ID,
+				},
+				Path:    plan.MCP.LockPath,
+				Message: "MCP server " + server.ID + ": " + string(server.Status),
+			})
+		}
 	}
 
 	return result, nil

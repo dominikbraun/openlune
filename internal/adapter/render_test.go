@@ -41,8 +41,16 @@ func TestOfflineRenderers(t *testing.T) {
 				t.Fatal("compilation is nondeterministic", err)
 			}
 
-			if len(compilation.Files) != 2 || len(compilation.Disclosures) == 0 || len(implementation.Definition().Compatibility) != 0 {
+			if len(compilation.Files) != 2 || len(compilation.Disclosures) == 0 {
 				t.Fatal("missing artifacts/disclosures or false runtime qualification")
+			}
+
+			for _, evidence := range implementation.Definition().Compatibility {
+				for _, resource := range evidence.Resources {
+					if resource == spec.AgentKind || resource == spec.InstructionsKind {
+						t.Fatal("MCP checks cannot qualify instructions or agents")
+					}
+				}
 			}
 
 			if compilation.Identity != implementation.Definition().Identity {

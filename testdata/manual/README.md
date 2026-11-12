@@ -84,5 +84,7 @@ check, include the client version, OS/architecture, launch command and execution
 context, observed instruction/agent discovery, effective tools and any limits.
 Do not infer tool restrictions from the model's description alone.
 
-MCP declarations, installation through the CLI, skills and initialization are not
-implemented yet. This sandbox does not exercise the internal provisioning service.
+This sandbox focuses on instructions and agents. For MCP declarations and CLI
+installation, see the [MCP example](../../examples/mcp/README.md) and
+[3c qualification evidence](../../internal/cli/testdata/qualification/README.md).
+Skills and initialization remain unimplemented.

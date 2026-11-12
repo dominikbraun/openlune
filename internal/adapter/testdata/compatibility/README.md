@@ -3,7 +3,8 @@
 These examples follow documentation for Copilot CLI 1.0.107 and Claude Code
 2.1.318, reviewed on 2026-11-08. Offline tests check their structure, but **client
 runtime behavior has not been verified**. Neither adapter claims runtime-tested
-support yet.
+instructions or agent support yet. MCP has separate
+[3c runtime evidence](../../../cli/testdata/qualification/README.md).
 
 Each version directory contains sources and limits in `evidence.json`, a project
 instruction file, and native agent examples for a reviewer, inherited tools and

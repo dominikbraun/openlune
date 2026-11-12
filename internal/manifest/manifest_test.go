@@ -212,7 +212,7 @@ func TestStrictSchema(t *testing.T) {
 			want:    "skills",
 		},
 		{
-			content: minimal + "mcp: {}\n",
+			content: minimal + "mcp: {server: {transport: http, command: server}}\n",
 			want:    "mcp",
 		},
 		{

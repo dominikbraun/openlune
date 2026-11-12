@@ -25,20 +25,11 @@ func TestCommandRouting(t *testing.T) {
 	for _, command := range []string{"plan", "apply", "verify"} {
 		t.Run(command, func(t *testing.T) {
 			services := &recordingServices{err: errors.New("service rejected inputs")}
-			app, err := openlune.New(openlune.Services{
-				Planner:  services,
-				Applier:  services,
-				Verifier: services,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-
 			ctx := context.Background()
 			root := t.TempDir()
 			var stdout, stderr bytes.Buffer
 
-			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, app, cli.Options{
+			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, services, cli.Options{
 				Output:      &stdout,
 				ErrorOutput: &stderr,
 			})
@@ -70,6 +61,7 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"apply", "--plan", "review.json"}, 2},
 		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
+		{[]string{"plan", "--color", "rainbow"}, 2},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			services := &recordingServices{}
@@ -101,14 +93,7 @@ func TestUnwiredServicesFailWithoutNativeWrites(t *testing.T) {
 	}
 
 	beforeRoot, beforeHome := snapshot(t, root), snapshot(t, home)
-	app, err := openlune.New(openlune.Services{
-		Planner:  planning.Service{},
-		Applier:  application.Service{},
-		Verifier: verification.Service{},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := &openlune.OpenLune{}
 
 	for _, command := range []string{"verify"} {
 		var stdout, stderr bytes.Buffer

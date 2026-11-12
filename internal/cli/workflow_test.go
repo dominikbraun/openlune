@@ -46,13 +46,10 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 		Loader:   manifest.FileLoader{},
 		Registry: registry,
 	}
-	app, err := openlune.New(openlune.Services{
+	app := &openlune.OpenLune{
 		Planner:  planner,
 		Applier:  application.Service{Planner: planner},
 		Verifier: verification.Service{Planner: planner},
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	return root, app
@@ -91,7 +88,7 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				t.Fatal("plan failed", &stderr)
 			}
 
-			for _, disclosure := range []string{"native tools=", "model=inherited", "effort=inherited", "unqualified"} {
+			for _, disclosure := range []string{"Native tool", "Model         inherited", "Effort        inherited", "unqualified"} {
 				if !strings.Contains(stdout.String(), disclosure) {
 					t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
 				}
@@ -230,7 +227,7 @@ func TestCLIClaudeModelAndEffortWorkflow(t *testing.T) {
 				})
 			}
 
-			if run("plan", "--client", "copilot-cli") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model=inherited; effort=inherited") {
+			if run("plan", "--client", "copilot-cli") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         inherited\n  Effort        inherited") {
 				t.Fatal("another client's settings affected Copilot planning", &stderr)
 			}
 
@@ -238,15 +235,15 @@ func TestCLIClaudeModelAndEffortWorkflow(t *testing.T) {
 				t.Fatal("settings plan failed", &stderr)
 			}
 
-			if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model="+expectedModel+"; effort="+expectedEffort) {
+			if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
 				t.Fatal("plan omitted explicit settings", &stdout)
 			}
 
-			if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "model=inherited; effort=inherited") {
+			if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model         inherited\n  Effort        inherited") {
 				t.Fatal("one agent's settings affected another agent", &stdout)
 			}
 
-			if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model="+expectedModel+"; effort="+expectedEffort) {
+			if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
 				t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
 			}
 
@@ -269,13 +266,14 @@ func TestCLIClaudeModelAndEffortWorkflow(t *testing.T) {
 }
 
 func agentPlanSummary(output, agentID string) string {
-	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "Agent "+agentID+":") {
-			return line
-		}
+	_, summary, found := strings.Cut(output, "\nAgent "+agentID+" ")
+	if !found {
+		return ""
 	}
 
-	return ""
+	summary, _, _ = strings.Cut(summary, "\n\n")
+
+	return summary
 }
 
 func TestCLIRejectsInvalidClaudeSettingsBeforeNativeWrites(t *testing.T) {
@@ -415,8 +413,9 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 // This adapter deliberately uses paths and a file format unrelated to either
 // production client. Only the selected ID must exist in the manifest catalog.
 type nativeTestAdapter struct {
-	id   client.ID
-	file string
+	id      client.ID
+	file    string
+	aliases []string
 }
 
 func (implementation nativeTestAdapter) Definition() adapter.Definition {
@@ -425,7 +424,7 @@ func (implementation nativeTestAdapter) Definition() adapter.Definition {
 			Client:         implementation.id,
 			AdapterVersion: "test-native-1",
 		},
-		InstructionPaths: []string{implementation.file},
+		InstructionPaths: append([]string{implementation.file}, implementation.aliases...),
 	}
 }
 

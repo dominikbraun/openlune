@@ -46,5 +46,5 @@ Run one apply at a time per checkout; concurrent applies are not serialized.
 Apply writes files sequentially and ownership last. Failure or interruption can
 leave partial configuration, with no automatic rollback. Inspect the outputs;
 restore previously owned files or relocate new unowned outputs before retrying.
-Preserve user edits and ownership state. See `PROJECT_BRIEF.md` section 16 for
-these accepted limitations.
+Preserve user edits and ownership state. See the [architecture contract](../../ARCHITECTURE.md#plan-apply-verify-and-ownership--current)
+for these accepted limitations.

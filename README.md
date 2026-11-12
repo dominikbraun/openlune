@@ -18,6 +18,8 @@ Claude renders explicit model/effort settings; Copilot rejects them. Empty
 capability requests are rejected, and client runtime behavior remains unqualified.
 See the runnable [offline example](examples/offline/README.md) and
 [project brief](PROJECT_BRIEF.md).
+Internal verified mise acquisition is implemented for macOS arm64; it is not yet
+connected to CLI provisioning.
 Skills, MCP provisioning, and initialization in the product example below remain
 unimplemented and are rejected by the current manifest loader.
 

@@ -1,8 +1,8 @@
 # OpenLune implementation instructions
 
-Read [PROJECT_BRIEF.md](PROJECT_BRIEF.md) before designing or implementing changes. It is the authoritative project reference for product decisions, manifest semantics, implementation boundaries, and safety requirements.
+Read [PROJECT_BRIEF.md](PROJECT_BRIEF.md) for product direction and scope, and [ARCHITECTURE.md](ARCHITECTURE.md) for manifest semantics, technical boundaries, and implementation constraints before designing or implementing changes.
 
-Distinguish settled decisions from proposals and open questions. Keep implementation and examples consistent with the brief, and report unimplemented functionality honestly. Record new agreed decisions in the brief rather than duplicating them here.
+Distinguish settled decisions from proposals and open questions, and report unimplemented functionality honestly. Record product decisions in the brief and technical decisions in the architecture document; keep working instructions here without duplicating those contracts.
 
 ## Design and code quality
 

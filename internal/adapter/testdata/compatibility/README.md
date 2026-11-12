@@ -29,5 +29,5 @@ disclosures; Copilot still rejects explicit model/effort. The current
 [Claude subagent reference](https://code.claude.com/docs/en/sub-agents) describes
 refusing subagents whose tool lists resolve to nothing; the empty fixture remains
 a syntax reference, not a working-launch guarantee. Existing `evidence.json`
-statuses have not been promoted. See `PROJECT_BRIEF.md` section 16 for workflow
-evidence and the remaining qualification gate.
+statuses have not been promoted. See the [architecture contract](../../../../ARCHITECTURE.md#selection-rendering-and-capability-mapping--current)
+for current rendering behavior and the remaining qualification gate.

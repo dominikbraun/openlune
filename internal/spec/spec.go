@@ -11,6 +11,7 @@ type ResourceKind string
 const (
 	InstructionsKind ResourceKind = "instructions"
 	AgentKind        ResourceKind = "agent"
+	SkillKind        ResourceKind = "skill"
 	MCPKind          ResourceKind = "mcp"
 	MCPLaunchKind    ResourceKind = "mcp-launch"
 )

@@ -273,6 +273,13 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	}
 
 	result.Notices = disclosures
+
+	if len(compilation.Skills) != 0 {
+		notice := "Skills are a rendering preview. Skill publication and verification are not implemented yet; no skill scripts are executed."
+		result.Notices = append(result.Notices, notice)
+		result.Compilation.Disclosures = append(result.Compilation.Disclosures, notice)
+	}
+
 	result.Client = req.Client
 	result.Ownership = ownershipSnapshot
 	result.MCP = mcpPlan

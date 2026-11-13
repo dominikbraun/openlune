@@ -208,7 +208,7 @@ partial manifest.
 | `agents.<id>.instructions` | Required Markdown prompt source, separate from native configuration. |
 | `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`. |
 | `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, model and effort. |
-| `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Source loading is implemented; native rendering and publication are not. |
+| `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Loading, rendering and plan review are implemented; publication is not. |
 | `mcp.<id>` | Stable server identity; optional `name` defaults to ID. Native names must be unique within MCP declarations. |
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
 | `mcp.<id>.command`, `args`, `env` | Required command, optional argument list and literal environment overrides. No shell or environment expansion. |
@@ -291,10 +291,11 @@ metadata semantics for `SKILL.md`, which has the separate contract below.
 ## Repository skills — source contract current, publication planned
 
 Milestone 5a implements local declarations, metadata loading and source snapshots.
-Both adapters reject setups containing skills with an implementation-gap error.
-They must not silently omit skills while rendering other resources. Milestones
-5b and 5c will implement rendering, review, publication and verification. Loading
-alone does not configure a client, install prerequisites or qualify runtime behavior.
+Milestone 5b implements deterministic rendering and offline plan review for both
+adapters. Plan shows skills alongside other resources and labels the result as a
+rendering preview. Apply and verify reject skill setups explicitly until 5c adds
+permission-aware publication and ownership. Rendering does not configure a client,
+install prerequisites or qualify runtime behavior.
 
 ### Declaration and metadata — current
 
@@ -342,14 +343,14 @@ grant or MCP exposure declaration, and OpenLune must not silently strip it.
 
 `spec.Skill` holds typed metadata and `SkillSource`. The snapshot includes the
 complete original `SKILL.md`, including frontmatter, comments, line endings and
-body. Native rendering is planned to preserve these bytes rather than reconstruct
-frontmatter or wrap it as an agent prompt. OpenLune never expands substitutions,
+body. Native rendering preserves these bytes rather than reconstructing
+frontmatter or wrapping it as an agent prompt. OpenLune never expands substitutions,
 resolves Markdown links, fetches URLs or evaluates commands in any source file.
 Clients can interpret that content later according to their native semantics.
 
 The shared loader checks text and declaration validity. Adapters own documented
-client name/length constraints and other native limits; 5b must implement them
-before rendering ships. The loader does not impose the Agent Skills standard's
+client name/length constraints and other native limits, implemented in 5b.
+The loader does not impose the Agent Skills standard's
 name grammar on every client or require the source basename to match `name`.
 
 ### Source-tree snapshot — current
@@ -378,33 +379,69 @@ maps, optional pointers, file lists and each byte slice, independently of earlie
 resolutions and later filesystem edits. Loading is not an atomic filesystem
 snapshot; the existing concurrent-edit and trusted-directory limits still apply.
 
-### Native rendering and publication — settled, not implemented
+### Native rendering and review — current
 
 Use `.github/skills/<resource-id>/` for Copilot CLI and
 `.claude/skills/<resource-id>/` for Claude Code. The root file is `SKILL.md`.
 Keep the resource ID in the directory path and native `name` in frontmatter.
 The client guides allow these to differ. Changing a native name will update the
 same owned file; changing the ID will create new paths and retain the old ones.
-Claude also allows invocation through the directory name, so review must show
+Claude also allows invocation through the directory name, so review shows
 that additional ID-based command name. Do not claim discovery isolation: Copilot
 also discovers `.claude/skills/`, and other skill locations or client settings
 can shadow or disable a declaration.
 
-Each file will be a separate artifact claimed by the skill's resource ID and
-relative output path. Rendering a skill does not own its directory or authorize
-writes to unrelated files. Preserve supporting paths, bytes and executable intent.
-Source additions, removals, byte changes and owner-execute changes must invalidate
-reviewed input. Retargeting a symlink to identical bytes and executable intent
-does not change the resolved snapshot.
+Each file is a separate desired artifact identified by the skill's resource ID
+and relative output path. Rendering a skill does not own its directory or
+authorize writes to unrelated files. `artifact.File.Executable` carries the explicit
+owner-execute requirement for each skill file; nil retains the existing policy
+for other files. The current writer does not implement that requirement. Apply
+rejects skills before confirmation, dependency preparation or any publication.
+Verify also fails explicitly instead of claiming permission-aware consistency.
+
+Compilation copies metadata, mappings, invocation names and file bytes. Adapters
+sort resource IDs and relative file paths and never read or write files or run
+processes. Exact duplicate file paths and file/directory overlaps fail as invalid
+inputs. Unsafe or non-UTF-8 output paths fail the native file boundary. Native
+names remain separate from filesystem paths and must be unique among skills.
+
+The Copilot adapter checks its documented leading letter/number, permitted name
+characters, 64-character name limit and 1024-character description limit. It
+does not impose the portable standard's lowercase-only convention. Claude checks
+documented command-name characters and spacing, the 500-character compatibility
+limit, the reserved `synced` directory and `anthropic-skills` namespace. It also
+rejects exact collisions between one declared skill's native name and another's
+directory invocation alias, since both commands cannot identify the requested
+skills. OpenLune does not reproduce the client's wider name normalization or
+external discovery precedence.
+
+Claude descriptions longer than its 1536-character listing limit remain accepted
+and complete, with a truncation disclosure. A `.claude-plugin/plugin.json` inside
+a Claude skill changes it into a plugin; that behavior is unimplemented and fails
+explicitly rather than introducing undeclared agents, hooks or MCP configuration.
+The same file remains an ordinary supporting asset for the Copilot skill adapter.
+
+Review uses typed `SkillCompilation` metadata, invocation names and source/output
+mappings. The compact tree shows native names, descriptions, commands and inherited
+behavior. Details show all metadata, file mappings, requested 0644/0755 modes and
+client-specific disclosures. Text diffs preserve authored content. Binary files
+show byte counts and SHA-256 values rather than a lossy text diff. Source additions,
+removals, bytes and executable intent participate in reviewed-plan equality.
+Retargeting a symlink to identical bytes and executable intent does not change the
+resolved snapshot. Plan currently reconciles bytes under the existing ownership
+rules; permission-aware drift and shared agreement remain part of 5c.
+
+### Publication — settled, not implemented
 
 Before 5c can publish skills, extend the artifact/writer and ownership contracts
-to express a skill file's explicit executable requirement. Create skill files as
+to enforce a skill file's explicit executable requirement. Create skill files as
 0644 or 0755 according to that requirement. Track and verify the owner-execute bit
 for skill files, including during review rechecks, shared-client agreement and
 rollback. Updates must honor changed executable intent while preserving unrelated
 existing permission bits. Existing instruction, agent and private-file permission
 behavior remains unchanged. The current byte-only writer is insufficient for this
-contract; capturing `Executable` in 5a does not implement runnable publication.
+contract; capturing `Executable` in 5a and rendering it in 5b do not implement
+runnable publication.
 
 Apply and verify must never execute skill scripts. Removed files and skills retain
 their outputs and claims under the existing ownership policy. Review must explain
@@ -435,9 +472,13 @@ Reviewed on 2026-11-13 using the current official documentation:
   convention does not override a client's broader documented interface.
 
 These are documentation checks, not version-qualified client execution evidence.
-5a has offline loading/resolution coverage. 5b must add version-attributed native
-fixtures and checks for client limits. Discovery and invocation remain unqualified
-until successful actual runs are recorded in 5c.
+5a has offline loading/resolution coverage. The
+[5b fixtures](internal/adapter/testdata/skills/README.md) attribute native rendering
+to the Copilot CLI 1.0.107 and Claude Code 2.1.318 release references, while noting
+that live documentation can describe newer behavior. Tests cover literal source
+bytes, supporting files, executable intent, client limits, collisions, independent
+copies and offline review. Discovery and invocation remain unqualified until
+successful actual runs are recorded in 5c.
 
 ## Selection, rendering and capability mapping — current
 
@@ -1360,8 +1401,8 @@ client support. Check current official dependency interfaces when settling each
 contract and record the sources and versions used.
 
 Skill decisions are settled in the [repository skills contract](#repository-skills--source-contract-current-publication-planned).
-Only 5a source loading is implemented. Rendering, review and owned publication
-remain pending; the questions below concern later increments.
+5a source loading and 5b rendering and review are implemented. Owned publication remains
+pending in 5c; the questions below concern later increments.
 
 ### Agent access composition
 

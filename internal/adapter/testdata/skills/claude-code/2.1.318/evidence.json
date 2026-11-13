@@ -1,0 +1,21 @@
+{
+  "client": "claude-code",
+  "clientVersion": "2.1.318",
+  "reviewedOn": "2026-11-13",
+  "status": "documentation-backed; offline rendering checked; runtime unqualified",
+  "executionContext": "proposed project-local skills, launched from repository root; not executed",
+  "sourceURLs": [
+    "https://github.com/anthropics/claude-code/releases/tag/v2.1.318",
+    "https://code.claude.com/docs/en/skills"
+  ],
+  "skillDirectory": ".claude/skills",
+  "limitations": [
+    "The release is a reference version; live documentation can describe newer behavior.",
+    "No client binary or model call was executed to qualify discovery, invocation or script execution.",
+    "Directory aliases, native name restrictions, reserved locations, compatibility length and invocation collisions have offline tests.",
+    "Description truncation is disclosed without rejecting long descriptions or changing source bytes.",
+    "Claude may substitute placeholders and run dynamic-context commands on invocation; OpenLune never evaluates that content.",
+    "Skill-directory plugins are an implementation gap and fail explicitly.",
+    "Publication and permission-aware ownership remain unimplemented."
+  ]
+}

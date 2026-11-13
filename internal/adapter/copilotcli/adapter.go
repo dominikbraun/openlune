@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	adapterVersion  = "mcp-4"
+	adapterVersion  = "skills-1"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
+	skillDirectory  = ".github/skills"
 )
 
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -69,10 +70,6 @@ func (a Adapter) Definition() adapter.Definition {
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
-	if len(setup.Skills) != 0 {
-		return adapter.Compilation{}, fmt.Errorf("repository skill rendering is not implemented for Copilot CLI")
-	}
-
 	result := adapter.Compilation{
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),
@@ -163,6 +160,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model/effort are native requests. Invocation options, per-call values and subagents settings can override them; unavailable or unsupported requests can fall back to session settings. Model availability, effective effort and runtime behavior remain unqualified.", agentID))
 		}
 	}
+
+	skillFiles, skills, err := compileSkills(setup.Skills)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Files = append(result.Files, skillFiles...)
+	result.Skills = skills
 
 	entries, err := compileMCP(setup.MCP)
 	if err != nil {
@@ -255,10 +260,11 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and agent
-// profiles named by resource ID. Accepting a path does not grant ownership.
+// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// skill files. Named-resource directories use IDs, independently of native names.
+// Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
-	if name == instructionPath {
+	if name == instructionPath || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
 	}
 

@@ -33,7 +33,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.preparation(result)
 	p.environmentNotices(result)
 
-	if command == "plan" {
+	if command == "plan" && len(result.Compilation.Skills) == 0 {
 		fmt.Fprintln(p.output)
 		p.next(directory, manifestPath)
 	}
@@ -167,6 +167,23 @@ func (p *presenter) environment(result planning.Result) {
 		nodes = append(nodes, node{
 			title:    p.resourceTitle("Agent", name, result.ResourceActions[resource]),
 			children: children,
+		})
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
+		skill := result.Compilation.Skills[id]
+		resource := spec.Resource{
+			Kind: spec.SkillKind,
+			ID:   id,
+		}
+
+		nodes = append(nodes, node{
+			title: p.resourceTitle("Skill", displayName(skill.Metadata.Name, id), result.ResourceActions[resource]),
+			children: []string{
+				terminalText(skill.Metadata.Description),
+				p.treeField("Invoke", skillInvocationText(skill.InvocationNames)),
+				p.treeField("Behavior", "client defaults for invocation, tools and model"),
+			},
 		})
 	}
 

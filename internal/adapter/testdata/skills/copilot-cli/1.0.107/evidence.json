@@ -1,0 +1,21 @@
+{
+  "client": "copilot-cli",
+  "clientVersion": "1.0.107",
+  "reviewedOn": "2026-11-13",
+  "status": "documentation-backed; offline rendering checked; runtime unqualified",
+  "executionContext": "proposed project-local skills, launched from repository root; not executed",
+  "sourceURLs": [
+    "https://github.com/github/copilot-cli/releases/tag/v1.0.107",
+    "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference",
+    "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills"
+  ],
+  "skillDirectory": ".github/skills",
+  "limitations": [
+    "The release is a reference version; live documentation can describe newer behavior.",
+    "No client binary or model call was executed to qualify discovery, invocation or script execution.",
+    "Native name limits and duplicate names have offline tests. No lowercase-only portable grammar is imposed.",
+    "Source bytes and executable intent are preserved. Publication and permission-aware ownership remain unimplemented.",
+    "Other skill locations, settings, trust and native precedence can change discovery and execution.",
+    "License, compatibility and metadata are preserved descriptive source data, not enforced prerequisites."
+  ]
+}

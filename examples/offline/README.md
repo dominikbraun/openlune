@@ -6,8 +6,10 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
-Skill source loading is implemented separately. Native skill rendering and
-publication are still pending, so this runnable example does not declare skills.
+Skill loading and native plan review are implemented separately. Publication is
+still pending, so this complete apply/verify example does not declare skills.
+The [skill rendering fixture](../../internal/adapter/testdata/skills/README.md)
+can be inspected with `plan` but cannot yet be applied.
 
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:

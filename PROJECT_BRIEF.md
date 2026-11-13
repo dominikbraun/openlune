@@ -77,7 +77,7 @@ artwork on light and dark surfaces.
 
 The default CLI experience answers “what will my development environment look
 like?” and “what needs to happen next?”. Use a compact OpenLune heading and a
-readable tree of project instructions, named agents and MCP servers for the
+readable tree of project instructions, named agents, skills and MCP servers for the
 selected client. Show useful agent descriptions, configured model and effort,
 tool access, and whether resources will be added, updated or left
 unchanged. Keep server tool exposure distinct from agent access. Describe
@@ -151,7 +151,7 @@ will discover or execute them as intended.
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
-| 5. Repository skills | 5a implemented: local skill declarations, metadata and source snapshots. Native rendering and owned publication remain planned in [5b–5c](#increment-5-repository-skills--in-progress). |
+| 5. Repository skills | 5a–5b implemented: local skill declarations, source snapshots, native rendering and offline review. Owned publication and discovery evidence remain planned in [5c](#increment-5-repository-skills--in-progress). |
 | 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
 | 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
 | 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
@@ -167,9 +167,10 @@ and direct initialization commands. Plan and verify stay offline. Explicit apply
 may execute package/backend code and reviewed initialization. The client launches
 servers through saved local OpenLune state without initializing. The loader also
 accepts local skill directories under the [5a contract](ARCHITECTURE.md#repository-skills--source-contract-current-publication-planned).
-Skill rendering and publication remain unimplemented; both adapters reject skill
-setups explicitly. Automations, scoped instructions, agent MCP access and
-native-tool additions remain unimplemented and are rejected by the loader.
+Both adapters render skills for offline plan review. Skill publication and
+verification remain unimplemented and fail explicitly. Automations, scoped
+instructions, agent MCP access and native-tool additions remain unimplemented
+and are rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
 or JSON entry once and records which clients use it. Client-specific outputs stay
@@ -242,7 +243,7 @@ package initializer remains unqualified; the recorded smoke check uses external 
 
 ## Broader support sequence — planned
 
-The former increment 5 is split into increments 5–8 below. Milestone 5a is
+The former increment 5 is split into increments 5–8 below. Milestones 5a–5b are
 implemented; the remaining milestones are unimplemented. Complete the skills
 workflow before expanding agent tool access. Each milestone should produce a
 reviewable change with its own completion checks. Contract milestones settle the
@@ -287,19 +288,21 @@ containment, native discovery paths, client limits and publication decisions.
 Completion: offline loader/spec tests cover skill-only and multiple-skill
 manifests, malformed metadata, contained links and escaping/cyclic sources,
 binary supporting assets, owner-execute intent and independent resolved copies.
-Loading executes nothing and writes no files. Native rendering, executable-file
-publication and runtime qualification remain pending in 5b–5c; both adapters fail
-clearly for skills until rendering is implemented.
+Loading executes nothing and writes no files. Executable-file publication and
+runtime qualification remain pending in 5c.
 
-**5b. Native rendering and review.** Render the agreed skill representation for
-each adapter. Show source-to-output mappings, metadata, inherited behavior and
-client differences in the review. Keep compilation deterministic and free of
-file writes or process execution.
+**5b. Native rendering and review — implemented.** Both adapters render literal
+skill files and supporting assets into resource-ID directories. Offline plan
+review shows metadata, source/output mappings, executable intent, inherited
+behavior and client differences. Compilation is deterministic, reads and writes
+no files, and runs no processes. Apply and verify remain explicitly blocked for skills.
 
-Completion: version-attributed native fixtures cover both clients, literal skill
-content, supporting files, native-name/path collisions and settings that cannot
-be represented faithfully. Tests distinguish invalid declarations from adapter
-limitations. No skill is silently weakened or dropped.
+Completion: [version-attributed native fixtures](internal/adapter/testdata/skills/README.md)
+cover both clients, literal content, supporting files and executable scripts.
+Tests distinguish invalid declarations and file trees from adapter name/length
+limits, invocation collisions and unsupported skill-directory plugins. Broad valid
+names and long Claude descriptions remain accepted with relevant disclosures.
+No skill is silently weakened or dropped. Runtime behavior remains unqualified.
 
 **5c. Publication, ownership and discovery evidence.** Connect skills to the
 existing writer and multi-client ownership model. Review every generated file,

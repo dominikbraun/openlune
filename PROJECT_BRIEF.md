@@ -46,6 +46,14 @@ overridden with `--client` or `--manifest`; verify reads them without saving
 changes. Selection and ownership state live in local `.openlune/`; shared
 dependency resolution lives beside the manifest in `openlune.lock`.
 
+Run `openlune plan --directory <project> --client <client>` to target another
+project from the current directory. Plan, apply and verify accept `--directory`
+and its `-C` alias. The target keeps its own manifest choices, local state and
+generated files. Select the directory on each invocation; it is not remembered.
+`mcp run` also accepts these directory options to launch one applied server by
+its required `--server` resource ID. Clients launch each configured stdio server
+separately; OpenLune does not provide a combined multi-server proxy.
+
 The manifest declares project instructions, named agents with shared Markdown
 prompts and client-specific settings, skills, and MCP servers with optional
 installation and initialization. Server tool exposure and agent tool access are
@@ -93,7 +101,7 @@ build approach; hosting prerequisites remain to be checked before publication.
 
 ## Current status and next slices
 
-Status as of 2026-11-12. Rendering a client's files does not prove that the client
+Status as of 2026-11-13. Rendering a client's files does not prove that the client
 will discover or execute them as intended.
 
 | Slice | Status / completion gate |
@@ -105,7 +113,10 @@ will discover or execute them as intended.
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
-| 5. Broader support | Planned: skills, capabilities, backends and hosts, each with focused tests and honest runtime evidence. |
+| 5. Repository skills | Planned: local skill sources, native rendering and owned publication. See [5a–5c](#increment-5-repository-skills--planned). |
+| 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
+| 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
+| 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
 for the recorded Copilot/Python smoke case. This does not qualify every package,
@@ -189,16 +200,208 @@ manual cleanup. Ordinary apply approval does not replace these choices. An
 explicit rerun may repeat unchanged inputs after repository changes. A real managed
 package initializer remains unqualified; the recorded smoke check uses external Git.
 
+## Broader support sequence — planned
+
+The former increment 5 is split into increments 5–8 below. All are unimplemented.
+Start with 5a, then complete the skills workflow before expanding agent tool
+access. Each milestone should produce a reviewable change with its own completion
+checks. Contract milestones settle the named decisions before dependent code is
+implemented; this plan does not itself accept new manifest fields. The
+[open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
+identify the decisions to resolve for each area.
+
+Increments 7 and 8 can proceed independently of skills and agent tools. Host work
+does not require support for every mise backend. Within increment 6, MCP access
+and native additions can follow the existing capability resolver without waiting
+for every proposed capability family. Scoped instructions, new AI clients, HTTP
+MCP, credentials and automations are outside these increments. Website work keeps
+its separate plan.
+
+For each implemented milestone, update the current contracts, runnable examples
+and status. Ordinary tests remain offline. Record runtime checks by client/tool
+version, host and execution context, including failures and unavailable checks.
+Documented rendering may ship with an explicit runtime-unqualified disclosure;
+an unavailable smoke test does not justify rejecting otherwise faithful inputs.
+Do not mark runtime qualification complete without a successful recorded run.
+
+Prioritize closing existing evidence gaps alongside this work: Claude MCP launch,
+instruction and agent discovery/settings, and managed initialization. The managed
+initializer check belongs to 7a; none of these checks reopens increment 4's
+completed external-initializer gate or blocks unrelated work.
+
+### Increment 5: Repository skills — planned
+
+Outcome: maintain a local skill directory once and publish it for the selected
+client through plan → apply → verify. Target the existing Copilot CLI and Claude
+Code adapters, reporting concrete differences instead of assuming identical
+discovery or invocation behavior. Remote skill installation and skill dependency
+management are outside this increment.
+
+**5a. Source and metadata contract.** Check the supported skill interfaces for
+both clients, then settle the small metadata contract in the architecture. Define
+which values come from the manifest and which come from `SKILL.md`, resource
+identity, source-tree boundaries, and treatment of supporting files. Keep native
+names separate from ownership identities. Do not reuse agent prompt handling
+without deciding how skill frontmatter is interpreted.
+
+Completion: the contract identifies native discovery paths and concrete limits;
+loader/spec tests cover a skill-only manifest, multiple skills, malformed metadata,
+source containment, and independent copies of resolved source data. Supporting
+assets and executable scripts have an explicit policy. Loading executes nothing.
+
+**5b. Native rendering and review.** Render the agreed skill representation for
+each adapter. Show source-to-output mappings, metadata, inherited behavior and
+client differences in the review. Keep compilation deterministic and free of
+file writes or process execution.
+
+Completion: version-attributed native fixtures cover both clients, literal skill
+content, supporting files, native-name/path collisions and settings that cannot
+be represented faithfully. Tests distinguish invalid declarations from adapter
+limitations. No skill is silently weakened or dropped.
+
+**5c. Publication, ownership and discovery evidence.** Connect skills to the
+existing writer and multi-client ownership model. Review every generated file,
+protect unmanaged and locally edited destinations, and retain removed outputs
+under the current policy. Explain that retained skill files may remain discoverable.
+Do not add directory takeover or automatic cleanup as part of skills.
+
+Completion: workflow tests cover fresh apply, verify, unchanged zero-write apply,
+source edits and additions, removed files and skills, second-client use, conflicting
+shared output, review-time changes and publication failure. Add a runnable local
+example and a discovery/invocation smoke procedure for each client. Record which
+procedures ran and their results; only successful actual runs qualify runtime
+behavior. Applying or verifying a skill never executes its scripts.
+
+### Increment 6: Agent tool access — planned
+
+Outcome: express useful agent access beyond the current read/find/search subset
+without conflating built-in capabilities, MCP server exposure and agent grants.
+The exact declarations and composition rules must be settled in the architecture
+before their implementation. Each milestone can ship separately.
+
+**6a. Additional portable capability families.** Choose one concrete family at
+a time after reviewing both clients' native tools. File changes and command
+execution are candidates, not a committed capability vocabulary. Describe what
+each native tool grants and disclose where a capability cannot be isolated.
+
+Completion: focused resolver/adapter tests cover exact grants, combined native
+tools, duplicates, omitted and empty requests, client replacement semantics and
+requests that would grant more than requested. Review shows the resulting native
+tools. Add evidence and limits for each implemented family; do not introduce a
+generic shell fallback or claim a universal permission sandbox.
+
+**6b. Agent access to declared MCP tools.** Let agents refer to specific tools on
+declared servers using stable server identities. Preserve the distinction between
+what a server exposes and what an agent may use. Decide how these references
+compose with explicit and inherited built-in tools before accepting the syntax.
+
+Completion: tests cover multiple servers, native server renames, unknown server
+IDs, references excluded by explicit exposure, omitted exposure, empty requests,
+and each client's supported native mapping. Plan remains offline and never
+queries a running server to discover tool names. No namespace wildcard may replace
+an exact grant. Record actual agent/tool availability when tested and disclose
+unverified tool existence and runtime behavior.
+
+**6c. Client-native tool additions.** Add an explicit client-specific route for
+native tools that have no portable capability equivalent. Settle whether and how
+additions combine with inherited defaults, portable capabilities and MCP grants;
+do not infer those choices from a field name.
+
+Completion: tests cover selected-client isolation, composition, deduplication,
+omitted/empty values and supported native identifiers. Review distinguishes
+portable mappings from explicitly requested native access. Dependency-owned
+syntax is not narrowed to a list of tested examples. Unsupported settings fail
+with their concrete reason instead of silently disappearing.
+
+### Increment 7: Provisioning coverage — planned
+
+Outcome: demonstrate more of the existing data-driven mise integration and close
+specific integration gaps. Broad tool identifiers are already accepted; adding
+qualification does not create a production backend or runtime allowlist.
+
+**7a. Real managed initialization.** Choose a small package with a documented
+initializer and exercise the implemented managed command lookup and attempt flow.
+
+Completion: record fresh locked installation and initialization, unchanged reuse,
+second-client attempt reuse, failure preventing new publication, and explicit
+retry/rerun behavior. Include commands, versions, effects and cleanup. Fix any
+integration defects with focused offline regression coverage. This complements
+increment 4's external Git evidence; it does not replace it.
+
+**7b. Additional backend recipes.** Select representative recipes that add a
+meaningful difference from the existing mixed Node/Python/npm and native jq cases.
+Candidates include a Python package backend or a backend with dependency sidecars;
+choose from documented mise interfaces and a concrete use case.
+
+Completion: for each chosen recipe, record resolution, locked fresh installation,
+saved direct launch, unchanged reuse and missing-state failure without downloads.
+State actual lock/integrity coverage and private-storage compatibility. Preserve
+native locks unchanged and leave runtime/dependency resolution to mise. A failed
+recipe check identifies a dependency limitation, an OpenLune boundary or a fixable
+implementation gap; it does not reject an entire backend without evidence.
+
+**7c. Backend options, if needed.** Add option declarations only when 7b or a real
+repository demonstrates a requirement the existing tool/version list cannot
+represent. First settle how supported mise options are passed through, reviewed
+and included in lock and installation identity. If no such need exists, record
+this milestone as deferred; 7a and 7b remain independently complete.
+
+Completion: tests cover literal option values, unchanged reuse, changed options
+invalidating the appropriate saved state, and concrete dependency errors. Qualify
+the motivating recipe. Explicit lock refresh, credential management and sharing
+installations across changed recipes remain separate later work.
+
+### Increment 8: Additional hosts — planned
+
+Outcome: run the configuration and managed MCP workflow on additional operating
+system/architecture pairs. Add one host at a time; do not equate cross-compilation
+or a downloadable mise binary with a working provisioning workflow.
+
+**8a. Platform and shared-lock contract.** Identify host assumptions in acquisition,
+mise lock requests, environment construction, executable/path checks and process
+handling. Settle how contributors on different hosts share one manifest and lock
+without discarding each other's resolutions. Record compatibility with existing
+macOS arm64 locks and local state before changing their formats.
+
+Completion: architecture decisions and offline fixtures cover host selection,
+missing host resolutions, mismatched saved state, preservation of existing lock
+data and migration or explicit repair guidance. Keep offline plan/verify and
+saved launch free of downloads. Platform differences stay in focused integration
+points rather than package-specific rules.
+
+**8b. First additional host.** Linux amd64 is the proposed first target, subject
+to documented mise support and access to a test host. Add pinned acquisition data
+and the integration changes needed for that target. Keep other hosts explicitly
+unimplemented rather than promising support from this proposal.
+
+Completion: host tests cover acquisition integrity, private environment/path
+handling and current macOS behavior. On the new host, record fresh apply → managed
+initialization → actual client MCP launch → verify → unchanged zero-write apply.
+Exercise missing executable/install-root failures and report tested recipes,
+client version and limits. If runtime access is unavailable, report implementation
+and qualification separately and leave this runtime gate open.
+
+**8c. Further hosts as separate slices.** Select each next host from contributor
+need, using 8b's completion checks. macOS amd64 and Linux arm64 are candidates.
+Windows needs its own executable, environment, path, permission and cancellation
+assessment; it is not an automatic consequence of adding release metadata.
+
+Completion: each claimed host has its own implementation status, focused tests
+and runtime evidence. Do not bundle all remaining platforms into one release gate
+or treat these candidates as a permanent closed list.
+
 ## Open design questions
 
 Settle each contract when its feature is implemented; examples are not schema commitments.
 
 - Provisioning: backend options, explicit lock refresh and more tested
-  combinations. Exhaustive installed-file drift detection is deferred. Current
+  combinations. Increments 7–8 sequence recipe and host work; explicit refresh
+  remains unsequenced. Exhaustive installed-file drift detection is deferred. Current
   checks cover saved launch metadata and paths; tools may change their installed
   files without triggering an audit.
 - Portability: skill metadata, scoped instructions, agent MCP-tool references,
-  native-tool additions, and additional capability families.
+  native-tool additions, and additional capability families. Increments 5–6
+  sequence skills and agent access; scoped instructions remain separate later work.
 - Client lifecycle: explicit client removal or release of retained claims,
   runtime qualification of overlapping discovery, and explicit adoption/import.
 - Later features: HTTP MCP and credentials, automations, additional distribution

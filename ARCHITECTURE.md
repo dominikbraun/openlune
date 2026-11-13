@@ -13,8 +13,9 @@ packages start under `internal/`; a public Go API is not required.
 
 - `cmd/openlune` wires dependencies. The CLI handles arguments, presentation and
   confirmation; the `OpenLune` application service delegates command operations
-  to focused services. `cli.Run` receives context, arguments, repository root and
-  application explicitly; its options group input, output, error output and interactivity.
+  to focused services. `cli.Run` receives context, arguments, the invocation
+  directory and application explicitly; its options group input, output, error
+  output and interactivity.
   `OpenLune` wires concrete services; the CLI owns the command-facing interface.
 - Manifest loading and validation are separate from `spec.Setup`, which holds
   client-independent settings. Resolution copies source bytes, capability lists
@@ -119,9 +120,26 @@ The default is `openlune/manifest.yaml`; `openlune.yaml` is illustrative, never 
 fallback. The CLI uses explicit `--manifest`, then the saved manifest choice,
 then that default. It does not fall back when the selected file is missing or
 invalid. `--manifest` accepts another repository-relative path. The supplied
-working directory is the target root; no Git/ancestor discovery runs. Sources
-resolve relative to, and remain beneath, the manifest directory. Native outputs
-resolve relative to the target root.
+working directory is the default target root; no Git/ancestor discovery runs.
+Plan, apply and verify accept `--directory <path>` or `-C <path>` after the command.
+Relative directory paths resolve from the invocation directory; absolute paths
+select the target directly. Parent components and directory symlinks are allowed.
+The target must be an existing directory. Empty, missing and nondirectory targets
+fail before client selection or state writes. The CLI passes an absolute target
+root to selection and command services without changing the process working
+directory. Existing canonicalization and contained-path checks still apply.
+
+Manifest paths, saved selections, local state and native outputs use the target
+root. Sources resolve relative to, and remain beneath, the manifest directory.
+The target directory is not saved; later invocations must select it again.
+Plan's suggested apply command preserves the directory and manifest arguments.
+`mcp run` accepts the same directory options and defaults to the invocation
+directory. It canonicalizes that target before reading saved launch state.
+Generated client entries retain `--root <absolute-root>`; combining `--root`
+with either directory option is invalid because they select the same target.
+`--server` remains required: one invocation connects one saved stdio server
+to the client. Combining servers would require a protocol proxy, which is not
+implemented. Clients launch configured servers through separate connections.
 
 Manifest format `"0.1"` is versioned separately from the executable. The typed YAML
 loader uses `go.yaml.in/yaml/v3` with `KnownFields(true)`. It requires exactly one
@@ -1126,6 +1144,81 @@ and run one operation at a time. The service does not protect against concurrent
 changes, hostile replacement, hard links or mounts, or guarantee that writes
 survive a power loss. The [qualification evidence](internal/provision/testdata/qualification/README.md)
 describes the actual mixed-runtime and native-tool checks and their limits.
+
+## Broader support contracts — open
+
+The [planned increments 5–8](PROJECT_BRIEF.md#broader-support-sequence--planned)
+separate skills, agent tool access, provisioning coverage and additional hosts.
+The questions below must be resolved in this document before the corresponding
+implementation. They do not extend the current manifest or guarantee native
+client support. Check current official dependency interfaces when settling each
+contract and record the sources and versions used.
+
+### Skill sources and publication
+
+Settle the declaration for a local skill directory, its stable resource ID and
+native name. Define metadata ownership between the manifest and `SKILL.md`,
+including precedence, required fields, client-specific fields and unknown-field
+handling. Agent source text is currently a literal prompt body; that rule does
+not answer how skill frontmatter should be read or emitted.
+
+Define the source-tree snapshot: included files, relative paths, nested directories,
+binary assets, script permissions and contained symlinks. Distinguish Markdown
+validation from supporting-file validation. Decide which bytes and metadata are
+preserved or transformed and how changes invalidate a reviewed plan. Source
+loading and compilation must not execute skill content.
+
+Adapters own native discovery locations, metadata encoding and any client-specific
+limits. Determine whether native directory names must follow skill names and how
+renames affect output identity. Model a skill's files as owned artifacts without
+claiming an entire directory or authorizing writes to unrelated files. Check
+shared-client agreement per output under the existing ownership contract.
+
+The current writer creates native files with mode 0644, preserves modes on updates
+and does not track mode drift. If skill execution needs executable supporting
+files, settle that focused artifact/writer change explicitly; copying bytes alone
+does not establish runnable script support. Removed files remain retained under
+the current policy and can affect discovery. Automatic deletion, adoption and
+claim release are not implicit parts of skill support.
+
+### Agent access composition
+
+Keep portable capabilities, explicit native tools and references to declared MCP
+server tools distinct in data and review. Settle their manifest fields and the
+meaning of omission, empty lists, client replacement and additions, including
+requests that specify MCP/native access while inheriting built-in tools. Define
+deterministic output order and deduplication without silently increasing access.
+
+MCP references should identify declared servers by resource ID; adapters translate
+those IDs to native names. Define checks against explicit server exposure and
+the handling of tool-name encoding or collisions through documented client
+interfaces. An offline declaration can name a requested tool but cannot prove
+that a running server advertises it. Neither an agent grant nor a skill's metadata
+should silently rewrite server exposure. Preserve the current exact-grant policy
+and disclose client overrides, approvals and limits on effective enforcement.
+
+### Mise options and host portability
+
+Additional recipe checks use the current generic integration first. If backend
+options are needed, settle their supported mise representation, value types,
+ownership and effect on recipe equality, portable locks, installation identity
+and initialization reuse. Do not parse backend lock contents or infer runtime
+prerequisites. Explicit lock refresh remains a separate unresolved interface.
+
+Current provisioning locks carry one platform and resolution requests
+`macos-arm64`. Before adding hosts, choose how shared locks retain resolutions
+for multiple hosts and how apply selects or prepares the local one. Specify old
+lock compatibility, format revisions, review changes and whether existing local
+installation identities remain usable. Do not silently replace another host's
+resolution or reuse incompatible launch state.
+
+Keep Go host identifiers, mise platform selectors and release asset identifiers
+distinct. Identify the required changes to pinned acquisition, private base
+environments, executable discovery, path containment, file permissions and
+process cancellation. Missing implementation can justify an unsupported-host
+error; absent runtime evidence alone must remain a qualification disclosure.
+Cross-compilation, successful acquisition and actual workflow execution are
+separate evidence levels.
 
 ## Website and documentation — planned
 

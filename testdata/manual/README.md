@@ -40,6 +40,19 @@ Apply asks for confirmation; use `--yes` when running without an interactive
 terminal. Verify should pass. The last plan should report no configuration
 changes, and the repeat apply should report zero changes.
 
+To keep your shell in another directory, pass `--directory` or `-C` on each
+command. For example, these commands target the same temporary copy:
+
+```sh
+"$manual_root/openlune" plan -C "$manual_root/project" --client claude-code
+"$manual_root/openlune" apply -C "$manual_root/project"
+"$manual_root/openlune" verify -C "$manual_root/project"
+```
+
+The default `openlune/manifest.yaml` resolves inside that project. Custom
+`--manifest` paths also start there. The client and manifest choices are saved
+in that project's `.openlune/`; the directory option itself is not saved.
+
 Inspect the files in the sandbox:
 
 | Client | Project instructions | Reviewer agent |

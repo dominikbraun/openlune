@@ -31,7 +31,7 @@ func TestPlanNextCommandPreservesManifest(t *testing.T) {
 		t.Run(manifestPath, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", manifestPath, planning.Result{})
+			view.plan("plan", "", manifestPath, planning.Result{})
 			_, command, found := strings.Cut(output.String(), "Next: ")
 			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
 			if !found {
@@ -62,7 +62,7 @@ func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
 		t.Run(manifestPath, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", manifestPath, planning.Result{})
+			view.plan("plan", "", manifestPath, planning.Result{})
 			_, instruction, found := strings.Cut(output.String(), "Next: ")
 			instruction = strings.TrimSuffix(instruction, "\n")
 			if !found || !strings.Contains(instruction, "run openlune apply with the same --manifest argument") || !strings.Contains(instruction, "nonprinting characters") {
@@ -70,6 +70,52 @@ func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
 			}
 
 			if strings.Contains(instruction, "--manifest '") || terminalText(instruction) != instruction {
+				t.Fatal("plan displayed an inaccurate command or unsafe controls", instruction)
+			}
+		})
+	}
+}
+
+func TestPlanNextCommandPreservesDirectoryAndManifest(t *testing.T) {
+	for _, directory := range []string{
+		"project", "/tmp/team's project", "../other project",
+		"$(touch should-not-exist)/`literal` $PROJECT; directory",
+	} {
+		t.Run(directory, func(t *testing.T) {
+			manifestPath := "team's config/manifest.yaml"
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{}, "never", true)
+			view.plan("plan", directory, manifestPath, planning.Result{})
+			_, command, found := strings.Cut(output.String(), "Next: ")
+			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			if !found {
+				t.Fatal("plan omitted next command", output.String())
+			}
+
+			script := "openlune() { [ \"$#\" -eq 5 ] && [ \"$1\" = apply ] && [ \"$2\" = --directory ] && [ \"$3\" = \"$EXPECTED_DIRECTORY\" ] && [ \"$4\" = --manifest ] && [ \"$5\" = \"$EXPECTED_MANIFEST\" ]; }; " + command
+			check := exec.Command("/bin/sh", "-c", script)
+			check.Dir = t.TempDir()
+			check.Env = []string{"EXPECTED_DIRECTORY=" + directory, "EXPECTED_MANIFEST=" + manifestPath, "PATH="}
+			if content, err := check.CombinedOutput(); err != nil || len(content) != 0 {
+				t.Fatalf("suggestion changed or evaluated path inputs: %s: %s, %v", command, content, err)
+			}
+		})
+	}
+}
+
+func TestPlanNextInstructionDisclosesNonprintingDirectory(t *testing.T) {
+	for _, directory := range []string{"team\nproject", "team\tproject", "team\x1b[2J/project", "team\u202e/project"} {
+		t.Run(directory, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{}, "never", true)
+			view.plan("plan", directory, "openlune/manifest.yaml", planning.Result{})
+			_, instruction, found := strings.Cut(output.String(), "Next: ")
+			instruction = strings.TrimSuffix(instruction, "\n")
+			if !found || !strings.Contains(instruction, "same --directory and --manifest arguments") || !strings.Contains(instruction, "nonprinting characters") {
+				t.Fatal("plan omitted accurate directory guidance", output.String())
+			}
+
+			if strings.Contains(instruction, "--directory '") || terminalText(instruction) != instruction {
 				t.Fatal("plan displayed an inaccurate command or unsafe controls", instruction)
 			}
 		})
@@ -131,7 +177,7 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, test.terminal, test.mode, test.plain)
-			view.plan("plan", "openlune/manifest.yaml", planning.Result{
+			view.plan("plan", "", "openlune/manifest.yaml", planning.Result{
 				Client: client.ClaudeCode,
 				Compilation: adapter.Compilation{
 					Disclosures: []string{"warning\x1b[2J\u202e"},

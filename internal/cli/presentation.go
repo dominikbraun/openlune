@@ -118,8 +118,12 @@ func (p *presenter) outcome(message string) {
 	fmt.Fprintln(p.output, p.styled(p.success, message))
 }
 
-func (p *presenter) plan(command, manifestPath string, result planning.Result) {
+func (p *presenter) plan(command, directory, manifestPath string, result planning.Result) {
 	p.heading(command)
+	if directory != "" && directory != "." {
+		p.field("Directory", directory)
+	}
+
 	p.field("Client", string(result.Client))
 	p.field("Manifest", manifestPath)
 	p.field("Adapter", result.Compilation.Identity.AdapterVersion)
@@ -303,6 +307,10 @@ func (p *presenter) plan(command, manifestPath string, result planning.Result) {
 
 	if command == "plan" {
 		next := "openlune apply"
+		if directory != "" && directory != "." {
+			next += " --directory '" + strings.ReplaceAll(directory, "'", "'\"'\"'") + "'"
+		}
+
 		if manifestPath != "" && manifestPath != manifest.DefaultPath {
 			next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
 		}
@@ -310,6 +318,9 @@ func (p *presenter) plan(command, manifestPath string, result planning.Result) {
 		instruction := "Next: " + next + " (reviews a fresh plan)"
 		if terminalText(next) != next {
 			instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
+			if directory != "" && directory != "." {
+				instruction = "Next: run openlune apply with the same --directory and --manifest arguments (reviews a fresh plan; a path contains nonprinting characters)."
+			}
 		}
 
 		fmt.Fprintln(p.output, p.styled(p.muted, instruction))

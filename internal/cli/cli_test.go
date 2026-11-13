@@ -62,6 +62,8 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
 		{[]string{"plan", "--color", "rainbow"}, 2},
+		{[]string{"plan", "--directory"}, 2},
+		{[]string{"apply", "-C"}, 2},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			services := &recordingServices{}

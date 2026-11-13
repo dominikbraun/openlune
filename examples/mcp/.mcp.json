@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "runtime-probe": {
+      "args": [
+        "mcp",
+        "run",
+        "--root",
+        "/Users/BRADOMI/projects/openlune/examples/mcp",
+        "--server",
+        "runtime-probe"
+      ],
+      "command": "/Users/BRADOMI/Library/Caches/go-build/de/de295c7b261a004ee6d84f48db67a708d8a58133bdbf489698288d273388bc58-d/main",
+      "tools": [
+        "*"
+      ],
+      "type": "local"
+    }
+  }
+}

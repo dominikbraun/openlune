@@ -62,6 +62,18 @@ Plan and apply remember the client and manifest path locally. After
 its saved value; verify never changes the saved choices. Select
 `--manifest openlune/manifest.yaml` on plan or apply to return to the default path.
 
+Use `--directory <project>` or `-C <project>` after `plan`, `apply` or `verify`
+to target another project. Relative directory paths start at your current
+directory; absolute paths also work. The default manifest and any `--manifest`
+path are relative to that target. Its saved choices, local state and generated
+files stay there. Repeat the directory option on each invocation:
+
+```sh
+openlune plan -C ../my-project --client claude-code
+openlune apply -C ../my-project
+openlune verify -C ../my-project
+```
+
 Copilot and Claude render different MCP entry formats, so using the same native
 server name in `.mcp.json` conflicts. Use distinct names in separate manifests
 when applying MCP configuration for both clients.
@@ -192,3 +204,10 @@ prove reuse after changes, explicit rerun is required.
 Pending managed initializer commands receive a concrete review after installation.
 Failure keeps package and initializer effects and prevents new configuration
 publication. Inspect those effects and perform any cleanup before retrying.
+
+For a manual launch of an applied MCP server, use
+`openlune mcp run -C ../my-project --server <resource-id>`.
+This reads saved launch state, not the manifest. Each invocation connects one
+server through stdin/stdout; the AI client normally starts each configured server
+separately. Generated client entries continue to use `--root <absolute-root>`.
+Do not combine `--root` with `--directory` or `-C`.

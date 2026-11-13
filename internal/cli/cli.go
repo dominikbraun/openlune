@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -42,7 +44,10 @@ type Options struct {
 	ErrorTerminal  Terminal
 }
 
-func Run(ctx context.Context, args []string, repositoryRoot string, app Application, options Options) int {
+// Run handles a command relative to the supplied invocation directory. A
+// configuration command can select another repository root with --directory.
+// It does not change the process working directory.
+func Run(ctx context.Context, args []string, invocationDirectory string, app Application, options Options) int {
 	stdout, stderr := options.Output, options.ErrorOutput
 
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
@@ -55,6 +60,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		view.field("verify", "Check managed configuration and installations offline")
 		view.field("mcp run", "Launch saved MCP state without downloads")
 		view.section("Configuration options")
+		view.field("--directory, -C", "Target project directory (default: current directory)")
 		view.field("--client", "Client integration; no automatic default")
 		view.field("--manifest", "Repository-relative path (saved choice, otherwise: "+manifest.DefaultPath+")")
 		view.field("--yes", "Approve reviewed apply operations without prompting")
@@ -70,7 +76,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 	command := args[0]
 
 	if command == "mcp" {
-		return runMCP(ctx, args[1:], options)
+		return runMCP(ctx, args[1:], invocationDirectory, options)
 	}
 
 	if command != "plan" && command != "apply" && command != "verify" {
@@ -81,6 +87,9 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	var directory string
+	flags.StringVar(&directory, "directory", ".", "target project directory, relative to the invocation directory or absolute")
+	flags.StringVar(&directory, "C", ".", "alias for --directory")
 	manifestPath := flags.String("manifest", "", "repository-relative manifest (saved choice, otherwise: "+manifest.DefaultPath+")")
 	clientID := flags.String("client", "", "client integration (no automatic default)")
 	colorMode := flags.String("color", "auto", "color output: auto, always, never")
@@ -130,6 +139,11 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		return 1
 	}
 
+	repositoryRoot, err := resolveProjectDirectory(invocationDirectory, directory)
+	if err != nil {
+		return fail(err)
+	}
+
 	reader := promptReader{input: options.Input}
 	defer reader.close()
 
@@ -174,7 +188,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 			return fail(err)
 		}
 
-		view.plan(command, chosen.ManifestPath, result)
+		view.plan(command, directory, chosen.ManifestPath, result)
 
 	case "apply":
 		initializerLogs := &initializerOutput{view: diagnostics}
@@ -188,7 +202,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 			InitializerErrorOutput:  initializerLogs,
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
 				display.close()
-				view.plan(command, chosen.ManifestPath, result)
+				view.plan(command, directory, chosen.ManifestPath, result)
 
 				if yes {
 					return true, ctx.Err()
@@ -237,6 +251,10 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		}
 
 		view.heading(command)
+		if directory != "." {
+			view.field("Directory", directory)
+		}
+
 		view.field("Client", string(chosen.Client))
 
 		for _, finding := range result.Findings {
@@ -260,16 +278,46 @@ func jsonText(value any) string {
 	return string(content)
 }
 
-func runMCP(ctx context.Context, args []string, options Options) int {
+func resolveProjectDirectory(invocationDirectory, directory string) (string, error) {
+	if directory == "" {
+		return "", errors.New("project directory must not be empty")
+	}
+
+	repositoryRoot := directory
+	if !filepath.IsAbs(repositoryRoot) {
+		repositoryRoot = filepath.Join(invocationDirectory, directory)
+	}
+
+	repositoryRoot, err := filepath.Abs(repositoryRoot)
+	if err != nil {
+		return "", fmt.Errorf("resolve project directory %q: %w", directory, err)
+	}
+
+	directoryInfo, err := os.Stat(repositoryRoot)
+	if err != nil {
+		return "", fmt.Errorf("open project directory %q: %w", repositoryRoot, err)
+	}
+
+	if !directoryInfo.IsDir() {
+		return "", fmt.Errorf("project directory %q is not a directory", repositoryRoot)
+	}
+
+	return repositoryRoot, nil
+}
+
+func runMCP(ctx context.Context, args []string, invocationDirectory string, options Options) int {
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run --root <absolute repository> --server <id>")
+		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run [--directory <project> | --root <absolute repository>] --server <id>")
 		return 2
 	}
 
 	flags := flag.NewFlagSet("mcp run", flag.ContinueOnError)
 	flags.SetOutput(options.ErrorOutput)
 	root := flags.String("root", "", "absolute repository root saved by apply")
-	id := flags.String("server", "", "saved MCP server resource ID")
+	id := flags.String("server", "", "saved MCP server resource ID (required; one stdio connection per server)")
+	var directory string
+	flags.StringVar(&directory, "directory", ".", "target project directory, relative to the invocation directory or absolute")
+	flags.StringVar(&directory, "C", ".", "alias for --directory")
 
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -279,9 +327,36 @@ func runMCP(ctx context.Context, args []string, options Options) int {
 		return 2
 	}
 
-	if flags.NArg() != 0 || *root == "" || *id == "" {
-		fmt.Fprintln(options.ErrorOutput, "MCP launch requires --root and --server, with no extra arguments")
+	if flags.NArg() != 0 || *id == "" {
+		fmt.Fprintln(options.ErrorOutput, "MCP launch requires --server, with no extra arguments; each stdio connection launches one server")
 		return 2
+	}
+
+	var rootSet, directorySet bool
+	flags.Visit(func(option *flag.Flag) {
+		rootSet = rootSet || option.Name == "root"
+		directorySet = directorySet || option.Name == "directory" || option.Name == "C"
+	})
+
+	if rootSet && directorySet {
+		fmt.Fprintln(options.ErrorOutput, "use either --root or --directory/-C, not both")
+		return 2
+	}
+
+	if !rootSet {
+		resolvedRoot, err := resolveProjectDirectory(invocationDirectory, directory)
+		if err != nil {
+			fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
+			return 1
+		}
+
+		resolvedRoot, err = filepath.EvalSymlinks(resolvedRoot)
+		if err != nil {
+			fmt.Fprintf(options.ErrorOutput, "openlune mcp run: resolve project directory: %s\n", terminalText(err.Error()))
+			return 1
+		}
+
+		*root = resolvedRoot
 	}
 
 	if err := mcp.Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {

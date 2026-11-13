@@ -21,9 +21,15 @@ type Finding struct {
 	Resource spec.Resource
 	Path     string
 	Message  string
+	// Summary describes required work without internal bookkeeping. Empty uses Message.
+	Summary string
 }
 
-type Result struct{ Findings []Finding }
+type Result struct {
+	Findings []Finding
+	// Environment is the offline preview used for these checks.
+	Environment planning.Result
+}
 
 type Service struct{ Planner planning.Service }
 
@@ -37,7 +43,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	result := Result{}
+	result := Result{Environment: plan}
 
 	for _, change := range plan.Changes {
 		result.Findings = append(result.Findings, Finding{
@@ -51,6 +57,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		result.Findings = append(result.Findings, Finding{
 			Path:    planning.OwnershipPath,
 			Message: "client ownership metadata needs updating; run apply",
+			Summary: "run apply to finish recording this client’s environment configuration",
 		})
 	}
 

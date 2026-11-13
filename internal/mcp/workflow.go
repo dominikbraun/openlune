@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,13 +44,17 @@ type Lock struct {
 }
 
 type ServerPlan struct {
-	ID             string
-	Recipe         *provision.Recipe
-	Lock           *provision.Lock
-	RecordPath     string
-	Status         ServerStatus
-	External       *ExternalLaunch
-	Initialization *initialization.Plan
+	// ConfigurationAction is "create", "update", or empty for unchanged.
+	// Unresolved replacements report update while preserving the saved binding
+	// until concrete resolution can determine its replacement.
+	ConfigurationAction string
+	ID                  string
+	Recipe              *provision.Recipe
+	Lock                *provision.Lock
+	RecordPath          string
+	Status              ServerStatus
+	External            *ExternalLaunch
+	Initialization      *initialization.Plan
 }
 
 type Plan struct {
@@ -381,6 +386,30 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		}
 
 		launch.Initialize = server.Initialize
+		previous, exists := launches.Servers[id]
+
+		if !exists {
+			operation.ConfigurationAction = "create"
+		} else if operation.Status == Unresolved {
+			operation.ConfigurationAction = "update"
+		} else {
+			// Compare persisted settings: omitempty makes nil and empty
+			// argument lists and environment maps equivalent in saved bindings.
+			previousContent, err := json.Marshal(previous)
+			if err != nil {
+				return Plan{}, nil, fmt.Errorf("encode saved MCP server %s binding: %w", id, err)
+			}
+
+			launchContent, err := json.Marshal(launch)
+			if err != nil {
+				return Plan{}, nil, fmt.Errorf("encode proposed MCP server %s binding: %w", id, err)
+			}
+
+			if !bytes.Equal(previousContent, launchContent) {
+				operation.ConfigurationAction = "update"
+			}
+		}
+
 		launches.Servers[id] = launch
 		server.Launcher = spec.MCPLauncher{
 			Command:   executable,

@@ -9,7 +9,7 @@
         "--server",
         "runtime-probe"
       ],
-      "command": "/Users/BRADOMI/Library/Caches/go-build/de/de295c7b261a004ee6d84f48db67a708d8a58133bdbf489698288d273388bc58-d/main",
+      "command": "/Users/BRADOMI/Library/Caches/go-build/c7/c7928c9e30bc08c3a159eadc2673477d0deca03ce05e00143f7d4ef31da93c77-d/main",
       "tools": [
         "*"
       ],

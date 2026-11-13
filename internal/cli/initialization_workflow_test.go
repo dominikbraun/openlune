@@ -41,7 +41,7 @@ mcp:
 		stdout.Reset()
 		stderr.Reset()
 
-		return cli.Run(context.Background(), args, root, app, cli.Options{
+		return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
 			Output:      &stdout,
 			ErrorOutput: &stderr,
 		})

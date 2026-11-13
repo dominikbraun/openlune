@@ -28,6 +28,7 @@ type Terminal struct {
 }
 
 type presenter struct {
+	details  bool
 	output   io.Writer
 	terminal Terminal
 	accent   lipgloss.Style
@@ -94,7 +95,11 @@ func (p *presenter) section(title string) {
 }
 
 func (p *presenter) field(label, value string) {
-	value = terminalText(value)
+	p.styledField(label, value, lipgloss.NewStyle())
+}
+
+func (p *presenter) styledField(label, value string, style lipgloss.Style) {
+	value = p.styled(style, terminalText(value))
 	label = p.styled(p.muted, fmt.Sprintf("%-14s", label))
 
 	if p.terminal.Width < 52 {
@@ -109,16 +114,28 @@ func (p *presenter) field(label, value string) {
 }
 
 func (p *presenter) note(message string) {
+	p.diagnostic(message, p.warning)
+}
+
+func (p *presenter) problem(message string) {
+	p.diagnostic(message, p.failure)
+}
+
+func (p *presenter) diagnostic(message string, style lipgloss.Style) {
 	wrapped := ansi.Wrap(terminalText(message), max(1, p.terminal.Width-2), "")
-	fmt.Fprintln(p.output, p.styled(p.warning, "! ")+strings.ReplaceAll(wrapped, "\n", "\n  "))
+	fmt.Fprintln(p.output, p.styled(style, "! ")+strings.ReplaceAll(wrapped, "\n", "\n  "))
 }
 
 func (p *presenter) outcome(message string) {
-	fmt.Fprintln(p.output)
-	fmt.Fprintln(p.output, p.styled(p.success, message))
+	p.styledOutcome(message, p.success)
 }
 
-func (p *presenter) plan(command, directory, manifestPath string, result planning.Result) {
+func (p *presenter) styledOutcome(message string, style lipgloss.Style) {
+	fmt.Fprintln(p.output)
+	fmt.Fprintln(p.output, p.styled(style, terminalText(message)))
+}
+
+func (p *presenter) technicalPlan(command, directory, manifestPath string, result planning.Result) {
 	p.heading(command)
 	if directory != "" && directory != "." {
 		p.field("Directory", directory)
@@ -128,6 +145,14 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.field("Manifest", manifestPath)
 	p.field("Adapter", result.Compilation.Identity.AdapterVersion)
 
+	p.technicalReview(result)
+
+	if command == "plan" {
+		p.next(directory, manifestPath)
+	}
+}
+
+func (p *presenter) technicalReview(result planning.Result) {
 	if len(result.Compilation.Disclosures) != 0 {
 		p.section("Review")
 
@@ -138,7 +163,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 
 	for _, server := range result.MCP.Servers {
 		p.section("MCP " + terminalText(server.ID))
-		p.field("Status", string(server.Status))
+		p.styledField("Status", string(server.Status), p.preparationStyle(server.Status))
 		exposure := result.Compilation.MCP[server.ID]
 		tools := "all advertised tools (inherited; future tools included)"
 
@@ -182,7 +207,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 				status = "pending command discovery after installation; concrete review required"
 			}
 
-			p.field("Initialize", status)
+			p.styledField("Initialize", status, p.initializationStyle(initializer))
 			p.field("Init command", initializer.Declaration.Command)
 			p.field("Init args", jsonText(initializer.Declaration.Arguments))
 			p.field("Init env", jsonText(initializer.Declaration.Environment))
@@ -304,27 +329,27 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	if result.OwnershipChanged {
 		fmt.Fprintln(p.output, "Client ownership will be updated.")
 	}
+}
 
-	if command == "plan" {
-		next := "openlune apply"
-		if directory != "" && directory != "." {
-			next += " --directory '" + strings.ReplaceAll(directory, "'", "'\"'\"'") + "'"
-		}
-
-		if manifestPath != "" && manifestPath != manifest.DefaultPath {
-			next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
-		}
-
-		instruction := "Next: " + next + " (reviews a fresh plan)"
-		if terminalText(next) != next {
-			instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
-			if directory != "" && directory != "." {
-				instruction = "Next: run openlune apply with the same --directory and --manifest arguments (reviews a fresh plan; a path contains nonprinting characters)."
-			}
-		}
-
-		fmt.Fprintln(p.output, p.styled(p.muted, instruction))
+func (p *presenter) next(directory, manifestPath string) {
+	next := "openlune apply"
+	if directory != "" && directory != "." {
+		next += " --directory '" + strings.ReplaceAll(directory, "'", "'\"'\"'") + "'"
 	}
+
+	if manifestPath != "" && manifestPath != manifest.DefaultPath {
+		next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
+	}
+
+	instruction := "Next: " + next + " (reviews a fresh plan)"
+	if terminalText(next) != next {
+		instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
+		if directory != "" && directory != "." {
+			instruction = "Next: run openlune apply with the same --directory and --manifest arguments (reviews a fresh plan; a path contains nonprinting characters)."
+		}
+	}
+
+	fmt.Fprintln(p.output, p.styled(p.muted, instruction))
 }
 
 func settingText(setting adapter.Setting) string {

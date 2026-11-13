@@ -64,7 +64,7 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 
-				return cli.Run(context.Background(), args, root, app, cli.Options{
+				return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
 					Output:      &stdout,
 					ErrorOutput: &stderr,
 				})
@@ -238,7 +238,7 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 					stdout.Reset()
 					stderr.Reset()
 
-					return cli.Run(context.Background(), args, root, app, cli.Options{
+					return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
 						Output:      &stdout,
 						ErrorOutput: &stderr,
 					})
@@ -349,7 +349,7 @@ func TestCLIPreviewEscapesControlsAndPreservesNativeBytes(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := cli.Run(context.Background(), []string{"apply", "--client", "claude-code"}, root, app, cli.Options{
+	code := cli.Run(context.Background(), []string{"apply", "--client", "claude-code", "--details"}, root, app, cli.Options{
 		Input:       strings.NewReader("yes\n"),
 		Output:      &stdout,
 		ErrorOutput: &stderr,
@@ -406,7 +406,7 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 		stdout.Reset()
 		stderr.Reset()
 
-		return cli.Run(context.Background(), args, root, app, cli.Options{
+		return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
 			Output:      &stdout,
 			ErrorOutput: &stderr,
 		})

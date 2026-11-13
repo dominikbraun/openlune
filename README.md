@@ -83,15 +83,22 @@ To try the built CLI in a temporary directory, follow the
 
 ## Terminal output
 
-Plan and apply show grouped review details, full changed-line diffs and a change
-summary. Apply reports MCP resolution and installation progress on stderr; bars
-count completed recipes or environments, not download percentages. Redirected
-output uses plain text without animation.
+Plan and apply show the development environment: project instructions, named
+agents, tool access and MCP preparation. Verify checks the declared configuration
+and prerequisites offline. Add `--details` to any of these commands for full file
+diffs, native mappings, lock metadata and compatibility disclosures. Configuration
+checks do not establish actual client discovery or runtime behavior.
+
+Apply reports dependency preparation progress on stderr; bars count completed
+recipes or environments, not download percentages. Redirected output uses the same
+environment overview in plain text without animation.
 
 Use `--plain` to disable styling and animation, or `--color auto|always|never` to
 control color for `plan`, `apply` and `verify`. Automatic color respects any nonempty
 `NO_COLOR` value. Explicit `--color always` overrides it; `--plain` takes precedence.
-MCP launch stdout remains unchanged for protocol traffic.
+Resource names are emphasized, with restrained colors for changes and preparation
+status. Every status keeps an explicit label in plain output. MCP launch stdout
+remains unchanged for protocol traffic.
 
 ## Features
 
@@ -141,11 +148,17 @@ mcp:
       - codegraph_explore
 ```
 
-Choose your AI client and preview the configuration changes:
+Choose your AI client and preview the development environment:
 
 ```sh
 openlune plan --client copilot-cli
 ```
+
+The default view shows project instructions, named agents, their settings and tool
+access, and MCP preparation. Resources are marked add, update or unchanged. Use
+`openlune plan --details` to inspect generated file diffs, native mappings and
+compatibility limits. `--details` also works with apply and verify; `--plain`
+controls styling and animation independently.
 
 Apply installs the locked tools and generates the selected client’s configuration.
 Use a durably installed or built OpenLune executable because native MCP entries

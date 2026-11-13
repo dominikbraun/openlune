@@ -35,10 +35,12 @@ Choose either `claude-code` or `copilot-cli` on the first plan:
 "$manual_root/openlune" apply
 ```
 
-The first plan shows two files to create and saves the client choice locally.
+The first plan shows project instructions and the reviewer agent to add, and saves
+the client choice locally. Use `plan --details` for generated file diffs and native
+mappings. Apply and verify also accept `--details`; `--plain` only changes styling.
 Apply asks for confirmation; use `--yes` when running without an interactive
 terminal. Verify should pass. The last plan should report no configuration
-changes, and the repeat apply should report zero changes.
+changes, and the repeat apply should report unchanged environment configuration.
 
 To keep your shell in another directory, pass `--directory` or `-C` on each
 command. For example, these commands target the same temporary copy:
@@ -68,7 +70,8 @@ the client using those outputs.
 ## Try updates and drift detection
 
 Append a line to `openlune/instructions.md`, then run plan, apply and verify
-again. Plan should show an update to the selected client's instruction file.
+again. Plan should show an update to project instructions; add `--details` to see the
+selected client’s file diff.
 
 Next, edit that generated instruction file directly. Verify should report drift,
 and apply should refuse to overwrite the local edit. Undo that edit exactly to

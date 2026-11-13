@@ -30,7 +30,7 @@ func TestCopilotEmptyToolsWorkflow(t *testing.T) {
 		stdout.Reset()
 		stderr.Reset()
 
-		if code := cli.Run(context.Background(), args, root, app, cli.Options{
+		if code := cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
 			Output:      &stdout,
 			ErrorOutput: &stderr,
 		}); code != 0 {

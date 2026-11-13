@@ -27,17 +27,21 @@ been verified**. These commands generate and check files without running a clien
 downloading packages or making model calls. They do not prove that a client will
 discover the files, enforce a sandbox or make the requested tools available.
 
-Plans show tool mappings and declared or inherited model and effort settings.
-Claude renders declared model identifiers and effort levels. The plan explains
+Plans show the environment tree, agent descriptions, tool access and declared or
+inherited model and effort settings. Use `plan --details` for generated diffs,
+native tool mappings and full compatibility disclosures. Apply and verify also
+accept `--details`; `--plain` changes styling only.
+Claude renders declared model identifiers and effort levels. The detailed review explains
 where the runtime may override them or fall back to another value. Copilot combines
 filename and content search, so its `search` tool requires both `files.find` and
 `files.search`.
 
 `openlune/client-settings.yaml` demonstrates how the loader handles omitted and
-empty capabilities and client-specific settings. It cannot be applied: explicit
-empty capabilities are rejected until their runtime behavior is checked. Claude's
-model and effort fields can be used with the default manifest's supported
-capabilities. Copilot CLI does not support explicit model or effort settings.
+empty capabilities and client-specific settings. Explicit
+empty capabilities request no tools for Copilot. Claude rejects explicit empty
+capabilities because zero-tool subagents can fail to launch. Both
+clients support their documented model and effort settings; effective runtime
+settings remain unqualified.
 
 Apply always computes a fresh plan. Noninteractive apply requires `--yes`;
 interactive apply asks for confirmation. `verify` never writes selection or
@@ -49,8 +53,8 @@ ownership. Commit the manifest and source inputs rather than generated configura
 Deleting `.openlune/` does not let OpenLune adopt its outputs automatically.
 
 Run one apply at a time per checkout; OpenLune does not coordinate concurrent
-applies. It writes files one at a time, with ownership last. Failure or interruption
-can leave partial configuration, with no automatic rollback. Before retrying,
+applies. It writes files one at a time, with ownership last. Returned publication failures attempt to restore completed configuration writes.
+Failed cleanup or abrupt interruption can leave partial configuration. Before retrying,
 inspect outputs, preserve user edits and ownership state, then restore previously
 owned files or move new unowned outputs. The
 [architecture contract](../../ARCHITECTURE.md#plan-apply-verify-and-ownership--current)

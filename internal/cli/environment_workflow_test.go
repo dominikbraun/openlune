@@ -1,0 +1,137 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/cli"
+)
+
+func TestEnvironmentOverviewAndDetails(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		t.Run(clientID, func(t *testing.T) {
+			root, app := workflow(t)
+			executable, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			app.Planner.Executable = executable
+			app.Applier.Planner = app.Planner
+			app.Verifier.Planner = app.Planner
+			manifest := `version: "0.1"
+instructions:
+  source: instructions.md
+agents:
+  reviewer:
+    name: code-review
+    description: Reviews café changes.
+    instructions: agents/reviewer.md
+    capabilities: [files.read]
+mcp:
+  first:
+    name: first-native
+    transport: stdio
+    command: /bin/cat
+  second:
+    transport: stdio
+    command: /bin/cat
+`
+			manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+			writeManifest := func() {
+				t.Helper()
+				if err := os.WriteFile(manifestPath, []byte(manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			writeManifest()
+			var stdout, stderr bytes.Buffer
+			run := func(args ...string) int {
+				t.Helper()
+				stdout.Reset()
+				stderr.Reset()
+
+				return cli.Run(context.Background(), args, root, app, cli.Options{
+					Output:      &stdout,
+					ErrorOutput: &stderr,
+				})
+			}
+
+			if run("plan", "--client", clientID, "--plain") != 0 {
+				t.Fatal(&stderr)
+			}
+
+			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Model: inherited · effort: inherited", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked", "--details"} {
+				if !strings.Contains(stdout.String(), want) {
+					t.Fatalf("missing %q: %s", want, &stdout)
+				}
+			}
+
+			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter"} {
+				if strings.Contains(stdout.String(), hidden) {
+					t.Fatalf("technical detail %q leaked: %s", hidden, &stdout)
+				}
+			}
+
+			if run("verify") != 1 || !strings.Contains(stdout.String(), "not been applied") {
+				t.Fatal("verify omitted configuration findings", &stdout, &stderr)
+			}
+
+			if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "environment configuration applied") {
+				t.Fatal(&stdout, &stderr)
+			}
+
+			if run("verify") != 0 || !strings.Contains(stdout.String(), "matches declared inputs") {
+				t.Fatal(&stdout, &stderr)
+			}
+
+			before := snapshot(t, root)
+
+			if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "environment configuration is unchanged") || !equalSnapshots(before, snapshot(t, root)) {
+				t.Fatal("repeat apply did not converge without writes", &stdout, &stderr)
+			}
+
+			// Changing a launch binding must update only that server, even though both
+			// native entries and saved launch settings share documents.
+			manifest = strings.Replace(manifest, "name: first-native", "name: renamed-native", 1)
+			manifest = strings.Replace(manifest, "command: /bin/cat", "command: /bin/cat\n    args: [changed]", 1)
+			writeManifest()
+
+			if run("plan") != 0 {
+				t.Fatal(&stderr)
+			}
+
+			for _, want := range []string{"MCP server renamed-native (first) · add", "MCP server second · unchanged", "Retained mcp first at .mcp.json"} {
+				if !strings.Contains(stdout.String(), want) {
+					t.Fatalf("missing %q: %s", want, &stdout)
+				}
+			}
+
+			if run("apply", "--yes") != 0 {
+				t.Fatal(&stderr)
+			}
+
+			manifest = strings.Replace(manifest, "args: [changed]", "args: [another]", 1)
+			writeManifest()
+
+			if run("plan") != 0 || !strings.Contains(stdout.String(), "MCP server renamed-native (first) · update") || !strings.Contains(stdout.String(), "MCP server second · unchanged") {
+				t.Fatal("launch-only change mislabeled resources", &stdout, &stderr)
+			}
+
+			if run("plan", "--details", "--plain") != 0 {
+				t.Fatal(&stderr)
+			}
+
+			for _, want := range []string{"---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter"} {
+				if !strings.Contains(stdout.String(), want) {
+					t.Fatalf("details omitted %q: %s", want, &stdout)
+				}
+			}
+		})
+	}
+}

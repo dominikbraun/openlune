@@ -255,6 +255,13 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				object[entry.Key] = value
 				changed = true
 				changedEntry = entry
+				action := "create"
+
+				if exists {
+					action = "update"
+				}
+
+				result.ResourceActions[entry.Resource] = action
 			}
 
 			if owned {
@@ -297,6 +304,11 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	for _, record := range ownership.Records {
 		if _, used := record.Claims[result.Compilation.Identity.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
 			result.Retained = append(result.Retained, recordIdentity(record))
+			result.RetainedResources = append(result.RetainedResources, RetainedResource{
+				Resource:   record.Claims[result.Compilation.Identity.Client],
+				Path:       record.Path,
+				NativeName: record.Key,
+			})
 		}
 	}
 

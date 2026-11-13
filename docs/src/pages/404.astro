@@ -1,0 +1,16 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+---
+
+<StarlightPage frontmatter={{
+	title: 'Page not found',
+	description: 'This page could not be found. Return to the OpenLune homepage or documentation.',
+	template: 'splash',
+	pagefind: false,
+	editUrl: false,
+	prev: false,
+	next: false,
+	tableOfContents: false,
+}}>
+	<p>Check the address or <a href="/">return to the homepage</a>.</p>
+</StarlightPage>

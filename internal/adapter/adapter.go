@@ -113,6 +113,12 @@ type JSONAdapter interface {
 	AllowsJSONEntry(path, object, key string) bool
 }
 
+// SkillAdapter checks a skill file's path against its resource identity. File
+// ownership never grants ownership of the containing skill directory.
+type SkillAdapter interface {
+	AllowsSkillFile(path, resourceID string) bool
+}
+
 // Adapter renders validated, already-loaded settings with repeatable output.
 // Unknown or unsupported requirements must return an error. Implementations must
 // leave inputs unchanged and copy any mutable data they return. Callers may

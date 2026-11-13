@@ -16,6 +16,6 @@
     "Description truncation is disclosed without rejecting long descriptions or changing source bytes.",
     "Claude may substitute placeholders and run dynamic-context commands on invocation; OpenLune never evaluates that content.",
     "Skill-directory plugins are an implementation gap and fail explicitly.",
-    "Publication and permission-aware ownership remain unimplemented."
+    "Publication and permission-aware ownership have separate offline workflow coverage; this client version remains runtime-unqualified."
   ]
 }

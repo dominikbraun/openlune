@@ -105,10 +105,6 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	if len(reviewed.Compilation.Skills) != 0 {
-		return Result{}, fmt.Errorf("repository skill publication is not implemented; use plan to review rendered skills")
-	}
-
 	if err := checkInitializationDecisions(reviewed, req.InitializationDecisions); err != nil {
 		return Result{}, err
 	}

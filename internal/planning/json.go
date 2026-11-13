@@ -106,7 +106,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string][32]byte) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements) error {
 	paths := make(map[string]bool)
 	records := make(map[string]int)
 
@@ -246,7 +246,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			record.SHA256 = entryHash(value)
 			if owned {
-				if err := checkClaim(ownership.Records[index], result.Compilation.Identity.Client, entry.Resource, record.SHA256, agreements); err != nil {
+				if err := checkClaim(ownership.Records[index], result.Compilation.Identity.Client, entry.Resource, record.requirements(), agreements); err != nil {
 					return err
 				}
 			}

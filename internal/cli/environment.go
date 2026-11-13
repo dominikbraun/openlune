@@ -33,7 +33,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.preparation(result)
 	p.environmentNotices(result)
 
-	if command == "plan" && len(result.Compilation.Skills) == 0 {
+	if command == "plan" {
 		fmt.Fprintln(p.output)
 		p.next(directory, manifestPath)
 	}
@@ -401,6 +401,8 @@ func (p *presenter) environmentNotices(result planning.Result) {
 
 		if retained.Resource.Kind == spec.MCPLaunchKind {
 			p.note("Retained MCP launch settings at " + location + "; removed declarations do not remove saved settings.")
+		} else if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill " + retained.Resource.ID + " at " + location + "; removed skill files can remain discoverable or affect execution.")
 		} else {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}

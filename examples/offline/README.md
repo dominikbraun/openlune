@@ -6,10 +6,10 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
-Skill loading and native plan review are implemented separately. Publication is
-still pending, so this complete apply/verify example does not declare skills.
+The [skills example](../skills/README.md) demonstrates local skills with supporting
+files and executable intent. This example stays focused on instructions and agents.
 The [skill rendering fixture](../../internal/adapter/testdata/skills/README.md)
-can be inspected with `plan` but cannot yet be applied.
+can also be inspected with plan, apply and verify in a temporary copy.
 
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:

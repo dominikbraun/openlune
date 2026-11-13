@@ -208,7 +208,7 @@ partial manifest.
 | `agents.<id>.instructions` | Required Markdown prompt source, separate from native configuration. |
 | `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`. |
 | `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, model and effort. |
-| `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Loading, rendering and plan review are implemented; publication is not. |
+| `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Plan/apply/verify manage each file and its owner-execute requirement. |
 | `mcp.<id>` | Stable server identity; optional `name` defaults to ID. Native names must be unique within MCP declarations. |
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
 | `mcp.<id>.command`, `args`, `env` | Required command, optional argument list and literal environment overrides. No shell or environment expansion. |
@@ -288,14 +288,14 @@ override manifest settings. OpenLune does not evaluate includes, commands,
 templates, environment substitutions or URLs in source text. This does not define
 metadata semantics for `SKILL.md`, which has the separate contract below.
 
-## Repository skills — source contract current, publication planned
+## Repository skills — current
 
 Milestone 5a implements local declarations, metadata loading and source snapshots.
 Milestone 5b implements deterministic rendering and offline plan review for both
-adapters. Plan shows skills alongside other resources and labels the result as a
-rendering preview. Apply and verify reject skill setups explicitly until 5c adds
-permission-aware publication and ownership. Rendering does not configure a client,
-install prerequisites or qualify runtime behavior.
+adapters. Milestone 5c connects per-file publication, ownership, verification and
+bounded rollback, including executable intent. Apply and verify never execute
+skill content or an AI client. Publication does not install prerequisites or
+establish client discovery; runtime evidence is recorded separately below.
 
 ### Declaration and metadata — current
 
@@ -395,9 +395,8 @@ Each file is a separate desired artifact identified by the skill's resource ID
 and relative output path. Rendering a skill does not own its directory or
 authorize writes to unrelated files. `artifact.File.Executable` carries the explicit
 owner-execute requirement for each skill file; nil retains the existing policy
-for other files. The current writer does not implement that requirement. Apply
-rejects skills before confirmation, dependency preparation or any publication.
-Verify also fails explicitly instead of claiming permission-aware consistency.
+for other files. `SkillAdapter.AllowsSkillFile` checks the output path against its
+resource ID. Planning checks every destination and ownership claim before review.
 
 Compilation copies metadata, mappings, invocation names and file bytes. Adapters
 sort resource IDs and relative file paths and never read or write files or run
@@ -423,25 +422,51 @@ The same file remains an ordinary supporting asset for the Copilot skill adapter
 
 Review uses typed `SkillCompilation` metadata, invocation names and source/output
 mappings. The compact tree shows native names, descriptions, commands and inherited
-behavior. Details show all metadata, file mappings, requested 0644/0755 modes and
+behavior. Details show all metadata, file mappings, new-file 0644/0755 modes,
+owner-execute requirements for updates and
 client-specific disclosures. Text diffs preserve authored content. Binary files
 show byte counts and SHA-256 values rather than a lossy text diff. Source additions,
 removals, bytes and executable intent participate in reviewed-plan equality.
 Retargeting a symlink to identical bytes and executable intent does not change the
-resolved snapshot. Plan currently reconciles bytes under the existing ownership
-rules; permission-aware drift and shared agreement remain part of 5c.
+resolved snapshot. Plan checks both bytes and the tracked owner-execute bit under
+the existing ownership rules, including retained files and shared-client agreement.
 
-### Publication — settled, not implemented
+### Publication and ownership — current
 
-Before 5c can publish skills, extend the artifact/writer and ownership contracts
-to enforce a skill file's explicit executable requirement. Create skill files as
-0644 or 0755 according to that requirement. Track and verify the owner-execute bit
-for skill files, including during review rechecks, shared-client agreement and
-rollback. Updates must honor changed executable intent while preserving unrelated
-existing permission bits. Existing instruction, agent and private-file permission
-behavior remains unchanged. The current byte-only writer is insufficient for this
-contract; capturing `Executable` in 5a and rendering it in 5b do not implement
-runnable publication.
+Create skill files as 0644 or 0755 according to their explicit executable intent.
+Updates change the owner's execute bit and preserve other existing permission
+bits. For example, updating a 0755 file to non-executable intent yields 0655,
+not a reset to 0644. Other permission changes are not skill drift and do not cause
+an unchanged apply to rewrite files. Instruction, agent and private-file permission
+behavior remains unchanged.
+
+Ownership version 2 adds an optional `Executable` boolean to each file record.
+Every skill claim requires that field, including explicit false. Other resource
+kinds and JSON entries require omission. Existing version-2 records without it
+remain valid for their original resource kinds, with no migration write. The
+stored SHA-256 remains the hash of file bytes; executable intent is separate data.
+Resource IDs must agree with the native directory through the selected adapter.
+
+`state.Workspace.ReadExecutable` observes a skill's owner-execute bit in an
+optional `Snapshot.Executable` value. Ordinary reads omit it. Snapshot equality
+and review checks compare it only when captured. `ReplaceFile` accepts the desired
+snapshot and publishes bytes and executable intent together through the existing
+same-directory atomic replacement. The existing `Replace` interface keeps its
+ordinary permission-preservation policy. Neither operation executes the file.
+
+Shared files require agreement on content and presence/value of executable intent.
+Retained shared claims preserve both applied requirements. The production adapters
+currently use distinct native directories, while workflow tests also exercise
+shared skill outputs with test adapters. Applying one client leaves other clients'
+private outputs and local edits alone. No directory is adopted or owned as a unit.
+
+Returned publication failures undo completed configuration writes before ownership
+commits, under the existing bounded rollback contract. An existing skill file
+regains its prior bytes and tracked owner-execute bit while preserving unrelated
+current permissions. Detected edits to published bytes or the owner-execute bit
+prevent that file's rollback and require manual repair. New files are removed only
+while their contents and full published permissions still match. Created directories
+remain, and abrupt termination still has no automatic recovery.
 
 Apply and verify must never execute skill scripts. Removed files and skills retain
 their outputs and claims under the existing ownership policy. Review must explain
@@ -477,8 +502,13 @@ These are documentation checks, not version-qualified client execution evidence.
 to the Copilot CLI 1.0.107 and Claude Code 2.1.318 release references, while noting
 that live documentation can describe newer behavior. Tests cover literal source
 bytes, supporting files, executable intent, client limits, collisions, independent
-copies and offline review. Discovery and invocation remain unqualified until
-successful actual runs are recorded in 5c.
+copies and offline review. The [5c qualification record](internal/adapter/testdata/skills/qualification/README.md)
+records successful Copilot CLI 1.0.83 discovery and body loading through the native
+skill tool on macOS arm64 with a fake home and local model stub. Repeat apply and
+verify made zero writes. This qualifies only the `repository-notes` example in that
+context, not the newer rendering reference version, automatic selection, broad
+names or supporting-script execution. Claude was unavailable and remains runtime-
+unqualified. Both clients have offline publication and ownership workflow coverage.
 
 ## Selection, rendering and capability mapping — current
 
@@ -607,7 +637,8 @@ repository inode binding is used.
 
 `.openlune/ownership.json` version 2 owns generated artifacts independently of
 client selection. Each record contains one path and content hash. JSON-entry
-records also contain `Object` and `Key`. A `Claims` map associates each client
+records also contain `Object` and `Key`. Skill file records additionally contain
+the owner-execute `Executable` boolean. A `Claims` map associates each client
 using the artifact with its resource identity. `Clients` records the canonical,
 repository-relative manifest path last applied for each client. One file or JSON
 entry is recorded once, even when several clients use it.
@@ -621,7 +652,7 @@ client checks its private and shared artifacts, including retained declarations.
 A client can add a claim to an already managed output when its desired content
 agrees with every existing user's current requirements. Planning loads each such
 client's saved manifest and compiles its output offline. Whole files must agree
-byte for byte. JSON entries must agree after deterministic JSON encoding. Before
+byte for byte and on tracked executable intent. JSON entries must agree after deterministic JSON encoding. Before
 updating a shared output, all users must agree on the new content. Missing or
 invalid participating manifests, incompatible native formats and resource identity
 changes fail with context. Other clients' private outputs are not published by
@@ -629,8 +660,9 @@ that apply. Shared users and their manifest paths are named in the review.
 
 Adding a claim without changing native bytes still requires confirmation and
 publication of ownership. Verify reports unrecorded client usage. Unchanged
-applies rewrite neither native files nor ownership. Permission changes do not
-count as drift or ownership. Apply fails for:
+applies rewrite neither native files nor ownership. Only a skill's tracked
+owner-execute bit counts as permission drift or ownership. Other permission
+changes do not. Apply fails for:
 
 - Unmanaged destinations, even when their bytes match.
 - Missing or locally edited artifacts used by the selected client.
@@ -639,7 +671,8 @@ count as drift or ownership. Apply fails for:
 
 Removed declarations retain their output and client claims. A retained shared
 claim whose declaration no longer renders that artifact preserves its applied
-content; it cannot authorize another client to change those bytes. There is no
+content and tracked executable intent; it cannot authorize another client to
+change those requirements. There is no
 client removal, claim-release, automatic deletion, or adoption workflow yet.
 
 Version-1 single-client ownership is read without adopting files. Apply for the
@@ -686,8 +719,9 @@ symlinks in path components and targets that are not regular files. It checks th
 observed contents, then atomically publishes a temporary file from the same directory.
 Selection uses this writer too.
 
-New private directories use 0700, private files use 0600, and native files use 0644.
-Updates preserve the permissions observed by the writer. Ordinary failures remove
+New private directories use 0700, private files use 0600, and native files use 0644
+or 0755 for an executable skill file. Updates preserve current permissions except
+for a skill's explicit owner-execute requirement. Ordinary failures remove
 temporary files; abrupt termination may leave them behind. The writer does not
 sync the filesystem or guarantee that writes survive a power loss.
 
@@ -701,7 +735,8 @@ no ownership write and completes when its publication succeeds.
 
 Rollback restores prior file contents only while the entire published file still
 matches, including unrelated values in shared JSON. Restored files preserve current
-permissions, including setuid, setgid and sticky bits. New files are removed only
+permissions, including setuid, setgid and sticky bits, except that a skill regains
+its prior tracked owner-execute bit. New files are removed only
 while their published contents and permissions match. Detected edits or unsafe
 paths prevent that file's cleanup. Cleanup continues for the remaining files.
 Errors retain the original cause, report restored or removed files as a count,
@@ -1400,9 +1435,8 @@ implementation. They do not extend the current manifest or guarantee native
 client support. Check current official dependency interfaces when settling each
 contract and record the sources and versions used.
 
-Skill decisions are settled in the [repository skills contract](#repository-skills--source-contract-current-publication-planned).
-5a source loading and 5b rendering and review are implemented. Owned publication remains
-pending in 5c; the questions below concern later increments.
+Skill decisions and implementation are recorded in the [repository skills contract](#repository-skills--current).
+The questions below concern later increments.
 
 ### Agent access composition
 

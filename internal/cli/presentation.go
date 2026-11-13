@@ -150,7 +150,7 @@ func (p *presenter) technicalPlan(command, directory, manifestPath string, resul
 
 	p.technicalReview(result)
 
-	if command == "plan" && len(result.Compilation.Skills) == 0 {
+	if command == "plan" {
 		p.next(directory, manifestPath)
 	}
 }
@@ -301,6 +301,16 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 		fmt.Fprintln(p.output)
 		fmt.Fprintln(p.output, p.styled(style, marker)+"  "+terminalText(change.File.Path))
+
+		if change.After.Executable != nil {
+			before := "absent"
+			if change.Before.Executable != nil {
+				before = strconv.FormatBool(*change.Before.Executable)
+			}
+
+			p.field("Owner execute", before+" -> "+strconv.FormatBool(*change.After.Executable))
+		}
+
 		if change.File.Resource.Kind == spec.SkillKind && (!utf8.Valid(change.Before.Content) || !utf8.Valid(change.After.Content) || bytes.IndexByte(change.Before.Content, 0) >= 0 || bytes.IndexByte(change.After.Content, 0) >= 0) {
 			p.binarySkillChange(change.Before, change.After)
 		} else {
@@ -321,6 +331,13 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 	for _, name := range result.Retained {
 		fmt.Fprintln(p.output, "= RETAIN  "+terminalText(name)+" (resource removed; ownership preserved)")
+	}
+
+	for _, retained := range result.RetainedResources {
+		if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill files may remain discoverable or affect execution; removing declarations does not remove their outputs.")
+			break
+		}
 	}
 
 	if len(result.Changes) == 0 {

@@ -31,7 +31,7 @@ type SkillSource struct {
 // SkillFile owns the original bytes of a regular file. Path is relative to the
 // skill directory. Only SKILL.md must be UTF-8 text; supporting files may contain
 // any bytes. Executable records the owner's execute bit, not other permissions.
-// Loading never executes these files. Native publication is not implemented yet.
+// Loading and native publication never execute these files.
 type SkillFile struct {
 	Path       string
 	Content    []byte

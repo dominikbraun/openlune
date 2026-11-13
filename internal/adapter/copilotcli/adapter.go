@@ -65,6 +65,16 @@ func (a Adapter) Definition() adapter.Definition {
 				"Managed Python 3.13.9 smoke server; discovery, initialization, explicit exposure and unchanged repeat apply only.",
 				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
 			},
+		}, {
+			Resources:        []spec.ResourceKind{spec.SkillKind},
+			ClientVersion:    "1.0.83",
+			OS:               "darwin",
+			Arch:             "arm64",
+			ExecutionContext: "Project-root skill invocation with an isolated home and local model stub",
+			Limitations: []string{
+				"repository-notes example with matching native name and resource ID; discovery and body loading through the native skill tool only.",
+				"No paid model call, supporting-script execution or model-quality check. Other names, versions and contexts remain unqualified.",
+			},
 		}},
 	}
 }

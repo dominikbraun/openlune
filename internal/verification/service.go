@@ -3,7 +3,6 @@ package verification
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/initialization"
@@ -42,10 +41,6 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	})
 	if err != nil {
 		return Result{}, err
-	}
-
-	if len(plan.Compilation.Skills) != 0 {
-		return Result{}, fmt.Errorf("repository skill verification is not implemented; use plan to review rendered skills")
 	}
 
 	result := Result{Environment: plan}

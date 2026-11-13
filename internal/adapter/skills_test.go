@@ -140,8 +140,8 @@ func TestSkillNativeFixtures(t *testing.T) {
 			}
 
 			for _, compatibility := range implementation.Definition().Compatibility {
-				if slices.Contains(compatibility.Resources, spec.SkillKind) {
-					t.Fatal("documentation fixtures falsely claim skill runtime qualification")
+				if slices.Contains(compatibility.Resources, spec.SkillKind) && compatibility.ClientVersion == version {
+					t.Fatal("a separate runtime smoke check falsely qualified the reference fixture version")
 				}
 			}
 		})

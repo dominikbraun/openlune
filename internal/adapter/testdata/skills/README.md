@@ -22,8 +22,10 @@ supporting files and client content expansion.
 Tests cover client limits and exact path/command collisions separately from
 invalid loader declarations. They preserve valid broader names, long Claude
 descriptions, native content and binary files. They do not infer client name
-normalization or prove discovery isolation. Publication, permission-aware
-ownership and successful discovery/invocation checks belong to milestone 5c.
+normalization or prove discovery isolation. Milestone 5c adds offline publication,
+permission-aware ownership, retention and rollback coverage for both clients.
+The separate [qualification record](qualification/README.md) covers the actual
+Copilot CLI 1.0.83 smoke run; it does not qualify these newer reference versions.
 
 To inspect the CLI preview from the repository root, build the executable and copy
 the source fixture to a temporary directory:
@@ -38,4 +40,6 @@ cp -R internal/adapter/testdata/skills/source/. "$skill_preview_root/"
 
 These commands save local selection in the temporary copy and execute no skill
 content. They do not qualify client discovery or invocation. Apply and verify
-currently fail explicitly for these skills.
+also work in the temporary copy. The [runnable skills example](../../../../examples/skills/README.md)
+and qualification procedures use a simpler skill and explain publication and
+retained outputs.

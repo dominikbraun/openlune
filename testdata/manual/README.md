@@ -106,5 +106,5 @@ This sandbox focuses on instructions and agents. For MCP declarations and CLI
 installation, see the [MCP example](../../examples/mcp/README.md) and
 [3c qualification evidence](../../internal/cli/testdata/qualification/README.md).
 Initialization has a separate [qualification walkthrough](../../internal/initialization/testdata/qualification/README.md).
-Skills can be loaded and rendered for plan review, but native publication remains
-unimplemented. This sandbox does not include skills.
+The separate [skills example](../../examples/skills/README.md) covers local skill
+publication and verification. This sandbox stays focused on instructions and agents.

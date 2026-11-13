@@ -86,7 +86,9 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 						t.Fatalf("compact view lost behavior or leaked technical fields: %s", actual)
 					}
 
-					for _, line := range strings.Split(actual, "\n") {
+					tree, _, _ := strings.Cut(actual, "Next: ")
+
+					for _, line := range strings.Split(tree, "\n") {
 						if ansi.StringWidth(line) > width {
 							t.Fatalf("skill tree exceeds %d columns: %q", width, line)
 						}
@@ -95,7 +97,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 					continue
 				}
 
-				for _, want := range []string{"Source dir", "Native dir", "MIT", "Git required.", "Metadata", "File mapping", "0755 requested", "0644 requested", "binary supporting file", "runtime-unqualified", "session"} {
+				for _, want := range []string{"Source dir", "Native dir", "MIT", "Git required.", "Metadata", "File mapping", "0755 for new files", "0644 for new files", "Owner execute", "binary supporting file", "runtime-unqualified", "session"} {
 					if !strings.Contains(joined, want) {
 						t.Fatalf("missing %q in skill review: %s", want, actual)
 					}

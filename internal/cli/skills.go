@@ -52,7 +52,8 @@ func (p *presenter) skillReview(skills map[string]adapter.SkillCompilation) {
 			}
 
 			p.field("File mapping", file.Source+" -> "+file.Output)
-			p.field("File mode", mode+" requested")
+			p.field("File mode", mode+" for new files")
+			p.field("Owner execute", strconv.FormatBool(file.Executable)+" required on updates")
 		}
 
 		for _, disclosure := range skill.Disclosures {

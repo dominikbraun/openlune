@@ -13,6 +13,10 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
+func (a Adapter) AllowsSkillFile(name, resourceID string) bool {
+	return adapter.AllowsSkillPath(name, skillDirectory) && strings.HasPrefix(name, skillDirectory+"/"+resourceID+"/")
+}
+
 func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]adapter.SkillCompilation, error) {
 	invocations := make(map[string]string)
 

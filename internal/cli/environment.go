@@ -32,9 +32,9 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.environment(result)
 	p.preparation(result)
 	p.environmentNotices(result)
-	p.limits()
 
 	if command == "plan" {
+		fmt.Fprintln(p.output)
 		p.next(directory, manifestPath)
 	}
 }
@@ -120,7 +120,20 @@ func (p *presenter) environment(result planning.Result) {
 			children = append(children, terminalText(agent.Description))
 		}
 
-		children = append(children, p.treeField("Model", settingText(agent.Model))+p.styled(p.muted, " · ")+p.treeField("effort", settingText(agent.Effort)))
+		var settings []string
+
+		if !agent.Model.Inherited {
+			settings = append(settings, p.treeField("Model", agent.Model.Value))
+		}
+
+		if !agent.Effort.Inherited {
+			settings = append(settings, p.treeField("Effort", agent.Effort.Value))
+		}
+
+		if len(settings) != 0 {
+			children = append(children, strings.Join(settings, p.styled(p.muted, " · ")))
+		}
+
 		tools := "client defaults"
 
 		if !agent.Capabilities.Inherited {
@@ -143,7 +156,7 @@ func (p *presenter) environment(result planning.Result) {
 
 			tools = strings.Join(requested, ", ")
 			if len(requested) == 0 {
-				tools = "none requested (explicit empty list)"
+				tools = "none requested"
 				if len(agent.NativeTools) != 0 {
 					tools = "no portable capabilities"
 				}
@@ -166,6 +179,23 @@ func (p *presenter) environment(result planning.Result) {
 		})
 	}
 
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
+		skill := result.Compilation.Skills[id]
+		resource := spec.Resource{
+			Kind: spec.SkillKind,
+			ID:   id,
+		}
+
+		nodes = append(nodes, node{
+			title: p.resourceTitle("Skill", displayName(skill.Metadata.Name, id), result.ResourceActions[resource]),
+			children: []string{
+				terminalText(skill.Metadata.Description),
+				p.treeField("Invoke", skillInvocationText(skill.InvocationNames)),
+				p.treeField("Behavior", "client defaults for invocation, tools and model"),
+			},
+		})
+	}
+
 	for _, server := range result.MCP.Servers {
 		exposure := result.Compilation.MCP[server.ID]
 		action := result.ResourceActions[spec.Resource{
@@ -182,7 +212,7 @@ func (p *presenter) environment(result planning.Result) {
 		if !exposure.Inherited {
 			tools = strings.Join(exposure.Tools, ", ")
 			if len(exposure.Tools) == 0 {
-				tools = "none (explicit empty list)"
+				tools = "none requested"
 			}
 		}
 
@@ -197,7 +227,7 @@ func (p *presenter) environment(result planning.Result) {
 		}
 
 		children := []string{
-			p.treeField("Server exposure", tools+"; separate from agent access"),
+			p.treeField("Server exposure", tools),
 			p.styled(p.muted, "Preparation: ") + p.styled(p.preparationStyle(server.Status), terminalText(status)),
 		}
 
@@ -380,14 +410,10 @@ func (p *presenter) environmentNotices(result planning.Result) {
 
 		if retained.Resource.Kind == spec.MCPLaunchKind {
 			p.note("Retained MCP launch settings at " + location + "; removed declarations do not remove saved settings.")
+		} else if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill " + retained.Resource.ID + " at " + location + "; removed skill files can remain discoverable or affect execution.")
 		} else {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}
 	}
-}
-
-func (p *presenter) limits() {
-	fmt.Fprintln(p.output)
-	p.styledTreeLine("", p.styled(p.muted, "Configuration checked offline; client runtime behavior is not checked."))
-	p.styledTreeLine("", p.styled(p.muted, "Use --details for file diffs, native mappings and compatibility limits."))
 }

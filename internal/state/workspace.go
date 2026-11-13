@@ -14,11 +14,12 @@ import (
 
 const permissionBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 
-// Snapshot observes existence and content. Permissions are preserved by the
-// writer but are not configuration inputs or ownership metadata.
+// Snapshot records file existence, contents and an optional owner-execute bit.
+// Nil means permissions are untracked, distinct from observed or requested false.
 type Snapshot struct {
-	Exists  bool
-	Content []byte
+	Exists     bool
+	Content    []byte
+	Executable *bool
 }
 
 // Workspace reads and writes files within a repository for one operation.
@@ -73,6 +74,16 @@ func (w *Workspace) check(name string) error {
 }
 
 func (w *Workspace) Read(name string) (Snapshot, error) {
+	return w.read(name, false)
+}
+
+// ReadExecutable reads a file and records its owner-execute bit. Missing files
+// have no executable observation. Other permission bits are not review inputs.
+func (w *Workspace) ReadExecutable(name string) (Snapshot, error) {
+	return w.read(name, true)
+}
+
+func (w *Workspace) read(name string, trackExecutable bool) (Snapshot, error) {
 	if err := w.check(name); err != nil {
 		return Snapshot{}, err
 	}
@@ -94,18 +105,29 @@ func (w *Workspace) Read(name string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("read %s: %w", name, err)
 	}
 
-	return Snapshot{
+	snapshot := Snapshot{
 		Exists:  true,
 		Content: content,
-	}, nil
+	}
+
+	if trackExecutable {
+		executable := info.Mode()&0100 != 0
+		snapshot.Executable = &executable
+	}
+
+	return snapshot, nil
 }
 
 func EqualSnapshot(left, right Snapshot) bool {
-	return left.Exists == right.Exists && bytes.Equal(left.Content, right.Content)
+	if (left.Executable == nil) != (right.Executable == nil) {
+		return false
+	}
+
+	return left.Exists == right.Exists && bytes.Equal(left.Content, right.Content) && (left.Executable == nil || *left.Executable == *right.Executable)
 }
 
 func (w *Workspace) Check(name string, expected Snapshot) error {
-	actual, err := w.Read(name)
+	actual, err := w.read(name, expected.Executable != nil)
 	if err != nil {
 		return err
 	}
@@ -123,6 +145,21 @@ func (w *Workspace) Check(name string, expected Snapshot) error {
 // editor can still change the file between the final check and replacement.
 // Replace does not delete files, roll back writes or group files into a transaction.
 func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode os.FileMode) error {
+	return w.ReplaceFile(name, expected, Snapshot{
+		Exists:  true,
+		Content: content,
+	}, mode)
+}
+
+// ReplaceFile publishes a complete desired file atomically after checking its
+// observed contents and optional owner-execute bit. Mode supplies permissions for
+// new files. Updates preserve current permissions except for an explicit desired
+// owner-execute bit. It does not delete files or group writes into a transaction.
+func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os.FileMode) error {
+	if !desired.Exists {
+		return fmt.Errorf("publish %s: desired file must exist", name)
+	}
+
 	if err := w.Check(name, expected); err != nil {
 		return err
 	}
@@ -134,6 +171,14 @@ func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode
 		}
 
 		mode = info.Mode() & permissionBits
+	}
+
+	if desired.Executable != nil {
+		mode &^= 0100
+
+		if *desired.Executable {
+			mode |= 0100
+		}
 	}
 
 	if err := w.root.MkdirAll(path.Dir(name), 0700); err != nil {
@@ -148,7 +193,7 @@ func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode
 	defer w.root.Remove(temporaryName)
 	defer file.Close()
 
-	if _, err := file.Write(content); err != nil {
+	if _, err := file.Write(desired.Content); err != nil {
 		return fmt.Errorf("write %s: %w", name, err)
 	}
 
@@ -176,8 +221,9 @@ func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode
 	return nil
 }
 
-// Restore undoes one completed Replace while its published contents still match.
-// Existing files regain their previous contents and keep current permissions.
+// Restore undoes a publication while its bytes and tracked owner-execute bit match.
+// Existing files regain their previous contents and any tracked owner-execute
+// bit. They keep other current permissions.
 // New files are removed only if their permissions also match the publication.
 // It leaves parent directories and rejects detected edits or unsafe paths.
 // Checks and replacement or removal are separate operations, so concurrent
@@ -188,7 +234,7 @@ func (w *Workspace) Restore(name string, published, previous Snapshot, mode os.F
 	}
 
 	if previous.Exists {
-		return w.Replace(name, published, previous.Content, mode)
+		return w.ReplaceFile(name, published, previous, mode)
 	}
 
 	if err := w.Check(name, published); err != nil {

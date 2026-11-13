@@ -77,9 +77,9 @@ artwork on light and dark surfaces.
 
 The default CLI experience answers “what will my development environment look
 like?” and “what needs to happen next?”. Use a compact OpenLune heading and a
-readable tree of project instructions, named agents and MCP servers for the
-selected client. Show useful agent descriptions, configured or inherited model,
-effort and tool access, and whether resources will be added, updated or left
+readable tree of project instructions, named agents, skills and MCP servers for the
+selected client. Show useful agent descriptions, configured model and effort,
+tool access, and whether resources will be added, updated or left
 unchanged. Keep server tool exposure distinct from agent access. Describe
 installation and initialization as preparation of the environment.
 
@@ -90,9 +90,14 @@ claim that an AI client discovered the resources or that a server is running.
 
 Use `--details` for full technical review: generated file diffs, internal JSON,
 native mappings, dependency lock information, ownership changes and exhaustive
-compatibility disclosures. The default view consolidates routine caveats and
-keeps concise, relevant notices. Always surface actionable failures, retained
-resources that may still affect the environment, and work requiring approval.
+compatibility disclosures. Keep routine runtime caveats in details and explain
+that option in help rather than repeating it in every result. Omit inherited
+model and effort fields from the default view. Keep inherited versus explicit
+tool selections visible, using separate labels for agent access and server
+exposure without repeating their conceptual distinction for every server.
+The default view keeps concise, relevant notices. Always surface actionable
+failures, retained resources that may still affect the environment, and work
+requiring approval.
 Show commands that will run and explain material effects in ordinary language;
 do not require the contributor to understand internal records to approve work.
 
@@ -146,22 +151,25 @@ will discover or execute them as intended.
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
-| 5. Repository skills | Planned: local skill sources, native rendering and owned publication. See [5a–5c](#increment-5-repository-skills--planned). |
+| 5. Repository skills | [5a–5c](#increment-5-repository-skills--implemented) implemented: local sources, native review, per-file publication, executable intent, ownership and verification. Copilot CLI 1.0.83 passed discovery and body loading in the recorded isolated smoke context. Claude has offline coverage only. [Evidence](internal/adapter/testdata/skills/qualification/README.md). |
 | 6. Agent tool access | 6a implemented for file changes (`files.write`), with offline coverage. 6c implements client-native tool additions with offline coverage. See [6a and 6c](#increment-6-agent-tool-access--planned). |
 | 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
 | 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
 for the recorded Copilot/Python smoke case. This does not qualify every package,
-client or execution context. Skills may proceed separately once their small
-metadata contract is agreed. Prioritize real client smoke checks. Broader work
+client or execution context. Skills have their own contracts and qualification
+record. Prioritize real client smoke checks. Broader work
 does not need to wait for tests of every platform and client combination.
 
 The loader accepts stdio MCP servers with optional ordered mise tool requirements
 and direct initialization commands. Plan and verify stay offline. Explicit apply
 may execute package/backend code and reviewed initialization. The client launches
-servers through saved local OpenLune state without initializing. Skills, automations,
-scoped instructions and agent MCP access remain unimplemented
+servers through saved local OpenLune state without initializing. The loader also
+accepts local skill directories under the [skill contract](ARCHITECTURE.md#repository-skills--current).
+Both adapters support skill plan, apply and verify, including file ownership and
+owner-execute intent. Applying or verifying never runs skill scripts. Automations, scoped
+instructions and agent MCP access remain unimplemented
 and are rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
@@ -235,9 +243,10 @@ package initializer remains unqualified; the recorded smoke check uses external 
 
 ## Broader support sequence — planned
 
-The former increment 5 is split into increments 5–8 below. Increments 6a and 6c ship
-independently of skills; 5, 7 and 8 remain unimplemented. Each milestone
-should produce a reviewable change with its own completion checks. Contract milestones settle the named decisions before dependent code is
+The former increment 5 is split into increments 5–8 below. Milestones 5a–5c,
+6a and 6c are implemented; 6b was removed from scope. Increments 7 and 8 remain
+planned. Each milestone should produce a reviewable change with its own completion
+checks. Contract milestones settle the named decisions before dependent code is
 implemented; this plan does not itself accept new manifest fields. The
 [open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
 identify the decisions to resolve for each area.
@@ -261,7 +270,7 @@ instruction and agent discovery/settings, and managed initialization. The manage
 initializer check belongs to 7a; none of these checks reopens increment 4's
 completed external-initializer gate or blocks unrelated work.
 
-### Increment 5: Repository skills — planned
+### Increment 5: Repository skills — implemented
 
 Outcome: maintain a local skill directory once and publish it for the selected
 client through plan → apply → verify. Target the existing Copilot CLI and Claude
@@ -269,40 +278,50 @@ Code adapters, reporting concrete differences instead of assuming identical
 discovery or invocation behavior. Remote skill installation and skill dependency
 management are outside this increment.
 
-**5a. Source and metadata contract.** Check the supported skill interfaces for
-both clients, then settle the small metadata contract in the architecture. Define
-which values come from the manifest and which come from `SKILL.md`, resource
-identity, source-tree boundaries, and treatment of supporting files. Keep native
-names separate from ownership identities. Do not reuse agent prompt handling
-without deciding how skill frontmatter is interpreted.
+**5a. Source and metadata contract — implemented.** The manifest declares stable
+skill IDs and local source directories. `SKILL.md` supplies required name and
+description plus optional descriptive metadata. Native names and source-directory
+names remain independent of resource IDs. The architecture records metadata,
+containment, native discovery paths, client limits and publication decisions.
 
-Completion: the contract identifies native discovery paths and concrete limits;
-loader/spec tests cover a skill-only manifest, multiple skills, malformed metadata,
-source containment, and independent copies of resolved source data. Supporting
-assets and executable scripts have an explicit policy. Loading executes nothing.
+Completion: offline loader/spec tests cover skill-only and multiple-skill
+manifests, malformed metadata, contained links and escaping/cyclic sources,
+binary supporting assets, owner-execute intent and independent resolved copies.
+Loading executes nothing and writes no files. Publication and bounded runtime
+qualification are recorded in 5c.
 
-**5b. Native rendering and review.** Render the agreed skill representation for
-each adapter. Show source-to-output mappings, metadata, inherited behavior and
-client differences in the review. Keep compilation deterministic and free of
-file writes or process execution.
+**5b. Native rendering and review — implemented.** Both adapters render literal
+skill files and supporting assets into resource-ID directories. Offline plan
+review shows metadata, source/output mappings, executable intent, inherited
+behavior and client differences. Compilation is deterministic, reads and writes
+no files, and runs no processes. Publication and verification are implemented in 5c.
 
-Completion: version-attributed native fixtures cover both clients, literal skill
-content, supporting files, native-name/path collisions and settings that cannot
-be represented faithfully. Tests distinguish invalid declarations from adapter
-limitations. No skill is silently weakened or dropped.
+Completion: [version-attributed native fixtures](internal/adapter/testdata/skills/README.md)
+cover both clients, literal content, supporting files and executable scripts.
+Tests distinguish invalid declarations and file trees from adapter name/length
+limits, invocation collisions and unsupported skill-directory plugins. Broad valid
+names and long Claude descriptions remain accepted with relevant disclosures.
+No skill is silently weakened or dropped. Rendering references alone do not
+qualify runtime behavior.
 
-**5c. Publication, ownership and discovery evidence.** Connect skills to the
-existing writer and multi-client ownership model. Review every generated file,
-protect unmanaged and locally edited destinations, and retain removed outputs
-under the current policy. Explain that retained skill files may remain discoverable.
-Do not add directory takeover or automatic cleanup as part of skills.
+**5c. Publication, ownership and discovery evidence — implemented.** Skill files
+use the shared writer and multi-client ownership model. Review checks every file,
+protects unmanaged and locally edited destinations, and retains removed outputs.
+Retained skill files can remain discoverable or affect execution. Directories are
+not owned as a unit; automatic cleanup and adoption remain unimplemented.
 
-Completion: workflow tests cover fresh apply, verify, unchanged zero-write apply,
-source edits and additions, removed files and skills, second-client use, conflicting
-shared output, review-time changes and publication failure. Add a runnable local
-example and a discovery/invocation smoke procedure for each client. Record which
-procedures ran and their results; only successful actual runs qualify runtime
-behavior. Applying or verifying a skill never executes its scripts.
+Completion: offline workflows cover fresh apply, verify, unchanged zero-write
+apply, source edits and additions, removed files and skills, second-client use,
+shared content and executable agreement, review-time changes and publication
+failure. Owner-execute intent participates in drift, review, sharing and bounded
+rollback. Applying and verifying never execute skill scripts. The
+[runnable local example](examples/skills/README.md) and
+[qualification procedures](internal/adapter/testdata/skills/qualification/README.md)
+cover both clients. Copilot CLI 1.0.83 on macOS arm64 passed discovery and body
+loading through its native skill tool against a local model stub, followed by
+zero-write repeat apply/verify. Claude CLI was unavailable on PATH, so its discovery
+and invocation remain unqualified. Supporting-script execution, automatic selection
+and other names, versions or contexts remain unqualified.
 
 ### Increment 6: Agent tool access — planned
 

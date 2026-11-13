@@ -10,7 +10,7 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 ## Implementation status
 
-The CLI renders project instructions, agents and stdio MCP entries for Copilot CLI
+The CLI renders project instructions, agents, skills and stdio MCP entries for Copilot CLI
 and Claude Code. It supports offline plan/verify, reviewed apply, whole-file and
 JSON entry ownership, and atomic publication of each file. Returned publication
 errors undo completed configuration and shared-lock writes when they remain
@@ -48,7 +48,16 @@ runtime behavior remain unqualified. See the
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
 Initialization is supported, with a separate
 [real initializer qualification](internal/initialization/testdata/qualification/README.md).
-Skills, HTTP MCP and agent MCP references remain unimplemented.
+Local skill declarations, `SKILL.md` metadata and source-tree loading are
+implemented under the [skill contract](ARCHITECTURE.md#repository-skills--current).
+Both adapters render skills for offline `plan` review, including supporting files
+and executable intent. `apply` publishes separately owned skill files; `verify`
+checks their bytes and owner-execute bits. Removed files stay retained and can
+remain discoverable. See the [skills example](examples/skills/README.md) and
+[qualification record](internal/adapter/testdata/skills/qualification/README.md):
+Copilot CLI 1.0.83 passed discovery and body loading in an isolated local-stub
+context; Claude runtime remains unqualified. HTTP MCP and agent MCP references
+remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs
 coexist. A shared managed file or JSON entry is tracked once and can be updated
@@ -84,7 +93,7 @@ To try the built CLI in a temporary directory, follow the
 ## Terminal output
 
 Plan and apply show the development environment: project instructions, named
-agents, tool access and MCP preparation. Verify checks the declared configuration
+agents, skills, tool access and MCP preparation. Verify checks the declared configuration
 and prerequisites offline. Add `--details` to any of these commands for full file
 diffs, native mappings, lock metadata and compatibility disclosures. Configuration
 checks do not establish actual client discovery or runtime behavior.

@@ -208,10 +208,6 @@ func TestStrictSchema(t *testing.T) {
 			want:    "unexpected",
 		},
 		{
-			content: minimal + "skills: {}\n",
-			want:    "skills",
-		},
-		{
 			content: minimal + "mcp: {server: {transport: http, command: server}}\n",
 			want:    "mcp",
 		},
@@ -678,6 +674,8 @@ func snapshot(t *testing.T, root string) map[string]string {
 func TestStandardYAMLBehavior(t *testing.T) {
 	for name, content := range map[string]string{
 		"unquoted version": strings.Replace(minimal, `"0.1"`, `0.1`, 1),
+		"empty skills":     minimal + "skills: {}\n",
+		"null skills":      minimal + "skills: null\n",
 		"anchor":           strings.Replace(minimal, "source: instructions.md", "source: &source instructions.md", 1),
 		"alias":            minimal + "agents:\n  reviewer:\n    description: Review changes.\n    instructions: instructions.md\n    capabilities: &tools [files.read]\n    clients:\n      claude-code:\n        capabilities: *tools\n",
 		"merge":            "version: \"0.1\"\ninstructions:\n  <<: {source: instructions.md}\n",

@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	adapterVersion           = "4"
+	adapterVersion           = "5"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
 	agentSuffix              = ".md"
+	skillDirectory           = ".claude/skills"
 )
 
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -188,6 +189,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 	}
 
+	skillFiles, skills, err := compileSkills(setup.Skills)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Files = append(result.Files, skillFiles...)
+	result.Skills = skills
+
 	entries, err := compileMCP(setup.MCP)
 	if err != nil {
 		return adapter.Compilation{}, err
@@ -274,10 +283,11 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and agent
-// profiles named by resource ID. Accepting a path does not grant ownership.
+// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// skill files. Named-resource directories use IDs, independently of native names.
+// Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
-	if name == instructionPath {
+	if name == instructionPath || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
 	}
 

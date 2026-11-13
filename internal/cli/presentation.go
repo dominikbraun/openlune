@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -15,6 +17,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -290,6 +293,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 		}
 	}
 
+	p.skillReview(result.Compilation.Skills)
 	p.section("Changes")
 	created, updated := 0, 0
 
@@ -305,7 +309,21 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 		fmt.Fprintln(p.output)
 		fmt.Fprintln(p.output, p.styled(style, marker)+"  "+terminalText(change.File.Path))
-		p.diff(change.File.Path, change.Before.Content, change.After.Content)
+
+		if change.After.Executable != nil {
+			before := "absent"
+			if change.Before.Executable != nil {
+				before = strconv.FormatBool(*change.Before.Executable)
+			}
+
+			p.field("Owner execute", before+" -> "+strconv.FormatBool(*change.After.Executable))
+		}
+
+		if change.File.Resource.Kind == spec.SkillKind && (!utf8.Valid(change.Before.Content) || !utf8.Valid(change.After.Content) || bytes.IndexByte(change.Before.Content, 0) >= 0 || bytes.IndexByte(change.After.Content, 0) >= 0) {
+			p.binarySkillChange(change.Before, change.After)
+		} else {
+			p.diff(change.File.Path, change.Before.Content, change.After.Content)
+		}
 	}
 
 	lockChanged := len(result.MCP.LockContent) != 0 && !state.EqualSnapshot(result.MCP.BeforeLock, state.Snapshot{
@@ -321,6 +339,13 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 	for _, name := range result.Retained {
 		fmt.Fprintln(p.output, "= RETAIN  "+terminalText(name)+" (resource removed; ownership preserved)")
+	}
+
+	for _, retained := range result.RetainedResources {
+		if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill files may remain discoverable or affect execution; removing declarations does not remove their outputs.")
+			break
+		}
 	}
 
 	if len(result.Changes) == 0 {

@@ -69,3 +69,63 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 		})
 	}
 }
+
+func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
+	registry, err := adapter.NewRegistry(copilotcli.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	executable := false
+	valid := Ownership{
+		Version: 2,
+		Clients: map[client.ID]AppliedClient{client.CopilotCLI: {ManifestPath: "openlune/manifest.yaml"}},
+		Records: []Record{{
+			Path:       ".github/skills/review/SKILL.md",
+			Executable: &executable,
+			Claims: map[client.ID]spec.Resource{client.CopilotCLI: {
+				Kind: spec.SkillKind,
+				ID:   "review",
+			}},
+		}},
+	}
+
+	for _, scenario := range []string{"valid", "missing execute", "ordinary execute", "wrong ID", "invalid path"} {
+		t.Run(scenario, func(t *testing.T) {
+			ownership := valid.clone()
+
+			switch scenario {
+			case "missing execute":
+				ownership.Records[0].Executable = nil
+			case "ordinary execute":
+				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{Kind: spec.InstructionsKind}
+			case "wrong ID":
+				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{
+					Kind: spec.SkillKind,
+					ID:   "other",
+				}
+			case "invalid path":
+				ownership.Records[0].Path = ".github/skills/review/../SKILL.md"
+			}
+
+			content, err := json.Marshal(ownership)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			decoded, legacy, err := decodeOwnership(state.Snapshot{
+				Exists:  true,
+				Content: content,
+			}, registry)
+			if (err == nil) != (scenario == "valid") || legacy {
+				t.Fatalf("skill ownership %s: %#v, %v", scenario, decoded, err)
+			}
+		})
+	}
+
+	copy := valid.clone()
+	*copy.Records[0].Executable = true
+	if *valid.Records[0].Executable {
+		t.Fatal("ownership clone aliases executable intent")
+	}
+}

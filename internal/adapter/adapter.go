@@ -74,6 +74,24 @@ type AgentCompilation struct {
 	Effort Setting
 }
 
+// SkillCompilation describes a rendered skill without claiming client discovery.
+// Metadata and Files are independent copies. Source paths are relative to the
+// manifest directory; output paths are relative to the repository.
+type SkillCompilation struct {
+	Metadata        spec.SkillMetadata
+	Source          string
+	Directory       string
+	Files           []SkillFileMapping
+	InvocationNames []string
+	Disclosures     []string
+}
+
+type SkillFileMapping struct {
+	Source     string
+	Output     string
+	Executable bool
+}
+
 // MCPCompilation describes server exposure separately from agent access.
 // Inherited exposure includes all tools the server advertises, including future
 // additions. An explicit Tools list names only the declared tools.
@@ -83,13 +101,14 @@ type MCPCompilation struct {
 	Inherited  bool
 }
 
-// Compilation contains desired artifacts and review information. Agents is
-// keyed by the source resource ID. It is not an executable or approved plan.
+// Compilation contains desired artifacts and review information. Resource maps
+// are keyed by source resource ID. It is not an executable or approved plan.
 type Compilation struct {
 	Identity    Identity
 	Files       []artifact.File
 	Entries     []artifact.JSONEntry
 	Agents      map[string]AgentCompilation
+	Skills      map[string]SkillCompilation
 	MCP         map[string]MCPCompilation
 	Disclosures []string
 }
@@ -98,6 +117,12 @@ type Compilation struct {
 // Whole-file permission never grants permission to edit a JSON entry.
 type JSONAdapter interface {
 	AllowsJSONEntry(path, object, key string) bool
+}
+
+// SkillAdapter checks a skill file's path against its resource identity. File
+// ownership never grants ownership of the containing skill directory.
+type SkillAdapter interface {
+	AllowsSkillFile(path, resourceID string) bool
 }
 
 // Adapter renders validated, already-loaded settings with repeatable output.

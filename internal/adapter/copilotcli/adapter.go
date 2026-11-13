@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	adapterVersion  = "6"
+	adapterVersion  = "7"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
+	skillDirectory  = ".github/skills"
 )
 
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -68,6 +69,16 @@ func (a Adapter) Definition() adapter.Definition {
 			Limitations: []string{
 				"Managed Python 3.13.9 smoke server; discovery, initialization, explicit exposure and unchanged repeat apply only.",
 				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
+			},
+		}, {
+			Resources:        []spec.ResourceKind{spec.SkillKind},
+			ClientVersion:    "1.0.83",
+			OS:               "darwin",
+			Arch:             "arm64",
+			ExecutionContext: "Project-root skill invocation with an isolated home and local model stub",
+			Limitations: []string{
+				"repository-notes example with matching native name and resource ID; discovery and body loading through the native skill tool only.",
+				"No paid model call, supporting-script execution or model-quality check. Other names, versions and contexts remain unqualified.",
 			},
 		}},
 	}
@@ -175,6 +186,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 	}
 
+	skillFiles, skills, err := compileSkills(setup.Skills)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Files = append(result.Files, skillFiles...)
+	result.Skills = skills
+
 	entries, err := compileMCP(setup.MCP)
 	if err != nil {
 		return adapter.Compilation{}, err
@@ -270,10 +289,11 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and agent
-// profiles named by resource ID. Accepting a path does not grant ownership.
+// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// skill files. Named-resource directories use IDs, independently of native names.
+// Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
-	if name == instructionPath {
+	if name == instructionPath || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
 	}
 

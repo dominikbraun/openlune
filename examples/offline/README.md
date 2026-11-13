@@ -6,6 +6,11 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
+The [skills example](../skills/README.md) demonstrates local skills with supporting
+files and executable intent. This example stays focused on instructions and agents.
+The [skill rendering fixture](../../internal/adapter/testdata/skills/README.md)
+can also be inspected with plan, apply and verify in a temporary copy.
+
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:
 
@@ -27,8 +32,8 @@ been verified**. These commands generate and check files without running a clien
 downloading packages or making model calls. They do not prove that a client will
 discover the files, enforce a sandbox or make the requested tools available.
 
-Plans show the environment tree, agent descriptions, tool access and declared or
-inherited model and effort settings. Use `plan --details` for generated diffs,
+Plans show the environment tree, agent descriptions, tool access and configured
+model and effort settings. Use `plan --details` for inherited settings, generated diffs,
 native tool mappings and full compatibility disclosures. Apply and verify also
 accept `--details`; `--plain` changes styling only.
 Claude renders declared model identifiers and effort levels. The detailed review explains

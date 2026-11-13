@@ -2,10 +2,9 @@
 
 This independent npm project implements the local setup from steps 1 and 2 and
 the visual shell from step 3 of [the website plan](../WEBSITE_PLAN.md), plus the
-validation portion of step 5. The homepage has provisional introductory copy.
-Documentation pages contain
-placeholders only. Product examples, guides, references and publication remain
-later work.
+validation portion of step 5. The homepage uses the project slogan.
+Documentation pages contain placeholders only. Product examples, guides,
+references and publication remain later work.
 
 Website sources stay in `docs/`. The validation workflow lives in
 `.github/workflows/website.yml`. The root plan, brief and architecture were left
@@ -112,30 +111,38 @@ The starter's direct Sharp dependency was removed because this scaffold does not
 process raster images. Astro may still install it as a transitive dependency.
 
 `astro.config.mjs` sets `site: 'https://openlune.io'`, static output and
-`trailingSlash: 'always'`. It intentionally leaves `base` unset. The shared
-Starlight layout provides language and viewport metadata, descriptive titles,
+`trailingSlash: 'always'`. It intentionally leaves `base` unset. The pages provide
+language and viewport metadata, descriptive titles,
 canonical URLs, a sitemap and a skip link. All pages carry `noindex` metadata;
 revisit this before publishing real content. Starlight supplies the documentation
 shell without a separate UI framework.
 
 ## Visual shell
 
-The homepage and 404 route use Starlight's supported `StarlightPage` component.
-They share its search, theme preference and layout with the documentation pages.
-The custom `Header.astro` composes Starlight's built-in title, search, social and
-theme components. `Hero.astro` supplies the custom homepage composition and
-delegates other hero pages to Starlight. Its introductory copy is provisional;
-a manifest example and getting-started content are deliberately deferred until
-the product documentation is ready to be written.
+See [the design notes](DESIGN.md) for the agreed visual direction and the reasons
+behind the layout, navigation and interaction choices. The code owns exact values.
 
-`src/styles/custom.css` shares the system font stack, neutral surfaces,
-periwinkle accents, focus indicators and reduced-motion rules across the site.
-The header uses the master `../assets/wordmark.svg`, and the homepage imports
-the master `../assets/icon.svg`. Astro emits both SVGs unchanged, with hashed
-asset URLs. No separate artwork copies or external fonts are maintained.
+The homepage is a standalone Astro page: a centered wordmark, the slogan
+"AI Development Environments as Code", and buttons linking to the documentation
+and GitHub repository. It has no header or footer. The 404 route and documentation
+use Starlight's supported layout. `Header.astro` composes Starlight's title,
+search and social components without an additional Docs navigation item.
 
-The deliberate sidebar links only to the two existing placeholder pages. Native
-page contents, mobile navigation and Pagefind search remain enabled. Edit links
+`SystemTheme.astro` applies the system light or dark preference before painting
+and follows later system preference changes. The empty `ThemeSelect.astro`
+override removes Starlight's desktop and mobile dropdowns. Previously saved
+manual theme preferences are not read or changed.
+
+`src/styles/custom.css` shares the system font stack, neutral gray palette,
+focus indicators and reduced-motion rules across the site. Both the documentation
+header and homepage import the master `../assets/wordmark.svg`. The artwork keeps
+its original gradient. Astro emits the SVG unchanged with a hashed asset URL;
+the favicon still emits the master icon. No separate artwork copies or external
+fonts are maintained. Product examples and getting-started content remain deferred.
+
+The sidebar uses direct, ungrouped links to the two existing placeholder pages. Mobile
+navigation and Pagefind search remain enabled. The page contents navigation is
+disabled on desktop and mobile. Edit links
 target `main` with paths under `docs/src/content/docs/docs/`; Starlight appends the
 source path relative to this npm project's root. The home and error pages are
 excluded from search. Search currently covers the two placeholder pages.
@@ -171,8 +178,16 @@ the final build. Production search returned both placeholder pages and opened a
 nested result successfully. Metadata, sitemap contents, exact master SVG bytes
 and the full edit-link paths were also checked.
 
-The quietest text colors have contrast ratios of 5.03:1 on the light background
-and 6.00:1 on the dark background. The preview banners also exceed 4.5:1. Browser
+The minimal homepage and neutral documentation shell were checked at 320px and
+1280px widths. Checks covered button destinations, keyboard focus and skip links,
+mobile navigation, absence of theme controls, and production search. Both palettes
+were inspected, using temporary static light-theme fixtures because the test
+browser follows a dark system preference. Those fixtures were removed. The theme
+script was separately exercised with both initial preferences and subsequent
+changes in either direction.
+
+The quietest text colors have contrast ratios of 5.50:1 on the light background
+and 7.85:1 on the dark background. Browser
 QA used the in-app browser on macOS; other browser engines remain untested.
 
 ## Baseline and publication prerequisites

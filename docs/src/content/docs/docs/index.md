@@ -1,8 +1,6 @@
 ---
 title: Documentation
 description: OpenLune documentation is not available yet.
-banner:
-  content: Development preview · Documentation is being prepared.
 ---
 
 ## Still taking shape

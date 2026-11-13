@@ -1,15 +1,138 @@
 ---
-import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import wordmark from '../../../assets/wordmark.svg';
+import SystemTheme from '../components/SystemTheme.astro';
+import '../styles/custom.css';
+
+const canonicalURL = new URL('/', Astro.site);
 ---
 
-<StarlightPage frontmatter={{
-	title: 'Shared setup. Individual choice.',
-	description: 'A shared home for your AI development setup. OpenLune is in development.',
-	template: 'splash',
-	hero: { title: 'Shared setup. Individual choice.' },
-	pagefind: false,
-	editUrl: false,
-	prev: false,
-	next: false,
-	tableOfContents: false,
-}} />
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>OpenLune | AI Development Environments as Code</title>
+		<meta name="description" content="AI Development Environments as Code" />
+		<meta name="robots" content="noindex, follow" />
+		<link rel="canonical" href={canonicalURL} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<SystemTheme />
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to content</a>
+		<main id="main" tabindex="-1">
+			<div class="intro">
+				<h1><img src={wordmark.src} width={wordmark.width} height={wordmark.height} alt="OpenLune" /></h1>
+				<p>AI Development Environments as Code</p>
+				<div class="actions">
+					<a class="primary-link" href="/docs/">Documentation</a>
+					<a class="secondary-link" href="https://github.com/dominikbraun/openlune">GitHub</a>
+				</div>
+			</div>
+		</main>
+	</body>
+</html>
+
+<style>
+	body {
+		margin: 0;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-white);
+		font-family: var(--sl-font);
+		line-height: 1.6;
+	}
+
+	main {
+		display: grid;
+		place-items: center;
+		min-height: 100svh;
+		box-sizing: border-box;
+		padding: 3rem 1.5rem;
+	}
+
+	.intro {
+		width: min(100%, 42rem);
+		text-align: center;
+	}
+
+	h1 {
+		width: min(100%, 32rem);
+		margin: 0 auto;
+		line-height: 0;
+	}
+
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+
+	p {
+		margin: 1.25rem 0 0;
+		color: var(--sl-color-gray-2);
+		font-size: clamp(0.9375rem, 2.5vw, 1.125rem);
+		font-weight: 500;
+		letter-spacing: 0.015em;
+		text-wrap: balance;
+	}
+
+	.actions {
+		display: flex;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 2rem;
+	}
+
+	.actions a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.75rem;
+		box-sizing: border-box;
+		padding: 0.625rem 1.25rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.375rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+		text-decoration: none;
+	}
+
+	.actions .primary-link {
+		border-color: var(--openlune-primary-border);
+		background: var(--openlune-primary-bg);
+		color: var(--openlune-primary-text);
+	}
+
+	.secondary-link {
+		background: transparent;
+		color: var(--sl-color-white);
+	}
+
+	.actions .primary-link:hover {
+		background: color-mix(in srgb, var(--openlune-primary-bg) 97%, var(--openlune-primary-text));
+	}
+
+	.secondary-link:hover {
+		border-color: color-mix(in srgb, var(--sl-color-gray-5) 92%, var(--sl-color-white));
+		background: color-mix(in srgb, var(--sl-color-bg) 97%, var(--sl-color-white));
+	}
+
+	.skip-link {
+		position: absolute;
+		top: 1rem;
+		left: 1rem;
+		padding: 0.5rem 0.75rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-white);
+	}
+
+	.skip-link:not(:focus) {
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+</style>

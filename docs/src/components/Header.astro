@@ -2,21 +2,13 @@
 import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
 import Search from '@astrojs/starlight/components/Search.astro';
 import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
-import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
-
-const { hasSidebar } = Astro.locals.starlightRoute;
-const isDocumentation = Astro.url.pathname.startsWith('/docs/');
 ---
 
-<div class:list={['site-header', { 'with-sidebar': hasSidebar }]}>
+<div class="site-header">
 	<SiteTitle />
 	<div class="header-actions">
-		<nav aria-label="Main" class="primary-nav">
-			<a href="/docs/" aria-current={isDocumentation ? 'location' : undefined}>Docs</a>
-		</nav>
 		<div class="header-search"><Search /></div>
 		<div class="header-social"><SocialIcons /></div>
-		<div class="header-theme"><ThemeSelect /></div>
 	</div>
 </div>
 
@@ -40,30 +32,19 @@ const isDocumentation = Astro.url.pathname.startsWith('/docs/');
 		gap: clamp(0.75rem, 2vw, 1.75rem);
 	}
 
-	.primary-nav a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.75rem;
-		color: var(--sl-color-gray-2);
-		font-size: 0.875rem;
-		font-weight: 500;
-		text-decoration: none;
-		padding-block: 0.5rem;
-	}
-
-	.primary-nav a:hover,
-	.primary-nav a[aria-current] {
-		color: var(--sl-color-white);
-	}
-
 	.header-social {
 		display: flex;
 		align-items: center;
 	}
 
+	@media (min-width: 50rem) {
+		.header-search {
+			width: 12rem;
+		}
+	}
+
 	@media (max-width: 49.999rem) {
-		.header-social,
-		.with-sidebar .header-theme {
+		.header-social {
 			display: none;
 		}
 	}
@@ -72,15 +53,6 @@ const isDocumentation = Astro.url.pathname.startsWith('/docs/');
 		.site-header,
 		.header-actions {
 			gap: 0.625rem;
-		}
-	}
-
-	@media (max-width: 22.5rem) {
-		.header-theme :global(select) {
-			width: 2.75rem;
-			margin-inline: 0;
-			padding-inline: 0;
-			color: transparent;
 		}
 	}
 </style>

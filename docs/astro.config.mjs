@@ -10,7 +10,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'OpenLune',
-			description: 'A shared home for your AI development setup. OpenLune is in development.',
+			description: 'AI Development Environments as Code',
 			logo: {
 				src: '../assets/wordmark.svg',
 				alt: '',
@@ -19,22 +19,18 @@ export default defineConfig({
 			customCss: ['./src/styles/custom.css'],
 			components: {
 				Header: './src/components/Header.astro',
-				Hero: './src/components/Hero.astro',
+				ThemeProvider: './src/components/SystemTheme.astro',
+				ThemeSelect: './src/components/ThemeSelect.astro',
 			},
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/dominikbraun/openlune' }],
 			editLink: {
 				baseUrl: 'https://github.com/dominikbraun/openlune/edit/main/docs/',
 			},
 			sidebar: [
-				{
-					label: 'Documentation',
-					items: [
-						{ label: 'Overview', slug: 'docs' },
-						{ label: 'Page preview', slug: 'docs/scaffold', badge: 'Preview' },
-					],
-				},
+				{ label: 'Overview', slug: 'docs' },
+				{ label: 'Page preview', slug: 'docs/scaffold', badge: 'Preview' },
 			],
-			tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
+			tableOfContents: false,
 			pagination: false,
 			credits: false,
 			disable404Route: true,

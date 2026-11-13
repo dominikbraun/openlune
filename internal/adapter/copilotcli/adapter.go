@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	adapterVersion  = "mcp-4"
+	adapterVersion  = "7"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
+	skillDirectory  = ".github/skills"
 )
 
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -36,10 +37,15 @@ var (
 		Name:         "search",
 		Capabilities: []spec.Capability{"files.find", "files.search"},
 	}
+	editTool = adapter.Tool{
+		Name:         "edit",
+		Capabilities: []spec.Capability{"files.write"},
+	}
 	capabilityTools = map[spec.Capability][]adapter.Tool{
 		"files.read":   {readTool},
 		"files.find":   {searchTool},
 		"files.search": {searchTool},
+		"files.write":  {editTool},
 	}
 )
 
@@ -63,6 +69,16 @@ func (a Adapter) Definition() adapter.Definition {
 			Limitations: []string{
 				"Managed Python 3.13.9 smoke server; discovery, initialization, explicit exposure and unchanged repeat apply only.",
 				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
+			},
+		}, {
+			Resources:        []spec.ResourceKind{spec.SkillKind},
+			ClientVersion:    "1.0.83",
+			OS:               "darwin",
+			Arch:             "arm64",
+			ExecutionContext: "Project-root skill invocation with an isolated home and local model stub",
+			Limitations: []string{
+				"repository-notes example with matching native name and resource ID; discovery and body loading through the native skill tool only.",
+				"No paid model call, supporting-script execution or model-quality check. Other names, versions and contexts remain unqualified.",
 			},
 		}},
 	}
@@ -117,21 +133,29 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
 		}
 
+		for _, name := range agent.NativeTools {
+			if strings.Contains(name, "/") {
+				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q", agentID, name)
+			}
+		}
+
+		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+		}
+
+		if len(agent.NativeTools) != 0 {
+			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Copilot ignores unknown names; aliases may overlap. Availability and effective tools depend on the client, session and invocation; runtime behavior remains unqualified.")
+		}
+
 		profile := agentProfile{
+			Tools:        tools,
 			Name:         agent.Name,
 			Description:  agent.Description,
 			InheritTools: mapping.Inherited,
 			Model:        model,
 			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
-		}
-
-		if !mapping.Inherited {
-			profile.Tools = make([]string, 0, len(mapping.Granted))
-
-			for _, tool := range mapping.Granted {
-				profile.Tools = append(profile.Tools, tool.Name)
-			}
 		}
 
 		content, err := renderAgent(profile)
@@ -151,6 +175,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeName:   agent.Name,
 			Description:  agent.Description,
 			Capabilities: mapping,
+			NativeTools:  slices.Clone(agent.NativeTools),
+			Tools:        slices.Clone(tools),
 			Model:        model,
 			Effort:       effort,
 		}
@@ -159,6 +185,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model/effort are native requests. Invocation options, per-call values and subagents settings can override them; unavailable or unsupported requests can fall back to session settings. Model availability, effective effort and runtime behavior remain unqualified.", agentID))
 		}
 	}
+
+	skillFiles, skills, err := compileSkills(setup.Skills)
+	if err != nil {
+		return adapter.Compilation{}, err
+	}
+
+	result.Files = append(result.Files, skillFiles...)
+	result.Skills = skills
 
 	entries, err := compileMCP(setup.MCP)
 	if err != nil {
@@ -234,7 +268,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		return mapping, nil
 	}
 
-	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, searchTool.Name})
+	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, searchTool.Name, editTool.Name})
 	if err != nil {
 		return mapping, err
 	}
@@ -248,13 +282,18 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		mapping.Disclosures = append(mapping.Disclosures, "Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.")
 	}
 
+	if slices.Contains(requested, "files.write") {
+		mapping.Disclosures = append(mapping.Disclosures, "File changes include creation and modification through the native edit group; individual edit operations cannot be isolated. Editing can reveal existing content. Client approvals and path rules still apply; runtime behavior is unqualified.")
+	}
+
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and agent
-// profiles named by resource ID. Accepting a path does not grant ownership.
+// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// skill files. Named-resource directories use IDs, independently of native names.
+// Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
-	if name == instructionPath {
+	if name == instructionPath || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
 	}
 

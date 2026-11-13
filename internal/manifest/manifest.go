@@ -28,7 +28,7 @@ type Request struct {
 	Path string
 }
 
-// Manifest contains validated declarations and loaded instruction sources,
+// Manifest contains validated declarations and loaded instruction and skill sources,
 // including settings for all declared clients. Path is repository-relative.
 // Resolve returns the selected client's settings and copies data the caller may change.
 type Manifest struct {
@@ -38,6 +38,7 @@ type Manifest struct {
 }
 
 type agentSettings struct {
+	NativeTools  []string          `yaml:"nativeTools"`
 	Capabilities []spec.Capability `yaml:"capabilities"`
 	Model        *string           `yaml:"model"`
 	Effort       *string           `yaml:"effort"`
@@ -158,6 +159,23 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		document.setup.Agents[id] = agent
 	}
 
+	names := make(map[string]string)
+
+	for _, id := range slices.Sorted(maps.Keys(document.setup.Skills)) {
+		skill := document.setup.Skills[id]
+		loaded, err := loadSkill(ctx, directory, skill.Source.Path)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("manifest %q: skills.%s.source (%q): %w", manifestPath, id, skill.Source.Path, err)
+		}
+
+		if previous, exists := names[loaded.Metadata.Name]; exists {
+			return Manifest{}, fmt.Errorf("manifest %q: skills.%s: duplicate native name %q, also used by skills.%s", manifestPath, id, loaded.Metadata.Name, previous)
+		}
+
+		names[loaded.Metadata.Name] = id
+		document.setup.Skills[id] = loaded
+	}
+
 	if err := ctx.Err(); err != nil {
 		return Manifest{}, err
 	}
@@ -175,7 +193,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)
 	}
 
-	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0 && len(m.setup.MCP) == 0) {
+	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0 && len(m.setup.Skills) == 0 && len(m.setup.MCP) == 0) {
 		return spec.Setup{}, fmt.Errorf("resolve manifest: manifest has not been loaded")
 	}
 
@@ -194,9 +212,27 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		agent.Instructions = cloneSource(agent.Instructions)
 		agent.Capabilities = slices.Clone(agent.Capabilities)
+		agent.NativeTools = slices.Clone(settings.NativeTools)
 		agent.Model = cloneString(settings.Model)
 		agent.Effort = cloneString(settings.Effort)
 		setup.Agents[agentID] = agent
+	}
+
+	if len(m.setup.Skills) != 0 {
+		setup.Skills = make(map[string]spec.Skill, len(m.setup.Skills))
+
+		for skillID, skill := range m.setup.Skills {
+			skill.Metadata.License = cloneString(skill.Metadata.License)
+			skill.Metadata.Compatibility = cloneString(skill.Metadata.Compatibility)
+			skill.Metadata.Metadata = maps.Clone(skill.Metadata.Metadata)
+			skill.Source.Files = slices.Clone(skill.Source.Files)
+
+			for index := range skill.Source.Files {
+				skill.Source.Files[index].Content = bytes.Clone(skill.Source.Files[index].Content)
+			}
+
+			setup.Skills[skillID] = skill
+		}
 	}
 
 	if len(m.setup.MCP) != 0 {
@@ -245,6 +281,21 @@ func cloneString(value *string) *string {
 // The result is relative to its root. Loading separately checks containment and
 // symlinks when accessing the path.
 func NormalizePath(value string) (string, error) {
+	cleaned, err := normalizeRelativePath(value)
+	if err != nil {
+		return "", err
+	}
+
+	if cleaned == "." {
+		return "", fmt.Errorf("expected a file path")
+	}
+
+	return cleaned, nil
+}
+
+// normalizeRelativePath also allows the root directory itself for skill sources.
+// File paths still use NormalizePath, which rejects that directory result.
+func normalizeRelativePath(value string) (string, error) {
 	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "\\:\x00") {
 		return "", fmt.Errorf("expected a relative path without absolute, drive, tilde, backslash, or NUL syntax")
 	}
@@ -255,13 +306,7 @@ func NormalizePath(value string) (string, error) {
 		}
 	}
 
-	cleaned := path.Clean(value)
-
-	if cleaned == "." {
-		return "", fmt.Errorf("expected a file path")
-	}
-
-	return cleaned, nil
+	return path.Clean(value), nil
 }
 
 func readRegular(root *os.Root, name string) ([]byte, error) {

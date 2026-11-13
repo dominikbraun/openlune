@@ -6,6 +6,11 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
+The [skills example](../skills/README.md) demonstrates local skills with supporting
+files and executable intent. This example stays focused on instructions and agents.
+The [skill rendering fixture](../../internal/adapter/testdata/skills/README.md)
+can also be inspected with plan, apply and verify in a temporary copy.
+
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:
 
@@ -38,8 +43,9 @@ filename and content search, so its `search` tool requires both `files.find` and
 
 `openlune/client-settings.yaml` demonstrates how the loader handles omitted and
 empty capabilities and client-specific settings. Explicit
-empty capabilities request no tools for Copilot. Claude rejects explicit empty
-capabilities because zero-tool subagents can fail to launch. Both
+empty capabilities without native additions request no tools for Copilot. Claude
+rejects a final empty tool list because zero-tool subagents can fail to launch;
+an empty capability list can be combined with explicit native additions. Both
 clients support their documented model and effort settings; effective runtime
 settings remain unqualified.
 
@@ -59,3 +65,27 @@ inspect outputs, preserve user edits and ownership state, then restore previousl
 owned files or move new unowned outputs. The
 [architecture contract](../../ARCHITECTURE.md#plan-apply-verify-and-ownership--current)
 explains these limits.
+
+
+`openlune/file-changes.yaml` demonstrates the `files.write` family. Run
+`plan --manifest openlune/file-changes.yaml --client copilot-cli --details`,
+then `apply --yes` and `verify`. The same manifest works with `claude-code`.
+It selects read/search tools plus Copilot's `edit` group or Claude's `Edit`,
+`Write` and `NotebookEdit`. Editing can reveal existing content. Claude may
+require prior reads of existing files, so the example explicitly includes
+`files.read`. Native approvals and path rules still apply. This does not grant
+shell execution or qualify actual client runtime behavior.
+
+
+`openlune/native-tools.yaml` demonstrates native-only access. Run
+`plan --manifest openlune/native-tools.yaml --client claude-code --details`,
+then `apply --yes` and `verify`; Copilot works with the same manifest.
+The selected client's `nativeTools` list supplements an explicit capability
+list. An empty capability list selects only the native requests. Omitted or
+empty additions leave the capability selection unchanged. Nonempty additions
+require explicit capabilities rather than inherited defaults.
+Names are preserved, with duplicates removed from the final native list.
+Detailed review distinguishes portable grants, native requests and the final
+allowlist. These are configuration requests, not a guarantee of availability:
+Copilot ignores unknown names and Claude may filter tools by execution context.
+MCP namespaces and all-tool wildcards are not accepted as native additions.

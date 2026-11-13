@@ -11,6 +11,7 @@ type ResourceKind string
 const (
 	InstructionsKind ResourceKind = "instructions"
 	AgentKind        ResourceKind = "agent"
+	SkillKind        ResourceKind = "skill"
 	MCPKind          ResourceKind = "mcp"
 	MCPLaunchKind    ResourceKind = "mcp-launch"
 )
@@ -51,6 +52,9 @@ type Agent struct {
 	// Preserve nil (omitted) versus non-nil empty (explicitly empty). Their
 	// behavior still requires qualification for each client and context.
 	Capabilities []Capability
+	// NativeTools contains only the selected client's additions. Nil and empty
+	// add nothing. Nonempty additions require explicit Capabilities.
+	NativeTools []string
 	// Model and effort come only from the selected client's manifest settings.
 	// Nil values intentionally inherit client/session defaults.
 	Model  *string
@@ -58,10 +62,11 @@ type Agent struct {
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource
-// IDs used for ownership. Skills and agent access to MCP tools are not represented.
+// IDs used for ownership. Agent access to MCP tools is not represented.
 type Setup struct {
 	Instructions *Instructions
 	Agents       map[string]Agent
+	Skills       map[string]Skill
 	MCP          map[string]MCPServer
 }
 

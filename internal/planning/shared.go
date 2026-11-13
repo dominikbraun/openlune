@@ -19,8 +19,8 @@ import (
 )
 
 type desiredOutput struct {
-	resource spec.Resource
-	hash     [32]byte
+	resource     spec.Resource
+	requirements OutputRequirements
 }
 
 func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, error) {
@@ -29,7 +29,10 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 	for _, file := range compilation.Files {
 		outputs[file.Path] = desiredOutput{
 			resource: file.Resource,
-			hash:     sha256.Sum256(file.Content),
+			requirements: OutputRequirements{
+				SHA256:     sha256.Sum256(file.Content),
+				Executable: file.Executable,
+			},
 		}
 	}
 
@@ -45,8 +48,8 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 			Key:    entry.Key,
 		})
 		outputs[identity] = desiredOutput{
-			resource: entry.Resource,
-			hash:     entryHash(value),
+			resource:     entry.Resource,
+			requirements: OutputRequirements{SHA256: entryHash(value)},
 		}
 	}
 
@@ -57,13 +60,13 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // client's private outputs are left alone. Missing declarations retain their
 // applied bytes. The shared MCP launch map compares each client's bindings so
 // retained servers do not prevent changes to unrelated server IDs.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string][32]byte, error) {
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
 		return nil, err
 	}
 
-	agreements := make(map[string][32]byte)
+	agreements := make(map[string]OutputRequirements)
 	compiled := make(map[client.ID]map[string]desiredOutput)
 
 	for _, record := range ownership.Records {
@@ -101,17 +104,17 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 				compiled[other] = outputs
 			}
 
-			expected := record.SHA256
+			expected := record.requirements()
 			if output, active := outputs[identity]; active {
 				if output.resource != record.Claims[other] {
 					return nil, fmt.Errorf("ownership identity conflict for client %s at %s", other, identity)
 				}
 
-				expected = output.hash
+				expected = output.requirements
 			}
 
-			if expected != selected.hash {
-				return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents; align their manifests before applying", identity, req.Client, other)
+			if !expected.equal(selected.requirements) {
+				return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)
 			}
 
 			agreements[identity] = expected

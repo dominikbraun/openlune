@@ -146,6 +146,8 @@ func (p *presenter) environment(result planning.Result) {
 					label = "read files"
 				case "files.find":
 					label = "find files"
+				case "files.write":
+					label = "create and modify files"
 				case "files.search":
 					label = "search content"
 				}
@@ -155,10 +157,17 @@ func (p *presenter) environment(result planning.Result) {
 			tools = strings.Join(requested, ", ")
 			if len(requested) == 0 {
 				tools = "none requested"
+				if len(agent.NativeTools) != 0 {
+					tools = "no portable capabilities"
+				}
 			}
 		}
 
 		children = append(children, p.treeField("Tool access", tools))
+
+		if len(agent.NativeTools) != 0 {
+			children = append(children, p.treeField("Native additions", terminalText(strings.Join(agent.NativeTools, ", "))))
+		}
 		resource := spec.Resource{
 			Kind: spec.AgentKind,
 			ID:   id,
@@ -167,6 +176,23 @@ func (p *presenter) environment(result planning.Result) {
 		nodes = append(nodes, node{
 			title:    p.resourceTitle("Agent", name, result.ResourceActions[resource]),
 			children: children,
+		})
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
+		skill := result.Compilation.Skills[id]
+		resource := spec.Resource{
+			Kind: spec.SkillKind,
+			ID:   id,
+		}
+
+		nodes = append(nodes, node{
+			title: p.resourceTitle("Skill", displayName(skill.Metadata.Name, id), result.ResourceActions[resource]),
+			children: []string{
+				terminalText(skill.Metadata.Description),
+				p.treeField("Invoke", skillInvocationText(skill.InvocationNames)),
+				p.treeField("Behavior", "client defaults for invocation, tools and model"),
+			},
 		})
 	}
 
@@ -384,6 +410,8 @@ func (p *presenter) environmentNotices(result planning.Result) {
 
 		if retained.Resource.Kind == spec.MCPLaunchKind {
 			p.note("Retained MCP launch settings at " + location + "; removed declarations do not remove saved settings.")
+		} else if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill " + retained.Resource.ID + " at " + location + "; removed skill files can remain discoverable or affect execution.")
 		} else {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}

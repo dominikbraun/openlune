@@ -31,7 +31,12 @@ agents:
     name: code-review
     description: Reviews café changes.
     instructions: agents/reviewer.md
-    capabilities: [files.read]
+    capabilities: [files.read, files.write]
+    clients:
+      copilot-cli:
+        nativeTools: [web]
+      claude-code:
+        nativeTools: [WebFetch]
 mcp:
   first:
     name: first-native
@@ -74,10 +79,21 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked"} {
-				if !strings.Contains(stdout.String(), want) {
+			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Tool access: read files, create and modify files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked"} {
+				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
+			}
+
+			nativeLabel := "Native additions: web"
+			otherNative := "WebFetch"
+			if clientID == "claude-code" {
+				nativeLabel = "Native additions: WebFetch"
+				otherNative = "Native additions: web"
+			}
+
+			if !strings.Contains(stdout.String(), nativeLabel) || strings.Contains(stdout.String(), otherNative) {
+				t.Fatal("overview lost selected-client native additions", &stdout)
 			}
 
 			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter", "Model:", "Effort:", "separate from agent access", "Configuration checked offline", "Use --details"} {
@@ -115,7 +131,7 @@ mcp:
 			}
 
 			for _, want := range []string{"MCP server renamed-native (first) · add", "MCP server second · unchanged", "Retained mcp first at .mcp.json"} {
-				if !strings.Contains(stdout.String(), want) {
+				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
 			}
@@ -135,8 +151,15 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "unqualified", "inherited", "separate from server exposure"} {
-				if !strings.Contains(stdout.String(), want) {
+			nativeWrite := "edit"
+			nativeAddition := "web"
+			if clientID == "claude-code" {
+				nativeWrite = "NotebookEdit"
+				nativeAddition = "WebFetch"
+			}
+
+			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "unqualified", "inherited", "separate from server exposure"} {
+				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("details omitted %q: %s", want, &stdout)
 				}
 			}

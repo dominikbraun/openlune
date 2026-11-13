@@ -23,7 +23,12 @@ type declaration struct {
 	Version      string                      `yaml:"version"`
 	Instructions *instructionDeclaration     `yaml:"instructions"`
 	Agents       map[string]agentDeclaration `yaml:"agents"`
+	Skills       map[string]skillDeclaration `yaml:"skills"`
 	MCP          map[string]mcpDeclaration   `yaml:"mcp"`
+}
+
+type skillDeclaration struct {
+	Source string `yaml:"source"`
 }
 
 type mcpDeclaration struct {
@@ -78,6 +83,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		Path: manifestPath,
 		setup: spec.Setup{
 			Agents: make(map[string]spec.Agent, len(declared.Agents)),
+			Skills: make(map[string]spec.Skill, len(declared.Skills)),
 			MCP:    make(map[string]spec.MCPServer, len(declared.MCP)),
 		},
 		clients: make(map[string]map[client.ID]agentSettings, len(declared.Agents)),
@@ -137,6 +143,12 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 
 			if err := validateCapabilities(settings.Capabilities, clientField+".capabilities"); err != nil {
 				return Manifest{}, err
+			}
+
+			for index, name := range settings.NativeTools {
+				if err := spec.ValidateNativeName(name); err != nil {
+					return Manifest{}, fmt.Errorf("%s.nativeTools[%d]: %w", clientField, index, err)
+				}
 			}
 
 			for setting, value := range map[string]*string{"model": settings.Model, "effort": settings.Effort} {
@@ -208,8 +220,27 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		document.setup.MCP[id] = server
 	}
 
-	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.MCP) == 0 {
-		return Manifest{}, fmt.Errorf("at least one instruction, agent or MCP resource is required")
+	for id, declaredSkill := range declared.Skills {
+		field := "skills." + id
+
+		if !validName(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected lowercase hyphen-separated words, starting with a letter, at most 64 characters", field)
+		}
+
+		if err := nonblank(declaredSkill.Source, field+".source"); err != nil {
+			return Manifest{}, err
+		}
+
+		source, err := normalizeRelativePath(declaredSkill.Source)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("%s.source: %w", field, err)
+		}
+
+		document.setup.Skills[id] = spec.Skill{Source: spec.SkillSource{Path: source}}
+	}
+
+	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.Skills) == 0 && len(document.setup.MCP) == 0 {
+		return Manifest{}, fmt.Errorf("at least one instruction, agent, skill or MCP resource is required")
 	}
 
 	return document, nil
@@ -244,7 +275,7 @@ func validName(value string) bool {
 
 func validateCapabilities(capabilities []spec.Capability, field string) error {
 	for index, capability := range capabilities {
-		if capability != "files.read" && capability != "files.find" && capability != "files.search" {
+		if capability != "files.read" && capability != "files.find" && capability != "files.search" && capability != "files.write" {
 			return fmt.Errorf("%s[%d]: unknown or unsupported capability %q", field, index, capability)
 		}
 

@@ -106,8 +106,11 @@ Verification must reuse its existing offline plan, rather than recompute solely
 to render an overview or execute client discovery.
 
 Keep concise notices for retained resources and discovery overlap visible by
-default. Consolidate routine runtime qualification caveats; full disclosures
-remain available with details. If notice classification is necessary, represent
+default. Routine runtime qualification caveats remain available with details;
+the default view has no generic disclaimer or details reminder. Omit inherited
+model and effort fields, but keep inherited and explicit tool selections distinct.
+Use configuration and prerequisite wording that does not imply client discovery
+or successful server execution. If notice classification is necessary, represent
 it as data supplied by its owner rather than matching English message strings.
 Initializer approval must still show the command and literal arguments, declared
 environment overrides, working directory, reuse/retry/rerun requirement and

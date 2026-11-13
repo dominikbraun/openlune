@@ -86,7 +86,7 @@ Validation completed:
   recheck, zero-write reuse and protocol tests continue to pass.
 - Built `/private/tmp/openlune-cli-environment` and ran fresh plain plan,
   detailed plan, apply, verify and unchanged apply in separate temporary copies
-  of `examples/offline` for both clients. All commands returned zero. The default
+  of `examples` for both clients. All commands returned zero. The default
   fresh plan used 15 lines, compared with 56/59 in detailed mode. Captured outputs
   live in `/private/tmp/openlune-environment-check-vnjamjt8` for this review.
 - Inspected actual 32-column PTY output and normal redirected output. Narrow

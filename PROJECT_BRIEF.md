@@ -62,7 +62,9 @@ The manifest declares project instructions, named agents with shared Markdown
 prompts and client-specific settings, skills, and MCP servers with optional
 installation and initialization. Server tool exposure and agent tool access are
 separate. See the [README](README.md#example) for the intended product example and
-[offline example](examples/offline/README.md) for the currently runnable subset.
+[project example](examples/README.md) for a combined instructions, agents
+and managed MCP walkthrough. Its default manifest includes all three; focused
+variants support configuration-only use.
 
 The [manual test project](testdata/manual/README.md) provides a small sandbox for
 trying the built CLI and optionally checking actual client discovery. It uses

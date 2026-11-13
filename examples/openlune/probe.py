@@ -3,8 +3,6 @@
 import json
 import sys
 
-print("runtime-probe")
-
 for line in sys.stdin:
     request = json.loads(line)
     if "id" not in request:

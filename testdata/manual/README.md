@@ -103,7 +103,7 @@ context, observed instruction/agent discovery, effective tools and any limits.
 Do not infer tool restrictions from the model's description alone.
 
 This sandbox focuses on instructions and agents. For MCP declarations and CLI
-installation, see the [MCP example](../../examples/mcp/README.md) and
+installation, see the [project MCP example](../../examples/README.md#mcp-runtime-probe) and
 [3c qualification evidence](../../internal/cli/testdata/qualification/README.md).
 Initialization has a separate [qualification walkthrough](../../internal/initialization/testdata/qualification/README.md).
 The separate [skills example](../../examples/skills/README.md) covers local skill

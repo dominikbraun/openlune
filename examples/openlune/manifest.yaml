@@ -1,5 +1,14 @@
 version: "0.1"
 
+instructions:
+  source: instructions.md
+
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+
 mcp:
   runtime-probe:
     transport: stdio

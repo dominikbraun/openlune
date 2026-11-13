@@ -45,7 +45,7 @@ model stub. It made no paid model call. Claude MCP runtime, instructions and age
 runtime behavior remain unqualified. See the
 [3c evidence](internal/cli/testdata/qualification/README.md),
 [provisioning evidence](internal/provision/testdata/qualification/README.md),
-[offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
+[project example](examples/README.md) and [project brief](PROJECT_BRIEF.md).
 Initialization is supported, with a separate
 [real initializer qualification](internal/initialization/testdata/qualification/README.md).
 Local skill declarations, `SKILL.md` metadata and source-tree loading are

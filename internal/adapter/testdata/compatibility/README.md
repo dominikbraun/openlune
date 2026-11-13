@@ -74,7 +74,7 @@ notebook execution. Editing can reveal content. Claude's existing-file operation
 can require prior reads; OpenLune does not silently add Read.
 Offline tests cover exact native lists, stable ordering, deduplication,
 combined search rejection, selected-client replacement and review/apply/verify.
-The runnable file-change example is under `examples/offline`.
+The runnable file-change example is under `examples`.
 No new client runtime check was performed. These current documentation sources
 do not extend the older fixtures' version attribution or runtime evidence.
 

@@ -191,13 +191,3 @@ func checkClaim(record Record, id client.ID, resource spec.Resource, hash [32]by
 
 	return nil
 }
-
-func ownsWholeFile(ownership Ownership, name string) bool {
-	for _, record := range ownership.Records {
-		if record.Path == name && record.Key == "" {
-			return true
-		}
-	}
-
-	return false
-}

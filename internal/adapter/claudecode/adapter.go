@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
@@ -15,17 +16,14 @@ import (
 )
 
 const (
-	adapterVersion           = "mcp-1"
+	adapterVersion           = "mcp-2"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
 	agentSuffix              = ".md"
 )
 
-var (
-	nativeNamePattern      = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
-	modelIdentifierPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\-]*(?:\[1m\])?$`)
-)
+var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
 var (
@@ -93,6 +91,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	for _, agentID := range ids {
 		agent := setup.Agents[agentID]
 
+		if err := spec.ValidateNativeName(agent.Name); err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q name: %w", agentID, err)
+		}
+
+		if strings.HasPrefix(agent.Name, "-") || strings.ContainsRune(agent.Name, ':') || utf8.RuneCountInString(agent.Name) > 256 {
+			return adapter.Compilation{}, fmt.Errorf("agent %q name: Claude Code requires at most 256 characters, no leading hyphen and no colon", agentID)
+		}
+
 		model, err := modelSetting(agent.Model)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("agent %q model: %w", agentID, err)
@@ -143,7 +149,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				Kind: spec.AgentKind,
 				ID:   agentID,
 			},
-			Path:    agentDirectory + agent.Name + agentSuffix,
+			Path:    agentDirectory + agentID + agentSuffix,
 			Content: content,
 		})
 		result.Agents[agentID] = adapter.AgentCompilation{
@@ -187,10 +193,8 @@ func modelSetting(value *string) (adapter.Setting, error) {
 		return adapter.Setting{Inherited: true}, nil
 	}
 
-	// Offline checks cannot resolve provider deployment names or model IDs.
-	// Check syntax only, keeping aliases and the documented [1m] suffix unchanged.
-	if !modelIdentifierPattern.MatchString(*value) {
-		return adapter.Setting{}, fmt.Errorf("invalid model %q: expected an alias or model identifier using letters, digits, . _ : / @ + - and an optional [1m] suffix", *value)
+	if strings.TrimSpace(*value) == "" || !utf8.ValidString(*value) || strings.ContainsRune(*value, 0) {
+		return adapter.Setting{}, fmt.Errorf("model must contain nonblank UTF-8 text without NUL")
 	}
 
 	return adapter.Setting{Value: *value}, nil
@@ -241,8 +245,8 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and named agent
-// profiles. Accepting a path does not grant ownership.
+// AllowsNativePath accepts only this adapter's instruction file and agent
+// profiles named by resource ID. Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
 	if name == instructionPath {
 		return true
@@ -254,5 +258,5 @@ func (a Adapter) AllowsNativePath(name string) bool {
 
 	base := strings.TrimSuffix(strings.TrimPrefix(name, agentDirectory), agentSuffix)
 
-	return len(base) <= 64 && nativeNamePattern.MatchString(base)
+	return len(base) <= 64 && resourceIDPattern.MatchString(base)
 }

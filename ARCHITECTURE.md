@@ -52,6 +52,37 @@ packages start under `internal/`; a public Go API is not required.
   [provisioning contract](#locked-installation-and-launch--current)
   lists current platform limits and tested combinations.
 
+## Validation and compatibility policy
+
+OpenLune accepts settings it can represent faithfully through supported dependency
+interfaces. It distinguishes invalid input, documented dependency limitations,
+unimplemented behavior and necessary boundaries such as ownership and path
+containment. Each rejection needs one of those concrete reasons. An implementation
+gap describes current support; it does not establish a permanent product limit.
+
+Missing runtime evidence alone normally produces a review disclosure. Documented
+rendering may ship without runtime qualification. Qualification records what was
+actually tested and bounds compatibility claims; it is not an input allowlist.
+Known runtime behavior that contradicts an explicit requirement can justify a
+rejection. Never silently broaden access or substitute an explicit setting.
+
+Dependencies own their syntax and resolution rules. OpenLune validates the data
+and boundaries it owns without guessing narrower dependency rules. Preserve
+literal prompt text and user choices unless a concrete constraint requires
+otherwise. Unrelated configuration may require a discovery disclosure without
+constituting a write collision.
+
+### Restriction review — current
+
+The follow-up between increments 4 and 5 is implemented. Copilot agent model and
+effort settings, empty Copilot tool lists, instruction overlap disclosures,
+literal prompts, process environment names and client-specific native names have
+offline coverage. Offline tests do not establish client runtime qualification.
+
+These actions do not remove documented client limitations or implement deferred
+features. In particular, Claude zero-tool launch behavior, faithful tool exposure,
+and platform-specific provisioning need their own concrete support checks.
+
 ## CLI presentation — current
 
 `internal/cli` owns Lip Gloss v2 styles and Bubble Tea v2/Bubbles progress views.
@@ -85,7 +116,9 @@ terminal and redirected output. `mcp run` bypasses presentation entirely.
 ## Manifest and sources — current
 
 The default is `openlune/manifest.yaml`; `openlune.yaml` is illustrative, never a
-fallback. `--manifest` accepts another repository-relative path. The supplied
+fallback. The CLI uses explicit `--manifest`, then the saved manifest choice,
+then that default. It does not fall back when the selected file is missing or
+invalid. `--manifest` accepts another repository-relative path. The supplied
 working directory is the target root; no Git/ancestor discovery runs. Sources
 resolve relative to, and remain beneath, the manifest directory. Native outputs
 resolve relative to the target root.
@@ -112,18 +145,49 @@ partial manifest.
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
 | `mcp.<id>.command`, `args`, `env` | Required command, optional argument list and literal environment overrides. No shell or environment expansion. |
 | `mcp.<id>.install.tools` | Optional installation with a nonempty ordered list of `{tool, version}` mise requirements. Identifiers must be unique. Mise interprets identifiers and versions. |
+| `mcp.<id>.initialize` | Optional direct `{command, args, env}` initializer, run after installation and before configuration publication. See initialization below. |
 | `mcp.<id>.tools` | Optional explicit server exposure names, without wildcards or duplicates. Omission exposes all advertised tools, including future additions. This grants no agent access. |
 
-IDs/native names match `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`, at most 64 ASCII
-characters. Description/model/effort strings pass a nonblank check and retain their
-values. Model and effort exist only under the selected client's settings; there
+Resource IDs match `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`, at most 64 ASCII characters.
+Native names are separate nonblank UTF-8 strings without NUL. Loading preserves
+them and checks uniqueness within each resource kind. The selected adapter checks
+documented client constraints at compilation:
+
+| Client | Agent names | MCP server names |
+| --- | --- | --- |
+| Copilot CLI | Display names, including spaces and Unicode; no OpenLune character allowlist or length cap. | Printable names, including spaces, Unicode and punctuation. Reject U+0000–U+001F, U+007F and `}`. No OpenLune length cap. |
+| Claude Code | At most 256 Unicode characters, no leading `-` and no `:`. | Nonblank UTF-8 text without NUL, preserved as JSON keys. No OpenLune character allowlist or length cap. |
+
+The [Copilot agent guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli)
+recommends lowercase letters and hyphens for convenience; OpenLune does not enforce
+that recommendation. The [Copilot MCP reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-naming)
+defines server names and delegates tool-name sanitization and collision handling
+to Copilot. Claude documents [agent names](https://code.claude.com/docs/en/sub-agents#frontmatter-reference)
+and [MCP CLI names](https://code.claude.com/docs/en/mcp#import-servers-from-claude-desktop).
+The latter restricts names added through CLI commands to letters, numbers, hyphens
+and underscores. OpenLune writes `.mcp.json` entries directly and does not apply
+command-only validation to that interface.
+These rules have offline coverage; broad native names remain runtime-unqualified.
+
+Agent output filenames use resource IDs, independently of native names. This
+keeps display names out of filesystem paths and allows names longer than a file
+component. Changing a name updates the same file. Changing an ID creates a new
+artifact and retains the old artifact and ownership; it never adopts the old file.
+Older outputs whose filenames used a differing native name also remain retained.
+They can still be discovered by clients. Inspect and relocate obsolete profiles
+and resolve their ownership manually; automatic removal remains unimplemented.
+
+Description/model/effort strings pass a nonblank check and retain their values.
+Model and effort exist only under the selected client's settings; there
 are no shared equivalents or defaults from another client's block. Adapters must
 preserve explicit settings or reject them, never substitute values.
 
 Omitted capabilities inherit client defaults; `[]` requests no optional tools.
 A client list replaces the shared list, while omission preserves it. Preserve
 nil versus explicit empty lists and omitted versus explicit settings throughout
-resolution. Current adapters reject empty lists pending qualification.
+resolution. Copilot renders empty lists as `tools: []`, separately from inherited
+tools. Claude rejects empty lists because zero-tool subagents can fail to launch.
+Copilot zero-tool runtime behavior remains unqualified.
 
 YAML anchors, aliases, merges, scalar tags and conversion of scalars to strings
 follow the library's behavior. Optional null values count as omitted. For example,
@@ -148,34 +212,84 @@ Sources must be regular files containing nonblank UTF-8 text without NUL. Keep
 accepted bytes unchanged, including a byte order mark (BOM). A BOM alone does not
 count as nonblank content.
 
-Agent prompts cannot start with `---` as the first nonblank line after an optional
-BOM. Put that frontmatter in the manifest instead. Project instructions pass
-through unchanged, including text shaped like frontmatter. This agent rule does
-not apply to future `SKILL.md` files. OpenLune does not evaluate includes, commands,
-templates, environment substitutions or URLs in source text.
+Agent prompts and project instructions pass through unchanged, including leading
+Markdown separators and frontmatter-shaped text. An agent source is the prompt
+body; adapters put it after their own closed metadata block. Source text does not
+override manifest settings. OpenLune does not evaluate includes, commands,
+templates, environment substitutions or URLs in source text. This does not define
+metadata semantics for future `SKILL.md` files.
 
 ## Selection, rendering and capability mapping — current
 
 Resolve the client from explicit `--client`, saved repository choice, then an
 interactive prompt. Without a choice/prompt, fail with actionable guidance. Never
-select silently from installed clients. Plan/apply persist successful explicit or
-interactive choices; verify only reads. Persistence/cancellation errors propagate;
-reusing a saved choice does not rewrite it.
+select silently from installed clients. Resolve the manifest from explicit
+`--manifest`, the saved path, then `openlune/manifest.yaml`. The two choices form
+one checkout-wide pair. Overriding only the client preserves a valid saved
+manifest path, and overriding only the manifest preserves the client. This is
+separate from each client's last-applied manifest in ownership metadata.
+
+Plan/apply save explicit or interactive choices together before running the
+command. Selection checks and normalizes the path using the manifest loader's
+path rules without reading the manifest. Saving does not imply the manifest
+loads successfully or approve an apply. Verify resolves the same choices without
+prompting or saving, including when flags override them. Persistence/cancellation
+errors propagate; reusing saved choices does not rewrite them. An explicit
+`--manifest openlune/manifest.yaml` resets the saved path to the default.
 
 Cancellation returns from selection and confirmation prompts without waiting for
 an answer. Prompt readers interrupt file input without closing the caller's file
 and retain buffered answers across prompts. A caller supplying another kind of
 reader must unblock any pending read after cancellation before reusing the input.
 
-`.openlune/selection.json` contains `{"version":1,"client":"copilot-cli"}`.
-Require version 1, a known client, no unknown fields/trailing values. Missing state
-means no choice; malformed state fails unless replaced by an explicit choice.
-That replacement cannot bypass path checks or confer ownership.
+New `.openlune/selection.json` files contain
+`{"version":2,"client":"copilot-cli","manifest":"openlune/manifest.yaml"}`.
+Require a known client and a nonempty UTF-8 manifest path without NUL. The
+selection resolver validates path semantics before use. Unknown fields and
+trailing values fail. Version-1 client-only files remain readable and use the
+default manifest without a migration write. An explicit plan/apply choice saves
+version 2. Missing state means no choice. Malformed state fails unless an
+explicit `--client` replaces it; when the old pair cannot be decoded, use the
+explicit manifest or default path. Replacement still checks state-file paths
+and never confers ownership. Library plan/apply/verify requests keep their
+explicit manifest inputs; saved-default resolution belongs to the CLI.
 
 | Client | Project instructions | Agents | Explicit settings |
 | --- | --- | --- | --- |
-| Copilot CLI | `.github/copilot-instructions.md` | `.github/agents/<name>.agent.md` | Model/effort rejected. |
-| Claude Code | `CLAUDE.md` | `.claude/agents/<name>.md` | Native model identifiers; effort `low`, `medium`, `high`, `xhigh`, `max`. |
+| Copilot CLI | `.github/copilot-instructions.md` | `.github/agents/<id>.agent.md` | Native model requests; effort `low`, `medium`, `high`, `xhigh`, `max`. |
+| Claude Code | `CLAUDE.md` | `.claude/agents/<id>.md` | Native model identifiers; effort `low`, `medium`, `high`, `xhigh`, `max`. |
+
+Both adapters preserve nonblank UTF-8 model requests without NUL as literal
+metadata values. OpenLune does not impose a model identifier character grammar.
+Claude's [subagent model field](https://code.claude.com/docs/en/sub-agents#choose-a-model)
+accepts the same values as `--model`. Its
+[model configuration](https://code.claude.com/docs/en/model-config#add-a-custom-model-option)
+supports custom IDs accepted by the selected API endpoint. Alias resolution,
+context suffixes, provider availability and endpoint validation belong to Claude.
+These sources were reviewed on 2026-11-13; broader model requests have offline
+rendering coverage, not runtime qualification.
+
+Copilot renders client-specific `model` as native `model` and `effort` as native
+`reasoning-effort`. Omitted settings omit their native fields and inherit client
+defaults. Model requests are nonblank UTF-8 without NUL and are preserved verbatim;
+OpenLune does not maintain a model catalog, resolve provider identifiers or check
+account availability. Effort accepts the documented levels above without guessing
+which combinations a model or account supports.
+
+The [CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agents-reference)
+describes native overrides and fallback. Invocation options, per-call values and
+`subagents` settings can override authored requests. Unsupported or unavailable
+requests can fall back to session values. OpenLune does not set `model-policy` or
+promise that rendering pins runtime behavior. Plans show each configured or
+inherited setting and disclose these execution limits.
+
+The reference spells effort `reasoningEffort`, but the
+[frontmatter spelling report](https://github.com/github/copilot-cli/issues/4963)
+records that `reasoning-effort` worked while camelCase did not in CLI 1.0.88.
+OpenLune uses the hyphenated Markdown field, also shown in the
+[feature discussion](https://github.com/github/copilot-cli/issues/2904).
+These sources were reviewed on 2026-11-12. The spelling choice and model/effort
+rendering have offline coverage, not an OpenLune runtime qualification claim.
 
 Adapters use fixed embedded templates with safely encoded typed metadata; source
 instruction text is never evaluated as a template. Rendering is deterministic,
@@ -213,9 +327,13 @@ expected location or passing `verify` does not establish those behaviors.
 ## Plan, apply, verify and ownership — current
 
 Commands accept `--manifest` and `--client`. Noninteractive apply requires `--yes`.
+Plan's suggested apply command includes a shell-quoted custom manifest path to
+make the selected input explicit, although the CLI also remembers it. Paths
+containing nonprinting characters receive textual guidance to reuse the same `--manifest`
+argument, because terminal escaping would change a copyable command.
 Plan works offline and runs no package or initialization code. Computing a plan
-does not change state, though the command may save a local client choice. The
-preview shows configuration changes, mappings, settings, retained resources and
+does not change state, though the command may save local client and manifest
+choices. The preview shows configuration changes, mappings, settings, retained resources and
 limits. Escape terminal controls in previews without changing generated source bytes.
 
 Apply computes a fresh plan, asks for confirmation (or uses `--yes`), then
@@ -273,9 +391,14 @@ location. Old permission metadata is ignored during this upgrade. Invalid or
 locally edited legacy outputs still block apply.
 
 Discovery paths shared with the selected adapter are not other-client overlaps.
-Other clients' managed instructions may coexist and are disclosed during review.
-Unmanaged instruction files at paths exclusive to another adapter still block
-planning. Multiple clients in a checkout do not guarantee discovery isolation or
+Other clients' instructions may coexist and are disclosed during review regardless
+of ownership. Discovery inspects presence without reading instruction contents.
+Final symlinks count as present, even when dangling or pointing outside the
+repository. Parent traversal stays within the repository; paths that cannot be
+inspected produce a disclosure. Unrelated discovery does not authorize a write
+or add writer snapshots. Unmanaged destinations
+and locally changed managed outputs still fail the normal collision checks.
+Multiple clients in a checkout do not guarantee discovery isolation or
 identical effective instructions and tools. No client is executed to check this.
 
 Commit manifest/source/lock inputs rather than generated outputs: a fresh clone
@@ -308,14 +431,35 @@ temporary files; abrupt termination may leave them behind. The writer does not
 sync the filesystem or guarantee that writes survive a power loss.
 
 Run one apply at a time per checkout; there is no process lock. Files are written
-one at a time, with ownership last. Failure or interruption can leave partial
-output and old or missing ownership. Report completed writes where possible.
-There is no durable completion log, automatic retry, rollback or repair.
+one at a time, with ownership last. Before publishing anything, application builds
+an in-memory list of changed shared-lock and configuration files and encodes any
+ownership update. A returned publication error or cancellation before ownership succeeds
+undoes completed writes in reverse order, even when the request is canceled.
+Successful ownership publication ends rollback. A shared-lock-only update needs
+no ownership write and completes when its publication succeeds.
 
-Before retrying, compare outputs with the manifest and previous configuration.
-Preserve user edits, restore previously owned content or move new unowned outputs,
-then plan again. Never delete ownership to bypass conflicts. Legacy
-`transaction.json` blocks apply until resolved manually. Legacy writer lock files are ignored.
+Rollback restores prior file contents only while the entire published file still
+matches, including unrelated values in shared JSON. Restored files preserve current
+permissions, including setuid, setgid and sticky bits. New files are removed only
+while their published contents and permissions match. Detected edits or unsafe
+paths prevent that file's cleanup. Cleanup continues for the remaining files.
+Errors retain the original cause, report restored or removed files as a count,
+and identify paths needing manual
+repair. The apply result still counts completed configuration writes, including
+those later undone. Shared-lock writes do not contribute to that count.
+
+Rollback leaves created directories, installed packages, initializer effects and
+preparation records. Selection is outside configuration publication too. Each
+file is atomic, but the group is not. There is no durable completion log,
+automatic retry or crash recovery. Abrupt termination and failed cleanup can leave
+partial output with old or missing ownership.
+
+After successful cleanup, address the original failure and plan again. When
+cleanup fails or the process terminates abruptly, compare remaining outputs with
+the manifest and previous configuration before retrying. Preserve user edits,
+restore previously owned content or move new unowned outputs, then plan again.
+Never delete ownership to bypass conflicts. Legacy `transaction.json` blocks apply
+until resolved manually. Legacy writer lock files are ignored.
 
 Path checks do not protect against hard links, mounts or hostile directory
 replacement during an operation. Loading does not capture all inputs at one
@@ -334,7 +478,8 @@ are not cached between plans or commands.
 
 Each client receives one entry under `mcpServers` in the repository's `.mcp.json`.
 Copilot renders `type: local` and either the exact requested tools or `tools: ["*"]`
-for inherited exposure. Explicit empty exposure remains unqualified and fails.
+for inherited exposure. An explicit empty list renders `tools: []` to request no
+server tools. Empty exposure remains runtime-unqualified and is disclosed in review.
 Claude renders `type: stdio`. It rejects any explicit `tools` list because its MCP
 format has no supported per-server exposure allowlist. It never silently broadens
 an explicit request. Agent MCP references remain unimplemented.
@@ -347,8 +492,13 @@ launcher/root paths containing `${` fail rather than undergo client interpolatio
 Server arguments and environment values live in local saved state, so native
 client interpolation cannot change their literal meaning.
 
-Without `install`, planning resolves the external command from the contributor's
-PATH or declared absolute path. Relative executable paths fail. Missing or
+Without `install`, planning resolves the external command from the apply process
+environment overlaid with the server's literal `env`, using its effective PATH
+or a declared absolute path. Relative executable paths fail. Empty or relative
+components in a nonempty PATH use the canonical repository working directory.
+An unset or completely empty PATH searches no directories. Absolute commands
+bypass PATH. Server and initializer lookup share `internal/externalcommand`;
+initializer lookup additionally overlays `initialize.env`. Missing or
 nonexecutable prerequisites fail with server context. Apply saves that absolute
 path, arguments and environment overrides. Launch checks that executable again,
 inherits the client's environment and applies literal overrides. OpenLune does
@@ -389,18 +539,24 @@ Apply proceeds as follows:
 4. Install locked environments with a ten-minute deadline each. Identical locks
    share one environment. Valid existing environments require no mise acquisition,
    installation or writes. Invalid saved metadata or launch paths need manual inspection.
-5. Recompute after installation. Only installation readiness may have changed.
-   Input, output, lock, ownership or observed-document changes stop publication.
+5. Recompute after installation. Only readiness and newly available initializer
+   inputs may have changed. Prepare pending managed initializer commands and
+   review their concrete inputs. Run required initialization with explicit
+   retry/rerun decisions, then recheck all reviewed inputs and successful attempts.
 6. Publish a changed shared lock, local launch state and native configuration,
    then ownership. Each file is atomic; these writes are not one transaction.
 
 A failed install can leave partial package files and completed installations.
-Failure during publication can also leave a new shared lock or partial
-configuration. These effects are kept and reported, with manual repair guidance.
-There is no rollback, implicit adoption or automatic repair.
+Initialization failure also keeps command lookup metadata and initializer effects,
+but prevents new configuration publication.
+Returned publication failures attempt to restore the prior shared lock and
+configuration using the bounded rollback described above. Failed cleanup or abrupt
+termination can leave partial publication and require manual repair. There is no
+implicit adoption or crash recovery. Installation and initializer effects remain.
 
 `.openlune/mcp.json` version 1 binds the canonical repository root and resource
-IDs to either managed launch-record paths or external launch settings. Bindings,
+IDs to either managed launch-record paths or external launch settings. Each
+binding also saves its optional initialization declaration for agreement checks. Bindings,
 locks and native entries for removed servers are retained. Updating a resource
 updates its binding, including retained native names that refer to that ID.
 Changing repository location requires inspecting the saved state and reapplying;
@@ -410,9 +566,12 @@ The launch map is shared by participating clients and merges their server IDs.
 It is owned as one whole file with a singleton `mcp-launch` claim for each user.
 Different IDs can coexist. Clients using the same ID must agree on the saved
 binding, even when their native server names differ. Managed recipe inputs must
-also agree before preparation. Shared launch-map checks use
+also agree before preparation. Initialization declarations must agree across
+shared users before shared state changes. Shared launch-map checks use
 the prospective merged map, so one client's new bindings can be added while the
-other clients' bindings stay intact. Unresolved bindings exist only in in-memory
+other clients' bindings stay intact, including clients with no active MCP
+declarations. Each retained binding stays protected without freezing unrelated
+server IDs. Unresolved bindings exist only in in-memory
 previews; saved launch state and `mcp run` reject them. Locks remain independent
 per manifest. When clients share a lock path, agreement checks use the concrete
 locks proposed by the current apply.
@@ -444,7 +603,8 @@ and termination signals cancel the launched command.
 
 Verify reads managed state and reports unresolved recipes or absent declared
 installations. Existing declared installations undergo the saved metadata and
-launch-path checks. Installed file contents are not audited.
+launch-path checks. Initialization requirements and pending command lookups are
+reported offline. Installed file contents are not audited.
 It also checks retained ownership records for native entries and saved launch
 metadata. It does not execute clients, repair installations or qualify discovery.
 Unused retained installations have no garbage collection or separate audit command.
@@ -454,27 +614,25 @@ records actual Copilot MCP discovery, managed launch, explicit tool exposure and
 unchanged repeat apply on macOS arm64. Claude MCP rendering is documentation-backed
 and offline-tested only. Client trust, approvals, other configuration and invocation
 overrides can change effective availability. HTTP, credentials and agent MCP
-access remain unimplemented. Initialization is not yet connected to apply.
+access remain unimplemented. Initialization has separate execution evidence below.
 
-## Initialization — execution current, apply planned
+## Initialization — current
 
 Installation and initialization are separate declarations. `internal/initialization`
 implements data validation, attempt encoding, input matching and execution.
-Matching and encoding read and write no files. `Execute` runs a supplied reviewed
-command and persists its attempt. Manifest, CLI and apply integration remain 4c.
-The loader still rejects `initialize`, including empty and null declarations.
-The CLI does not yet accept retry/rerun flags.
+Matching and encoding read and write no files. `internal/mcp` prepares initialization
+previews, and apply executes approved work before publishing configuration. Plan
+and verify read local state without executing commands or acquiring mise.
 
 The product brief defines [subtasks 4a–4c](PROJECT_BRIEF.md#increment-4-milestones)
-and the increment's completion gate. The schema and command lookup rules below
-are settled contracts for apply integration. The internal executor is implemented;
-the CLI does not yet run initialization.
+and the increment's completion gate. The implemented schema, command lookup and
+execution contracts follow.
 
 ### 4a. Initialization contract and attempts — current
 
 #### Declaration and execution context
 
-The agreed manifest shape adds one optional command per MCP server:
+The manifest accepts one optional initialization command per MCP server:
 
 ```yaml
 mcp:
@@ -492,9 +650,9 @@ mcp:
 `initialize.command` is required and nonblank. `args` is an optional ordered list;
 `env` is an optional map of literal overrides. Empty strings in arguments and
 environment values are preserved. Omitted and explicitly empty lists/maps have
-the same behavior here. Omitted or null `initialize` will mean no initializer;
-`initialize: {}` will fail for a missing command when loading is enabled in 4c.
-Unknown fields will fail under the existing strict loader. There is no implicit
+the same behavior here. Omitted or null `initialize` means no initializer;
+`initialize: {}` fails for a missing command. Unknown fields fail under the strict
+loader. There is no implicit
 shell, interpolation, inherited server argument list, configurable working
 directory, sequence of commands or output-directory success heuristic. A user
 can explicitly invoke an installed shell with arguments when needed.
@@ -512,16 +670,18 @@ initializer's command independently from the server's launch command:
   `HOME`, `PATH` and `MISE_*` rules. Do not inherit the apply process environment.
 - Without `install`, accept an executable name or absolute path, as for external
   MCP launch. Start with the apply process environment, overlay the server's `env`,
-  then `initialize.env`. Look up the command in this effective PATH, rejecting
-  empty or relative PATH entries used for lookup. Save the selected absolute
-  path for review and check that it is a regular owner-executable file before
+  then `initialize.env`. Look up the command in this effective PATH. Resolve empty
+  or relative components in a nonempty PATH against the repository working
+  directory. An unset or completely empty PATH searches no directories. Save the
+  selected absolute path for review and check that it is a regular owner-executable file before
   execution. Absolute commands do not require PATH lookup. Dependencies and
   interpreters of external commands remain user managed.
 
-Command lookup and environment assembly belong to 4c. The 4a types validate
-literal data. The 4b executor consumes the selected absolute executable and
-complete effective environment supplied in `Inputs`. It does not query mise,
-search PATH, install tools or inherit additional process environment values.
+Planning assembles external inputs directly and reads saved managed command
+lookups. Apply prepares missing managed lookups after installation and reviews
+their concrete results before execution. The executor consumes the selected
+absolute executable and complete effective environment supplied in `Inputs`.
+It does not query mise, search PATH, install tools or inherit additional values.
 
 #### Identity and matching
 
@@ -530,24 +690,36 @@ One saved `initialization.Attempt` belongs to each stable MCP resource ID at
 native server name or manifest path. IDs use the existing manifest ID syntax.
 Renaming an ID creates a different identity. Removed declarations retain attempts.
 
+`initialization.Inputs` holds the full reviewed execution context. It includes
+server ID, canonical repository root, complete initialization declaration,
+selected absolute executable, complete effective environment, declared server
+environment overrides and managed installation identity. Approval and publication
+rechecks compare the complete inputs, so effective environment changes during an
+apply stop the workflow even when they do not change persisted reuse identity.
+
 `initialization.Inputs.Digest` computes lowercase SHA-256 over compact Go JSON
-encoding of `{version: 1, inputs: ...}`. Inputs contain the server ID, canonical
-repository root, complete initialization declaration, selected absolute executable,
-complete effective environment map and installation identity. JSON field names
-and order follow the `Inputs` and `Declaration` structs; map keys are sorted by
-the JSON encoder.
-Empty argument/environment collections normalize through `omitempty`.
-Argument order and empty argument values remain significant. An absent environment
-variable differs from a variable set to an empty string.
+encoding of `{version: 2, inputs: ...}`. For external commands, omit the effective
+`environment` map from this encoding. Preserve the separate `serverEnvironment`
+overrides and initialization declaration, including overrides shadowed by
+`initialize.env`. For managed commands, include the complete checked environment.
+JSON field names and order follow the `Inputs` and `Declaration` structs; map keys
+are sorted by the JSON encoder. Empty argument/environment collections normalize
+through `omitempty`. Argument order and empty argument values remain significant.
+An omitted declared variable differs from a declared variable set to an empty string.
 
 For managed tools, installation identity is `provision.Lock.Identity()`, the same
 SHA-256 of the encoded portable lock used for installation storage. It includes
 the existing recipe, platform, pinned mise version and opaque native locks.
-An empty installation identity means an external command. Effective environment
-includes all inherited external values or all checked managed values, after
-overrides. Any change requires rerun after success, including inherited values
-that may be unrelated to the command. This is deliberately conservative; OpenLune
-does not infer which variables a command reads.
+An empty installation identity means an external command.
+
+External reuse tracks declared server environment overrides, initializer configuration and the
+selected executable rather than incidental inherited values. Changing only an
+inherited value does not require rerun unless it selects a different executable.
+Execution still receives all inherited values with literal overrides applied.
+There is no variable allowlist, denylist or filtering. When inherited changes
+matter to initializer effects, the contributor must request explicit rerun.
+This includes changes to HOME, credentials or runtime settings; OpenLune does not
+infer which values a command reads or promise reproducibility of inherited state.
 
 Client selection, native names, tool exposure and manifest paths do not affect
 matching. Neither repository contents nor executable contents are hashed.
@@ -559,11 +731,11 @@ package origin or an audit of initializer effects.
 
 #### Attempt format and transitions
 
-The version-1 JSON representation of `Attempt` contains exactly these fields:
+New attempts use the version-2 JSON representation with exactly these fields:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "serverID": "repository-index",
   "inputDigest": "<64 lowercase hexadecimal SHA-256 characters>",
   "status": "started"
@@ -572,8 +744,20 @@ The version-1 JSON representation of `Attempt` contains exactly these fields:
 
 Validate the version, server ID, digest and status. Reject unknown fields,
 trailing JSON values and malformed or incompatible records. A record for another
-server fails rather than becoming fresh work. There is no migration or automatic
-repair. The only statuses are `started`, `failed` and `succeeded`.
+server fails rather than becoming fresh work. The only statuses are `started`,
+`failed` and `succeeded`. Version 2 uses the version-2 reuse digest above.
+
+Read version-1 records using the original digest encoding: version 1, the complete
+effective environment and no `serverEnvironment` field. A successful exact match
+can be reused. During approved apply, replace that record atomically with a
+version-2 success without executing the initializer. Plan and verify never upgrade
+records. Subsequent unchanged applies perform no attempt writes.
+
+If current complete inputs do not match a legacy success, the old digest alone
+cannot prove whether only inherited values changed. Require explicit rerun and
+explain that limit in review. Legacy failed or started records still require
+explicit retry regardless of their digest. Malformed or unknown-version records
+require inspection; do not remove them or turn them into fresh work automatically.
 
 Before starting a process, atomically publish `started` through contained local
 storage. If that write fails, execute nothing. After a successful exit, atomically
@@ -604,8 +788,8 @@ that initialization succeeded.
 
 #### Explicit retry and rerun interface
 
-In 4c, `apply` will accept repeatable `--retry-initialize <server-id>` and
-`--rerun-initialize <server-id>` options. They use resource IDs and only authorize
+`apply` accepts repeatable `--retry-init <server-id>` and
+`--rerun-init <server-id>` options. They use resource IDs and only authorize
 the current reviewed inputs for those servers. `--yes` approves normal review;
 it supplies neither decision. Interactive confirmation does not supply them either.
 
@@ -619,7 +803,9 @@ Planning shows requirements without executing. Verify and `mcp run` never initia
 
 `Assess` and `Requirement.Authorize` implement this decision table independently
 of CLI parsing. The executor uses it before writing an attempt or running a
-command. Review rendering and CLI flags remain unimplemented until 4c.
+command. Apply checks decisions before execution; pending managed inputs are
+checked again after their command is prepared. Unknown server IDs and irrelevant
+decisions fail without executing initializers.
 
 ### 4b. Execution and failure handling — current
 
@@ -664,32 +850,84 @@ Offline tests execute a fixture binary in temporary repositories. They cover
 literal values, arguments, complete and empty environments, EOF input, output
 streams, saved `started` before effects, success, reuse, explicit retry/rerun,
 nonzero exit, start errors, cancellation, unsafe state and publication failures.
-These tests do not qualify a real package initializer or managed command lookup;
-those checks remain 4c.
+Managed lookup and apply have separate offline workflow tests. Real initializer
+qualification is described below.
 
-### 4c. Apply integration and qualification — planned
+### 4c. Apply integration and qualification — current
 
-- Resolve the initializer command and assemble its complete environment using
-  the lookup rules above. Keep managed lookup and path checks in mise/provisioning.
-- Add manifest loading, review and apply support together. Plan and verify remain
-  offline and execute no initialization code. `mcp run` continues to launch saved
-  state without initializing.
-- Review the initialization command and its effects before execution. Run required
-  initialization after installation and before publishing new locks, launch state
-  or native configuration. Failure or cancellation stops that publication.
-- Reuse unchanged successful attempts across clients. A second client's apply
-  must not repeat an initializer for the same server and initialization identity.
-  Shared users must agree on initialization inputs before shared state changes.
-- Require the explicit rerun decision agreed in 4a for changed inputs, and an
-  explicit retry for failed or interrupted attempts. Ordinary apply confirmation
-  must not silently substitute for either decision.
-- Recheck reviewed inputs before configuration publication. Extend focused
-  workflow tests for fresh execution, unchanged reuse, changed inputs, failure,
-  cancellation and second-client reuse. Keep existing ownership protections.
-- Record a real initializer run and repeat-apply evidence in qualification
-  documentation. Include a failure/retry check proving that failed initialization
-  prevents configuration publication. This qualifies the initializer context,
-  not AI-client discovery or model behavior.
+The loader copies initialization settings into client-independent specs. The
+MCP preview includes the declaration, selected command and environment, latest
+attempt snapshot, reuse requirement and any explicit retry/rerun decision.
+Managed previews stay pending until installation and command discovery provide
+concrete inputs. Planning never executes mise or an initializer.
+
+`mise.Client.Which` queries `mise which <command>` in the existing installed
+configuration. It checks the configuration and unchanged locks before and after
+the query. Only explicit apply can call it. It may acquire managed mise but never
+installs tools or runs the selected command. `provision.Service.PrepareCommand`
+checks the returned executable against all saved installation roots before
+publishing a version-1 lookup record at
+`installations/<lock-id>/commands/<sha256-command-name>.json`. New lookup files
+use 0600 and contain `version`, `name` and the absolute `executable`. A query for
+the original server command reuses its checked launch record without another
+mise query or lookup file. Initializer changes do not change the installation
+recipe or portable lock.
+
+`provision.LoadCommand` reads and validates those records offline, including the
+executable and installation roots. It layers initializer environment values over
+the locked server environment using mise's existing environment rules. A missing
+lookup is pending preparation. An invalid record or missing saved executable
+fails and requires inspection; apply does not silently replace it. Lookup records
+are local preparation metadata and may remain after failed apply.
+
+Apply installs first and rechecks reviewed inputs. If an initializer was pending,
+it prepares the command, recomputes the plan and requests a concrete review.
+Changes outside installation readiness and newly discovered initializer inputs
+stop the workflow. `--yes` approves this additional review but never supplies a
+retry/rerun decision. Refusing concrete review leaves installations and lookup
+metadata, with no initializer execution or configuration publication.
+
+Before executing, apply recomputes the plan and checks the reviewed attempt
+snapshot. Initializers run once per server ID in sorted order, even when several
+servers share an installation. Successful attempts survive a later server's
+failure and are reused on the next approved apply. After all initializers finish,
+apply recomputes the plan again. Only the exact successful attempt updates are
+allowed. Changes to declarations, effective environment, executable selection,
+locks, ownership or native outputs stop publication. Successful effects remain.
+
+No new shared lock, MCP launch binding or native configuration is published until
+all required initialization succeeds. The internal installation launch records,
+command lookup metadata and initialization attempts are preparation state and may
+already have been saved. Failure does not remove previously published client
+configuration or undo initializer/package effects. Configuration publication
+uses per-file atomic writes and bounded rollback, with the limits described above.
+
+The saved launch binding includes the optional initialization declaration for
+shared-client agreement. Clients using the same server ID must agree on those
+inputs, including presence versus omission. Retained claims remain protected.
+The selected client and native server name do not enter attempt matching; two
+clients using different native names can reuse the same successful attempt.
+
+Plan and apply show the exact declaration, effective command, repository root,
+input digest, environment context, requirements and explicit decisions. Managed
+environment values are shown; inherited external values are identified as
+inherited without being dumped in the preview. Review explains that external
+reuse excludes inherited values, that full values remain checked during apply,
+and when explicit rerun is needed. Legacy records receive a compatibility
+disclosure. The review names possible repository/external effects and reuse limits. Child output
+is rendered on stderr as initializer log lines with terminal controls escaped.
+Verify reports fresh, changed, failed/interrupted or pending initialization. It
+writes nothing and executes no commands. `mcp run` continues to launch saved
+server state without initializing or checking attempt outcomes.
+
+Offline workflow tests cover fresh execution, unchanged and second-client reuse,
+explicit rerun/retry, managed discovery, declined review, failure, cancellation,
+shared-input disagreements, multiple servers and changes during initialization.
+The [4c qualification record](internal/initialization/testdata/qualification/README.md)
+records a real external Git initializer on macOS arm64, unchanged zero-write
+apply, second-client reuse and failure followed by explicit retry. It tests
+initialization, not AI-client discovery or MCP protocol behavior. A real managed
+package initializer remains unqualified.
 
 ### Managed mise boundary — current
 
@@ -699,9 +937,10 @@ and makes no network requests.
 
 `Lookup` verifies the stored binary without writing or downloading. Missing files
 return an error matching `os.ErrNotExist`. `Ensure` verifies an existing binary
-or downloads it if missing. Neither method runs mise or installs tools. Only explicit apply resolution or
-installation can call the downloader. The CLI uses repository-local private
-storage as described above.
+or downloads it if missing. Neither method runs mise or installs tools. Only
+explicit apply resolution, installation or missing initializer-command preparation
+can call the downloader. The CLI uses repository-local private storage as
+described above.
 
 Only mise 2026.11.6 on macOS arm64 is pinned. Other download platforms fail.
 The [qualification record](internal/mise/testdata/qualification/README.md) and code
@@ -749,12 +988,12 @@ does not mean every combination has been tested. Real tests cover Node 24.22.3,
 Python 3.13.9 and npm CodeGraph 1.6.0 together, plus native jq 1.8.1 without a runtime.
 
 The MCP workflow connects these services to manifest declarations, review and
-native client launch. Initialization is not yet connected to that workflow.
+native client launch and initialization.
 
 Creating `provision.Service` requires an absolute private storage directory and
 a concrete `*mise.Client`. Create that client with
 `mise.NewClient(downloader.Ensure)`. The acquisition function supplies the verified
-executable only for explicit resolution or installation. Construction reads and
+executable only for explicit resolution, installation or initializer-command preparation. Construction reads and
 writes no files and makes no network requests.
 
 Provisioning calls the concrete client directly. The package boundary separates
@@ -813,7 +1052,11 @@ project settings are excluded. Legacy tool-version filenames are disabled.
 Callers set context deadlines. Commands receive argument lists directly; OpenLune
 does not evaluate shell output. Runtime-specific variables are kept as data.
 Callers may supply launch environment values except for the managed `HOME`, `PATH`
-and `MISE_*` variables.
+and `MISE_*` variables. Caller and discovered environment names follow direct
+process entry rules: nonempty UTF-8 without `=` or NUL. Values are UTF-8 without
+NUL. Names may contain dots, hyphens, Unicode or a leading digit; they need not be
+shell-variable identifiers. Controlled values reported by mise must still agree
+with the private environment.
 
 After installation, OpenLune asks mise how to launch the command:
 
@@ -919,7 +1162,7 @@ Ordinary tests need no network, installed clients or paid model calls. Focused
 tests cover invalid manifests and sources, client selection failures, rendering
 and tool mappings, and create → verify → no-change workflows. They also cover
 ownership conflicts, changes after confirmation, retained resources, permission
-changes, partial writes and manual repair, and mise download or integrity failures.
+changes, publication rollback and failed cleanup, and mise download or integrity failures.
 
 Real mise download checks are opt-in. Before claiming runtime qualification,
 record an actual client run with its version and execution context. Offline

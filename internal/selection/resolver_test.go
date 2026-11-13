@@ -7,59 +7,177 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/selection"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-func TestExplicitSelectionBypassesSavedState(t *testing.T) {
-	store := &recordingStore{loadError: errors.New("corrupt state")}
-	resolver := selection.Resolver{
-		Store: store,
-		Prompt: func(context.Context, []client.ID) (client.ID, error) {
-			t.Fatal("prompted despite explicit choice")
-
-			return "", nil
+func TestSelectionPrecedenceAndPersistence(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		saved            state.Selection
+		explicitClient   client.ID
+		explicitManifest string
+		readOnly         bool
+		want             state.Selection
+		wantSave         bool
+	}{
+		{
+			name:           "fresh explicit client",
+			explicitClient: client.CopilotCLI,
+			want: state.Selection{
+				Client:       client.CopilotCLI,
+				ManifestPath: manifest.DefaultPath,
+			},
+			wantSave: true,
 		},
-	}
-	id, err := resolver.Resolve(context.Background(), selection.Request{
-		RepositoryRoot: t.TempDir(),
-		ExplicitClient: client.ClaudeCode,
-	})
-	if err != nil || id != client.ClaudeCode || store.loads != 0 || !reflect.DeepEqual(store.saves, []client.ID{client.ClaudeCode}) {
-		t.Fatalf("explicit precedence: %q, %v, %#v", id, err, store)
+		{
+			name: "reuse both saved choices",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "config/team.yaml",
+			},
+			want: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "config/team.yaml",
+			},
+		},
+		{
+			name: "client override preserves manifest",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "config/team.yaml",
+			},
+			explicitClient: client.CopilotCLI,
+			want: state.Selection{
+				Client:       client.CopilotCLI,
+				ManifestPath: "config/team.yaml",
+			},
+			wantSave: true,
+		},
+		{
+			name: "manifest override preserves client and normalizes path",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "old.yaml",
+			},
+			explicitManifest: "./team's config//manifest.yaml",
+			want: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "team's config/manifest.yaml",
+			},
+			wantSave: true,
+		},
+		{
+			name: "explicit default resets custom path",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "old.yaml",
+			},
+			explicitManifest: manifest.DefaultPath,
+			want: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: manifest.DefaultPath,
+			},
+			wantSave: true,
+		},
+		{
+			name:  "legacy selection uses default without upgrade",
+			saved: state.Selection{Client: client.CopilotCLI},
+			want: state.Selection{
+				Client:       client.CopilotCLI,
+				ManifestPath: manifest.DefaultPath,
+			},
+		},
+		{
+			name: "verify overrides do not persist",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "old.yaml",
+			},
+			explicitClient:   client.CopilotCLI,
+			explicitManifest: "other.yaml",
+			readOnly:         true,
+			want: state.Selection{
+				Client:       client.CopilotCLI,
+				ManifestPath: "other.yaml",
+			},
+		},
+		{
+			name: "verify reuses custom path",
+			saved: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "config/team.yaml",
+			},
+			readOnly: true,
+			want: state.Selection{
+				Client:       client.ClaudeCode,
+				ManifestPath: "config/team.yaml",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &recordingStore{saved: test.saved}
+			resolver := selection.Resolver{Store: store}
+			chosen, err := resolver.Resolve(context.Background(), selection.Request{
+				RepositoryRoot:   t.TempDir(),
+				ExplicitClient:   test.explicitClient,
+				ExplicitManifest: test.explicitManifest,
+				ReadOnly:         test.readOnly,
+			})
+			if err != nil || chosen != test.want {
+				t.Fatalf("selection: %#v, %v; want %#v", chosen, err, test.want)
+			}
+
+			if test.wantSave {
+				if !reflect.DeepEqual(store.saves, []state.Selection{test.want}) {
+					t.Fatalf("saved choices: %#v", store.saves)
+				}
+			} else if len(store.saves) != 0 {
+				t.Fatal("read-only or reused selection was saved", store.saves)
+			}
+		})
 	}
 }
 
-func TestSavedChoiceAndInteractiveSelection(t *testing.T) {
-	for _, saved := range []client.ID{"", client.CopilotCLI} {
-		t.Run(string(saved), func(t *testing.T) {
-			store := &recordingStore{saved: saved}
-			prompted := false
-			resolver := selection.Resolver{
-				Store: store,
-				Prompt: func(ctx context.Context, choices []client.ID) (client.ID, error) {
-					prompted = true
-
-					if !reflect.DeepEqual(choices, []client.ID{client.CopilotCLI, client.ClaudeCode}) {
-						t.Fatalf("choices = %v", choices)
-					}
-
-					return client.ClaudeCode, nil
-				},
-			}
-			id, err := resolver.Resolve(context.Background(), selection.Request{RepositoryRoot: t.TempDir()})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if saved != "" {
-				if id != saved || prompted || len(store.saves) != 0 {
-					t.Fatal("saved choice was not reused without prompting/writing")
-				}
-			} else if id != client.ClaudeCode || !prompted || !reflect.DeepEqual(store.saves, []client.ID{client.ClaudeCode}) {
-				t.Fatal("interactive choice was not persisted")
-			}
+func TestExplicitSelectionRepairsMalformedState(t *testing.T) {
+	for _, explicitManifest := range []string{"", "custom.yaml"} {
+		store := &recordingStore{loadError: errors.New("corrupt state")}
+		resolver := selection.Resolver{Store: store}
+		chosen, err := resolver.Resolve(context.Background(), selection.Request{
+			RepositoryRoot:   t.TempDir(),
+			ExplicitClient:   client.ClaudeCode,
+			ExplicitManifest: explicitManifest,
 		})
+		wantManifest := explicitManifest
+		if wantManifest == "" {
+			wantManifest = manifest.DefaultPath
+		}
+
+		if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != wantManifest || !reflect.DeepEqual(store.saves, []state.Selection{chosen}) {
+			t.Fatalf("explicit repair: %#v, %v, %#v", chosen, err, store)
+		}
+	}
+}
+
+func TestInteractiveSelectionRemembersManifest(t *testing.T) {
+	store := &recordingStore{}
+	resolver := selection.Resolver{
+		Store: store,
+		Prompt: func(ctx context.Context, choices []client.ID) (client.ID, error) {
+			if !reflect.DeepEqual(choices, []client.ID{client.CopilotCLI, client.ClaudeCode}) {
+				t.Fatalf("choices = %v", choices)
+			}
+
+			return client.ClaudeCode, nil
+		},
+	}
+	chosen, err := resolver.Resolve(context.Background(), selection.Request{
+		RepositoryRoot:   t.TempDir(),
+		ExplicitManifest: "custom.yaml",
+	})
+	if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != "custom.yaml" || !reflect.DeepEqual(store.saves, []state.Selection{chosen}) {
+		t.Fatalf("interactive selection: %#v, %v, %#v", chosen, err, store)
 	}
 }
 
@@ -70,6 +188,8 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 		store    *recordingStore
 		prompt   selection.Prompt
 		explicit client.ID
+		manifest string
+		readOnly bool
 		cause    error
 	}{
 		{
@@ -87,22 +207,47 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			cause: failure,
 		},
 		{
+			name:     "manifest alone cannot repair unknown client",
+			store:    &recordingStore{loadError: failure},
+			manifest: "custom.yaml",
+			cause:    failure,
+		},
+		{
 			name:  "unknown saved client",
-			store: &recordingStore{saved: "unknown"},
+			store: &recordingStore{saved: state.Selection{Client: "unknown"}},
 		},
 		{
-			name:  "prompt cancellation",
-			store: &recordingStore{},
-			prompt: func(context.Context, []client.ID) (client.ID, error) {
-				return "", context.Canceled
-			},
-			cause: context.Canceled,
+			name:     "unsafe explicit manifest",
+			store:    &recordingStore{},
+			explicit: client.CopilotCLI,
+			manifest: "../escape.yaml",
 		},
 		{
-			name:  "invalid prompt response",
-			store: &recordingStore{},
+			name: "unsafe saved manifest",
+			store: &recordingStore{saved: state.Selection{
+				Client:       client.CopilotCLI,
+				ManifestPath: "../escape.yaml",
+			}},
+		},
+		{
+			name:   "prompt cancellation",
+			store:  &recordingStore{},
+			prompt: func(context.Context, []client.ID) (client.ID, error) { return "", context.Canceled },
+			cause:  context.Canceled,
+		},
+		{
+			name:   "invalid prompt response",
+			store:  &recordingStore{},
+			prompt: func(context.Context, []client.ID) (client.ID, error) { return "unknown", nil },
+		},
+		{
+			name:     "verify never prompts",
+			store:    &recordingStore{},
+			readOnly: true,
 			prompt: func(context.Context, []client.ID) (client.ID, error) {
-				return "unknown", nil
+				t.Fatal("read-only resolution prompted")
+
+				return client.CopilotCLI, nil
 			},
 		},
 	}
@@ -113,26 +258,25 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 				Store:  test.store,
 				Prompt: test.prompt,
 			}
-			id, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot: t.TempDir(),
-				ExplicitClient: test.explicit,
+			chosen, err := resolver.Resolve(context.Background(), selection.Request{
+				RepositoryRoot:   t.TempDir(),
+				ExplicitClient:   test.explicit,
+				ExplicitManifest: test.manifest,
+				ReadOnly:         test.readOnly,
 			})
-
-			if err == nil || id != "" || len(test.store.saves) != 0 || (test.cause != nil && !errors.Is(err, test.cause)) {
-				t.Fatalf("failure handling: %q, %v, %#v", id, err, test.store)
+			if err == nil || chosen != (state.Selection{}) || len(test.store.saves) != 0 || (test.cause != nil && !errors.Is(err, test.cause)) {
+				t.Fatalf("failure handling: %#v, %v, %#v", chosen, err, test.store)
 			}
 		})
 	}
 
 	store := &recordingStore{saveError: failure}
-	resolver := selection.Resolver{Store: store}
-	id, err := resolver.Resolve(context.Background(), selection.Request{
+	chosen, err := (selection.Resolver{Store: store}).Resolve(context.Background(), selection.Request{
 		RepositoryRoot: t.TempDir(),
 		ExplicitClient: client.CopilotCLI,
 	})
-
-	if !errors.Is(err, failure) || id != "" {
-		t.Fatalf("persistence failure was hidden: %q, %v", id, err)
+	if !errors.Is(err, failure) || chosen != (state.Selection{}) {
+		t.Fatalf("persistence failure was hidden: %#v, %v", chosen, err)
 	}
 }
 
@@ -140,18 +284,19 @@ func TestResolverWithRealStore(t *testing.T) {
 	root := t.TempDir()
 	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 	request := selection.Request{
-		RepositoryRoot: root,
-		ExplicitClient: client.CopilotCLI,
+		RepositoryRoot:   root,
+		ExplicitClient:   client.CopilotCLI,
+		ExplicitManifest: "custom/manifest.yaml",
 	}
-
 	if _, err := resolver.Resolve(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
 
 	request.ExplicitClient = ""
-
-	if id, err := resolver.Resolve(context.Background(), request); err != nil || id != client.CopilotCLI {
-		t.Fatalf("saved selection round trip: %q, %v", id, err)
+	request.ExplicitManifest = ""
+	chosen, err := resolver.Resolve(context.Background(), request)
+	if err != nil || chosen.Client != client.CopilotCLI || chosen.ManifestPath != "custom/manifest.yaml" {
+		t.Fatalf("saved selection round trip: %#v, %v", chosen, err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -167,21 +312,18 @@ func TestResolverWithRealStore(t *testing.T) {
 }
 
 type recordingStore struct {
-	saved     client.ID
-	loads     int
-	saves     []client.ID
+	saved     state.Selection
+	saves     []state.Selection
 	loadError error
 	saveError error
 }
 
-func (s *recordingStore) LoadClient(context.Context, string) (client.ID, error) {
-	s.loads++
-
+func (s *recordingStore) LoadSelection(context.Context, string) (state.Selection, error) {
 	return s.saved, s.loadError
 }
 
-func (s *recordingStore) SaveClient(_ context.Context, _ string, id client.ID) error {
-	s.saves = append(s.saves, id)
+func (s *recordingStore) SaveSelection(_ context.Context, _ string, chosen state.Selection) error {
+	s.saves = append(s.saves, chosen)
 
 	return s.saveError
 }

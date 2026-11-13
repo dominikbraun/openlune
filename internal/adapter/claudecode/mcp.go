@@ -11,7 +11,7 @@ import (
 )
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
-	return path == ".mcp.json" && object == "mcpServers" && len(key) <= 64 && nativeNamePattern.MatchString(key)
+	return path == ".mcp.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
 }
 
 func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error) {
@@ -19,6 +19,10 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
+		if err := spec.ValidateNativeName(server.Name); err != nil {
+			return nil, fmt.Errorf("MCP server %s name: %w", id, err)
+		}
+
 		if server.Transport != "stdio" || server.Launcher.Command == "" {
 			return nil, fmt.Errorf("MCP server %s requires stdio and a prepared launcher", id)
 		}

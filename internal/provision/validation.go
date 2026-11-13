@@ -10,12 +10,12 @@ import (
 	"github.com/dominikbraun/openlune/internal/mise"
 )
 
-// appliedLaunch checks the saved paths and environment. Mise chooses runtimes;
-// OpenLune does not guess interpreter names or inspect installed file contents.
-func (record launchRecord) appliedLaunch() (Launch, error) {
+// installationRoots checks the saved installation roots without walking their
+// contents. Returned paths are absolute and remain inside private storage.
+func (record launchRecord) installationRoots() ([]string, error) {
 	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Lock.Recipe.Tools)
 	if err != nil {
-		return Launch{}, err
+		return nil, err
 	}
 
 	roots := make([]string, 0, len(paths))
@@ -28,15 +28,26 @@ func (record launchRecord) appliedLaunch() (Launch, error) {
 			parent := filepath.Join(record.Directory, filepath.Join(components[:index+1]...))
 			info, err := os.Lstat(parent)
 			if err != nil {
-				return Launch{}, fmt.Errorf("inspect installation directory %s: %w", parent, err)
+				return nil, fmt.Errorf("inspect installation directory %s: %w", parent, err)
 			}
 
 			if !info.IsDir() {
-				return Launch{}, fmt.Errorf("installation directory %s must be a directory, not a symlink", parent)
+				return nil, fmt.Errorf("installation directory %s must be a directory, not a symlink", parent)
 			}
 		}
 
 		roots = append(roots, filepath.Join(record.Directory, name))
+	}
+
+	return roots, nil
+}
+
+// appliedLaunch checks saved paths and environment. Mise chooses runtimes;
+// OpenLune does not guess interpreter names or inspect installed file contents.
+func (record launchRecord) appliedLaunch() (Launch, error) {
+	roots, err := record.installationRoots()
+	if err != nil {
+		return Launch{}, err
 	}
 
 	if err := installedExecutable(roots, record.Command); err != nil {

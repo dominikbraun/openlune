@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -54,7 +55,8 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 
 // sharedAgreements re-renders only clients claiming a selected output. Each
 // client's private outputs are left alone. Missing declarations retain their
-// applied bytes and cannot authorize a change to a retained shared output.
+// applied bytes. The shared MCP launch map compares each client's bindings so
+// retained servers do not prevent changes to unrelated server IDs.
 func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string][32]byte, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
@@ -144,6 +146,17 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		managed := server.Install != nil
 		if managed != (selected.Recipe != nil) || managed && !mcp.SameRecipe(*selected.Recipe, mcp.Recipe(server)) {
 			return nil, fmt.Errorf("shared output conflict for MCP server %s: client %s requires different installation or launch inputs", selected.ID, id)
+		}
+
+		var selectedInitialization any
+		if selected.Initialization != nil {
+			selectedInitialization = selected.Initialization.Declaration
+		}
+
+		selectedBytes, _ := json.Marshal(selectedInitialization)
+		otherBytes, _ := json.Marshal(server.Initialize)
+		if string(selectedBytes) != string(otherBytes) {
+			return nil, fmt.Errorf("shared output conflict for MCP server %s: client %s requires different initialization inputs", selected.ID, id)
 		}
 	}
 

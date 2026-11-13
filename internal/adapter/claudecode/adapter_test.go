@@ -134,6 +134,9 @@ func TestModelAndEffortValues(t *testing.T) {
 	for _, model := range []string{
 		"sonnet", "opus", "haiku", "fable", "inherit", "default", "best", "opusplan",
 		"sonnet[1m]", "claude-opus-5-5", "claude-sonnet-4-5-20250929[1m]",
+		"sonnet[1M]", "gateway/team model?route=blue&revision=2", "模型/部署",
+		" sonnet ", "sonnet\n", "sonnet\r", "sonnet\t", "sonnet\u202e",
+		"sonnet\"\n---\neffort: max", "${MODEL}", "sonnet[", "sonnet[2m]",
 		"arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-5-20250929-v1:0",
 		"claude-sonnet-4-5@20250929", "Team_Deployment.v1+blue",
 	} {
@@ -147,6 +150,16 @@ func TestModelAndEffortValues(t *testing.T) {
 			compilation, err := (claudecode.Adapter{}).Compile(setup)
 			if err != nil || compilation.Agents["reviewer"].Model.Value != model {
 				t.Fatalf("model was rejected or changed: %v", err)
+			}
+
+			frontmatter, body, found := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")
+			var metadata struct {
+				Model  string  `yaml:"model"`
+				Effort *string `yaml:"effort"`
+			}
+
+			if !found || yaml.Unmarshal([]byte(frontmatter), &metadata) != nil || metadata.Model != model || metadata.Effort != nil || body != "body\n" {
+				t.Fatalf("literal model changed or escaped its metadata field: %q", compilation.Files[0].Content)
 			}
 		})
 	}
@@ -169,7 +182,7 @@ func TestModelAndEffortValues(t *testing.T) {
 
 func TestInvalidModelAndEffortValues(t *testing.T) {
 	for field, values := range map[string][]string{
-		"model":  {"", " ", " sonnet", "sonnet ", "sonnet\n", "sonnet\r", "sonnet\t", "sonnet\x00", "sonnet\u202e", "sonnet\"\n---", "${MODEL}", "sonnet[", "sonnet[2m]"},
+		"model":  {"", " \t", "sonnet\x00", "\xff"},
 		"effort": {"", " ", " high", "high ", "High", "auto", "unset", "ultracode", "maximum", "high\n"},
 	} {
 		for _, value := range values {

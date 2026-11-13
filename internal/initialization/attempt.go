@@ -19,7 +19,8 @@ const (
 // of client selection. Started must be saved before execution. Only a successful
 // exit and successful attempt publication may replace it with Succeeded. A saved
 // Started attempt is treated as interrupted. Earlier successes are not retained
-// for reuse.
+// for reuse. Version-1 records use the original full-environment identity; exact
+// successful matches can be upgraded without executing again.
 type Attempt struct {
 	FormatVersion int           `json:"version"`
 	ServerID      string        `json:"serverID"`
@@ -47,7 +48,7 @@ func NewAttempt(inputs Inputs) (Attempt, error) {
 	}
 
 	return Attempt{
-		FormatVersion: 1,
+		FormatVersion: 2,
 		ServerID:      inputs.ServerID,
 		InputDigest:   digest,
 		Status:        Started,
@@ -55,7 +56,7 @@ func NewAttempt(inputs Inputs) (Attempt, error) {
 }
 
 func (attempt Attempt) Validate() error {
-	if attempt.FormatVersion != 1 || !validServerID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
+	if (attempt.FormatVersion != 1 && attempt.FormatVersion != 2) || !validServerID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
 		return fmt.Errorf("invalid initialization attempt version, server ID or input digest; inspect local initialization state")
 	}
 
@@ -101,6 +102,8 @@ const (
 // Assess compares inputs with the latest attempt without changing either value.
 // Nil means no attempt was recorded. Invalid records fail instead of becoming
 // fresh work. Failure or interruption requires retry even when inputs changed.
+// Legacy successes match only their original complete inputs; their digest cannot
+// prove reuse when inherited values changed. Approved reuse upgrades the record.
 func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 	digest, err := inputs.Digest()
 	if err != nil {
@@ -123,6 +126,13 @@ func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 		return RetryRequired, nil
 	}
 
+	if previous.FormatVersion == 1 {
+		digest, err = inputs.legacyDigest()
+		if err != nil {
+			return "", err
+		}
+	}
+
 	if previous.InputDigest != digest {
 		return RerunRequired, nil
 	}
@@ -131,8 +141,7 @@ func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 }
 
 // Decision is an explicit per-server choice in addition to normal apply approval.
-// Retry corresponds to --retry-initialize <id>; Rerun to --rerun-initialize <id>.
-// The CLI will connect these flags in increment 4c.
+// Retry corresponds to --retry-init <id>; Rerun to --rerun-init <id>.
 type Decision string
 
 const (
@@ -162,6 +171,6 @@ func (requirement Requirement) Authorize(decision Decision) (Action, error) {
 	case requirement == RetryRequired && decision == Retry:
 		return Run, nil
 	default:
-		return "", fmt.Errorf("initialization %s does not allow decision %q; changed successful inputs require --rerun-initialize <server>, failed or interrupted attempts require --retry-initialize <server>", requirement, decision)
+		return "", fmt.Errorf("initialization %s does not allow decision %q; changed successful inputs require --rerun-init <server>, failed or interrupted attempts require --retry-init <server>", requirement, decision)
 	}
 }

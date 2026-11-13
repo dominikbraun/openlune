@@ -93,6 +93,26 @@ func TestSharedInstructionDiscoveryPreservesOwnership(t *testing.T) {
 				}
 			case "other-path":
 				write("OTHER.md", "Other client only.\n")
+				for _, command := range []string{"plan", "apply", "verify"} {
+					extra := []string{}
+					if command == "apply" {
+						extra = append(extra, "--yes")
+					}
+
+					if run(command, extra...) != 0 {
+						t.Fatalf("%s rejected unrelated instructions: %s", command, &stderr)
+					}
+
+					if command != "verify" && !strings.Contains(stdout.String(), "Instructions at OTHER.md") {
+						t.Fatal("review omitted other-client discovery", &stdout)
+					}
+				}
+
+				if content, err := os.ReadFile(filepath.Join(root, "OTHER.md")); err != nil || string(content) != "Other client only.\n" {
+					t.Fatal("unrelated instructions changed", err)
+				}
+
+				return
 			case "other-client":
 				if run("apply", "--client", "copilot-cli", "--yes") != 0 {
 					t.Fatal("shared path could not record the second client", &stderr)
@@ -108,10 +128,6 @@ func TestSharedInstructionDiscoveryPreservesOwnership(t *testing.T) {
 			}
 
 			want := "missing or locally modified"
-			if scenario == "other-path" {
-				want = "client instruction overlap at OTHER.md"
-			}
-
 			for _, command := range []string{"plan", "verify", "apply"} {
 				extra := []string{}
 				if command == "apply" {

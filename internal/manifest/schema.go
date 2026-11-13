@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -26,13 +27,14 @@ type declaration struct {
 }
 
 type mcpDeclaration struct {
-	Name        *string               `yaml:"name"`
-	Transport   string                `yaml:"transport"`
-	Command     string                `yaml:"command"`
-	Arguments   []string              `yaml:"args"`
-	Environment map[string]string     `yaml:"env"`
-	Install     *spec.MCPInstallation `yaml:"install"`
-	Tools       []string              `yaml:"tools"`
+	Name        *string                     `yaml:"name"`
+	Transport   string                      `yaml:"transport"`
+	Command     string                      `yaml:"command"`
+	Arguments   []string                    `yaml:"args"`
+	Environment map[string]string           `yaml:"env"`
+	Initialize  *initialization.Declaration `yaml:"initialize"`
+	Install     *spec.MCPInstallation       `yaml:"install"`
+	Tools       []string                    `yaml:"tools"`
 }
 
 type instructionDeclaration struct {
@@ -105,8 +107,8 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			name = *declaredAgent.Name
 		}
 
-		if !validName(name) {
-			return Manifest{}, fmt.Errorf("%s.name: invalid native name; use the resource ID syntax (at most 64 characters)", field)
+		if err := spec.ValidateNativeName(name); err != nil {
+			return Manifest{}, fmt.Errorf("%s.name: %w", field, err)
 		}
 
 		if previous, exists := names[name]; exists {
@@ -166,8 +168,12 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			name = *declaredServer.Name
 		}
 
-		if !validName(id) || !validName(name) {
-			return Manifest{}, fmt.Errorf("%s: invalid resource ID or native name; use lowercase hyphen-separated words, at most 64 characters", field)
+		if !validName(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; use lowercase hyphen-separated words, at most 64 characters", field)
+		}
+
+		if err := spec.ValidateNativeName(name); err != nil {
+			return Manifest{}, fmt.Errorf("%s.name: %w", field, err)
 		}
 
 		if previous, found := names[name]; found {
@@ -191,6 +197,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			Arguments:   declaredServer.Arguments,
 			Environment: declaredServer.Environment,
 			Install:     declaredServer.Install,
+			Initialize:  declaredServer.Initialize,
 			Tools:       declaredServer.Tools,
 		}
 		if err := mcp.Validate(server); err != nil {
@@ -221,7 +228,7 @@ func sourcePath(value, field string) (spec.Source, error) {
 		return spec.Source{}, err
 	}
 
-	cleaned, err := relativePath(value)
+	cleaned, err := NormalizePath(value)
 	if err != nil {
 		return spec.Source{}, fmt.Errorf("%s: %w", field, err)
 	}

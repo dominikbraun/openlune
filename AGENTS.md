@@ -14,8 +14,11 @@ Distinguish settled decisions from proposals and open questions, and report unim
 - Use the simplest implementation that satisfies the current requirements. Add abstractions and helpers when they clarify a real responsibility or remove meaningful duplication; avoid speculative frameworks, unnecessary wrappers, and generic utility packages.
 - State current limits and which combinations have been tested. Keep the model broad enough for other uses. Add support through data and focused integration points when needed; accepting an input does not mean every combination has been tested.
 - Handle errors explicitly and add useful operation or resource context. Unsupported behavior must fail clearly rather than silently produce partial results or pretend to succeed.
+- Before adding or retaining a rejection, identify its concrete reason: invalid input, a documented dependency limitation, an implementation gap, or a necessary OpenLune boundary. Record the reason with the relevant contract. Missing runtime evidence alone normally calls for a disclosure, not a rejection; follow the [validation policy](ARCHITECTURE.md#validation-and-compatibility-policy).
+- Check dependency documentation and supported interfaces before imposing syntax or resolution rules. Do not infer restrictions from examples or a small set of tested inputs.
 - Keep changes cohesive and reviewable. Remove dead code, redundant branches, stale comments, and unused scaffolding introduced by the change. Avoid unrelated refactoring.
 - Verify behavior with focused tests for meaningful outcomes, edge cases, and failure paths. Run checks appropriate to the change and report any remaining gaps honestly.
+- Review whether each validation rule is justified before testing its rejection. Cover valid choices that the rule must preserve. Existing code, tests and documentation establish current behavior, not proof that a restriction is desirable. Revisit inherited restrictions when evidence or requirements change.
 
 ## Comments and documentation
 

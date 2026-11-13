@@ -4,9 +4,11 @@ package copilotcli
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
@@ -15,13 +17,13 @@ import (
 )
 
 const (
-	adapterVersion  = "mcp-1"
+	adapterVersion  = "mcp-4"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
 )
 
-var nativeNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
 // Both search capabilities map to the same combined native tool.
@@ -96,8 +98,18 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	for _, agentID := range ids {
 		agent := setup.Agents[agentID]
 
-		if agent.Model != nil || agent.Effort != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: explicit model/effort is not qualified for %s; omit to inherit or use a qualified future adapter", agentID, client.CopilotCLI)
+		if err := spec.ValidateNativeName(agent.Name); err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q name: %w", agentID, err)
+		}
+
+		model, err := modelSetting(agent.Model)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q model: %w", agentID, err)
+		}
+
+		effort, err := effortSetting(agent.Effort)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q effort: %w", agentID, err)
 		}
 
 		mapping, err := mapCapabilities(agent.Capabilities)
@@ -109,6 +121,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Name:         agent.Name,
 			Description:  agent.Description,
 			InheritTools: mapping.Inherited,
+			Model:        model,
+			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
 		}
 
@@ -130,13 +144,17 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				Kind: spec.AgentKind,
 				ID:   agentID,
 			},
-			Path:    agentDirectory + agent.Name + agentSuffix,
+			Path:    agentDirectory + agentID + agentSuffix,
 			Content: content,
 		})
 		result.Agents[agentID] = adapter.AgentCompilation{
 			Capabilities: mapping,
-			Model:        adapter.Setting{Inherited: true},
-			Effort:       adapter.Setting{Inherited: true},
+			Model:        model,
+			Effort:       effort,
+		}
+
+		if !model.Inherited || !effort.Inherited {
+			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model/effort are native requests. Invocation options, per-call values and subagents settings can override them; unavailable or unsupported requests can fall back to session settings. Model availability, effective effort and runtime behavior remain unqualified.", agentID))
 		}
 	}
 
@@ -150,11 +168,16 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	if len(setup.MCP) != 0 {
 		result.MCP = make(map[string]adapter.MCPCompilation, len(setup.MCP))
 
-		for id, server := range setup.MCP {
+		for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
+			server := setup.MCP[id]
 			result.MCP[id] = adapter.MCPCompilation{
 				NativeName: server.Name,
 				Tools:      slices.Clone(server.Tools),
 				Inherited:  server.Tools == nil,
+			}
+
+			if server.Tools != nil && len(server.Tools) == 0 {
+				result.Disclosures = append(result.Disclosures, fmt.Sprintf("MCP server %s: explicit empty MCP exposure renders tools: []; its runtime behavior remains unqualified.", id))
 			}
 		}
 	}
@@ -170,6 +193,33 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	return result, nil
 }
 
+// modelSetting preserves model requests without guessing provider identifiers or
+// querying availability. Copilot resolves them when the agent runs.
+func modelSetting(value *string) (adapter.Setting, error) {
+	if value == nil {
+		return adapter.Setting{Inherited: true}, nil
+	}
+
+	if strings.TrimSpace(*value) == "" || !utf8.ValidString(*value) || strings.ContainsRune(*value, 0) {
+		return adapter.Setting{}, fmt.Errorf("model must contain nonblank UTF-8 text without NUL")
+	}
+
+	return adapter.Setting{Value: *value}, nil
+}
+
+func effortSetting(value *string) (adapter.Setting, error) {
+	if value == nil {
+		return adapter.Setting{Inherited: true}, nil
+	}
+
+	switch *value {
+	case "low", "medium", "high", "xhigh", "max":
+		return adapter.Setting{Value: *value}, nil
+	default:
+		return adapter.Setting{}, fmt.Errorf("unsupported effort %q: expected low, medium, high, xhigh, or max", *value)
+	}
+}
+
 func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, error) {
 	mapping := adapter.CapabilityMapping{
 		Requested: slices.Clone(requested),
@@ -182,10 +232,6 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		return mapping, nil
 	}
 
-	if len(requested) == 0 {
-		return mapping, fmt.Errorf("explicit empty capabilities are not runtime-qualified for Copilot CLI; omission instead inherits defaults")
-	}
-
 	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, searchTool.Name})
 	if err != nil {
 		return mapping, err
@@ -193,15 +239,18 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 
 	mapping.Granted = tools
 	mapping.Disclosures = []string{
-		"Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.",
 		"Native grants shown are the rendered allowlist; client-injected workflow tools and actual runtime enforcement remain unqualified.",
+	}
+
+	if len(tools) != 0 {
+		mapping.Disclosures = append(mapping.Disclosures, "Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.")
 	}
 
 	return mapping, nil
 }
 
-// AllowsNativePath accepts only this adapter's instruction file and named agent
-// profiles. Accepting a path does not grant ownership.
+// AllowsNativePath accepts only this adapter's instruction file and agent
+// profiles named by resource ID. Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
 	if name == instructionPath {
 		return true
@@ -213,5 +262,5 @@ func (a Adapter) AllowsNativePath(name string) bool {
 
 	base := strings.TrimSuffix(strings.TrimPrefix(name, agentDirectory), agentSuffix)
 
-	return len(base) <= 64 && nativeNamePattern.MatchString(base)
+	return len(base) <= 64 && resourceIDPattern.MatchString(base)
 }

@@ -3,8 +3,8 @@
 OpenLune is a FOSS CLI for declaring, reviewing, and reproducing a repository's AI
 development setup. Maintainers share instructions, agents, skills, and MCP server
 definitions; contributors choose their AI client. OpenLune generates native
-configuration and is intended to provision MCP packages, runtimes, and repository
-initialization too.
+configuration, provisions declared MCP packages and runtimes, and runs repository
+initialization.
 
 This brief records product direction, scope and priorities.
 [ARCHITECTURE.md](ARCHITECTURE.md) explains manifest behavior, technical boundaries
@@ -23,19 +23,28 @@ instructions. Record each decision in the document responsible for it.
   are inherited, what will run, and where compatibility is limited. Reproduce
   declared configuration and locked dependencies. Do not promise identical AI
   output or the same permission enforcement across clients.
+- **Evidence without unnecessary restrictions.** Allow faithfully represented,
+  documented client settings without requiring runtime qualification of every
+  combination. Disclose missing evidence. Reject requests when input is invalid,
+  support is unimplemented, a dependency cannot honor them, or a concrete
+  OpenLune boundary would be violated. Do not turn uncertainty into a product limit.
 - **Dependencies included.** Automatic MCP package/runtime installation is a core
   feature. Delegate package management to mise and keep contributor environments isolated.
 - **Proportionate safeguards.** Protect unmanaged configuration and local edits.
-  Preview changes and publish each file atomically. A partially completed apply may
-  need manual repair. General transaction and recovery systems are outside current scope.
+  Preview changes and publish each file atomically. Returned publication errors
+  undo completed configuration and shared-lock writes when they remain unchanged.
+  Failed cleanup or abrupt termination may need manual repair. General transaction
+  and crash recovery systems are outside current scope.
 
 ## Intended experience
 
 Keep shared inputs in `openlune/manifest.yaml`, with referenced Markdown and skill
 directories beside it. Preview with `openlune plan --client <client>`, then run
-`openlune apply`. The contributor's choice and ownership state live in local
-`.openlune/`; shared dependency resolution lives in
-`openlune/openlune.lock`.
+`openlune apply`. Plan and apply remember the selected client and manifest path
+as one local pair for the checkout. Later commands reuse those choices unless
+overridden with `--client` or `--manifest`; verify reads them without saving
+changes. Selection and ownership state live in local `.openlune/`; shared
+dependency resolution lives beside the manifest in `openlune.lock`.
 
 The manifest declares project instructions, named agents with shared Markdown
 prompts and client-specific settings, skills, and MCP servers with optional
@@ -94,7 +103,8 @@ will discover or execute them as intended.
 | 3a. Managed mise acquisition | Implemented for mise 2026.11.6 on macOS arm64; explicit apply can acquire it. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
 | 3b. Locked installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
-| 4. Initialization | In progress: [4a–4b](#increment-4-milestones) contracts, attempt matching and internal execution implemented. Apply integration (4c) remains planned. The loader still rejects initialization. |
+| 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
+| Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
 | 5. Broader support | Planned: skills, capabilities, backends and hosts, each with focused tests and honest runtime evidence. |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
@@ -103,12 +113,12 @@ client or execution context. Skills may proceed separately once their small
 metadata contract is agreed. Prioritize real client smoke checks. Broader work
 does not need to wait for tests of every platform and client combination.
 
-The current loader accepts stdio MCP servers with optional ordered mise tool
-requirements. Plan and verify stay offline. Explicit apply may execute package or
-backend code. The client launches servers through saved local OpenLune state.
-Initialization has an internal executor but no manifest or apply support yet.
-Skills, initialization declarations, automations, scoped instructions, agent MCP
-access and native-tool additions are rejected by the loader.
+The loader accepts stdio MCP servers with optional ordered mise tool requirements
+and direct initialization commands. Plan and verify stay offline. Explicit apply
+may execute package/backend code and reviewed initialization. The client launches
+servers through saved local OpenLune state without initializing. Skills, automations,
+scoped instructions, agent MCP access and native-tool additions remain unimplemented
+and are rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
 or JSON entry once and records which clients use it. Client-specific outputs stay
@@ -129,34 +139,55 @@ and keeps removed resources. Copilot supports explicit server exposure; Claude
 rejects it rather than broadening the request. These are distinct from agent
 permissions. See the architecture for the settled schema and workflow contracts.
 
+Successful external initialization is reused from declared server environment
+overrides, initializer settings and the selected executable, so a new terminal session alone does not
+force another run. Execution still inherits the contributor's full environment,
+with literal manifest overrides. Contributors request explicit rerun when changes
+to inherited settings, repository contents or executable contents matter to the
+initializer's effects. Apply detects effective environment changes during review.
+This is local reuse of declared configuration, not a claim that inherited state
+is reproducible.
+
+External servers and initializers look up command names using the same effective
+PATH. Server settings overlay the inherited environment; initializer settings
+overlay those server settings. An initializer-specific PATH may intentionally
+select a different executable. Absolute commands bypass lookup. Launch uses the
+reviewed saved absolute server path without looking it up again.
+
+Older successful attempts can be reused and upgraded without repeating effects
+when their original complete inputs still match. An older digest alone cannot
+prove reuse after inherited values change; that case requires explicit rerun.
+Failed or interrupted attempts continue to require explicit retry.
+
 ## Increment 4 milestones
 
 Treat increment 4 as one milestone with three ordered subtasks. Each subtask
-should produce a reviewable commit. Subtasks 4a and 4b are implemented; 4c remains
-planned. Technical contracts belong in
-[Initialization](ARCHITECTURE.md#initialization--execution-current-apply-planned).
+should produce a reviewable commit. All three subtasks are implemented. Technical
+contracts belong in [Initialization](ARCHITECTURE.md#initialization--current).
 
 | Subtask | Scope | Completion gate |
 | --- | --- | --- |
-| 4a. Initialization contract and attempts | Implemented: literal command/args/env contract, versioned per-server attempts and input matching independent of client selection. Explicit per-server retry/rerun decisions are settled; CLI flags are deferred to 4c. | Architecture records schema, environment, attempt and CLI contracts. Offline tests distinguish fresh work, unchanged success, changed inputs and failed/interrupted attempts, and validate retry/rerun decisions. Matching and encoding run no commands and write no files. |
-| 4b. Execution and failure handling | Implemented internally: execute a supplied reviewed command in its selected environment from the repository root. Save attempts atomically and require explicit retries after failure or interruption. | Fixture execution tests cover literal arguments, complete environment, EOF input, output streams, failure, cancellation, reuse and attempt-publication failure. Errors identify completed execution, possible remaining effects and manual cleanup. No manifest or apply integration, managed initializer lookup or real initializer qualification yet. |
-| 4c. Apply integration and qualification | Connect initialization after installation and before configuration publication. Review its effects before execution and reuse successful attempts across clients. | End-to-end tests cover fresh initialization, unchanged reuse, changed inputs with explicit rerun, failure with explicit retry, cancellation and applying a second client. Record a real initializer smoke check. |
+| 4a. Initialization contract and attempts | Implemented: literal command/args/env contract, versioned per-server attempts and input matching independent of client selection. Explicit per-server retry/rerun decisions have CLI support. | Architecture records schema, environment, attempt and CLI contracts. Offline tests distinguish fresh work, unchanged success, changed inputs and failed/interrupted attempts, and validate retry/rerun decisions. Matching and encoding run no commands and write no files. |
+| 4b. Execution and failure handling | Implemented: execute a supplied reviewed command in its selected environment from the repository root. Save attempts atomically and require explicit retries after failure or interruption. | Fixture execution tests cover literal arguments, complete environment, EOF input, output streams, failure, cancellation, reuse and attempt-publication failure. Errors identify completed execution, possible remaining effects and manual cleanup. The workflow integration and qualification are recorded in 4c. |
+| 4c. Apply integration and qualification | Implemented: manifest loading, offline plan/verify, managed command preparation, concrete review, explicit retry/rerun flags and initialization before configuration publication. Successful attempts are shared across clients. | End-to-end tests cover fresh initialization, unchanged reuse, changed inputs with explicit rerun, failure with explicit retry, cancellation, second-client reuse, multiple servers and changes during execution. A real external Git initializer passed the recorded completion gate. |
 
-Increment 4 is complete when a real initializer succeeds once, an unchanged apply
-and a second client reuse that success, and failure prevents new configuration
-from being published. The failure/retry path must also pass. Record the commands,
-environment and observed results; no AI model call is needed for this gate.
+Increment 4 passed its completion gate with a real external Git initializer:
+fresh execution, unchanged apply and second-client reuse, failure preventing new
+configuration publication, and successful explicit retry. The
+[qualification record](internal/initialization/testdata/qualification/README.md)
+includes commands, environment, results and limits. No AI model call was made.
 
-Keep initialization focused on execution and local attempts. Automatic repair,
-rollback and general process supervision remain deferred. Package installation
-and initializer effects can remain after a failed apply.
+Keep initialization focused on execution and local attempts. Automatic repair or
+rollback of package and initializer effects, and general process supervision,
+remain deferred. Package installation and initializer effects can remain after a
+failed apply.
 
-The internal executor reuses successful unchanged initialization independently
-of client selection. Changed inputs after success need an explicit per-server
+Apply reuses successful unchanged initialization independently of client
+selection. Changed inputs after success need an explicit per-server
 rerun; failed or interrupted attempts need an explicit retry, possibly after
 manual cleanup. Ordinary apply approval does not replace these choices. An
-explicit rerun may repeat unchanged inputs after repository changes. Connecting
-these behaviors to apply and qualifying a real initializer remain planned in 4c.
+explicit rerun may repeat unchanged inputs after repository changes. A real managed
+package initializer remains unqualified; the recorded smoke check uses external Git.
 
 ## Open design questions
 
@@ -173,6 +204,6 @@ Settle each contract when its feature is implemented; examples are not schema co
 - Later features: HTTP MCP and credentials, automations, additional distribution
   channels, and offline artifact-loading UX.
 
-Saved executable plans, automatic recovery, process supervision, and generic
+Saved executable plans, crash recovery, process supervision, and generic
 rollback are deferred. Do not infer automation semantics or other unimplemented
 behavior from the product feature list.

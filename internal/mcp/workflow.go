@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -17,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/externalcommand"
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -42,12 +43,13 @@ type Lock struct {
 }
 
 type ServerPlan struct {
-	ID         string
-	Recipe     *provision.Recipe
-	Lock       *provision.Lock
-	RecordPath string
-	Status     ServerStatus
-	External   *ExternalLaunch
+	ID             string
+	Recipe         *provision.Recipe
+	Lock           *provision.Lock
+	RecordPath     string
+	Status         ServerStatus
+	External       *ExternalLaunch
+	Initialization *initialization.Plan
 }
 
 type Plan struct {
@@ -99,6 +101,12 @@ func Validate(server spec.MCPServer) error {
 	for name, value := range server.Environment {
 		if name == "" || strings.ContainsAny(name, "=\x00") || !literal(name) || !literal(value) {
 			return fmt.Errorf("env must contain nonempty variable names without = or NUL and UTF-8 values without NUL")
+		}
+	}
+
+	if server.Initialize != nil {
+		if err := server.Initialize.Validate(server.Install != nil); err != nil {
+			return err
 		}
 	}
 
@@ -222,12 +230,10 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		}
 	}
 
-	if len(servers) == 0 {
+	// A client without active declarations still checks its retained bindings
+	// against prospective state, without requiring a launcher or installations.
+	if len(servers) == 0 && overrides.LaunchState == nil {
 		return result, servers, nil
-	}
-
-	if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
-		return Plan{}, nil, err
 	}
 
 	root, err := filepath.Abs(repositoryRoot)
@@ -240,12 +246,18 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		return Plan{}, nil, err
 	}
 
-	if !filepath.IsAbs(executable) || strings.Contains(root, "${") || strings.Contains(executable, "${") {
-		return Plan{}, nil, fmt.Errorf("MCP needs an absolute OpenLune executable and paths without native ${...} interpolation syntax")
-	}
+	if len(servers) != 0 {
+		if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
+			return Plan{}, nil, err
+		}
 
-	if err := checkExecutable(executable); err != nil {
-		return Plan{}, nil, fmt.Errorf("OpenLune launcher: %w", err)
+		if !filepath.IsAbs(executable) || strings.Contains(root, "${") || strings.Contains(executable, "${") {
+			return Plan{}, nil, fmt.Errorf("MCP needs an absolute OpenLune executable and paths without native ${...} interpolation syntax")
+		}
+
+		if err := checkExecutable(executable); err != nil {
+			return Plan{}, nil, fmt.Errorf("OpenLune launcher: %w", err)
+		}
 	}
 
 	launches := launches{
@@ -295,18 +307,12 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		launch := binding{}
 
 		if server.Install == nil {
-			command, err := exec.LookPath(server.Command)
+			environment := initialization.EnvironmentMap(os.Environ())
+			maps.Copy(environment, server.Environment)
+
+			command, err := externalcommand.Lookup(root, server.Command, environment["PATH"])
 			if err != nil {
 				return Plan{}, nil, fmt.Errorf("MCP server %s external prerequisite: %w; install it or declare install.tools", id, err)
-			}
-
-			command, err = filepath.Abs(command)
-			if err != nil {
-				return Plan{}, nil, err
-			}
-
-			if err := checkExecutable(command); err != nil {
-				return Plan{}, nil, fmt.Errorf("MCP server %s external prerequisite: %w", id, err)
 			}
 
 			launch.External = &ExternalLaunch{
@@ -365,6 +371,16 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 			}
 		}
 
+		if server.Initialize != nil {
+			initializer, err := prepareInitialization(ctx, root, id, server, operation)
+			if err != nil {
+				return Plan{}, nil, err
+			}
+
+			operation.Initialization = &initializer
+		}
+
+		launch.Initialize = server.Initialize
 		launches.Servers[id] = launch
 		server.Launcher = spec.MCPLauncher{
 			Command:   executable,

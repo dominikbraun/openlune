@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,60 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
+
+func TestPlanNextCommandPreservesManifest(t *testing.T) {
+	for _, manifestPath := range []string{
+		"", "openlune/manifest.yaml", "custom/manifest.yaml",
+		"team config/manifest.yaml", "team's/manifest.yaml",
+		"$(touch should-not-exist)/`literal` $MODEL; manifest.yaml",
+	} {
+		t.Run(manifestPath, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{}, "never", true)
+			view.plan("plan", manifestPath, planning.Result{})
+			_, command, found := strings.Cut(output.String(), "Next: ")
+			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			if !found {
+				t.Fatal("plan omitted next command", output.String())
+			}
+
+			// Let the shell parse the suggestion without running OpenLune. The
+			// function requires the exact argument list, including literal text.
+			script := "openlune() { [ \"$#\" -eq 1 ] && [ \"$1\" = apply ]; }; " + command
+			if manifestPath != "" && manifestPath != "openlune/manifest.yaml" {
+				script = "openlune() { [ \"$#\" -eq 3 ] && [ \"$1\" = apply ] && [ \"$2\" = --manifest ] && [ \"$3\" = \"$EXPECTED_MANIFEST\" ]; }; " + command
+			} else if command != "openlune apply" {
+				t.Fatalf("default suggestion changed: %s", command)
+			}
+
+			check := exec.Command("/bin/sh", "-c", script)
+			check.Dir = t.TempDir()
+			check.Env = []string{"EXPECTED_MANIFEST=" + manifestPath, "PATH="}
+			if content, err := check.CombinedOutput(); err != nil || len(content) != 0 {
+				t.Fatalf("suggestion changed or evaluated manifest input: %s: %s, %v", command, content, err)
+			}
+		})
+	}
+}
+
+func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
+	for _, manifestPath := range []string{"team\nconfig/manifest.yaml", "team\tconfig/manifest.yaml", "team\x1b[2J/manifest.yaml", "team\u202e/manifest.yaml"} {
+		t.Run(manifestPath, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{}, "never", true)
+			view.plan("plan", manifestPath, planning.Result{})
+			_, instruction, found := strings.Cut(output.String(), "Next: ")
+			instruction = strings.TrimSuffix(instruction, "\n")
+			if !found || !strings.Contains(instruction, "run openlune apply with the same --manifest argument") || !strings.Contains(instruction, "nonprinting characters") {
+				t.Fatal("plan omitted accurate manifest guidance", output.String())
+			}
+
+			if strings.Contains(instruction, "--manifest '") || terminalText(instruction) != instruction {
+				t.Fatal("plan displayed an inaccurate command or unsafe controls", instruction)
+			}
+		})
+	}
+}
 
 func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 	for _, test := range []struct {

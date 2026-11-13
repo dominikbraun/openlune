@@ -3,6 +3,8 @@
 // settings. These types are used in memory and do not define a file format.
 package spec
 
+import "github.com/dominikbraun/openlune/internal/initialization"
+
 // ResourceKind identifies an ownership namespace.
 type ResourceKind string
 
@@ -41,6 +43,7 @@ type Capability string
 
 // Agent contains settings resolved for the selected client. Native name
 // defaults and client overrides must be resolved before compilation.
+// Name is native metadata; the setup's resource ID determines the output filename.
 type Agent struct {
 	Name         string
 	Description  string
@@ -70,6 +73,7 @@ type MCPServer struct {
 	Command     string
 	Arguments   []string
 	Environment map[string]string
+	Initialize  *initialization.Declaration
 	Install     *MCPInstallation
 	Tools       []string
 	// Launcher is supplied by planning. Adapters render only this saved launch

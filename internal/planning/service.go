@@ -15,6 +15,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -27,6 +28,8 @@ type Request struct {
 	RepositoryRoot string
 	ManifestPath   string
 	Client         client.ID
+	// Apply supplies explicit per-server choices. Plan and verify leave this nil.
+	InitializationDecisions map[string]initialization.Decision
 }
 
 type Change struct {
@@ -104,6 +107,13 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	}
 
 	setup.MCP = servers
+	for index := range mcpPlan.Servers {
+		server := &mcpPlan.Servers[index]
+		if server.Initialization != nil {
+			server.Initialization.Decision = req.InitializationDecisions[server.ID]
+		}
+	}
+
 	compilation, err := implementation.Compile(setup)
 	if err != nil {
 		return Result{}, err
@@ -129,14 +139,14 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		return Result{}, fmt.Errorf("legacy transaction at .openlune/transaction.json; automatic recovery is no longer supported; inspect the recorded files and resolve manually before removing the journal")
 	}
 
-	// Initialization attempts remain unsupported private workflow state.
+	// Reject the older, incompatible singleton initialization state.
 	attempt, err := workspace.Read(".openlune/initialization.json")
 	if err != nil {
 		return Result{}, err
 	}
 
 	if attempt.Exists {
-		return Result{}, fmt.Errorf(".openlune/initialization.json exists but initialization attempts are not supported by this configuration slice")
+		return Result{}, fmt.Errorf("legacy initialization state at .openlune/initialization.json; inspect its effects and resolve manually before removing it")
 	}
 
 	ownershipSnapshot, err := workspace.Read(OwnershipPath)
@@ -213,22 +223,12 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		observed[name] = snapshot
 	}
 
-	for _, name := range overlap {
-		snapshot, err := workspace.Read(name)
-		if err != nil {
-			return Result{}, err
-		}
-
-		if snapshot.Exists && !ownsWholeFile(ownership, name) {
-			return Result{}, fmt.Errorf("unmanaged client instruction overlap at %s; relocate it before applying another client", name)
-		}
-
-		if snapshot.Exists {
-			compilation.Disclosures = append(compilation.Disclosures, fmt.Sprintf("Managed instructions at %s are retained for another client; discovery can overlap and client isolation is not guaranteed.", name))
-		}
-
-		observed[name] = snapshot
+	disclosures, err := instructionOverlapDisclosures(req.RepositoryRoot, overlap)
+	if err != nil {
+		return Result{}, err
 	}
+
+	compilation.Disclosures = append(compilation.Disclosures, disclosures...)
 
 	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, installationStatuses)
 	if err != nil {

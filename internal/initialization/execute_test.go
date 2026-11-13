@@ -234,7 +234,8 @@ func TestExecuteLiteralInputsAndReuse(t *testing.T) {
 	}
 
 	inputs.Environment["LITERAL"] = "changed"
-	if _, err := initialization.Execute(t.Context(), inputs, initialization.NoDecision, nil, nil); err == nil || !strings.Contains(err.Error(), "--rerun-initialize") {
+	inputs.Declaration.Environment = map[string]string{"LITERAL": "changed"}
+	if _, err := initialization.Execute(t.Context(), inputs, initialization.NoDecision, nil, nil); err == nil || !strings.Contains(err.Error(), "--rerun-init") {
 		t.Fatalf("changed successful inputs did not require rerun: %v", err)
 	}
 
@@ -260,7 +261,7 @@ func TestExecuteFailureRequiresExplicitRetry(t *testing.T) {
 		t.Fatalf("expected initializer exit 17, got %v", err)
 	}
 
-	for _, detail := range []string{inputs.ServerID, "run initializer", "effects may remain", "manual cleanup", "--retry-initialize"} {
+	for _, detail := range []string{inputs.ServerID, "run initializer", "effects may remain", "manual cleanup", "--retry-init"} {
 		if !strings.Contains(err.Error(), detail) {
 			t.Fatalf("missing %q in failure: %v", detail, err)
 		}

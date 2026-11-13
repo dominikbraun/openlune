@@ -1,0 +1,52 @@
+package externalcommand_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/externalcommand"
+)
+
+func TestLookupEffectivePath(t *testing.T) {
+	root := t.TempDir()
+	for _, directory := range []string{"bin", "other"} {
+		if err := os.Mkdir(filepath.Join(root, directory), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	command := filepath.Join(root, "bin", "indexer")
+	if err := os.WriteFile(command, []byte("not executed"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{"bin", "other:bin", ":bin", filepath.Join(root, "bin"), filepath.Join(root, "other") + ":" + filepath.Join(root, "bin")} {
+		found, err := externalcommand.Lookup(root, "indexer", path)
+		if err != nil || found != command {
+			t.Fatalf("lookup in %q = %q, %v", path, found, err)
+		}
+	}
+
+	found, err := externalcommand.Lookup(root, command, "")
+	if err != nil || found != command {
+		t.Fatalf("absolute command consulted PATH: %q, %v", found, err)
+	}
+
+	if _, err := externalcommand.Lookup(root, "indexer", ""); err == nil || !strings.Contains(err.Error(), "effective PATH") {
+		t.Fatalf("empty PATH looked up a command: %v", err)
+	}
+
+	if err := os.Chmod(command, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := externalcommand.Lookup(root, "indexer", "bin"); err == nil || !strings.Contains(err.Error(), "owner-executable") {
+		t.Fatalf("non-executable prerequisite error = %v", err)
+	}
+
+	if _, err := externalcommand.Lookup(root, filepath.Join(root, "missing"), "bin"); err == nil || !strings.Contains(err.Error(), "inspect executable") {
+		t.Fatalf("missing absolute prerequisite error = %v", err)
+	}
+}

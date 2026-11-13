@@ -12,9 +12,10 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 The CLI renders project instructions, agents and stdio MCP entries for Copilot CLI
 and Claude Code. It supports offline plan/verify, reviewed apply, whole-file and
-JSON entry ownership, and atomic publication of each file. A partially completed
-apply may need manual repair. Saved executable plans and automatic recovery remain
-deferred.
+JSON entry ownership, and atomic publication of each file. Returned publication
+errors undo completed configuration and shared-lock writes when they remain
+unchanged. Failed cleanup or abrupt termination may need manual repair. Saved
+executable plans and crash recovery remain deferred.
 
 Apply can resolve and install declared MCP tools through managed mise on macOS
 arm64. Declare every package/runtime requirement as data; mise interprets tool
@@ -26,8 +27,17 @@ file contents; changes to package files can go undetected.
 
 Copilot supports explicit MCP server exposure. Claude rejects explicit exposure
 because its native MCP format has no supported equivalent. This does not grant
-agents access to MCP tools. Claude supports explicit model/effort settings for
-agents; Copilot rejects them. Both reject empty agent capability lists.
+agents access to MCP tools. Both clients render explicit model/effort settings for
+agents and disclose native overrides and fallback. Copilot renders empty agent
+capability and MCP exposure lists as `tools: []`; omission inherits tools. Claude rejects empty agent
+capability lists. Copilot empty-list runtime behavior remains unqualified.
+
+Agent names are separate from resource IDs and filenames. Copilot allows display
+names such as `Security Auditor`; Claude applies its documented name constraints.
+Agent files use resource IDs. Prompt text stays literal, including leading `---`.
+Other clients' instruction files are disclosed during review and preserved.
+See the [naming and source contracts](ARCHITECTURE.md#manifest-and-sources--current)
+for client-specific rules and retained profiles from older generated filenames.
 
 A real Copilot CLI 1.0.83/Python smoke check on macOS arm64 covered discovery,
 managed launch, explicit tool exposure and unchanged repeat apply using a local
@@ -36,14 +46,21 @@ runtime behavior remain unqualified. See the
 [3c evidence](internal/cli/testdata/qualification/README.md),
 [provisioning evidence](internal/provision/testdata/qualification/README.md),
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
-Initialization is not yet available through the CLI. Skills, HTTP MCP and agent
-MCP references remain unimplemented.
+Initialization is supported, with a separate
+[real initializer qualification](internal/initialization/testdata/qualification/README.md).
+Skills, HTTP MCP and agent MCP references remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs
 coexist. A shared managed file or JSON entry is tracked once and can be updated
 only when every client using it agrees on its contents. Existing unmanaged files
 still block apply. Shared-output checks use each client's last-applied manifest
 path. Client removal and automatic cleanup remain deferred.
+
+Plan and apply remember the client and manifest path locally. After
+`openlune plan --client copilot-cli --manifest config/manifest.yaml`, plain
+`openlune apply` and `openlune verify` reuse both choices. Either flag overrides
+its saved value; verify never changes the saved choices. Select
+`--manifest openlune/manifest.yaml` on plan or apply to return to the default path.
 
 Copilot and Claude render different MCP entry formats, so using the same native
 server name in `.mcp.json` conflicts. Use distinct names in separate manifests
@@ -132,7 +149,7 @@ What this example does:
 
 - The `reviewer` agent uses a single Markdown prompt across supported clients. Its capabilities allow reading and searching files, which OpenLune maps to client-specific tools. OpenLune rejects unsupported capability requirements before changing the setup.
 
-- The `codegraph` entry declares Node and an npm package independently. Mise resolves and installs them. Your AI client launches the server through saved OpenLune state. Initialization is not implemented; indexing or other setup needed for tool queries must be performed separately.
+- The `codegraph` entry declares Node and an npm package independently. Mise resolves and installs them. Your AI client launches the server through saved OpenLune state. Use optional `initialize` settings for indexing or other setup needed before tool queries, using the command documented by the server.
 
 - The explicit `tools` list targets Copilot. Omit it for Claude to expose all server tools. OpenLune rejects an explicit list for Claude rather than silently exposing more tools. Client trust and approval settings still apply.
 
@@ -144,3 +161,34 @@ The first apply reviews unresolved requirements, resolves them, then reviews the
 concrete locks before installing. `--yes` approves both reviews. Package and backend
 effects are kept on failure. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
 for storage, ownership, launch and repair limits.
+
+## Initialization
+
+Declare `mcp.<id>.initialize` with a required `command` and optional `args` and
+literal `env`. Initialization runs directly from the repository root after
+installation and before new locks, MCP launch bindings or native configuration
+are published. It receives EOF input. The initializer can use a different command
+from the server, within the same managed installation or external environment.
+Plan and verify remain offline; client launch never initializes.
+
+Successful unchanged initialization is reused across clients. Attempts live in
+`.openlune/initialization/<id>.json`. Changed inputs after success require
+`openlune apply --rerun-init <id>`; failed or interrupted attempts require
+`openlune apply --retry-init <id>`. Repeat either option for different
+server IDs. `--yes` does not replace these decisions. Use rerun explicitly when
+repository contents change and initialization should run again: file contents
+are not part of the reuse check. External reuse tracks declared environment
+overrides and the selected executable, so changing terminal sessions alone does
+not force rerun. Execution still inherits the full environment; request rerun when
+inherited settings such as HOME or credentials matter to initialization. Apply
+rechecks the full effective environment during review.
+
+External command lookup uses inherited PATH with server `env` overrides; initializer
+`env` overrides apply afterward. Absolute commands bypass lookup. Client launch uses
+the saved absolute server executable. Older successful attempts upgrade without
+execution when their original complete inputs match. When an old digest cannot
+prove reuse after changes, explicit rerun is required.
+
+Pending managed initializer commands receive a concrete review after installation.
+Failure keeps package and initializer effects and prevents new configuration
+publication. Inspect those effects and perform any cleanup before retrying.

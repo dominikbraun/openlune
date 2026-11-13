@@ -13,6 +13,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -50,13 +51,15 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		fmt.Fprintln(view.output, "Usage: openlune <command> [options]")
 		view.section("Commands")
 		view.field("plan", "Preview configuration and declared MCP work offline")
-		view.field("apply", "Review and apply; may resolve and install MCP tools")
+		view.field("apply", "Review and apply; may install MCP tools and run initialization")
 		view.field("verify", "Check managed configuration and installations offline")
 		view.field("mcp run", "Launch saved MCP state without downloads")
 		view.section("Configuration options")
 		view.field("--client", "Client integration; no automatic default")
-		view.field("--manifest", "Repository-relative path (default: "+manifest.DefaultPath+")")
+		view.field("--manifest", "Repository-relative path (saved choice, otherwise: "+manifest.DefaultPath+")")
 		view.field("--yes", "Approve reviewed apply operations without prompting")
+		view.field("--retry-init", "Explicitly retry a failed/interrupted server initializer (repeatable)")
+		view.field("--rerun-init", "Explicitly rerun a successful server initializer (repeatable)")
 		view.field("--color", "auto, always, never (default: auto)")
 		view.field("--plain", "Disable styling and animation")
 		fmt.Fprintln(view.output, "\nRun openlune <command> --help for command options.")
@@ -78,14 +81,21 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	manifestPath := flags.String("manifest", "", "repository-relative manifest (default: "+manifest.DefaultPath+")")
+	manifestPath := flags.String("manifest", "", "repository-relative manifest (saved choice, otherwise: "+manifest.DefaultPath+")")
 	clientID := flags.String("client", "", "client integration (no automatic default)")
 	colorMode := flags.String("color", "auto", "color output: auto, always, never")
 	plain := flags.Bool("plain", false, "disable styling and animation")
 	var yes bool
+	var initializationFlags initializationOptions
 
 	if command == "apply" {
 		flags.BoolVar(&yes, "yes", false, "approve the reviewed operations without an interactive prompt")
+		flags.Func("retry-init", "retry failed/interrupted initialization for this server ID (repeatable)", func(id string) error {
+			return initializationFlags.add(id, initialization.Retry)
+		})
+		flags.Func("rerun-init", "rerun successful initialization for this server ID (repeatable)", func(id string) error {
+			return initializationFlags.add(id, initialization.Rerun)
+		})
 	}
 
 	if err := flags.Parse(args[1:]); err != nil {
@@ -113,12 +123,6 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
 
-	reviewManifest := *manifestPath
-
-	if reviewManifest == "" {
-		reviewManifest = manifest.DefaultPath
-	}
-
 	fail := func(err error) int {
 		display.close()
 		fmt.Fprintf(diagnostics.output, "%s %s: %s\n", diagnostics.styled(diagnostics.failure, "openlune"), command, terminalText(err.Error()))
@@ -129,74 +133,62 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 	reader := promptReader{input: options.Input}
 	defer reader.close()
 
-	chosen := client.ID(*clientID)
-	store := state.FileSelectionStore{}
+	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 
-	if command == "verify" {
-		if chosen == "" {
-			var err error
-			chosen, err = store.LoadClient(ctx, repositoryRoot)
+	if options.Interactive && command != "verify" {
+		resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
+			labels := make([]string, len(choices))
+
+			for index, choice := range choices {
+				labels[index] = string(choice)
+			}
+
+			fmt.Fprintf(view.output, "Choose client (%s): ", strings.Join(labels, ", "))
+			answer, err := reader.readLine(ctx)
 			if err != nil {
-				return fail(err)
+				return "", fmt.Errorf("read client selection: %w", err)
 			}
+
+			return client.ID(strings.TrimSpace(answer)), ctx.Err()
 		}
+	}
 
-		if !chosen.Valid() {
-			return fail(fmt.Errorf("verify requires --client copilot-cli or --client claude-code, or an existing saved choice"))
-		}
-	} else {
-		resolver := selection.Resolver{Store: store}
-
-		if options.Interactive {
-			resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
-				labels := make([]string, len(choices))
-
-				for index, choice := range choices {
-					labels[index] = string(choice)
-				}
-
-				fmt.Fprintf(view.output, "Choose client (%s): ", strings.Join(labels, ", "))
-				answer, err := reader.readLine(ctx)
-				if err != nil {
-					return "", fmt.Errorf("read client selection: %w", err)
-				}
-
-				return client.ID(strings.TrimSpace(answer)), ctx.Err()
-			}
-		}
-
-		var err error
-		chosen, err = resolver.Resolve(ctx, selection.Request{
-			RepositoryRoot: repositoryRoot,
-			ExplicitClient: chosen,
-		})
-		if err != nil {
-			return fail(err)
-		}
+	chosen, err := resolver.Resolve(ctx, selection.Request{
+		RepositoryRoot:   repositoryRoot,
+		ExplicitClient:   client.ID(*clientID),
+		ExplicitManifest: *manifestPath,
+		ReadOnly:         command == "verify",
+	})
+	if err != nil {
+		return fail(err)
 	}
 
 	switch command {
 	case "plan":
 		result, err := app.Plan(ctx, planning.Request{
 			RepositoryRoot: repositoryRoot,
-			ManifestPath:   *manifestPath,
-			Client:         chosen,
+			ManifestPath:   chosen.ManifestPath,
+			Client:         chosen.Client,
 		})
 		if err != nil {
 			return fail(err)
 		}
 
-		view.plan(command, reviewManifest, result)
+		view.plan(command, chosen.ManifestPath, result)
 
 	case "apply":
+		initializerLogs := &initializerOutput{view: diagnostics}
 		result, err := app.Apply(ctx, application.Request{
-			RepositoryRoot: repositoryRoot,
-			ManifestPath:   *manifestPath,
-			Client:         chosen,
-			Progress:       display.observe,
+			RepositoryRoot:          repositoryRoot,
+			ManifestPath:            chosen.ManifestPath,
+			Client:                  chosen.Client,
+			Progress:                display.observe,
+			InitializationDecisions: initializationFlags.decisions,
+			InitializerOutput:       initializerLogs,
+			InitializerErrorOutput:  initializerLogs,
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
 				display.close()
-				view.plan(command, reviewManifest, result)
+				view.plan(command, chosen.ManifestPath, result)
 
 				if yes {
 					return true, ctx.Err()
@@ -217,6 +209,7 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 				return answer == "y" || answer == "yes", ctx.Err()
 			},
 		})
+		initializerLogs.flush()
 		if err != nil {
 			return fail(err)
 		}
@@ -229,18 +222,22 @@ func Run(ctx context.Context, args []string, repositoryRoot string, app Applicat
 		if result.Resolved != 0 || result.Installed != 0 {
 			fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
 		}
+
+		if result.Initialized != 0 || result.InitializationReused != 0 {
+			fmt.Fprintf(view.output, "Initialized %d MCP server(s); reused %d successful initialization(s).\n", result.Initialized, result.InitializationReused)
+		}
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{
 			RepositoryRoot: repositoryRoot,
-			ManifestPath:   *manifestPath,
-			Client:         chosen,
+			ManifestPath:   chosen.ManifestPath,
+			Client:         chosen.Client,
 		})
 		if err != nil {
 			return fail(err)
 		}
 
 		view.heading(command)
-		view.field("Client", string(chosen))
+		view.field("Client", string(chosen.Client))
 
 		for _, finding := range result.Findings {
 			view.note(finding.Path + ": " + finding.Message)

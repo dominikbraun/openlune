@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"text/template"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
 )
 
 //go:embed agent.md.tmpl
@@ -17,12 +19,14 @@ var agentTemplate = template.Must(template.New("agent.md").Funcs(template.FuncMa
 }).Parse(agentTemplateSource))
 
 // agentProfile contains native values after validation and capability mapping.
-// InheritTools distinguishes omitted tools from an explicit list.
+// Inheritance flags determine which native fields are omitted.
 type agentProfile struct {
 	Name         string
 	Description  string
 	Tools        []string
 	InheritTools bool
+	Model        adapter.Setting
+	Effort       adapter.Setting
 	Instructions string
 }
 

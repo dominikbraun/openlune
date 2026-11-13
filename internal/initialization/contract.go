@@ -1,6 +1,6 @@
 // Package initialization executes reviewed initializer commands and saves local
-// attempts. Input matching and encoding read and write no files. Manifest and
-// apply support remain separate work.
+// attempts. Input matching and encoding read and write no files. Planning reads
+// saved attempts and external prerequisites without executing commands.
 package initialization
 
 import (
@@ -60,22 +60,25 @@ func (declaration Declaration) Validate(managed bool) error {
 	return nil
 }
 
-// Inputs contains everything that affects attempt reuse. Executable is the
-// selected absolute command path. Environment is the complete effective command
-// environment, including inherited values for external commands. InstallationID
-// is provision.Lock.Identity for managed tools and empty for external commands.
-// RepositoryRoot is the canonical absolute working directory for execution.
+// Inputs contains the complete reviewed execution context. Executable is the
+// selected absolute path. Environment includes all effective values, including
+// inherited external values. ServerEnvironment preserves declared overrides.
+// InstallationID is provision.Lock.Identity for managed tools and empty for
+// external commands. RepositoryRoot is the canonical execution directory.
 //
+// Digest uses declared external configuration rather than inherited values for
+// persisted reuse. Review rechecks must compare complete Inputs separately.
 // Callers supply checked dependency results and prevent concurrent changes.
 // These checks validate data, not executable files or installation contents.
 // Inputs keeps caller-owned slices and maps; do not change them during a call.
 type Inputs struct {
-	ServerID       string            `json:"serverID"`
-	RepositoryRoot string            `json:"repositoryRoot"`
-	Declaration    Declaration       `json:"initialize"`
-	Executable     string            `json:"executable"`
-	Environment    map[string]string `json:"environment,omitempty"`
-	InstallationID string            `json:"installationID,omitempty"`
+	ServerID          string            `json:"serverID"`
+	RepositoryRoot    string            `json:"repositoryRoot"`
+	Declaration       Declaration       `json:"initialize"`
+	Executable        string            `json:"executable"`
+	Environment       map[string]string `json:"environment,omitempty"`
+	ServerEnvironment map[string]string `json:"serverEnvironment,omitempty"`
+	InstallationID    string            `json:"installationID,omitempty"`
 }
 
 func (inputs Inputs) Validate() error {
@@ -103,22 +106,42 @@ func (inputs Inputs) Validate() error {
 		return fmt.Errorf("MCP server %s initializer environment: %w", inputs.ServerID, err)
 	}
 
+	if err := validateEnvironment(inputs.ServerEnvironment); err != nil {
+		return fmt.Errorf("MCP server %s initializer server environment: %w", inputs.ServerID, err)
+	}
+
 	return nil
 }
 
-// Digest hashes the versioned inputs deterministically. It includes every
-// effective environment value but saves none of those values in an attempt.
-// Client choice, native name, manifest path and server tool exposure are absent.
+// Digest hashes version-2 reuse inputs deterministically. External inherited
+// environment values are excluded. Declared server and initializer overrides,
+// selected executable and managed environment remain significant. The complete
+// environment still belongs to Inputs for execution and review consistency.
 func (inputs Inputs) Digest() (string, error) {
 	if err := inputs.Validate(); err != nil {
 		return "", err
 	}
 
+	if inputs.InstallationID == "" {
+		inputs.Environment = nil
+	}
+
+	return inputs.digest(2)
+}
+
+// legacyDigest reproduces the original identity for conservative version-1 reuse.
+func (inputs Inputs) legacyDigest() (string, error) {
+	inputs.ServerEnvironment = nil
+
+	return inputs.digest(1)
+}
+
+func (inputs Inputs) digest(version int) (string, error) {
 	content, err := json.Marshal(struct {
 		Version int    `json:"version"`
 		Inputs  Inputs `json:"inputs"`
 	}{
-		Version: 1,
+		Version: version,
 		Inputs:  inputs,
 	})
 	if err != nil {

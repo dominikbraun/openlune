@@ -88,7 +88,8 @@ func TestAttemptMatching(t *testing.T) {
 			},
 		},
 		{
-			name: "inherited environment",
+			name:           "managed environment",
+			installationID: strings.Repeat("a", 64),
 			change: func(inputs *initialization.Inputs) {
 				inputs.Environment["HOME"] = "/other/home"
 			},
@@ -96,7 +97,7 @@ func TestAttemptMatching(t *testing.T) {
 		{
 			name: "environment omission differs from empty value",
 			change: func(inputs *initialization.Inputs) {
-				inputs.Environment["EXTRA"] = ""
+				inputs.ServerEnvironment = map[string]string{"EXTRA": ""}
 			},
 		},
 		{
@@ -126,17 +127,17 @@ func TestAttemptMatching(t *testing.T) {
 	}
 }
 
-func TestVersionOneInputDigest(t *testing.T) {
+func TestVersionTwoInputDigest(t *testing.T) {
 	digest, err := externalInputs().Digest()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Changing encoding invalidates saved successes. Change the contract version
-	// deliberately instead of silently changing the identity of version-1 inputs.
-	const expected = "63760dd62cb7c0ad28889cf512aa4b8f75260cfcd0a856b16af86b6a9acc44e0"
+	// deliberately instead of silently changing the identity of version-2 inputs.
+	const expected = "dcad42f63ed486e9b43a04c2a9af217736bf8e627e7fa4d86d4a61b56a247eb0"
 	if digest != expected {
-		t.Fatalf("version-1 digest = %q, want %q", digest, expected)
+		t.Fatalf("version-2 digest = %q, want %q", digest, expected)
 	}
 }
 
@@ -354,5 +355,49 @@ func TestInvalidInputs(t *testing.T) {
 				t.Fatal("invalid inputs assessed as fresh")
 			}
 		})
+	}
+}
+
+func TestInheritedExternalEnvironmentDoesNotChangeReuse(t *testing.T) {
+	inputs := externalInputs()
+	attempt := successfulAttempt(t, inputs)
+	inputs.Environment["TERM_SESSION_ID"] = "new-session"
+	inputs.Environment["HOME"] = "/other/home"
+	inputs.Environment["EXTRA"] = ""
+	delete(inputs.Environment, "PATH")
+
+	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.Unchanged {
+		t.Fatalf("inherited change = %q, %v", requirement, err)
+	}
+
+	inputs.ServerEnvironment = map[string]string{"LITERAL": "server value shadowed by initializer"}
+	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RerunRequired {
+		t.Fatalf("declared server change = %q, %v", requirement, err)
+	}
+}
+
+func TestLegacyAttemptMatching(t *testing.T) {
+	const legacyDigest = "63760dd62cb7c0ad28889cf512aa4b8f75260cfcd0a856b16af86b6a9acc44e0"
+	attempt := initialization.Attempt{
+		FormatVersion: 1,
+		ServerID:      "repository-index",
+		InputDigest:   legacyDigest,
+		Status:        initialization.Succeeded,
+	}
+	inputs := externalInputs()
+	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.Unchanged {
+		t.Fatalf("legacy exact match = %q, %v", requirement, err)
+	}
+
+	inputs.Environment["TERM_SESSION_ID"] = "changed"
+	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RerunRequired {
+		t.Fatalf("legacy cannot prove reuse = %q, %v", requirement, err)
+	}
+
+	for _, status := range []initialization.AttemptStatus{initialization.Started, initialization.Failed} {
+		attempt.Status = status
+		if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RetryRequired {
+			t.Fatalf("legacy %s = %q, %v", status, requirement, err)
+		}
 	}
 }

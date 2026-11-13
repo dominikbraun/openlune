@@ -68,7 +68,7 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		manifestPath = DefaultPath
 	}
 
-	manifestPath, err := relativePath(manifestPath)
+	manifestPath, err := NormalizePath(manifestPath)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest path %q: %w", req.Path, err)
 	}
@@ -155,10 +155,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 			return Manifest{}, err
 		}
 
-		if err := validateAgentInstructions(agent.Instructions.Content); err != nil {
-			return Manifest{}, fmt.Errorf("manifest %q: %s (%q): %w", manifestPath, field, agent.Instructions.Path, err)
-		}
-
 		document.setup.Agents[id] = agent
 	}
 
@@ -167,19 +163,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	}
 
 	return document, nil
-}
-
-// Agent configuration belongs to the manifest; its Markdown is only the prompt
-// body. This rule does not define metadata policy for other resource kinds.
-func validateAgentInstructions(content []byte) error {
-	text := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
-	firstLine, _, _ := strings.Cut(text, "\n")
-
-	if strings.TrimSpace(firstLine) == "---" {
-		return fmt.Errorf("leading YAML frontmatter is unsupported; move agent configuration into the manifest")
-	}
-
-	return nil
 }
 
 // Resolve returns a setup using only the selected client's settings. A nil model
@@ -224,6 +207,13 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 			server.Environment = maps.Clone(server.Environment)
 			server.Tools = slices.Clone(server.Tools)
 
+			if server.Initialize != nil {
+				declaration := *server.Initialize
+				declaration.Arguments = slices.Clone(declaration.Arguments)
+				declaration.Environment = maps.Clone(declaration.Environment)
+				server.Initialize = &declaration
+			}
+
 			if server.Install != nil {
 				server.Install = &spec.MCPInstallation{Tools: slices.Clone(server.Install.Tools)}
 			}
@@ -251,7 +241,10 @@ func cloneString(value *string) *string {
 	return &copy
 }
 
-func relativePath(value string) (string, error) {
+// NormalizePath checks and cleans a manifest or source path without reading files.
+// The result is relative to its root. Loading separately checks containment and
+// symlinks when accessing the path.
+func NormalizePath(value string) (string, error) {
 	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "\\:\x00") {
 		return "", fmt.Errorf("expected a relative path without absolute, drive, tilde, backslash, or NUL syntax")
 	}

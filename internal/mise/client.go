@@ -41,7 +41,7 @@ type Client struct {
 
 // NewClient creates an integration without reading files or using the network.
 // Pass Downloader.Ensure to acquire the verified executable. Acquisition happens
-// only during explicit Resolve or Install operations.
+// only during explicit Resolve, Install or Which operations.
 func NewClient(acquire func(context.Context) (string, error)) (*Client, error) {
 	if acquire == nil {
 		return nil, fmt.Errorf("mise requires a managed executable acquirer")
@@ -136,4 +136,41 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 	}
 
 	return discovered, nil
+}
+
+// Which queries an already installed configuration for one command. It may
+// acquire managed mise but does not install tools or execute the chosen command.
+// Configuration and locks are checked before and after the query.
+func (client *Client) Which(ctx context.Context, directory string, tools []ToolRequirement, lock Lock, command string) (string, error) {
+	if err := CheckPlatform(); err != nil {
+		return "", err
+	}
+
+	if !safeRelative(command) || strings.Contains(command, "/") {
+		return "", fmt.Errorf("command must name an installed executable")
+	}
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	if err := CheckEnvironment(directory, tools, lock); err != nil {
+		return "", err
+	}
+
+	executable, err := client.acquire(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	output, err := client.run(ctx, executable, directory, "which", command)
+	if err != nil {
+		return "", fmt.Errorf("discover initializer executable: %w", err)
+	}
+
+	if err := CheckEnvironment(directory, tools, lock); err != nil {
+		return "", err
+	}
+
+	return strings.TrimSpace(string(output)), nil
 }

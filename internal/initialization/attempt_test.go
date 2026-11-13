@@ -50,7 +50,7 @@ func TestInvalidAttemptsNeverBecomeFreshWork(t *testing.T) {
 		{
 			name: "version",
 			change: func(attempt *initialization.Attempt) {
-				attempt.FormatVersion = 2
+				attempt.FormatVersion = 3
 			},
 		},
 		{
@@ -119,7 +119,7 @@ func TestDecodeRejectsMalformedAttempt(t *testing.T) {
 		[]byte("{}"),
 		[]byte(`{"version":1`),
 		append(bytes.Clone(content), []byte(" {}")...),
-		bytes.Replace(content, []byte(`"version": 1`), []byte(`"version": 1, "client": "copilot-cli"`), 1),
+		bytes.Replace(content, []byte(`"version": 2`), []byte(`"version": 2, "client": "copilot-cli"`), 1),
 		bytes.Replace(content, []byte(`"status": "succeeded"`), []byte(`"status": null`), 1),
 	} {
 		decoded, err := initialization.DecodeAttempt(content)

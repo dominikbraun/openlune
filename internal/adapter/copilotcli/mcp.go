@@ -5,13 +5,22 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
-	return path == ".mcp.json" && object == "mcpServers" && len(key) <= 64 && nativeNamePattern.MatchString(key)
+	return path == ".mcp.json" && object == "mcpServers" && validMCPName(key)
+}
+
+// validMCPName follows Copilot's documented MCP naming rules. Copilot owns tool
+// name sanitization and collision handling; OpenLune preserves the server name.
+func validMCPName(name string) bool {
+	return spec.ValidateNativeName(name) == nil && !strings.ContainsFunc(name, func(character rune) bool {
+		return character < 0x20 || character == 0x7f || character == '}'
+	})
 }
 
 func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error) {
@@ -19,6 +28,10 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
+		if !validMCPName(server.Name) {
+			return nil, fmt.Errorf("MCP server %s name: Copilot requires nonblank UTF-8 text without control characters or a closing brace", id)
+		}
+
 		if server.Transport != "stdio" || server.Launcher.Command == "" {
 			return nil, fmt.Errorf("MCP server %s requires stdio and a prepared launcher", id)
 		}
@@ -26,8 +39,6 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 		tools := server.Tools
 		if tools == nil {
 			tools = []string{"*"}
-		} else if len(tools) == 0 {
-			return nil, fmt.Errorf("MCP server %s: explicit empty exposure is not runtime-qualified for Copilot CLI", id)
 		}
 
 		content, err := json.Marshal(struct {

@@ -276,8 +276,8 @@ func TestStrictSchema(t *testing.T) {
 			want:    "invalid resource ID",
 		},
 		{
-			content: reviewer + "    name: Uppercase\n",
-			want:    "invalid native name",
+			content: reviewer + "    name: ' '\n",
+			want:    "native name",
 		},
 		{
 			content: reviewer + "    name: renamed-reviewer\n    name: another\n",
@@ -402,10 +402,11 @@ func TestClientSettingsResolvePerField(t *testing.T) {
 	}
 }
 
-func TestInstructionFrontmatterDependsOnResource(t *testing.T) {
+func TestInstructionFrontmatterIsLiteralText(t *testing.T) {
 	for _, content := range []string{
 		"---\ntitle: Project guidance\n---\nFollow these conventions.\n",
 		"\ufeff\n---\r\nmodel: sonnet\r\n---\r\nGuidance.\r\n",
+		"---\n\nA leading Markdown separator.\n",
 	} {
 		t.Run(fmt.Sprintf("%q", content), func(t *testing.T) {
 			root := repository(t, minimal)
@@ -416,15 +417,14 @@ func TestInstructionFrontmatterDependsOnResource(t *testing.T) {
 				t.Fatalf("project instruction text was rejected or changed: %v", err)
 			}
 
-			// Reusing a project instruction source for an agent still applies
-			// the agent rule; accepted text does not authorize agent metadata.
+			// Prompt text stays literal even when it resembles native metadata.
 			combined := minimal + strings.TrimPrefix(reviewer, "version: \"0.1\"\n")
 			combined = strings.ReplaceAll(combined, "agents/reviewer.md", "instructions.md")
 			write(t, root, manifest.DefaultPath, combined)
-			_, err = (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
-
-			if err == nil || !strings.Contains(err.Error(), "agents.reviewer.instructions") || !strings.Contains(err.Error(), "frontmatter") {
-				t.Fatalf("agent metadata was accepted or lacked context: %v", err)
+			loadedManifest = load(t, root, "")
+			setup, err = loadedManifest.Resolve(client.ClaudeCode)
+			if err != nil || string(setup.Agents["reviewer"].Instructions.Content) != content {
+				t.Fatalf("agent prompt text was rejected or changed: %v", err)
 			}
 		})
 	}
@@ -480,7 +480,6 @@ func TestUnsafePathsAndSourceContents(t *testing.T) {
 		"bom-only":    "\ufeff \n\t",
 		"invalidUTF8": "\xff",
 		"nul":         "guide\x00text",
-		"frontmatter": "\ufeff\n---\r\nmodel: sonnet\n---\nInstructions\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := repository(t, reviewer)

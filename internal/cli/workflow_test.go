@@ -162,106 +162,129 @@ func TestCLIInteractiveSelectionAndConfirmation(t *testing.T) {
 	}
 }
 
-func TestCLIClaudeModelAndEffortWorkflow(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		model  string
-		effort string
-	}{
-		{
-			name:  "model only",
-			model: "sonnet",
-		},
-		{
-			name:   "effort only",
-			effort: "high",
-		},
-		{
-			name:   "both",
-			model:  "sonnet",
-			effort: "high",
-		},
-		{
-			name:   "explicit inheritance",
-			model:  "inherit",
-			effort: "medium",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			root, app := workflow(t)
-			manifestPath := filepath.Join(root, "openlune/manifest.yaml")
-			content, err := os.ReadFile(manifestPath)
-			if err != nil {
-				t.Fatal(err)
+func TestCLIModelAndEffortWorkflow(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		for _, test := range []struct {
+			name   string
+			model  string
+			effort string
+		}{
+			{
+				name:  "model only",
+				model: "sonnet",
+			},
+			{
+				name:   "effort only",
+				effort: "high",
+			},
+			{
+				name:   "both",
+				model:  "sonnet",
+				effort: "high",
+			},
+			{
+				name:   "explicit inheritance",
+				model:  "inherit",
+				effort: "medium",
+			},
+		} {
+			if clientID == "copilot-cli" && test.model == "inherit" {
+				continue
 			}
 
-			var overrides strings.Builder
-			overrides.WriteString("\n    clients:\n      claude-code:\n")
-			expectedModel, expectedEffort := "inherited", "inherited"
-
-			if test.model != "" {
-				fmt.Fprintf(&overrides, "        model: %q\n", test.model)
-				expectedModel = fmt.Sprintf("%q", test.model)
+			if clientID == "copilot-cli" && test.model == "sonnet" {
+				test.model = "claude-sonnet-4.6"
 			}
 
-			if test.effort != "" {
-				fmt.Fprintf(&overrides, "        effort: %q\n", test.effort)
-				expectedEffort = fmt.Sprintf("%q", test.effort)
-			}
-
-			overrides.WriteString("  inherited:\n    description: Use defaults.\n    instructions: agents/reviewer.md\n")
-			content = append(content, overrides.String()...)
-
-			if err := os.WriteFile(manifestPath, content, 0600); err != nil {
-				t.Fatal(err)
-			}
-
-			var stdout, stderr bytes.Buffer
-			run := func(args ...string) int {
-				stdout.Reset()
-				stderr.Reset()
-
-				return cli.Run(context.Background(), args, root, app, cli.Options{
-					Output:      &stdout,
-					ErrorOutput: &stderr,
-				})
-			}
-
-			if run("plan", "--client", "copilot-cli") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         inherited\n  Effort        inherited") {
-				t.Fatal("another client's settings affected Copilot planning", &stderr)
-			}
-
-			if run("plan", "--client", "claude-code") != 0 {
-				t.Fatal("settings plan failed", &stderr)
-			}
-
-			if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
-				t.Fatal("plan omitted explicit settings", &stdout)
-			}
-
-			if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model         inherited\n  Effort        inherited") {
-				t.Fatal("one agent's settings affected another agent", &stdout)
-			}
-
-			if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
-				t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
-			}
-
-			profile, err := os.ReadFile(filepath.Join(root, ".claude/agents/reviewer.md"))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			for field, value := range map[string]string{"model": test.model, "effort": test.effort} {
-				if value == "" && strings.Contains(string(profile), "\n"+field+":") || value != "" && !strings.Contains(string(profile), fmt.Sprintf("\n%s: %q\n", field, value)) {
-					t.Fatal("native profile changed explicit or omitted setting", field, string(profile))
+			t.Run(clientID+"/"+test.name, func(t *testing.T) {
+				otherClient := "copilot-cli"
+				profilePath := ".claude/agents/reviewer.md"
+				effortField := "effort"
+				if clientID == "copilot-cli" {
+					otherClient = "claude-code"
+					profilePath = ".github/agents/reviewer.agent.md"
+					effortField = "reasoning-effort"
 				}
-			}
+				root, app := workflow(t)
+				manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+				content, err := os.ReadFile(manifestPath)
+				if err != nil {
+					t.Fatal(err)
+				}
 
-			if run("verify") != 0 || run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
-				t.Fatal("settings workflow did not converge", &stderr, &stdout)
-			}
-		})
+				var overrides strings.Builder
+				fmt.Fprintf(&overrides, "\n    clients:\n      %s:\n", clientID)
+				expectedModel, expectedEffort := "inherited", "inherited"
+
+				if test.model != "" {
+					fmt.Fprintf(&overrides, "        model: %q\n", test.model)
+					expectedModel = fmt.Sprintf("%q", test.model)
+				}
+
+				if test.effort != "" {
+					fmt.Fprintf(&overrides, "        effort: %q\n", test.effort)
+					expectedEffort = fmt.Sprintf("%q", test.effort)
+				}
+
+				overrides.WriteString("  inherited:\n    description: Use defaults.\n    instructions: agents/reviewer.md\n")
+				content = append(content, overrides.String()...)
+
+				if err := os.WriteFile(manifestPath, content, 0600); err != nil {
+					t.Fatal(err)
+				}
+
+				var stdout, stderr bytes.Buffer
+				run := func(args ...string) int {
+					stdout.Reset()
+					stderr.Reset()
+
+					return cli.Run(context.Background(), args, root, app, cli.Options{
+						Output:      &stdout,
+						ErrorOutput: &stderr,
+					})
+				}
+
+				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         inherited\n  Effort        inherited") {
+					t.Fatal("another client's settings affected planning", &stderr)
+				}
+
+				if run("plan", "--client", clientID) != 0 {
+					t.Fatal("settings plan failed", &stderr)
+				}
+
+				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+					t.Fatal("plan omitted explicit settings", &stdout)
+				}
+
+				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model         inherited\n  Effort        inherited") {
+					t.Fatal("one agent's settings affected another agent", &stdout)
+				}
+
+				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+					t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
+				}
+
+				profile, err := os.ReadFile(filepath.Join(root, profilePath))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				for field, value := range map[string]string{"model": test.model, effortField: test.effort} {
+					if value == "" && strings.Contains(string(profile), "\n"+field+":") || value != "" && !strings.Contains(string(profile), fmt.Sprintf("\n%s: %q\n", field, value)) {
+						t.Fatal("native profile changed explicit or omitted setting", field, string(profile))
+					}
+				}
+
+				if run("verify") != 0 || run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
+					t.Fatal("settings workflow did not converge", &stderr, &stdout)
+				}
+
+				before := snapshot(t, root)
+				if run("apply", "--yes") != 0 || !equalSnapshots(before, snapshot(t, root)) {
+					t.Fatal("unchanged settings apply changed files", &stderr)
+				}
+			})
+		}
 	}
 }
 
@@ -276,37 +299,44 @@ func agentPlanSummary(output, agentID string) string {
 	return summary
 }
 
-func TestCLIRejectsInvalidClaudeSettingsBeforeNativeWrites(t *testing.T) {
-	for field, value := range map[string]string{"model": "sonnet\n", "effort": "auto"} {
-		t.Run(field, func(t *testing.T) {
-			root, app := workflow(t)
-			manifestPath := filepath.Join(root, "openlune/manifest.yaml")
-			content, err := os.ReadFile(manifestPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			content = append(content, fmt.Sprintf("\n    clients:\n      claude-code:\n        %s: %q\n", field, value)...)
-
-			if err := os.WriteFile(manifestPath, content, 0600); err != nil {
-				t.Fatal(err)
-			}
-
-			var stdout, stderr bytes.Buffer
-
-			if cli.Run(context.Background(), []string{"apply", "--client", "claude-code", "--yes"}, root, app, cli.Options{
-				Output:      &stdout,
-				ErrorOutput: &stderr,
-			}) != 1 || !strings.Contains(stderr.String(), "agent \"reviewer\" "+field) {
-				t.Fatal("invalid setting was not rejected with agent/field context", &stderr)
-			}
-
-			for _, name := range []string{"CLAUDE.md", ".claude/agents/reviewer.md", planning.OwnershipPath} {
-				if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
-					t.Fatal("invalid settings published configuration or ownership state", name)
+func TestCLIRejectsInvalidSettingsBeforeNativeWrites(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		for field, value := range map[string]string{"model": "bad\x00model", "effort": "auto"} {
+			t.Run(clientID+"/"+field, func(t *testing.T) {
+				outputs := []string{"CLAUDE.md", ".claude/agents/reviewer.md", planning.OwnershipPath}
+				if clientID == "copilot-cli" {
+					outputs = []string{".github/copilot-instructions.md", ".github/agents/reviewer.agent.md", planning.OwnershipPath}
 				}
-			}
-		})
+
+				root, app := workflow(t)
+				manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+				content, err := os.ReadFile(manifestPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				content = append(content, fmt.Sprintf("\n    clients:\n      %s:\n        %s: %q\n", clientID, field, value)...)
+
+				if err := os.WriteFile(manifestPath, content, 0600); err != nil {
+					t.Fatal(err)
+				}
+
+				var stdout, stderr bytes.Buffer
+
+				if cli.Run(context.Background(), []string{"apply", "--client", clientID, "--yes"}, root, app, cli.Options{
+					Output:      &stdout,
+					ErrorOutput: &stderr,
+				}) != 1 || !strings.Contains(stderr.String(), "agent \"reviewer\" "+field) {
+					t.Fatal("invalid setting was not rejected with agent/field context", &stderr)
+				}
+
+				for _, name := range outputs {
+					if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+						t.Fatal("invalid settings published configuration or ownership state", name)
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -392,12 +422,8 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if run("plan", "--manifest", "openlune/instructions-only.yaml", "--client", "claude-code") != 1 || !strings.Contains(stderr.String(), ".third/instructions.txt") {
+	if run("plan", "--manifest", "openlune/instructions-only.yaml", "--client", "claude-code") != 0 || !strings.Contains(stdout.String(), ".third/instructions.txt") {
 		t.Fatal("planner ignored adapter-declared discovery path", &stderr)
-	}
-
-	if err := os.Remove(conflict); err != nil {
-		t.Fatal(err)
 	}
 
 	if run("apply", "--manifest", "openlune/instructions-only.yaml", "--yes") != 0 {

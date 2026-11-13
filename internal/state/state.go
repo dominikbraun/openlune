@@ -8,10 +8,19 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 )
 
-// SelectionStore persists contributor choice separately from shared inputs.
+// Selection contains the checkout's client and manifest choices. An empty value
+// means no saved choice. A legacy selection has a client but no manifest path;
+// the selection resolver supplies the default path in that case.
+type Selection struct {
+	Client       client.ID
+	ManifestPath string
+}
+
+// SelectionStore persists contributor choices separately from shared inputs.
 // Implementations may only modify OpenLune's private local selection state.
-// LoadClient returns an empty ID without an error when no choice exists.
+// LoadSelection returns an empty value when no choice exists. The resolver owns
+// manifest path validation; storing a choice does not authorize file access.
 type SelectionStore interface {
-	LoadClient(ctx context.Context, repositoryRoot string) (client.ID, error)
-	SaveClient(ctx context.Context, repositoryRoot string, id client.ID) error
+	LoadSelection(ctx context.Context, repositoryRoot string) (Selection, error)
+	SaveSelection(ctx context.Context, repositoryRoot string, chosen Selection) error
 }

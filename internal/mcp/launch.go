@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -23,8 +24,9 @@ type launches struct {
 }
 
 type binding struct {
-	RecordPath string          `json:"recordPath,omitempty"`
-	External   *ExternalLaunch `json:"external,omitempty"`
+	Initialize *initialization.Declaration `json:"initialize,omitempty"`
+	RecordPath string                      `json:"recordPath,omitempty"`
+	External   *ExternalLaunch             `json:"external,omitempty"`
 }
 
 // ExternalLaunch saves a user-managed executable and literal settings. Its
@@ -53,6 +55,12 @@ func decodeLaunches(content []byte, repositoryRoot string, allowPending bool) (l
 
 		if id == "" || (launch.RecordPath == "") == (launch.External == nil) {
 			return launches{}, fmt.Errorf("invalid saved launch for MCP server %s", id)
+		}
+
+		if launch.Initialize != nil {
+			if err := launch.Initialize.Validate(launch.RecordPath != ""); err != nil {
+				return launches{}, fmt.Errorf("MCP server %s saved initialization: %w", id, err)
+			}
 		}
 
 		if launch.RecordPath != "" {

@@ -65,8 +65,22 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 
 			server.Tools = []string{}
 			setup.MCP["stable-id"] = server
-			if _, err := implementation.Compile(setup); err == nil {
-				t.Fatal("unqualified empty exposure silently accepted")
+			empty, err := implementation.Compile(setup)
+			if copilot {
+				if err != nil || !bytes.Contains(empty.Entries[0].Content, []byte(`"tools":[]`)) {
+					t.Fatalf("empty exposure was lost: %#v %v", empty, err)
+				}
+
+				exposure := empty.MCP["stable-id"]
+				if exposure.Inherited || exposure.Tools == nil || len(exposure.Tools) != 0 {
+					t.Fatalf("empty exposure inherited tools: %#v", exposure)
+				}
+
+				if !strings.Contains(strings.Join(empty.Disclosures, "\n"), "empty MCP exposure renders tools: []; its runtime behavior remains unqualified") {
+					t.Fatal("empty exposure omitted its runtime limit")
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
+				t.Fatalf("Claude silently broadened empty exposure: %v", err)
 			}
 		})
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/initialization"
+	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/state"
 )
@@ -169,6 +171,44 @@ func (p *presenter) plan(command, manifestPath string, result planning.Result) {
 				p.field("Integrity", fmt.Sprintf("%d bytes; sha256=%s", len(file.Content), file.SHA256))
 			}
 		}
+
+		if initializer := server.Initialization; initializer != nil {
+			status := string(initializer.Requirement)
+			if initializer.Inputs == nil {
+				status = "pending command discovery after installation; concrete review required"
+			}
+
+			p.field("Initialize", status)
+			p.field("Init command", initializer.Declaration.Command)
+			p.field("Init args", jsonText(initializer.Declaration.Arguments))
+			p.field("Init env", jsonText(initializer.Declaration.Environment))
+			if initializer.Decision != "" {
+				p.field("Init decision", string(initializer.Decision))
+			}
+
+			if initializer.Inputs != nil {
+				digest, _ := initializer.Inputs.Digest()
+				p.field("Init path", initializer.Inputs.Executable)
+				p.field("Init root", initializer.Inputs.RepositoryRoot)
+				p.field("Init inputs", digest)
+				if initializer.Inputs.InstallationID != "" {
+					p.field("Init lock", initializer.Inputs.InstallationID)
+					p.field("Init context", jsonText(initializer.Inputs.Environment))
+				} else {
+					p.field("Init context", "apply process environment, then server env, then init env; reuse tracks declared overrides and selected executable")
+					p.note("Inherited environment changes alone do not require rerun. Use --rerun-init " + server.ID + " when they matter to initialization; all effective values are rechecked during this apply.")
+				}
+			}
+
+			if initializer.Before.Exists {
+				attempt, err := initialization.DecodeAttempt(initializer.Before.Content)
+				if err == nil && attempt.FormatVersion == 1 {
+					p.note("Legacy initialization success is reusable only when its complete original inputs still match. Approved reuse upgrades the attempt without execution; otherwise explicit rerun is required. Failed or interrupted attempts require retry.")
+				}
+			}
+
+			p.note("Initialization runs directly from the repository root with EOF input before configuration publication. It may change repository or external files; effects remain after failure. Repository and executable contents are not audited for reuse.")
+		}
 	}
 
 	if len(result.MCP.Servers) != 0 {
@@ -262,7 +302,17 @@ func (p *presenter) plan(command, manifestPath string, result planning.Result) {
 	}
 
 	if command == "plan" {
-		fmt.Fprintln(p.output, p.styled(p.muted, "Next: openlune apply (reviews a fresh plan)"))
+		next := "openlune apply"
+		if manifestPath != "" && manifestPath != manifest.DefaultPath {
+			next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
+		}
+
+		instruction := "Next: " + next + " (reviews a fresh plan)"
+		if terminalText(next) != next {
+			instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
+		}
+
+		fmt.Fprintln(p.output, p.styled(p.muted, instruction))
 	}
 }
 

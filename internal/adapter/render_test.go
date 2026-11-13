@@ -223,6 +223,53 @@ func TestAdapterCapabilityOrderAndDeduplication(t *testing.T) {
 	}
 }
 
+func TestCopilotAgentEmptyAndInheritedTools(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		capabilities []spec.Capability
+	}{
+		{name: "inherited"},
+		{
+			name:         "empty",
+			capabilities: []spec.Capability{},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compilation, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
+				Name:         "reviewer",
+				Description:  "Review.",
+				Instructions: spec.Source{Content: []byte("Review this.\n")},
+				Capabilities: test.capabilities,
+			}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")
+			var metadata struct {
+				Tools []string `yaml:"tools"`
+			}
+			if err := yaml.Unmarshal([]byte(frontmatter), &metadata); err != nil {
+				t.Fatal(err)
+			}
+
+			inherited := test.capabilities == nil
+			mapping := compilation.Agents["reviewer"].Capabilities
+			if mapping.Inherited != inherited || !reflect.DeepEqual(mapping.Requested, test.capabilities) || len(mapping.Granted) != 0 {
+				t.Fatalf("incorrect tool mapping: %#v", mapping)
+			}
+
+			if inherited {
+				if metadata.Tools != nil || strings.Contains(frontmatter, "tools:") {
+					t.Fatal("inherited tools became an explicit restriction")
+				}
+			} else if metadata.Tools == nil || len(metadata.Tools) != 0 || !strings.Contains(frontmatter, "tools: []") {
+				t.Fatalf("empty tools were lost: %s", frontmatter)
+			}
+		})
+	}
+}
+
 func TestAdapterNativePathBoundaries(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
@@ -267,7 +314,11 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 			}
 			setup := spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}}
 			compilation, err := implementation.Compile(setup)
-			bad := capabilities != nil && len(capabilities) == 0 || len(capabilities) == 1 && capabilities[0] == "shell.execute"
+			bad := len(capabilities) == 1 && capabilities[0] == "shell.execute"
+
+			if implementation.Definition().Identity.Client == client.ClaudeCode && capabilities != nil && len(capabilities) == 0 {
+				bad = true
+			}
 
 			if implementation.Definition().Identity.Client == client.CopilotCLI && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
 				bad = true
@@ -298,29 +349,5 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-func TestCopilotRejectsExplicitSettings(t *testing.T) {
-	for _, setting := range []string{"model", "effort"} {
-		t.Run(setting, func(t *testing.T) {
-			agent := spec.Agent{
-				Name:         "reviewer",
-				Description:  "Review.",
-				Instructions: spec.Source{Content: []byte("body\n")},
-			}
-			value := "sonnet"
-
-			if setting == "model" {
-				agent.Model = &value
-			} else {
-				value = "high"
-				agent.Effort = &value
-			}
-
-			if _, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}}); err == nil {
-				t.Fatal("unqualified Copilot setting silently accepted")
-			}
-		})
 	}
 }

@@ -7,14 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/state"
 )
-
-var environmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func configuration(tools []ToolRequirement) string {
 	var configuration strings.Builder
@@ -174,11 +171,16 @@ func CheckEnvironment(directory string, tools []ToolRequirement, lock Lock) erro
 	return checkNativeLocks(directory, lock)
 }
 
+// validEnvironmentKey checks direct process environment entries, not shell names.
+func validEnvironmentKey(key string) bool {
+	return key != "" && literalValue(key) && !strings.ContainsRune(key, '=')
+}
+
 // ValidateEnvironment checks literal caller settings. The private HOME, PATH and
 // MISE_* variables belong to the integration and cannot be overridden.
 func ValidateEnvironment(values map[string]string) error {
 	for key, value := range values {
-		if !environmentKey.MatchString(key) || key == "HOME" || key == "PATH" || strings.HasPrefix(key, "MISE_") {
+		if !validEnvironmentKey(key) || key == "HOME" || key == "PATH" || strings.HasPrefix(key, "MISE_") {
 			return fmt.Errorf("launch environment variable %q is invalid or reserved for the managed environment", key)
 		}
 
@@ -206,7 +208,7 @@ func LaunchEnvironment(directory string, discovered, overrides map[string]string
 	}
 
 	for key, value := range discovered {
-		if !environmentKey.MatchString(key) || !literalValue(value) {
+		if !validEnvironmentKey(key) || !literalValue(value) {
 			return nil, fmt.Errorf("invalid discovered environment variable %q", key)
 		}
 

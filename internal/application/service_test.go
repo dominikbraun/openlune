@@ -176,7 +176,7 @@ func TestCreateVerifyConvergeAndUpdateBothClients(t *testing.T) {
 }
 
 func TestUnownedAndOwnedConflicts(t *testing.T) {
-	for _, scenario := range []string{"identical-unowned", "different-unowned", "edited-owned", "missing-owned", "renamed-id", "lost-state", "corrupt-state", "empty-state"} {
+	for _, scenario := range []string{"identical-unowned", "different-unowned", "edited-owned", "missing-owned", "lost-state", "corrupt-state", "empty-state"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := fixture(t)
 			planner := planner(t)
@@ -205,9 +205,6 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 					if err := os.Remove(filepath.Join(root, target)); err != nil {
 						t.Fatal(err)
 					}
-				case "renamed-id":
-					content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  different:\n    name: reviewer\n", 1)
-					write(t, root, "openlune/manifest.yaml", []byte(content))
 				case "lost-state":
 					if err := os.Remove(filepath.Join(root, planning.OwnershipPath)); err != nil {
 						t.Fatal(err)
@@ -232,6 +229,79 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 				t.Fatal("conflicting target or state applied")
 			}
 		})
+	}
+}
+
+func TestAgentIDRenameRetainsPreviousArtifact(t *testing.T) {
+	root := fixture(t)
+	planner := planner(t)
+	applier := application.Service{Planner: planner}
+	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+		t.Fatal(err)
+	}
+
+	previousAgent := read(t, root, ".github/agents/reviewer.agent.md")
+	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  different:\n    name: reviewer\n", 1)
+	write(t, root, "openlune/manifest.yaml", []byte(content))
+	result := plan(t, planner, root, client.CopilotCLI)
+	if !reflect.DeepEqual(result.Retained, []string{".github/agents/reviewer.agent.md"}) || len(result.Changes) != 1 || result.Changes[0].File.Path != ".github/agents/different.agent.md" || result.Changes[0].File.Resource.ID != "different" {
+		t.Fatalf("renamed ID adopted previous artifact: %#v", result)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(previousAgent, read(t, root, ".github/agents/reviewer.agent.md")) {
+		t.Fatal("renamed ID changed the retained artifact")
+	}
+}
+
+func TestLegacyAgentFilenameIsRetained(t *testing.T) {
+	root := fixture(t)
+	planner := planner(t)
+	applier := application.Service{Planner: planner}
+	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  reviewer:\n    name: legacy-reviewer\n", 1)
+	write(t, root, "openlune/manifest.yaml", []byte(content))
+	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Recreate the previous renderer's native-name-based file and ownership.
+	currentPath := ".github/agents/reviewer.agent.md"
+	legacyPath := ".github/agents/legacy-reviewer.agent.md"
+	previousAgent := read(t, root, currentPath)
+	if err := os.Rename(filepath.Join(root, currentPath), filepath.Join(root, legacyPath)); err != nil {
+		t.Fatal(err)
+	}
+
+	var ownership planning.Ownership
+	if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &ownership); err != nil {
+		t.Fatal(err)
+	}
+
+	for index := range ownership.Records {
+		if ownership.Records[index].Path == currentPath {
+			ownership.Records[index].Path = legacyPath
+		}
+	}
+
+	encoded, err := json.Marshal(ownership)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, planning.OwnershipPath, encoded)
+	result := plan(t, planner, root, client.CopilotCLI)
+	if !reflect.DeepEqual(result.Retained, []string{legacyPath}) || len(result.Changes) != 1 || result.Changes[0].File.Path != currentPath {
+		t.Fatalf("legacy filename was not retained: %#v", result)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(previousAgent, read(t, root, legacyPath)) || !bytes.Equal(previousAgent, read(t, root, currentPath)) {
+		t.Fatal("legacy profile was lost or rewritten")
 	}
 }
 
@@ -408,7 +478,7 @@ func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
 	}
 }
 
-func TestPartialApplyKeepsWrittenFilesAndRequiresManualRepair(t *testing.T) {
+func TestPartialApplyRemovesPublishedFilesBeforeRetry(t *testing.T) {
 	root := fixture(t)
 	registry, err := adapter.NewRegistry(parentConflictAdapter{})
 	if err != nil {
@@ -420,12 +490,12 @@ func TestPartialApplyKeepsWrittenFilesAndRequiresManualRepair(t *testing.T) {
 		Registry: registry,
 	}}
 	result, err := service.Apply(ctx, request(root, client.ClaudeCode))
-	if err == nil || result.Changed != 1 || !strings.Contains(err.Error(), "no automatic rollback") {
+	if err == nil || result.Changed != 1 || !strings.Contains(err.Error(), "rollback restored or removed 1 of 1") {
 		t.Fatalf("partial apply not reported: %+v, %v", result, err)
 	}
 
-	if string(read(t, root, "CLAUDE.md")) != string(read(t, root, "openlune/instructions.md")) {
-		t.Fatal("first output was rolled back or changed")
+	if _, err := os.Stat(filepath.Join(root, "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Fatal("first output was not removed")
 	}
 
 	if _, err := os.Stat(filepath.Join(root, planning.OwnershipPath)); !os.IsNotExist(err) {
@@ -434,16 +504,8 @@ func TestPartialApplyKeepsWrittenFilesAndRequiresManualRepair(t *testing.T) {
 
 	ordinary := application.Service{Planner: planner(t)}
 
-	if _, err := ordinary.Apply(ctx, request(root, client.ClaudeCode)); err == nil || !strings.Contains(err.Error(), "unmanaged collision") {
-		t.Fatalf("partial output was silently adopted: %v", err)
-	}
-
-	if err := os.Rename(filepath.Join(root, "CLAUDE.md"), filepath.Join(root, "instructions.backup")); err != nil {
-		t.Fatal(err)
-	}
-
 	if _, err := ordinary.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
-		t.Fatal("apply failed after manual relocation", err)
+		t.Fatal("apply failed after rollback", err)
 	}
 }
 

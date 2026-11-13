@@ -20,6 +20,10 @@ mcp:
     args: ["", '${literal}', --stdio]
     env: {LITERAL: '${not-expanded}'}
     tools: []
+    initialize:
+      command: future-initializer
+      args: [init, '']
+      env: {MODE: '${literal}'}
     install:
       tools:
         - {tool: runtime-one, version: candidate}
@@ -28,6 +32,7 @@ mcp:
   external:
     transport: stdio
     command: user-command
+    initialize: null
 `)
 	document := load(t, root, manifest.DefaultPath)
 	setup, err := document.Resolve(client.CopilotCLI)
@@ -43,10 +48,16 @@ mcp:
 	managed.Install.Tools[0].Version = "changed"
 	managed.Arguments[1] = "changed"
 	managed.Environment["LITERAL"] = "changed"
+	managed.Initialize.Arguments[0] = "changed"
+	managed.Initialize.Environment["MODE"] = "changed"
 	setup.MCP["external"] = managed
 	fresh, err := document.Resolve(client.ClaudeCode)
 	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["external"].Install != nil {
 		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
+	}
+
+	if fresh.MCP["managed"].Initialize.Arguments[0] != "init" || fresh.MCP["managed"].Initialize.Environment["MODE"] != "${literal}" || fresh.MCP["external"].Initialize != nil {
+		t.Fatal("initialization choices alias manifest data or lost null omission")
 	}
 }
 
@@ -97,19 +108,24 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			want:   "unique explicit tool",
 		},
 		{
-			name:   "initialization",
+			name:   "empty initialization",
 			server: "transport: stdio\n    command: server\n    initialize: {}",
-			want:   "field initialize",
+			want:   "initialize.command",
 		},
 		{
-			name:   "null initialization",
-			server: "transport: stdio\n    command: server\n    initialize: null",
-			want:   "field initialize",
+			name:   "unknown initialization field",
+			server: "transport: stdio\n    command: server\n    initialize: {command: server, shell: true}",
+			want:   "field shell",
 		},
 		{
-			name:   "populated initialization",
-			server: "transport: stdio\n    command: server\n    initialize: {command: server, args: [init], env: {MODE: full}}",
-			want:   "field initialize",
+			name:   "relative initialization executable",
+			server: "transport: stdio\n    command: server\n    initialize: {command: ./server}",
+			want:   "absolute path",
+		},
+		{
+			name:   "reserved managed initializer environment",
+			server: "transport: stdio\n    command: server\n    install: {tools: [{tool: fixture, version: latest}]}\n    initialize: {command: initializer, env: {PATH: /bin}}",
+			want:   "PATH",
 		},
 		{
 			name:   "package proposal",

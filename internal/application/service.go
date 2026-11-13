@@ -1,18 +1,17 @@
-// Package application prepares reviewed MCP dependencies, then publishes
-// configuration one file at a time. Failures keep completed package effects and
-// writes. There is no journal or automatic rollback.
+// Package application prepares reviewed MCP dependencies and initialization, then publishes
+// configuration one file at a time. Returned publication errors trigger bounded
+// rollback. Package effects remain, and there is no journal or crash recovery.
 package application
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
-	"os"
-	"slices"
 	"time"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/provision"
@@ -22,11 +21,14 @@ import (
 type Confirmation func(context.Context, planning.Result) (bool, error)
 
 type Request struct {
-	RepositoryRoot string
-	ManifestPath   string
-	Client         client.ID
-	Confirm        Confirmation
-	Progress       func(ProvisioningProgress)
+	RepositoryRoot          string
+	ManifestPath            string
+	Client                  client.ID
+	Confirm                 Confirmation
+	Progress                func(ProvisioningProgress)
+	InitializationDecisions map[string]initialization.Decision
+	InitializerOutput       io.Writer
+	InitializerErrorOutput  io.Writer
 }
 
 type ProvisioningOperation string
@@ -69,10 +71,14 @@ func (r Request) finish(progress ProvisioningProgress, err error) {
 }
 
 type Result struct {
-	Changed          int
-	Resolved         int
-	Installed        int
-	OwnershipChanged bool
+	// Changed counts completed configuration writes, including writes later
+	// undone after a publication error. It excludes the shared dependency lock.
+	Changed              int
+	Resolved             int
+	Installed            int
+	Initialized          int
+	InitializationReused int
+	OwnershipChanged     bool
 }
 
 // Provisioner owns resolution and installation. Planning and launch never use it.
@@ -89,12 +95,17 @@ type Service struct {
 
 func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 	planRequest := planning.Request{
-		RepositoryRoot: req.RepositoryRoot,
-		ManifestPath:   req.ManifestPath,
-		Client:         req.Client,
+		RepositoryRoot:          req.RepositoryRoot,
+		ManifestPath:            req.ManifestPath,
+		Client:                  req.Client,
+		InitializationDecisions: req.InitializationDecisions,
 	}
 	reviewed, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {
+		return Result{}, err
+	}
+
+	if err := checkInitializationDecisions(reviewed, req.InitializationDecisions); err != nil {
 		return Result{}, err
 	}
 
@@ -270,81 +281,30 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		installed[server.RecordPath] = true
 	}
 
+	needsInitializationReview := false
+	for _, server := range current.MCP.Servers {
+		if server.Initialization != nil && server.Initialization.Inputs == nil {
+			needsInitializationReview = true
+		}
+	}
+
 	if result.Installed != 0 {
 		fresh, err := s.Planner.PlanWithLock(ctx, planRequest, current.MCP.NextLock)
 		if err != nil {
 			return result, err
 		}
 
-		// Successful installation changes only readiness, not reviewed inputs,
-		// native output, lock bytes or ownership. Everything else must match.
-		fresh.MCP.Servers = slices.Clone(fresh.MCP.Servers)
-
-		for index := range fresh.MCP.Servers {
-			if index < len(current.MCP.Servers) {
-				fresh.MCP.Servers[index].Status = current.MCP.Servers[index].Status
-			}
-		}
-
-		if !planning.Equal(current, fresh) {
+		if !samePreparationInputs(current, fresh) {
 			return result, fmt.Errorf("configuration changed during installation; installed dependencies are kept; run apply again")
 		}
+
+		current = fresh
 	}
 
-	if len(current.MCP.LockContent) != 0 && !state.EqualSnapshot(current.MCP.BeforeLock, state.Snapshot{
-		Exists:  true,
-		Content: current.MCP.LockContent,
-	}) {
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
-
-		if err := workspace.Replace(current.MCP.LockPath, current.MCP.BeforeLock, current.MCP.LockContent, 0644); err != nil {
-			return result, fmt.Errorf("publish dependency lock: %w; installed dependencies are kept", err)
-		}
-	}
-
-	if len(current.Changes) == 0 && !current.OwnershipChanged {
-		return result, nil
-	}
-
-	content, err := json.MarshalIndent(current.NextOwnership, "", "  ")
+	current, err = s.initialize(ctx, req, planRequest, current, provisioner, needsInitializationReview, &result)
 	if err != nil {
-		return result, fmt.Errorf("encode ownership: %w", err)
+		return result, err
 	}
 
-	partial := func(err error) (Result, error) {
-		return result, fmt.Errorf("apply stopped after %d configuration file write(s): %w; published locks and completed installations are kept; inspect and restore prior owned files or relocate newly created outputs before retrying; no automatic rollback", result.Changed, err)
-	}
-
-	for _, change := range current.Changes {
-		if err := ctx.Err(); err != nil {
-			return partial(err)
-		}
-
-		mode := os.FileMode(0644)
-		if change.File.Path == mcp.LaunchPath {
-			mode = 0600
-		}
-
-		if err := workspace.Replace(change.File.Path, change.Before, change.After.Content, mode); err != nil {
-			return partial(err)
-		}
-
-		result.Changed++
-	}
-
-	// Ownership is committed last. Failure can leave outputs with old or missing
-	// ownership, which the next plan treats as conflicts rather than adopting them.
-	if err := ctx.Err(); err != nil {
-		return partial(err)
-	}
-
-	if err := workspace.Replace(planning.OwnershipPath, current.Ownership, append(content, '\n'), 0600); err != nil {
-		return partial(err)
-	}
-
-	result.OwnershipChanged = true
-
-	return result, nil
+	return publish(ctx, workspace, current, result)
 }

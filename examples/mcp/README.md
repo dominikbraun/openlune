@@ -60,5 +60,8 @@ apply. Edits to installed package files can go undetected. Removing a declaratio
 retains its native entry, local binding and lock; there is no automatic cleanup or
 adoption.
 
-Initialization, HTTP MCP, credentials and agent MCP references remain unimplemented.
+Optional initialization is supported; see the [initialization guide](../../README.md#initialization)
+and its [qualification evidence](../../internal/initialization/testdata/qualification/README.md).
+This example does not declare or qualify a CodeGraph initializer. HTTP MCP,
+credentials and agent MCP references remain unimplemented.
 Package effects and partially published files may need manual repair after failure.

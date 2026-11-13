@@ -620,9 +620,12 @@ implicit adoption or crash recovery. Installation and initializer effects remain
 
 `.openlune/mcp.json` version 1 binds the canonical repository root and resource
 IDs to either managed launch-record paths or external launch settings. Each
-binding also saves its optional initialization declaration for agreement checks. Bindings,
-locks and native entries for removed servers are retained. Updating a resource
-updates its binding, including retained native names that refer to that ID.
+binding also saves its optional initialization declaration for agreement checks.
+Configuration status compares the encoded binding, so omitted and empty argument
+lists or environment maps have the same status, including initializer settings.
+Empty argument values and declared variables with empty values remain significant.
+Bindings, locks and native entries for removed servers are retained. Updating a
+resource updates its binding, including retained native names that refer to that ID.
 Changing repository location requires inspecting the saved state and reapplying;
 there is no automatic relocation or migration.
 

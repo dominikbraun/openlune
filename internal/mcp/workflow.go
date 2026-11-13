@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -389,8 +390,24 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 
 		if !exists {
 			operation.ConfigurationAction = "create"
-		} else if operation.Status == Unresolved || !reflect.DeepEqual(previous, launch) {
+		} else if operation.Status == Unresolved {
 			operation.ConfigurationAction = "update"
+		} else {
+			// Compare persisted settings: omitempty makes nil and empty
+			// argument lists and environment maps equivalent in saved bindings.
+			previousContent, err := json.Marshal(previous)
+			if err != nil {
+				return Plan{}, nil, fmt.Errorf("encode saved MCP server %s binding: %w", id, err)
+			}
+
+			launchContent, err := json.Marshal(launch)
+			if err != nil {
+				return Plan{}, nil, fmt.Errorf("encode proposed MCP server %s binding: %w", id, err)
+			}
+
+			if !bytes.Equal(previousContent, launchContent) {
+				operation.ConfigurationAction = "update"
+			}
 		}
 
 		launches.Servers[id] = launch

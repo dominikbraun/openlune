@@ -62,3 +62,34 @@ and [Claude MCP CLI naming reference](https://code.claude.com/docs/en/mcp#import
 reviewed on 2026-11-12. Offline tests cover broad names, client-specific rejection,
 literal prompt text and discovery disclosures. These checks do not extend the
 runtime evidence or the older fixtures' version attribution.
+
+
+Increment 6a adds documentation-backed `files.write` mappings, reviewed on
+2026-11-13 against [Copilot aliases](https://docs.github.com/en/copilot/reference/custom-agents-configuration#tools),
+the [CLI agent guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli)
+and [Claude tools](https://code.claude.com/docs/en/tools-reference).
+Copilot uses `edit`; Claude uses `Edit`, `Write`, and `NotebookEdit`.
+This groups creation and modification, including notebook cell changes but not
+notebook execution. Editing can reveal content. Claude's existing-file operations
+can require prior reads; OpenLune does not silently add Read.
+Offline tests cover exact native lists, stable ordering, deduplication,
+combined search rejection, selected-client replacement and review/apply/verify.
+The runnable file-change example is under `examples/offline`.
+No new client runtime check was performed. These current documentation sources
+do not extend the older fixtures' version attribution or runtime evidence.
+
+
+Increment 6c adds explicit client-native requests. Sources reviewed on 2026-11-13:
+[Copilot configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+and [Claude subagents](https://code.claude.com/docs/en/sub-agents).
+Both provide allowlists rather than inherit-plus-additions. Copilot aliases are
+case-insensitive and unknown names are ignored. Claude accepts selectors such as
+`Agent(worker, researcher)`, filters tools by context, and can reject a list
+resolving to nothing. OpenLune preserves native requests without a tested-name
+catalog, with these limits disclosed. It does not infer permission rules or alias
+equivalence. Explicit empty capabilities plus native requests work as native-only
+selection; omitted capabilities plus nonempty additions fail.
+Offline tests cover composition, deduplication, literal encoding, selected-client
+isolation, ownership of returned slices and workflow convergence. The
+`native-tools.yaml` example is runnable for both clients without executing them.
+No new client runtime qualification is claimed.

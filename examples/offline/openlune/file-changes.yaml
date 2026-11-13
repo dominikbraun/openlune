@@ -1,0 +1,7 @@
+version: "0.1"
+
+agents:
+  editor:
+    description: Make requested file changes.
+    instructions: agents/editor.md
+    capabilities: [files.read, files.find, files.search, files.write]

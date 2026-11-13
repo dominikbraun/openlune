@@ -146,6 +146,8 @@ func (p *presenter) environment(result planning.Result) {
 					label = "read files"
 				case "files.find":
 					label = "find files"
+				case "files.write":
+					label = "create and modify files"
 				case "files.search":
 					label = "search content"
 				}
@@ -155,10 +157,17 @@ func (p *presenter) environment(result planning.Result) {
 			tools = strings.Join(requested, ", ")
 			if len(requested) == 0 {
 				tools = "none requested"
+				if len(agent.NativeTools) != 0 {
+					tools = "no portable capabilities"
+				}
 			}
 		}
 
 		children = append(children, p.treeField("Tool access", tools))
+
+		if len(agent.NativeTools) != 0 {
+			children = append(children, p.treeField("Native additions", terminalText(strings.Join(agent.NativeTools, ", "))))
+		}
 		resource := spec.Resource{
 			Kind: spec.AgentKind,
 			ID:   id,

@@ -277,6 +277,14 @@ func (p *presenter) technicalReview(result planning.Result) {
 			p.field("Native tool", fmt.Sprintf("%s = %v", tool.Name, tool.Capabilities))
 		}
 
+		if agent.NativeTools != nil {
+			p.field("Added tools", fmt.Sprint(agent.NativeTools))
+		}
+
+		if !agent.Capabilities.Inherited {
+			p.field("Final tools", fmt.Sprint(agent.Tools))
+		}
+
 		p.field("Model", settingText(agent.Model))
 		p.field("Effort", settingText(agent.Effort))
 

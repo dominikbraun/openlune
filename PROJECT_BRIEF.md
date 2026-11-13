@@ -152,7 +152,7 @@ will discover or execute them as intended.
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
 | 5. Repository skills | [5a–5c](#increment-5-repository-skills--implemented) implemented: local sources, native review, per-file publication, executable intent, ownership and verification. Copilot CLI 1.0.83 passed discovery and body loading in the recorded isolated smoke context. Claude has offline coverage only. [Evidence](internal/adapter/testdata/skills/qualification/README.md). |
-| 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
+| 6. Agent tool access | 6a implemented for file changes (`files.write`), with offline coverage. 6c implements client-native tool additions with offline coverage. See [6a and 6c](#increment-6-agent-tool-access--planned). |
 | 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
 | 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
@@ -169,7 +169,7 @@ servers through saved local OpenLune state without initializing. The loader also
 accepts local skill directories under the [skill contract](ARCHITECTURE.md#repository-skills--current).
 Both adapters support skill plan, apply and verify, including file ownership and
 owner-execute intent. Applying or verifying never runs skill scripts. Automations, scoped
-instructions, agent MCP access and native-tool additions remain unimplemented
+instructions and agent MCP access remain unimplemented
 and are rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
@@ -243,18 +243,17 @@ package initializer remains unqualified; the recorded smoke check uses external 
 
 ## Broader support sequence — planned
 
-The former increment 5 is split into increments 5–8 below. Milestones 5a–5c are
-implemented; the remaining milestones are unimplemented. The skills workflow is
-complete, so agent tool access can proceed. Each milestone should produce a
-reviewable change with its own completion checks. Contract milestones settle the
-named decisions before dependent code is implemented; this plan does not itself
-accept new manifest fields. The
+The former increment 5 is split into increments 5–8 below. Milestones 5a–5c,
+6a and 6c are implemented; 6b was removed from scope. Increments 7 and 8 remain
+planned. Each milestone should produce a reviewable change with its own completion
+checks. Contract milestones settle the named decisions before dependent code is
+implemented; this plan does not itself accept new manifest fields. The
 [open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
 identify the decisions to resolve for each area.
 
 Increments 7 and 8 can proceed independently of skills and agent tools. Host work
-does not require support for every mise backend. Within increment 6, MCP access
-and native additions can follow the existing capability resolver without waiting
+does not require support for every mise backend. Within increment 6, native
+additions can follow the existing capability resolver without waiting
 for every proposed capability family. Scoped instructions, new AI clients, HTTP
 MCP, credentials and automations are outside these increments. Website work keeps
 its separate plan.
@@ -326,15 +325,18 @@ and other names, versions or contexts remain unqualified.
 
 ### Increment 6: Agent tool access — planned
 
-Outcome: express useful agent access beyond the current read/find/search subset
+Outcome: express useful agent access beyond the original read/find/search subset
 without conflating built-in capabilities, MCP server exposure and agent grants.
 The exact declarations and composition rules must be settled in the architecture
 before their implementation. Each milestone can ship separately.
 
-**6a. Additional portable capability families.** Choose one concrete family at
-a time after reviewing both clients' native tools. File changes and command
-execution are candidates, not a committed capability vocabulary. Describe what
-each native tool grants and disclose where a capability cannot be isolated.
+**6a. Additional portable capability families — implemented for file changes.**
+`files.write` selects creation and modification tools: Copilot's edit group and
+Claude's Edit, Write and NotebookEdit. Review explains the native grants and
+limits, including prior-read requirements and content revealed through editing.
+Offline tests cover mapping, rendering, client replacement and workflow convergence.
+Runtime behavior remains unqualified. Portable command execution and further families
+remain deferred; no shell fallback is introduced.
 
 Completion: focused resolver/adapter tests cover exact grants, combined native
 tools, duplicates, omitted and empty requests, client replacement semantics and
@@ -342,22 +344,15 @@ requests that would grant more than requested. Review shows the resulting native
 tools. Add evidence and limits for each implemented family; do not introduce a
 generic shell fallback or claim a universal permission sandbox.
 
-**6b. Agent access to declared MCP tools.** Let agents refer to specific tools on
-declared servers using stable server identities. Preserve the distinction between
-what a server exposes and what an agent may use. Decide how these references
-compose with explicit and inherited built-in tools before accepting the syntax.
-
-Completion: tests cover multiple servers, native server renames, unknown server
-IDs, references excluded by explicit exposure, omitted exposure, empty requests,
-and each client's supported native mapping. Plan remains offline and never
-queries a running server to discover tool names. No namespace wildcard may replace
-an exact grant. Record actual agent/tool availability when tested and disclose
-unverified tool existence and runtime behavior.
-
-**6c. Client-native tool additions.** Add an explicit client-specific route for
-native tools that have no portable capability equivalent. Settle whether and how
-additions combine with inherited defaults, portable capabilities and MCP grants;
-do not infer those choices from a field name.
+**6c. Client-native tool additions — implemented.** Declare
+`agents.<id>.clients.<client>.nativeTools` alongside explicit capabilities.
+Use `capabilities: []` for native-only access. Nonempty additions with inherited
+capabilities fail because native allowlists cannot express that composition.
+Empty additions add nothing. Review separates native requests from portable
+mappings and shows the final list. Exact duplicates are removed; alias resolution
+remains client-owned. Native tool availability remains
+client-dependent and runtime-unqualified. MCP namespaces and all-tool wildcards
+are outside this route.
 
 Completion: tests cover selected-client isolation, composition, deduplication,
 omitted/empty values and supported native identifiers. Review distinguishes
@@ -451,8 +446,8 @@ Settle each contract when its feature is implemented; examples are not schema co
   remains unsequenced. Exhaustive installed-file drift detection is deferred. Current
   checks cover saved launch metadata and paths; tools may change their installed
   files without triggering an audit.
-- Portability: skill metadata, scoped instructions, agent MCP-tool references,
-  native-tool additions, and additional capability families. Increments 5–6
+- Portability: skill metadata, scoped instructions and additional capability
+  families. Increments 5–6
   sequence skills and agent access; scoped instructions remain separate later work.
 - Client lifecycle: explicit client removal or release of retained claims,
   runtime qualification of overlapping discovery, and explicit adoption/import.

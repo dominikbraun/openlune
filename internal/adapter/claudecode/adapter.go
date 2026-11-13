@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion           = "skills-1"
+	adapterVersion           = "5"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
@@ -40,10 +40,23 @@ var (
 		Name:         "Grep",
 		Capabilities: []spec.Capability{"files.search"},
 	}
+	editTool = adapter.Tool{
+		Name:         "Edit",
+		Capabilities: []spec.Capability{"files.write"},
+	}
+	writeTool = adapter.Tool{
+		Name:         "Write",
+		Capabilities: []spec.Capability{"files.write"},
+	}
+	notebookEditTool = adapter.Tool{
+		Name:         "NotebookEdit",
+		Capabilities: []spec.Capability{"files.write"},
+	}
 	capabilityTools = map[spec.Capability][]adapter.Tool{
 		"files.read":   {readTool},
 		"files.find":   {globTool},
 		"files.search": {grepTool},
+		"files.write":  {editTool, writeTool, notebookEditTool},
 	}
 )
 
@@ -115,21 +128,33 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
 		}
 
+		for _, name := range agent.NativeTools {
+			if strings.HasPrefix(strings.TrimSpace(name), "mcp__") {
+				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q", agentID, name)
+			}
+		}
+
+		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+		}
+
+		if tools != nil && len(tools) == 0 {
+			return adapter.Compilation{}, fmt.Errorf("agent %q: explicit empty capabilities are not runtime-qualified; Claude Code can refuse zero-tool subagents; omission instead inherits defaults", agentID)
+		}
+
+		if len(agent.NativeTools) != 0 {
+			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Claude filters unavailable tools by model, session and foreground/background context, even when listed; a list resolving to zero tools can prevent launch. Native selectors are client-owned; runtime behavior remains unqualified.")
+		}
+
 		profile := agentProfile{
+			Tools:        tools,
 			Name:         agent.Name,
 			Description:  agent.Description,
 			InheritTools: mapping.Inherited,
 			Model:        model,
 			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
-		}
-
-		if !mapping.Inherited {
-			profile.Tools = make([]string, 0, len(mapping.Granted))
-
-			for _, tool := range mapping.Granted {
-				profile.Tools = append(profile.Tools, tool.Name)
-			}
 		}
 
 		if !model.Inherited {
@@ -157,6 +182,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeName:   agent.Name,
 			Description:  agent.Description,
 			Capabilities: mapping,
+			NativeTools:  slices.Clone(agent.NativeTools),
+			Tools:        slices.Clone(tools),
 			Model:        model,
 			Effort:       effort,
 		}
@@ -236,11 +263,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		return mapping, nil
 	}
 
-	if len(requested) == 0 {
-		return mapping, fmt.Errorf("explicit empty capabilities are not runtime-qualified; Claude Code can refuse zero-tool subagents; omission instead inherits defaults")
-	}
-
-	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, globTool.Name, grepTool.Name})
+	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, globTool.Name, grepTool.Name, editTool.Name, writeTool.Name, notebookEditTool.Name})
 	if err != nil {
 		return mapping, err
 	}
@@ -252,6 +275,10 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	}
 
 	mapping.Disclosures = append(mapping.Disclosures, "Glob/Grep availability depends on Claude Code's execution context; this profile assumes project-local subagent execution, not forks or teammates.")
+
+	if slices.Contains(requested, "files.write") {
+		mapping.Disclosures = append(mapping.Disclosures, "File changes use Edit (text replacement), Write (creation/overwrite), and NotebookEdit (cell changes, not execution). Editing can reveal existing content. Existing-file changes may require prior reads; request files.read separately. Native approvals, path and format rules still apply; runtime behavior is unqualified.")
+	}
 
 	return mapping, nil
 }

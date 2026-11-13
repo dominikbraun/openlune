@@ -26,7 +26,9 @@ packages start under `internal/`; a public Go API is not required.
   formats, templates, output and discovery paths, capability mappings, setting
   checks, review information and revision. Adapters are registered explicitly,
   once each, with no default client. Adding a client changes its adapter and
-  catalog, not shared workflow or encoding rules.
+  catalog, not shared workflow or encoding rules. Each adapter uses its own numeric
+  revision string for the complete rendering contract, independently of the client's
+  version. Increment it when that adapter's rendering contract changes.
 - Adapters render specs into desired files and review information. The same input
   produces the same output. Rendering does not write files, download dependencies
   or run processes. The interface is `Definition() Definition`,
@@ -194,6 +196,9 @@ Manifest format `"0.1"` is versioned separately from the executable. The typed Y
 loader uses `go.yaml.in/yaml/v3` with `KnownFields(true)`. It requires exactly one
 document and at least one project instruction, agent, skill or MCP server.
 
+Manifest field names use lower camel case for multiple words, such as
+`nativeTools`. Client-native output fields retain each client's spelling.
+
 Loading rejects unknown fields, duplicate keys, unsupported versions, invalid names
 or paths, blank required values, duplicate native names, and unknown or duplicate
 capabilities. Unimplemented fields fail even when empty. Loading validates both
@@ -206,8 +211,8 @@ partial manifest.
 | `agents.<id>` | Stable ownership identity; optional `name` defaults to ID. Renaming ID does not adopt an artifact. |
 | `agents.<id>.description` | Required nonblank string. |
 | `agents.<id>.instructions` | Required Markdown prompt source, separate from native configuration. |
-| `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`. |
-| `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, model and effort. |
+| `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`, `files.write`. |
+| `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, nativeTools, model and effort. |
 | `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Plan/apply/verify manage each file and its owner-execute requirement. |
 | `mcp.<id>` | Stable server identity; optional `name` defaults to ID. Native names must be unique within MCP declarations. |
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
@@ -250,11 +255,12 @@ Model and effort exist only under the selected client's settings; there
 are no shared equivalents or defaults from another client's block. Adapters must
 preserve explicit settings or reject them, never substitute values.
 
-Omitted capabilities inherit client defaults; `[]` requests no optional tools.
+Omitted capabilities inherit client defaults; `[]` requests no portable tools.
 A client list replaces the shared list, while omission preserves it. Preserve
 nil versus explicit empty lists and omitted versus explicit settings throughout
-resolution. Copilot renders empty lists as `tools: []`, separately from inherited
-tools. Claude rejects empty lists because zero-tool subagents can fail to launch.
+resolution. Without native additions, Copilot renders empty lists as `tools: []`,
+separately from inherited tools. Claude rejects a final empty tool selection
+because zero-tool subagents can fail to launch. Explicit native additions can supply tools alongside empty capabilities.
 Copilot zero-tool runtime behavior remains unqualified.
 
 YAML anchors, aliases, merges, scalar tags and conversion of scalars to strings
@@ -605,6 +611,67 @@ Copilot maps `files.read` to `read`. Its `search` tool combines finding files an
 searching content, so callers must request both capabilities. Requesting only one
 would grant more than requested and fails. Claude maps the three capabilities
 separately to `Read`, `Glob`, and `Grep`.
+
+Increment 6a adds `files.write`: select the client's native file creation and
+modification tools as one family. Copilot maps it to `edit`; Claude maps it to
+`Edit`, `Write`, and `NotebookEdit`, in that order after Read/Glob/Grep.
+Edit replaces text, Write creates or overwrites files, and NotebookEdit changes
+notebook cells. Copilot's alias groups editing tools rather than isolating these
+operations. This family does not promise arbitrary binary editing, deletion,
+renaming, or notebook execution. A portable command-execution capability remains unimplemented; explicit native
+requests can select a client's command tool.
+
+These are tool selections, not write-only information controls. Editing results
+can reveal existing content. Claude can require prior reads for existing files;
+OpenLune accepts `files.write` alone without adding Read or shell access.
+Request `files.read` explicitly when needed. Read prerequisites, native approvals,
+path rules and format restrictions still apply. Omission, empty lists and client
+replacement keep their existing meanings. No create-only or edit-only capability
+is introduced because the portable family deliberately includes both.
+
+Mappings follow the [Copilot tool aliases](https://docs.github.com/en/copilot/reference/custom-agents-configuration#tools)
+and [Claude tools reference](https://code.claude.com/docs/en/tools-reference),
+reviewed on 2026-11-13. This is documentation evidence, not a runtime check or a
+new version qualification. The existing version-attributed fixtures remain
+unchanged. Detailed review includes native tools and file-change limitations.
+
+Increment 6c accepts `agents.<id>.clients.<client>.nativeTools`, an optional
+list of native tool requests. There is no shared native-tool field. Resolution
+copies only the selected client's list and preserves omitted versus empty values.
+Omitted, null and empty lists add nothing; they do not clear portable capabilities.
+A nonempty list requires explicit effective capabilities, including `[]` for
+native-only access. Both clients express tool selection as an allowlist; there
+is no faithful inherit-plus-additions representation. Reject that combination
+instead of guessing defaults or replacing inheritance silently.
+
+Portable mappings retain their exact-grant checks. Explicit native requests may
+grant abilities outside those mappings; they are deliberate client-specific
+access, not portable capabilities. Resolve portable tools first in adapter order,
+then append native requests in declaration order. Deduplicate identical names
+across both groups using exact string comparison. Distinct spellings stay
+unchanged even when the client treats them as aliases. Do not interpret aliases
+or permission specifiers to infer equivalence. Review keeps the original native
+requests separately from the final emitted list.
+
+Requests must be nonblank UTF-8 without NUL. No catalog of tested tools limits
+accepted names. Preserve native selectors such as Claude's `Agent(worker)`.
+This route targets client tools, not MCP grants: reject Copilot slash-qualified
+names and Claude's `mcp__` namespace. Reject standalone `*` (all tools),
+which would replace explicit selection rather than add a named native tool. These are OpenLune boundaries,
+not claims that the clients cannot express them. MCP access remains deferred.
+Native strings are encoded as literal YAML list items without evaluation.
+
+Claude's zero-tool rejection applies to the final selection, so an empty
+capability list plus native requests is accepted. Tool existence, availability
+and effective enforcement remain client-owned. Copilot ignores unknown names;
+Claude filters tools by context and may refuse an empty resolved pool. Review
+discloses these limits rather than claiming each request grants a working tool.
+OpenLune does not launch clients, discover tools, or change permissions.
+
+The [Copilot configuration reference](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+and [Claude subagent reference](https://code.claude.com/docs/en/sub-agents)
+were reviewed on 2026-11-13 for this contract. Offline tests establish encoding
+and composition only; no additional client runtime qualification is claimed.
 
 Each adapter defines inheritance, empty-list behavior and how it handles tools
 or workflow features added by the client. Show those additions during review.
@@ -1447,11 +1514,11 @@ The questions below concern later increments.
 
 ### Agent access composition
 
-Keep portable capabilities, explicit native tools and references to declared MCP
-server tools distinct in data and review. Settle their manifest fields and the
-meaning of omission, empty lists, client replacement and additions, including
-requests that specify MCP/native access while inheriting built-in tools. Define
-deterministic output order and deduplication without silently increasing access.
+Portable capability and native-tool composition is implemented under
+[selection and rendering](#selection-rendering-and-capability-mapping--current).
+Agent references to declared MCP tools remain deferred and outside the active
+increment sequence. If revisited, keep them separate from native requests and
+settle how they compose with explicit or inherited built-in access.
 
 MCP references should identify declared servers by resource ID; adapters translate
 those IDs to native names. Define checks against explicit server exposure and

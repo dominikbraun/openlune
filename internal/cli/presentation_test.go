@@ -177,6 +177,7 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, test.terminal, test.mode, test.plain)
+			view.details = true
 			view.plan("plan", "", "openlune/manifest.yaml", planning.Result{
 				Client: client.ClaudeCode,
 				Compilation: adapter.Compilation{

@@ -148,6 +148,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Content: content,
 		})
 		result.Agents[agentID] = adapter.AgentCompilation{
+			NativeName:   agent.Name,
+			Description:  agent.Description,
 			Capabilities: mapping,
 			Model:        model,
 			Effort:       effort,

@@ -39,9 +39,24 @@ type Change struct {
 	Action string
 }
 
+// RetainedResource identifies an owned output absent from current declarations.
+// NativeName identifies an old JSON entry; Path locates a retained file or document.
+type RetainedResource struct {
+	Resource   spec.Resource
+	Path       string
+	NativeName string
+}
+
 // Result is a preview kept in memory. Apply computes it again after confirmation.
 // It is not a saved plan and does not guarantee that all writes succeed together.
 type Result struct {
+	RetainedResources []RetainedResource
+	// ResourceActions contains "create" or "update" for changed resources.
+	// Absence means unchanged. Shared JSON entries are compared independently
+	// of document writes. MCP binding changes are recorded by MCP.ServerPlan.
+	ResourceActions map[spec.Resource]string
+	// Notices contains discovery overlaps that also matter in compact review.
+	Notices          []string
 	Client           client.ID
 	Compilation      adapter.Compilation
 	Ownership        state.Snapshot
@@ -257,6 +272,7 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		result.Compilation.Disclosures = append(result.Compilation.Disclosures, fmt.Sprintf("Shared output %s is used by %s; updates require agreement.", recordIdentity(record), strings.Join(users, ", ")))
 	}
 
+	result.Notices = disclosures
 	result.Client = req.Client
 	result.Ownership = ownershipSnapshot
 	result.MCP = mcpPlan
@@ -275,9 +291,10 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 // a shared output. The caller must check their manifests before reconciliation.
 func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string][32]byte) (Result, error) {
 	result := Result{
-		Compilation:   compilation,
-		Observed:      observed,
-		NextOwnership: ownership.clone(),
+		ResourceActions: make(map[spec.Resource]string),
+		Compilation:     compilation,
+		Observed:        observed,
+		NextOwnership:   ownership.clone(),
 	}
 	records := make(map[string]int)
 	desiredPaths := make(map[string]bool)
@@ -341,6 +358,8 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				action = "update"
 			}
 
+			result.ResourceActions[file.Resource] = action
+
 			result.Changes = append(result.Changes, Change{
 				File:   file,
 				Before: before,
@@ -367,6 +386,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 	for _, record := range ownership.Records {
 		if _, used := record.Claims[compilation.Identity.Client]; used && record.Key == "" && !seen[record.Path] {
 			result.Retained = append(result.Retained, record.Path)
+			result.RetainedResources = append(result.RetainedResources, RetainedResource{
+				Resource: record.Claims[compilation.Identity.Client],
+				Path:     record.Path,
+			})
 		}
 	}
 

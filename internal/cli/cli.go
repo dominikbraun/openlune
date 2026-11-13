@@ -20,6 +20,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/selection"
+	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
@@ -67,6 +68,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.field("--retry-init", "Explicitly retry a failed/interrupted server initializer (repeatable)")
 		view.field("--rerun-init", "Explicitly rerun a successful server initializer (repeatable)")
 		view.field("--color", "auto, always, never (default: auto)")
+		view.field("--details", "Show file diffs, native mappings and compatibility details")
 		view.field("--plain", "Disable styling and animation")
 		fmt.Fprintln(view.output, "\nRun openlune <command> --help for command options.")
 
@@ -93,6 +95,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	manifestPath := flags.String("manifest", "", "repository-relative manifest (saved choice, otherwise: "+manifest.DefaultPath+")")
 	clientID := flags.String("client", "", "client integration (no automatic default)")
 	colorMode := flags.String("color", "auto", "color output: auto, always, never")
+	details := flags.Bool("details", false, "show file diffs, native mappings and compatibility details")
 	plain := flags.Bool("plain", false, "disable styling and animation")
 	var yes bool
 	var initializationFlags initializationOptions
@@ -128,6 +131,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	view := newPresenter(stdout, options.OutputTerminal, *colorMode, *plain)
+	view.details = *details
 	diagnostics := newPresenter(stderr, options.ErrorTerminal, *colorMode, *plain)
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
@@ -228,13 +232,30 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		view.outcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed))
-		if result.OwnershipChanged {
+		if *details {
+			style := view.success
+
+			if result.Changed == 0 {
+				style = view.muted
+			}
+
+			view.styledOutcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed), style)
+		} else if result.Changed == 0 {
+			view.styledOutcome("Declared environment configuration is unchanged.", view.muted)
+		} else {
+			view.outcome("Declared environment configuration applied.")
+		}
+
+		if *details && result.OwnershipChanged {
 			fmt.Fprintln(view.output, "Client ownership updated.")
 		}
 
 		if result.Resolved != 0 || result.Installed != 0 {
-			fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
+			if *details {
+				fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
+			} else {
+				fmt.Fprintf(view.output, "Prepared dependencies: %d server declaration(s) resolved; %d environment(s) installed.\n", result.Resolved, result.Installed)
+			}
 		}
 
 		if result.Initialized != 0 || result.InitializationReused != 0 {
@@ -256,9 +277,39 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		}
 
 		view.field("Client", string(chosen.Client))
+		view.environment(result.Environment)
+		view.environmentNotices(result.Environment)
+
+		if *details {
+			view.technicalReview(result.Environment)
+		} else {
+			view.limits()
+		}
 
 		for _, finding := range result.Findings {
-			view.note(finding.Path + ": " + finding.Message)
+			label := string(finding.Resource.Kind)
+
+			if finding.Resource.ID != "" {
+				label += " " + finding.Resource.ID
+			}
+
+			if label == "" {
+				label = "Environment configuration"
+			}
+
+			message := finding.Message
+
+			if finding.Resource.Kind == spec.MCPLaunchKind {
+				label = "MCP server configuration"
+			}
+
+			if *details {
+				label = finding.Path
+			} else if finding.Summary != "" {
+				message = finding.Summary
+			}
+
+			view.problem(label + ": " + message)
 		}
 
 		if len(result.Findings) != 0 {
@@ -266,7 +317,6 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		}
 
 		view.outcome("Managed configuration matches declared inputs.")
-		view.note("Client runtime behavior is not verified by this check.")
 	}
 
 	return 0

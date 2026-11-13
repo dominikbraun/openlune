@@ -43,13 +43,17 @@ type Lock struct {
 }
 
 type ServerPlan struct {
-	ID             string
-	Recipe         *provision.Recipe
-	Lock           *provision.Lock
-	RecordPath     string
-	Status         ServerStatus
-	External       *ExternalLaunch
-	Initialization *initialization.Plan
+	// ConfigurationAction is "create", "update", or empty for unchanged.
+	// Unresolved replacements report update while preserving the saved binding
+	// until concrete resolution can determine its replacement.
+	ConfigurationAction string
+	ID                  string
+	Recipe              *provision.Recipe
+	Lock                *provision.Lock
+	RecordPath          string
+	Status              ServerStatus
+	External            *ExternalLaunch
+	Initialization      *initialization.Plan
 }
 
 type Plan struct {
@@ -381,6 +385,14 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		}
 
 		launch.Initialize = server.Initialize
+		previous, exists := launches.Servers[id]
+
+		if !exists {
+			operation.ConfigurationAction = "create"
+		} else if operation.Status == Unresolved || !reflect.DeepEqual(previous, launch) {
+			operation.ConfigurationAction = "update"
+		}
+
 		launches.Servers[id] = launch
 		server.Launcher = spec.MCPLauncher{
 			Command:   executable,

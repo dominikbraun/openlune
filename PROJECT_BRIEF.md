@@ -19,6 +19,10 @@ instructions. Record each decision in the document responsible for it.
 - **Contributor choice.** Select an AI client locally rather than imposing one in
   the shared manifest. Each plan/apply targets one client. Several clients may
   have managed outputs in one checkout.
+- **Environment first.** Reduce the work of maintaining a useful development
+  environment. Default interactions explain the instructions, agents and tools
+  contributors will have, and the actions needed to prepare them. Generated files
+  and OpenLune bookkeeping are implementation details available on request.
 - **Visible variation.** Show how requirements map to client tools, which settings
   are inherited, what will run, and where compatibility is limited. Reproduce
   declared configuration and locked dependencies. Do not promise identical AI
@@ -69,10 +73,39 @@ artwork is in `assets/`: keep the README wordmark's geometry, gradient, and view
 synchronized with the master, changing only intrinsic dimensions. Use the same
 artwork on light and dark surfaces.
 
-CLI output uses a compact OpenLune heading, grouped review details, colored diffs
-and a change summary. Keep complete review information visible, including inherited
-settings, native grants, dependency locks, retained resources and compatibility
-limits. Color supplements labels rather than carrying meaning alone.
+### Environment-centered CLI — current
+
+The default CLI experience answers “what will my development environment look
+like?” and “what needs to happen next?”. Use a compact OpenLune heading and a
+readable tree of project instructions, named agents and MCP servers for the
+selected client. Show useful agent descriptions, configured or inherited model,
+effort and tool access, and whether resources will be added, updated or left
+unchanged. Keep server tool exposure distinct from agent access. Describe
+installation and initialization as preparation of the environment.
+
+`plan` previews the intended environment. `apply` reviews it and reports what
+was configured or prepared. `verify` reports whether the declared environment's
+managed configuration and prerequisites match local state. These commands do not
+claim that an AI client discovered the resources or that a server is running.
+
+Use `--details` for full technical review: generated file diffs, internal JSON,
+native mappings, dependency lock information, ownership changes and exhaustive
+compatibility disclosures. The default view consolidates routine caveats and
+keeps concise, relevant notices. Always surface actionable failures, retained
+resources that may still affect the environment, and work requiring approval.
+Show commands that will run and explain material effects in ordinary language;
+do not require the contributor to understand internal records to approve work.
+
+The Terraform analogy describes shared declarations and repeatable setup, not
+the desired interaction burden. Avoid repeated walls of metadata and warnings,
+new approval steps and bookkeeping tasks without a concrete user need. Color
+supplements labels rather than carrying meaning alone. Emphasize resource names,
+keep secondary labels quiet, and use restrained status colors consistently across
+commands. Plain and redirected output retain the same environment-centered
+information.
+
+This presentation is implemented. The
+[CLI implementation plan](CLI_EXPERIENCE_PLAN.md) records its scope and validation.
 
 Apply shows delayed spinners while resolving recipes and installing environments.
 For multiple operations, progress bars count completed recipes or distinct

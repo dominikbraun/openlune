@@ -58,7 +58,11 @@ type Setting struct {
 	Inherited bool
 }
 
+// AgentCompilation preserves native display metadata and resolved settings.
+// The containing map key remains the stable declaration ID.
 type AgentCompilation struct {
+	NativeName   string
+	Description  string
 	Capabilities CapabilityMapping
 	Model        Setting
 	Effort       Setting

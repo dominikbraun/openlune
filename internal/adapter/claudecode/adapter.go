@@ -62,6 +62,10 @@ func (a Adapter) Definition() adapter.Definition {
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
+	if len(setup.Skills) != 0 {
+		return adapter.Compilation{}, fmt.Errorf("repository skill rendering is not implemented for Claude Code")
+	}
+
 	result := adapter.Compilation{
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),

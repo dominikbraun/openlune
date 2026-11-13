@@ -58,10 +58,11 @@ type Agent struct {
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource
-// IDs used for ownership. Skills and agent access to MCP tools are not represented.
+// IDs used for ownership. Agent access to MCP tools is not represented.
 type Setup struct {
 	Instructions *Instructions
 	Agents       map[string]Agent
+	Skills       map[string]Skill
 	MCP          map[string]MCPServer
 }
 

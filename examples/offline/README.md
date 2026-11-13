@@ -6,6 +6,9 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
+Skill source loading is implemented separately. Native skill rendering and
+publication are still pending, so this runnable example does not declare skills.
+
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:
 

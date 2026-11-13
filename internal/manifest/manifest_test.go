@@ -324,8 +324,8 @@ func TestStrictSchema(t *testing.T) {
 			want:    "unknown client",
 		},
 		{
-			content: reviewer + "    clients:\n      claude-code:\n        nativeTools: [LSP]\n",
-			want:    "nativeTools",
+			content: reviewer + "    clients:\n      claude-code:\n        native_tools: [LSP]\n",
+			want:    "field native_tools not found",
 		},
 		{
 			content: reviewer + "    clients:\n      claude-code:\n        effort: \"\"\n",

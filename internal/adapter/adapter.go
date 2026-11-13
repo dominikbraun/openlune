@@ -9,7 +9,8 @@ import (
 )
 
 // Identity identifies the integration and adapter revision. The revision describes
-// the current native rendering behavior.
+// the adapter's complete native rendering contract, independently of the client's
+// version. Each adapter increments its own revision when that contract changes.
 type Identity struct {
 	Client         client.ID
 	AdapterVersion string
@@ -36,7 +37,8 @@ type Definition struct {
 	InstructionPaths []string
 }
 
-// Tool lists every capability a native tool grants. Mapping must check the full
+// Tool lists every capability a native tool grants in a portable mapping.
+// Mapping must check the full
 // request and reject tools that grant capabilities the user did not request.
 type Tool struct {
 	Name         string
@@ -64,8 +66,12 @@ type AgentCompilation struct {
 	NativeName   string
 	Description  string
 	Capabilities CapabilityMapping
-	Model        Setting
-	Effort       Setting
+	// NativeTools preserves explicit requests separately from portable grants.
+	NativeTools []string
+	// Tools is the final ordered allowlist. Nil means client inheritance.
+	Tools  []string
+	Model  Setting
+	Effort Setting
 }
 
 // MCPCompilation describes server exposure separately from agent access.

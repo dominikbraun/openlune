@@ -38,6 +38,7 @@ type Manifest struct {
 }
 
 type agentSettings struct {
+	NativeTools  []string          `yaml:"nativeTools"`
 	Capabilities []spec.Capability `yaml:"capabilities"`
 	Model        *string           `yaml:"model"`
 	Effort       *string           `yaml:"effort"`
@@ -194,6 +195,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		agent.Instructions = cloneSource(agent.Instructions)
 		agent.Capabilities = slices.Clone(agent.Capabilities)
+		agent.NativeTools = slices.Clone(settings.NativeTools)
 		agent.Model = cloneString(settings.Model)
 		agent.Effort = cloneString(settings.Effort)
 		setup.Agents[agentID] = agent

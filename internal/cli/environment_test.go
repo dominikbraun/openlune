@@ -63,13 +63,13 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 
 		joined := strings.Join(strings.Fields(actual), " ")
 
-		for _, want := range []string{"explicit empty list", "client defaults", "custom-model", "high", "command discovery", "--retry-init", "OTHER.md", "all advertised tools"} {
+		for _, want := range []string{"Tool access: none requested", "Server exposure: none", "client defaults", "custom-model", "high", "command discovery", "--retry-init", "OTHER.md", "all advertised tools"} {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("missing %q: %s", want, actual)
 			}
 		}
 
-		// Keep the overview and footer within the terminal. The copyable next
+		// Keep the overview within the terminal. The copyable next
 		// command keeps its established unbroken suggestion contract.
 		tree, _, _ := strings.Cut(actual, "Next: ")
 
@@ -121,5 +121,64 @@ func TestInitializerOverviewStates(t *testing.T) {
 		}); actual != test.want {
 			t.Fatalf("got %q, want %q", actual, test.want)
 		}
+	}
+}
+
+func TestEnvironmentShowsOnlyExplicitAgentSettings(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		model  adapter.Setting
+		effort adapter.Setting
+		want   []string
+		hidden []string
+	}{
+		{
+			name:   "inherited",
+			model:  adapter.Setting{Inherited: true},
+			effort: adapter.Setting{Inherited: true},
+			hidden: []string{"Model:", "Effort:"},
+		},
+		{
+			name:   "model only",
+			model:  adapter.Setting{Value: "custom"},
+			effort: adapter.Setting{Inherited: true},
+			want:   []string{`Model: "custom"`},
+			hidden: []string{"Effort:"},
+		},
+		{
+			name:   "effort only",
+			model:  adapter.Setting{Inherited: true},
+			effort: adapter.Setting{Value: "high"},
+			want:   []string{`Effort: "high"`},
+			hidden: []string{"Model:"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{}, "never", true)
+			view.environment(planning.Result{
+				Compilation: adapter.Compilation{
+					Agents: map[string]adapter.AgentCompilation{
+						"reviewer": {
+							Model:        test.model,
+							Effort:       test.effort,
+							Capabilities: adapter.CapabilityMapping{Inherited: true},
+						},
+					},
+				},
+			})
+
+			for _, want := range append(test.want, "Tool access: client defaults") {
+				if !strings.Contains(output.String(), want) {
+					t.Fatalf("missing %q: %s", want, &output)
+				}
+			}
+
+			for _, hidden := range test.hidden {
+				if strings.Contains(output.String(), hidden) {
+					t.Fatalf("inherited setting %q leaked: %s", hidden, &output)
+				}
+			}
+		})
 	}
 }

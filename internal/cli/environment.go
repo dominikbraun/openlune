@@ -32,7 +32,6 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.environment(result)
 	p.preparation(result)
 	p.environmentNotices(result)
-	p.limits()
 
 	if command == "plan" {
 		p.next(directory, manifestPath)
@@ -120,7 +119,20 @@ func (p *presenter) environment(result planning.Result) {
 			children = append(children, terminalText(agent.Description))
 		}
 
-		children = append(children, p.treeField("Model", settingText(agent.Model))+p.styled(p.muted, " · ")+p.treeField("effort", settingText(agent.Effort)))
+		var settings []string
+
+		if !agent.Model.Inherited {
+			settings = append(settings, p.treeField("Model", settingText(agent.Model)))
+		}
+
+		if !agent.Effort.Inherited {
+			settings = append(settings, p.treeField("Effort", settingText(agent.Effort)))
+		}
+
+		if len(settings) != 0 {
+			children = append(children, strings.Join(settings, p.styled(p.muted, " · ")))
+		}
+
 		tools := "client defaults"
 
 		if !agent.Capabilities.Inherited {
@@ -141,7 +153,7 @@ func (p *presenter) environment(result planning.Result) {
 
 			tools = strings.Join(requested, ", ")
 			if len(requested) == 0 {
-				tools = "none requested (explicit empty list)"
+				tools = "none requested"
 			}
 		}
 
@@ -168,27 +180,27 @@ func (p *presenter) environment(result planning.Result) {
 			action = server.ConfigurationAction
 		}
 
-		tools := "all advertised tools (inherited)"
+		tools := "all advertised tools"
 
 		if !exposure.Inherited {
 			tools = strings.Join(exposure.Tools, ", ")
 			if len(exposure.Tools) == 0 {
-				tools = "none (explicit empty list)"
+				tools = "none"
 			}
 		}
 
-		status := "external prerequisite checked; user managed"
+		status := "external command checked"
 		switch server.Status {
 		case mcp.Unresolved:
 			status = "resolve and review dependencies before installation"
 		case mcp.Install:
 			status = "install locked dependencies"
 		case mcp.Reuse:
-			status = "existing installation checked; reuse"
+			status = "reuse checked installation"
 		}
 
 		children := []string{
-			p.treeField("Server exposure", tools+"; separate from agent access"),
+			p.treeField("Server exposure", tools),
 			p.styled(p.muted, "Preparation: ") + p.styled(p.preparationStyle(server.Status), terminalText(status)),
 		}
 
@@ -375,10 +387,4 @@ func (p *presenter) environmentNotices(result planning.Result) {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}
 	}
-}
-
-func (p *presenter) limits() {
-	fmt.Fprintln(p.output)
-	p.styledTreeLine("", p.styled(p.muted, "Configuration checked offline; client runtime behavior is not checked."))
-	p.styledTreeLine("", p.styled(p.muted, "Use --details for file diffs, native mappings and compatibility limits."))
 }

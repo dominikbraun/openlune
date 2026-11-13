@@ -78,9 +78,9 @@ artwork on light and dark surfaces.
 The default CLI experience answers “what will my development environment look
 like?” and “what needs to happen next?”. Use a compact OpenLune heading and a
 readable tree of project instructions, named agents and MCP servers for the
-selected client. Show useful agent descriptions, configured or inherited model,
-effort and tool access, and whether resources will be added, updated or left
-unchanged. Keep server tool exposure distinct from agent access. Describe
+selected client. Show useful agent descriptions, explicit model and effort
+settings, and tool access. Indicate whether resources will be added, updated or
+left unchanged. Keep server tool exposure distinct from agent access. Describe
 installation and initialization as preparation of the environment.
 
 `plan` previews the intended environment. `apply` reviews it and reports what
@@ -90,8 +90,10 @@ claim that an AI client discovered the resources or that a server is running.
 
 Use `--details` for full technical review: generated file diffs, internal JSON,
 native mappings, dependency lock information, ownership changes and exhaustive
-compatibility disclosures. The default view consolidates routine caveats and
-keeps concise, relevant notices. Always surface actionable failures, retained
+compatibility disclosures. The default view omits routine runtime caveats and
+repeated flag hints. It keeps concise, relevant notices and tool-access scope,
+including inherited defaults and explicit empty selections. Inherited model and
+effort settings stay in details. Always surface actionable failures, retained
 resources that may still affect the environment, and work requiring approval.
 Show commands that will run and explain material effects in ordinary language;
 do not require the contributor to understand internal records to approve work.

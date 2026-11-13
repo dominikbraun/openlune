@@ -106,9 +106,13 @@ Verification must reuse its existing offline plan, rather than recompute solely
 to render an overview or execute client discovery.
 
 Keep concise notices for retained resources and discovery overlap visible by
-default. Consolidate routine runtime qualification caveats; full disclosures
-remain available with details. If notice classification is necessary, represent
-it as data supplied by its owner rather than matching English message strings.
+default. Routine runtime qualification caveats and inherited model/effort fields
+appear only in details. Keep agent tool access and server exposure visible with
+short, separate labels, including defaults and explicit empty selections. Omit
+repeated flag hints and explanations of these distinctions from the overview.
+Full disclosures remain available with details. If notice classification is
+necessary, represent it as data supplied by its owner rather than matching
+English message strings.
 Initializer approval must still show the command and literal arguments, declared
 environment overrides, working directory, reuse/retry/rerun requirement and
 material effects. Hashes, installation IDs and internal records belong in details.

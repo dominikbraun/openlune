@@ -341,7 +341,10 @@ func (p *presenter) next(directory, manifestPath string) {
 		next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
 	}
 
-	instruction := "Next: " + next + " (reviews a fresh plan)"
+	instruction := "Next: " + next
+	if p.details {
+		instruction += " (reviews a fresh plan)"
+	}
 	if terminalText(next) != next {
 		instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
 		if directory != "" && directory != "." {
@@ -349,6 +352,7 @@ func (p *presenter) next(directory, manifestPath string) {
 		}
 	}
 
+	fmt.Fprintln(p.output)
 	fmt.Fprintln(p.output, p.styled(p.muted, instruction))
 }
 

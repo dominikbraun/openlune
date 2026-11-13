@@ -66,13 +66,13 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Model: inherited · effort: inherited", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked", "--details"} {
+			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external command checked", "Server exposure: all advertised tools", "Next: openlune apply"} {
 				if !strings.Contains(stdout.String(), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
 			}
 
-			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter"} {
+			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter", "Model: inherited", "Effort: inherited", "separate from agent access", "Configuration checked offline", "Use --details", "reviews a fresh plan"} {
 				if strings.Contains(stdout.String(), hidden) {
 					t.Fatalf("technical detail %q leaked: %s", hidden, &stdout)
 				}

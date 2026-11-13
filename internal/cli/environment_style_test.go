@@ -106,7 +106,7 @@ func TestEnvironmentSemanticStylesPreservePlainText(t *testing.T) {
 			if width == 80 {
 				for _, styled := range []string{
 					coloredView.styled(coloredView.accent, terminalText("Review café\x1b[2J\u202e (reviewer)")),
-					coloredView.styled(coloredView.success, "existing installation checked; reuse"),
+					coloredView.styled(coloredView.success, "reuse checked installation"),
 					coloredView.styled(coloredView.success, "reuse previous success"),
 					coloredView.styled(coloredView.warning, "install locked dependencies"),
 				} {

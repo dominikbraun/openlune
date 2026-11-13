@@ -33,7 +33,7 @@ func TestPlanNextCommandPreservesManifest(t *testing.T) {
 			view := newPresenter(&output, Terminal{}, "never", true)
 			view.plan("plan", "", manifestPath, planning.Result{})
 			_, command, found := strings.Cut(output.String(), "Next: ")
-			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			command = strings.TrimSuffix(command, "\n")
 			if !found {
 				t.Fatal("plan omitted next command", output.String())
 			}
@@ -87,7 +87,7 @@ func TestPlanNextCommandPreservesDirectoryAndManifest(t *testing.T) {
 			view := newPresenter(&output, Terminal{}, "never", true)
 			view.plan("plan", directory, manifestPath, planning.Result{})
 			_, command, found := strings.Cut(output.String(), "Next: ")
-			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			command = strings.TrimSuffix(command, "\n")
 			if !found {
 				t.Fatal("plan omitted next command", output.String())
 			}

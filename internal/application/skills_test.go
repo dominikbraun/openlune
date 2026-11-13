@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -452,4 +453,99 @@ func (a sharedSkillAdapter) Compile(setup spec.Setup) (adapter.Compilation, erro
 	compilation.Identity = a.Definition().Identity
 
 	return compilation, err
+}
+
+func TestSkillSourceOutputSeparation(t *testing.T) {
+	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+		for _, layout := range []string{"repository root", "separate directory", "root manifest separate source"} {
+			t.Run(string(clientID)+"/"+layout, func(t *testing.T) {
+				root := t.TempDir()
+				manifestPath := "manifest.yaml"
+				source := "."
+				isolated := layout != "repository root"
+				expectedFiles := 2
+				if layout == "separate directory" {
+					manifestPath = "inputs/manifest.yaml"
+				}
+
+				if layout == "root manifest separate source" {
+					source = "skills/review"
+					expectedFiles = 1
+				}
+
+				write(t, root, manifestPath, []byte("version: '0.1'\nskills:\n  review: {source: "+source+"}\n"))
+				write(t, root, filepath.ToSlash(filepath.Join(filepath.Dir(manifestPath), source, "SKILL.md")), []byte("---\nname: review\ndescription: Review changes.\n---\nReview carefully.\n"))
+				planner := planner(t)
+				service := application.Service{Planner: planner}
+				verifier := verification.Service{Planner: planner}
+				applyRequest := request(root, clientID)
+				applyRequest.ManifestPath = manifestPath
+				before := treeSnapshot(t, root)
+
+				for attempt := 0; attempt < 2; attempt++ {
+					result, err := service.Apply(ctx, applyRequest)
+					if isolated {
+						if err != nil || attempt == 0 && result.Changed != expectedFiles || attempt == 1 && (result.Changed != 0 || result.OwnershipChanged) {
+							t.Fatalf("apply %d: %#v, %v", attempt, result, err)
+						}
+					} else if err == nil || !strings.Contains(err.Error(), "skill review: source") || !strings.Contains(err.Error(), "contains generated output") {
+						t.Fatalf("apply %d must reject overlapping source: %v", attempt, err)
+					}
+
+					verified, err := verifier.Verify(ctx, verification.Request{
+						RepositoryRoot: root,
+						ManifestPath:   manifestPath,
+						Client:         clientID,
+					})
+					if isolated {
+						if err != nil || len(verified.Findings) != 0 {
+							t.Fatalf("verify %d: %#v, %v", attempt, verified, err)
+						}
+					} else if err == nil || !strings.Contains(err.Error(), "contains generated output") {
+						t.Fatalf("verify %d must reject overlapping source: %v", attempt, err)
+					}
+
+					after := treeSnapshot(t, root)
+					if (!isolated || attempt == 1) && !sameSnapshot(before, after) {
+						t.Fatal("rejected or unchanged workflow wrote files")
+					}
+
+					before = after
+				}
+			})
+		}
+	}
+}
+
+func TestSkillOutputSeparationResolvesManifestDirectoryAlias(t *testing.T) {
+	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+		for _, isolated := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/isolated=%t", clientID, isolated), func(t *testing.T) {
+				root := t.TempDir()
+				directory := filepath.Dir(skillDirectory(clientID))
+				if isolated {
+					directory = "inputs"
+				}
+
+				write(t, root, directory+"/manifest.yaml", []byte("version: '0.1'\nskills:\n  review: {source: .}\n"))
+				write(t, root, directory+"/SKILL.md", []byte("---\nname: review\ndescription: Review changes.\n---\nReview.\n"))
+				if err := os.Symlink(directory, filepath.Join(root, "alias")); err != nil {
+					t.Fatal(err)
+				}
+
+				_, err := planner(t).Plan(ctx, planning.Request{
+					RepositoryRoot: root,
+					ManifestPath:   "alias/manifest.yaml",
+					Client:         clientID,
+				})
+				if isolated && err != nil {
+					t.Fatalf("isolated alias: %v", err)
+				}
+
+				if !isolated && (err == nil || !strings.Contains(err.Error(), "contains generated output")) {
+					t.Fatalf("overlapping canonical source was accepted: %v", err)
+				}
+			})
+		}
+	}
 }

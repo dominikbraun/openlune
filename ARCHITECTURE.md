@@ -311,6 +311,13 @@ existing resource-ID grammar in a separate skills namespace. Sources resolve
 relative to the manifest directory using the existing path and containment rules.
 Unlike a file source, `source: .` selects that whole directory, including the
 manifest and any other regular files inside it; no implicit exclusions apply.
+Planning rejects a source directory that contains a generated file or ownership
+state, after resolving source and manifest-directory symlinks. Publishing there
+would change the next source snapshot and prevent unchanged repeat apply. This
+is an OpenLune publication boundary; `source: .` remains valid when its manifest
+directory is separate from generated outputs. No source files are excluded to
+work around overlap.
+
 Neither the ID nor the source directory supplies a default native name. The
 manifest accepts no skill metadata overrides or `clients` block.
 

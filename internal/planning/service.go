@@ -138,6 +138,10 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		compilation.Files = append(compilation.Files, *mcpPlan.LaunchFile)
 	}
 
+	if err := validateSkillOutputSeparation(req.RepositoryRoot, document.Path, setup, compilation, mcpPlan.LockPath); err != nil {
+		return Result{}, err
+	}
+
 	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
 	if err != nil {
 		return Result{}, err

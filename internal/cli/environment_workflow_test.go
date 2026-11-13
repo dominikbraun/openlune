@@ -56,23 +56,31 @@ mcp:
 				stdout.Reset()
 				stderr.Reset()
 
-				return cli.Run(context.Background(), args, root, app, cli.Options{
+				code := cli.Run(context.Background(), args, root, app, cli.Options{
 					Output:      &stdout,
 					ErrorOutput: &stderr,
 				})
+
+				for _, noise := range []string{"Configuration checked offline", "Use --details"} {
+					if strings.Contains(stdout.String(), noise) {
+						t.Fatalf("routine footer %q in %v: %s", noise, args, &stdout)
+					}
+				}
+
+				return code
 			}
 
 			if run("plan", "--client", clientID, "--plain") != 0 {
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Model: inherited · effort: inherited", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked", "--details"} {
+			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Tool access: read files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked"} {
 				if !strings.Contains(stdout.String(), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
 			}
 
-			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter"} {
+			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter", "Model:", "Effort:", "separate from agent access", "Configuration checked offline", "Use --details"} {
 				if strings.Contains(stdout.String(), hidden) {
 					t.Fatalf("technical detail %q leaked: %s", hidden, &stdout)
 				}
@@ -127,7 +135,7 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter"} {
+			for _, want := range []string{"---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "unqualified", "inherited", "separate from server exposure"} {
 				if !strings.Contains(stdout.String(), want) {
 					t.Fatalf("details omitted %q: %s", want, &stdout)
 				}

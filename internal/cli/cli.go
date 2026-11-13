@@ -1,0 +1,310 @@
+// Package cli handles arguments, contributor selection, review, and exit status.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/initialization"
+	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/mcp"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/selection"
+	"github.com/dominikbraun/openlune/internal/state"
+	"github.com/dominikbraun/openlune/internal/verification"
+)
+
+type Application interface {
+	Plan(context.Context, planning.Request) (planning.Result, error)
+	Apply(context.Context, application.Request) (application.Result, error)
+	Verify(context.Context, verification.Request) (verification.Result, error)
+}
+
+// Options supplies caller-owned streams and whether prompts are permitted.
+// Output and ErrorOutput are required. A nil Input behaves as EOF. Terminal
+// descriptions control presentation independently of permission to prompt.
+// Cancellation interrupts file input without closing it. For other readers,
+// callers must unblock any pending Read after cancellation before reusing Input.
+type Options struct {
+	Input          io.Reader
+	Output         io.Writer
+	ErrorOutput    io.Writer
+	Interactive    bool
+	OutputTerminal Terminal
+	ErrorTerminal  Terminal
+}
+
+func Run(ctx context.Context, args []string, repositoryRoot string, app Application, options Options) int {
+	stdout, stderr := options.Output, options.ErrorOutput
+
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		view := newPresenter(stdout, options.OutputTerminal, "auto", false)
+		view.heading("help")
+		fmt.Fprintln(view.output, "Usage: openlune <command> [options]")
+		view.section("Commands")
+		view.field("plan", "Preview configuration and declared MCP work offline")
+		view.field("apply", "Review and apply; may install MCP tools and run initialization")
+		view.field("verify", "Check managed configuration and installations offline")
+		view.field("mcp run", "Launch saved MCP state without downloads")
+		view.section("Configuration options")
+		view.field("--client", "Client integration; no automatic default")
+		view.field("--manifest", "Repository-relative path (saved choice, otherwise: "+manifest.DefaultPath+")")
+		view.field("--yes", "Approve reviewed apply operations without prompting")
+		view.field("--retry-init", "Explicitly retry a failed/interrupted server initializer (repeatable)")
+		view.field("--rerun-init", "Explicitly rerun a successful server initializer (repeatable)")
+		view.field("--color", "auto, always, never (default: auto)")
+		view.field("--plain", "Disable styling and animation")
+		fmt.Fprintln(view.output, "\nRun openlune <command> --help for command options.")
+
+		return 0
+	}
+
+	command := args[0]
+
+	if command == "mcp" {
+		return runMCP(ctx, args[1:], options)
+	}
+
+	if command != "plan" && command != "apply" && command != "verify" {
+		fmt.Fprintf(stderr, "openlune: unknown command %q; run openlune --help\n", command)
+
+		return 2
+	}
+
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	manifestPath := flags.String("manifest", "", "repository-relative manifest (saved choice, otherwise: "+manifest.DefaultPath+")")
+	clientID := flags.String("client", "", "client integration (no automatic default)")
+	colorMode := flags.String("color", "auto", "color output: auto, always, never")
+	plain := flags.Bool("plain", false, "disable styling and animation")
+	var yes bool
+	var initializationFlags initializationOptions
+
+	if command == "apply" {
+		flags.BoolVar(&yes, "yes", false, "approve the reviewed operations without an interactive prompt")
+		flags.Func("retry-init", "retry failed/interrupted initialization for this server ID (repeatable)", func(id string) error {
+			return initializationFlags.add(id, initialization.Retry)
+		})
+		flags.Func("rerun-init", "rerun successful initialization for this server ID (repeatable)", func(id string) error {
+			return initializationFlags.add(id, initialization.Rerun)
+		})
+	}
+
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+
+		return 2
+	}
+
+	if flags.NArg() != 0 {
+		fmt.Fprintln(stderr, "unexpected arguments")
+
+		return 2
+	}
+
+	if *colorMode != "auto" && *colorMode != "always" && *colorMode != "never" {
+		fmt.Fprintln(stderr, "--color must be auto, always, or never")
+
+		return 2
+	}
+
+	view := newPresenter(stdout, options.OutputTerminal, *colorMode, *plain)
+	diagnostics := newPresenter(stderr, options.ErrorTerminal, *colorMode, *plain)
+	display := newProgressDisplay(ctx, diagnostics)
+	defer display.close()
+
+	fail := func(err error) int {
+		display.close()
+		fmt.Fprintf(diagnostics.output, "%s %s: %s\n", diagnostics.styled(diagnostics.failure, "openlune"), command, terminalText(err.Error()))
+
+		return 1
+	}
+
+	reader := promptReader{input: options.Input}
+	defer reader.close()
+
+	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
+
+	if options.Interactive && command != "verify" {
+		resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
+			labels := make([]string, len(choices))
+
+			for index, choice := range choices {
+				labels[index] = string(choice)
+			}
+
+			fmt.Fprintf(view.output, "Choose client (%s): ", strings.Join(labels, ", "))
+			answer, err := reader.readLine(ctx)
+			if err != nil {
+				return "", fmt.Errorf("read client selection: %w", err)
+			}
+
+			return client.ID(strings.TrimSpace(answer)), ctx.Err()
+		}
+	}
+
+	chosen, err := resolver.Resolve(ctx, selection.Request{
+		RepositoryRoot:   repositoryRoot,
+		ExplicitClient:   client.ID(*clientID),
+		ExplicitManifest: *manifestPath,
+		ReadOnly:         command == "verify",
+	})
+	if err != nil {
+		return fail(err)
+	}
+
+	switch command {
+	case "plan":
+		result, err := app.Plan(ctx, planning.Request{
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   chosen.ManifestPath,
+			Client:         chosen.Client,
+		})
+		if err != nil {
+			return fail(err)
+		}
+
+		view.plan(command, chosen.ManifestPath, result)
+
+	case "apply":
+		initializerLogs := &initializerOutput{view: diagnostics}
+		result, err := app.Apply(ctx, application.Request{
+			RepositoryRoot:          repositoryRoot,
+			ManifestPath:            chosen.ManifestPath,
+			Client:                  chosen.Client,
+			Progress:                display.observe,
+			InitializationDecisions: initializationFlags.decisions,
+			InitializerOutput:       initializerLogs,
+			InitializerErrorOutput:  initializerLogs,
+			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
+				display.close()
+				view.plan(command, chosen.ManifestPath, result)
+
+				if yes {
+					return true, ctx.Err()
+				}
+
+				if !options.Interactive {
+					return false, fmt.Errorf("noninteractive apply requires --yes")
+				}
+
+				fmt.Fprint(view.output, view.styled(view.accent, "Proceed? [y/N] "))
+				answer, err := reader.readLine(ctx)
+				if err != nil {
+					return false, fmt.Errorf("read confirmation: %w", err)
+				}
+
+				answer = strings.ToLower(strings.TrimSpace(answer))
+
+				return answer == "y" || answer == "yes", ctx.Err()
+			},
+		})
+		initializerLogs.flush()
+		if err != nil {
+			return fail(err)
+		}
+
+		view.outcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed))
+		if result.OwnershipChanged {
+			fmt.Fprintln(view.output, "Client ownership updated.")
+		}
+
+		if result.Resolved != 0 || result.Installed != 0 {
+			fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
+		}
+
+		if result.Initialized != 0 || result.InitializationReused != 0 {
+			fmt.Fprintf(view.output, "Initialized %d MCP server(s); reused %d successful initialization(s).\n", result.Initialized, result.InitializationReused)
+		}
+	case "verify":
+		result, err := app.Verify(ctx, verification.Request{
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   chosen.ManifestPath,
+			Client:         chosen.Client,
+		})
+		if err != nil {
+			return fail(err)
+		}
+
+		view.heading(command)
+		view.field("Client", string(chosen.Client))
+
+		for _, finding := range result.Findings {
+			view.note(finding.Path + ": " + finding.Message)
+		}
+
+		if len(result.Findings) != 0 {
+			return 1
+		}
+
+		view.outcome("Managed configuration matches declared inputs.")
+		view.note("Client runtime behavior is not verified by this check.")
+	}
+
+	return 0
+}
+
+func jsonText(value any) string {
+	content, _ := json.Marshal(value)
+
+	return string(content)
+}
+
+func runMCP(ctx context.Context, args []string, options Options) int {
+	if len(args) == 0 || args[0] != "run" {
+		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run --root <absolute repository> --server <id>")
+		return 2
+	}
+
+	flags := flag.NewFlagSet("mcp run", flag.ContinueOnError)
+	flags.SetOutput(options.ErrorOutput)
+	root := flags.String("root", "", "absolute repository root saved by apply")
+	id := flags.String("server", "", "saved MCP server resource ID")
+
+	if err := flags.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+
+		return 2
+	}
+
+	if flags.NArg() != 0 || *root == "" || *id == "" {
+		fmt.Fprintln(options.ErrorOutput, "MCP launch requires --root and --server, with no extra arguments")
+		return 2
+	}
+
+	if err := mcp.Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {
+		fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
+		return 1
+	}
+
+	return 0
+}
+
+// Escape controls and format characters for review, retaining printable Unicode.
+// Literal backslashes are escaped so they cannot mimic escaped source bytes.
+func terminalText(value string) string {
+	var escaped strings.Builder
+
+	for _, character := range value {
+		if character == '\\' || !strconv.IsPrint(character) {
+			quoted := strconv.QuoteRune(character)
+			escaped.WriteString(quoted[1 : len(quoted)-1])
+		} else {
+			escaped.WriteRune(character)
+		}
+	}
+
+	return escaped.String()
+}

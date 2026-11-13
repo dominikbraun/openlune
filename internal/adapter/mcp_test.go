@@ -1,0 +1,87 @@
+package adapter_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
+	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/spec"
+)
+
+func TestMCPNativeEntriesAndExposure(t *testing.T) {
+	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
+			setup := spec.Setup{MCP: map[string]spec.MCPServer{"stable-id": {
+				Name:      "native-name",
+				Transport: "stdio",
+				Command:   "unrendered-server",
+				Arguments: []string{"${literal-server-argument}"},
+				Launcher: spec.MCPLauncher{
+					Command:   "/openlune",
+					Arguments: []string{"mcp", "run", "--root", "/repo", "--server", "stable-id"},
+				},
+			}}}
+			compiled, err := implementation.Compile(setup)
+			if err != nil || len(compiled.Files) != 0 || len(compiled.Entries) != 1 {
+				t.Fatalf("compile MCP: %#v %v", compiled, err)
+			}
+
+			entry := compiled.Entries[0]
+			if entry.Resource.ID != "stable-id" || entry.Resource.Kind != spec.MCPKind || entry.Key != "native-name" || entry.Path != ".mcp.json" || entry.Object != "mcpServers" || bytes.Contains(entry.Content, []byte("unrendered-server")) || bytes.Contains(entry.Content, []byte("${literal")) {
+				t.Fatalf("incorrect native MCP identity or launch: %#v", entry)
+			}
+
+			var native struct {
+				Type    string   `json:"type"`
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+				Tools   []string `json:"tools"`
+			}
+			if err := json.Unmarshal(entry.Content, &native); err != nil || native.Command != "/openlune" || len(native.Args) != 6 {
+				t.Fatalf("native launcher: %#v %v", native, err)
+			}
+
+			copilot := implementation.Definition().Identity.Client == client.CopilotCLI
+			if copilot && (native.Type != "local" || len(native.Tools) != 1 || native.Tools[0] != "*") || !copilot && (native.Type != "stdio" || native.Tools != nil) {
+				t.Fatalf("omitted exposure did not inherit all tools: %#v", native)
+			}
+
+			server := setup.MCP["stable-id"]
+			server.Tools = []string{"one"}
+			setup.MCP["stable-id"] = server
+			explicit, err := implementation.Compile(setup)
+			if copilot {
+				if err != nil || !bytes.Contains(explicit.Entries[0].Content, []byte(`"tools":["one"]`)) {
+					t.Fatalf("explicit exposure: %#v %v", explicit, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
+				t.Fatalf("Claude silently broadened explicit exposure: %v", err)
+			}
+
+			server.Tools = []string{}
+			setup.MCP["stable-id"] = server
+			empty, err := implementation.Compile(setup)
+			if copilot {
+				if err != nil || !bytes.Contains(empty.Entries[0].Content, []byte(`"tools":[]`)) {
+					t.Fatalf("empty exposure was lost: %#v %v", empty, err)
+				}
+
+				exposure := empty.MCP["stable-id"]
+				if exposure.Inherited || exposure.Tools == nil || len(exposure.Tools) != 0 {
+					t.Fatalf("empty exposure inherited tools: %#v", exposure)
+				}
+
+				if !strings.Contains(strings.Join(empty.Disclosures, "\n"), "empty MCP exposure renders tools: []; its runtime behavior remains unqualified") {
+					t.Fatal("empty exposure omitted its runtime limit")
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
+				t.Fatalf("Claude silently broadened empty exposure: %v", err)
+			}
+		})
+	}
+}

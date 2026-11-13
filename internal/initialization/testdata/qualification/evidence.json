@@ -1,0 +1,180 @@
+{
+  "host": "Darwin/arm64",
+  "binarySHA256": "8ba1916709de23f1c8407b39e480bf095dc2fc7aeab05495b9ae5c8c531c3af1",
+  "git": "git version 2.49.0",
+  "runs": [
+    {
+      "command": [
+        "openlune",
+        "plan",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Applied 2 configuration change(s).",
+        "Initialized 1 MCP server(s); reused 0 successful initialization(s)."
+      ],
+      "initializerReportedGitCreation": true,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Applied 0 configuration change(s).",
+        "Initialized 0 MCP server(s); reused 1 successful initialization(s)."
+      ],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "verify",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Managed configuration matches declared inputs."
+      ],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "claude-code",
+        "--manifest",
+        "openlune/claude.yaml",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Applied 1 configuration change(s).",
+        "Initialized 0 MCP server(s); reused 1 successful initialization(s)."
+      ],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "verify",
+        "--client",
+        "claude-code",
+        "--manifest",
+        "openlune/claude.yaml",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Managed configuration matches declared inputs."
+      ],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "outcome": [],
+      "initializerReportedGitCreation": false,
+      "error": "  Initializer   git: 'openlune-deliberate-invalid-command' is not a git command.\n                 See 'git --help'.\nopenlune apply: MCP server repository initialization: run initializer: exit status 1; initializer and installation effects may remain in $SANDBOX/failure; inspect the effects and saved attempt at .openlune/initialization/repository.json, perform any manual cleanup, then explicitly retry with --retry-initialize repository; 0 initializer(s) completed; no new locks, MCP launch bindings or native configuration published\n"
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "outcome": [],
+      "initializerReportedGitCreation": false,
+      "error": "openlune apply: MCP server repository: initialization retry required does not allow decision \"\"; changed successful inputs require --rerun-initialize <server>, failed or interrupted attempts require --retry-initialize <server>\n"
+    },
+    {
+      "command": [
+        "openlune",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--retry-initialize",
+        "repository",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Applied 2 configuration change(s).",
+        "Initialized 1 MCP server(s); reused 0 successful initialization(s)."
+      ],
+      "initializerReportedGitCreation": true,
+      "error": ""
+    },
+    {
+      "command": [
+        "openlune",
+        "verify",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "outcome": [
+        "Managed configuration matches declared inputs."
+      ],
+      "initializerReportedGitCreation": false,
+      "error": ""
+    }
+  ],
+  "environment": {
+    "HOME": "$SANDBOX/home",
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+    "GIT_CONFIG_NOSYSTEM": "1"
+  },
+  "initializer": [
+    "/opt/homebrew/bin/git",
+    "init",
+    "--bare",
+    "--initial-branch=main",
+    "index.git"
+  ],
+  "result": "PASS: fresh, unchanged, second client, failure, explicit retry"
+}

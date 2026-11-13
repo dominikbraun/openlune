@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="420" height="94.07" viewBox="-17 -17 634 142"
+     fill="none" role="img" focusable="false"
+     preserveAspectRatio="xMidYMid meet"
+     aria-labelledby="openlune-wordmark-title openlune-wordmark-description">
+  <title id="openlune-wordmark-title">OpenLune</title>
+  <desc id="openlune-wordmark-description">
+    OpenLune in custom mixed-case geometric lettering, with softly rounded
+    curves and a vertical periwinkle-to-blue-violet gradient.
+    The background is transparent.
+  </desc>
+
+  <defs>
+    <linearGradient id="openlune-wordmark-gradient" gradientUnits="userSpaceOnUse"
+                    x1="0" y1="0" x2="0" y2="100">
+      <stop offset="0" stop-color="#A4A2ED"/>
+      <stop offset="1" stop-color="#5654B5"/>
+    </linearGradient>
+
+    <!-- Repeated letters share geometry; all glyphs share a vertical paint axis. -->
+    <path id="openlune-wordmark-e"
+          d="M0 57H57V51Q57 26 29 26Q0 26 0 52V64Q0 90 29 90Q47 90 55 81"/>
+    <path id="openlune-wordmark-n"
+          d="M0 95V21M0 48Q0 26 28 26Q57 26 57 53V95"/>
+  </defs>
+
+  <!-- Strokes scale with the artwork. Visible cap line: -5; baseline: 95.
+       L/u spacing is optically tightened by 4 units. -->
+  <g stroke="url(#openlune-wordmark-gradient)" stroke-width="10"
+     stroke-linecap="butt" stroke-linejoin="round">
+    <path d="M38 0H40Q78 0 78 38V52Q78 90 40 90H38Q0 90 0 52V38Q0 0 38 0Z"/>
+    <path transform="translate(96 0)"
+          d="M0 21V113M0 45Q0 26 24 26H30Q57 26 57 52V64Q57 90 30 90H24Q0 90 0 71"/>
+    <use href="#openlune-wordmark-e" transform="translate(171 0)"/>
+    <use href="#openlune-wordmark-n" transform="translate(246 0)"/>
+    <path transform="translate(321 0)" d="M0 -5V80Q0 90 10 90H58"/>
+    <path transform="translate(393 0)"
+          d="M0 21V64Q0 90 28 90Q57 90 57 68M57 21V95"/>
+    <use href="#openlune-wordmark-n" transform="translate(468 0)"/>
+    <use href="#openlune-wordmark-e" transform="translate(543 0)"/>
+  </g>
+</svg>

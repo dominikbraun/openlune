@@ -1,0 +1,476 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
+	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/cli"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/openlune"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/dominikbraun/openlune/internal/verification"
+)
+
+func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlune.OpenLune) {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", "")
+
+	if err := os.CopyFS(root, os.DirFS("../../examples/offline")); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(implementations) == 0 {
+		implementations = []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}}
+	}
+
+	registry, err := adapter.NewRegistry(implementations...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	planner := planning.Service{
+		Loader:   manifest.FileLoader{},
+		Registry: registry,
+	}
+	app := &openlune.OpenLune{
+		Planner:  planner,
+		Applier:  application.Service{Planner: planner},
+		Verifier: verification.Service{Planner: planner},
+	}
+
+	return root, app
+}
+
+func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
+	for _, id := range []string{"copilot-cli", "claude-code"} {
+		t.Run(id, func(t *testing.T) {
+			root, app := workflow(t)
+			var stdout, stderr bytes.Buffer
+			run := func(args ...string) int {
+				stdout.Reset()
+				stderr.Reset()
+
+				return cli.Run(context.Background(), args, root, app, cli.Options{
+					Output:      &stdout,
+					ErrorOutput: &stderr,
+				})
+			}
+
+			if run("plan") != 1 || !strings.Contains(stderr.String(), "no client selected") {
+				t.Fatal("missing client silently selected", &stderr)
+			}
+
+			before := snapshot(t, root)
+
+			if run("verify", "--client", id) != 1 || !strings.Contains(stdout.String(), "not been applied") {
+				t.Fatal("unapplied verify succeeded", &stdout, &stderr)
+			}
+
+			if !equalSnapshots(before, snapshot(t, root)) {
+				t.Fatal("verify wrote local state")
+			}
+
+			if run("plan", "--client", id) != 0 {
+				t.Fatal("plan failed", &stderr)
+			}
+
+			for _, disclosure := range []string{"Native tool", "Model         inherited", "Effort        inherited", "unqualified"} {
+				if !strings.Contains(stdout.String(), disclosure) {
+					t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
+				}
+			}
+
+			beforeApply := snapshot(t, root)
+
+			if run("apply") != 1 || !strings.Contains(stderr.String(), "requires --yes") {
+				t.Fatal("noninteractive apply did not require approval", &stderr)
+			}
+
+			if !equalSnapshots(beforeApply, snapshot(t, root)) {
+				t.Fatal("unconfirmed apply changed state/configuration")
+			}
+
+			if run("apply", "--yes") != 0 {
+				t.Fatal("apply failed", &stdout, &stderr)
+			}
+
+			if run("verify") != 0 {
+				t.Fatal("verify failed", &stderr)
+			}
+
+			if run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes") {
+				t.Fatal("CLI did not converge", &stdout, &stderr)
+			}
+		})
+	}
+}
+
+func equalSnapshots(left, right map[string]string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+
+	for name, content := range left {
+		if actual, ok := right[name]; !ok || actual != content {
+			return false
+		}
+	}
+
+	return true
+}
+
+func TestCLIInteractiveSelectionAndConfirmation(t *testing.T) {
+	for _, answer := range []string{"yes\n", "no\n", ""} {
+		t.Run(strings.TrimSpace(answer), func(t *testing.T) {
+			root, app := workflow(t)
+			var stdout, stderr bytes.Buffer
+			code := cli.Run(context.Background(), []string{"apply"}, root, app, cli.Options{
+				Input:       strings.NewReader("claude-code\n" + answer),
+				Output:      &stdout,
+				ErrorOutput: &stderr,
+				Interactive: true,
+			})
+
+			if answer == "yes\n" {
+				if code != 0 {
+					t.Fatal("interactive apply failed", &stderr)
+				}
+			} else {
+				if code != 1 {
+					t.Fatal("unapproved interactive apply succeeded")
+				}
+
+				if _, err := os.Stat(filepath.Join(root, "CLAUDE.md")); !os.IsNotExist(err) {
+					t.Fatal("unapproved apply wrote configuration")
+				}
+			}
+		})
+	}
+}
+
+func TestCLIModelAndEffortWorkflow(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		for _, test := range []struct {
+			name   string
+			model  string
+			effort string
+		}{
+			{
+				name:  "model only",
+				model: "sonnet",
+			},
+			{
+				name:   "effort only",
+				effort: "high",
+			},
+			{
+				name:   "both",
+				model:  "sonnet",
+				effort: "high",
+			},
+			{
+				name:   "explicit inheritance",
+				model:  "inherit",
+				effort: "medium",
+			},
+		} {
+			if clientID == "copilot-cli" && test.model == "inherit" {
+				continue
+			}
+
+			if clientID == "copilot-cli" && test.model == "sonnet" {
+				test.model = "claude-sonnet-4.6"
+			}
+
+			t.Run(clientID+"/"+test.name, func(t *testing.T) {
+				otherClient := "copilot-cli"
+				profilePath := ".claude/agents/reviewer.md"
+				effortField := "effort"
+				if clientID == "copilot-cli" {
+					otherClient = "claude-code"
+					profilePath = ".github/agents/reviewer.agent.md"
+					effortField = "reasoning-effort"
+				}
+				root, app := workflow(t)
+				manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+				content, err := os.ReadFile(manifestPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var overrides strings.Builder
+				fmt.Fprintf(&overrides, "\n    clients:\n      %s:\n", clientID)
+				expectedModel, expectedEffort := "inherited", "inherited"
+
+				if test.model != "" {
+					fmt.Fprintf(&overrides, "        model: %q\n", test.model)
+					expectedModel = fmt.Sprintf("%q", test.model)
+				}
+
+				if test.effort != "" {
+					fmt.Fprintf(&overrides, "        effort: %q\n", test.effort)
+					expectedEffort = fmt.Sprintf("%q", test.effort)
+				}
+
+				overrides.WriteString("  inherited:\n    description: Use defaults.\n    instructions: agents/reviewer.md\n")
+				content = append(content, overrides.String()...)
+
+				if err := os.WriteFile(manifestPath, content, 0600); err != nil {
+					t.Fatal(err)
+				}
+
+				var stdout, stderr bytes.Buffer
+				run := func(args ...string) int {
+					stdout.Reset()
+					stderr.Reset()
+
+					return cli.Run(context.Background(), args, root, app, cli.Options{
+						Output:      &stdout,
+						ErrorOutput: &stderr,
+					})
+				}
+
+				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         inherited\n  Effort        inherited") {
+					t.Fatal("another client's settings affected planning", &stderr)
+				}
+
+				if run("plan", "--client", clientID) != 0 {
+					t.Fatal("settings plan failed", &stderr)
+				}
+
+				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+					t.Fatal("plan omitted explicit settings", &stdout)
+				}
+
+				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model         inherited\n  Effort        inherited") {
+					t.Fatal("one agent's settings affected another agent", &stdout)
+				}
+
+				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+					t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
+				}
+
+				profile, err := os.ReadFile(filepath.Join(root, profilePath))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				for field, value := range map[string]string{"model": test.model, effortField: test.effort} {
+					if value == "" && strings.Contains(string(profile), "\n"+field+":") || value != "" && !strings.Contains(string(profile), fmt.Sprintf("\n%s: %q\n", field, value)) {
+						t.Fatal("native profile changed explicit or omitted setting", field, string(profile))
+					}
+				}
+
+				if run("verify") != 0 || run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
+					t.Fatal("settings workflow did not converge", &stderr, &stdout)
+				}
+
+				before := snapshot(t, root)
+				if run("apply", "--yes") != 0 || !equalSnapshots(before, snapshot(t, root)) {
+					t.Fatal("unchanged settings apply changed files", &stderr)
+				}
+			})
+		}
+	}
+}
+
+func agentPlanSummary(output, agentID string) string {
+	_, summary, found := strings.Cut(output, "\nAgent "+agentID+" ")
+	if !found {
+		return ""
+	}
+
+	summary, _, _ = strings.Cut(summary, "\n\n")
+
+	return summary
+}
+
+func TestCLIRejectsInvalidSettingsBeforeNativeWrites(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		for field, value := range map[string]string{"model": "bad\x00model", "effort": "auto"} {
+			t.Run(clientID+"/"+field, func(t *testing.T) {
+				outputs := []string{"CLAUDE.md", ".claude/agents/reviewer.md", planning.OwnershipPath}
+				if clientID == "copilot-cli" {
+					outputs = []string{".github/copilot-instructions.md", ".github/agents/reviewer.agent.md", planning.OwnershipPath}
+				}
+
+				root, app := workflow(t)
+				manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+				content, err := os.ReadFile(manifestPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				content = append(content, fmt.Sprintf("\n    clients:\n      %s:\n        %s: %q\n", clientID, field, value)...)
+
+				if err := os.WriteFile(manifestPath, content, 0600); err != nil {
+					t.Fatal(err)
+				}
+
+				var stdout, stderr bytes.Buffer
+
+				if cli.Run(context.Background(), []string{"apply", "--client", clientID, "--yes"}, root, app, cli.Options{
+					Output:      &stdout,
+					ErrorOutput: &stderr,
+				}) != 1 || !strings.Contains(stderr.String(), "agent \"reviewer\" "+field) {
+					t.Fatal("invalid setting was not rejected with agent/field context", &stderr)
+				}
+
+				for _, name := range outputs {
+					if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+						t.Fatal("invalid settings published configuration or ownership state", name)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCLIPreviewEscapesControlsAndPreservesNativeBytes(t *testing.T) {
+	root, app := workflow(t)
+	content := []byte("Review café 日本語\rreplacement\x1b[2J\b\t\x7f\u009b\u202e\u2066\u2028\u2029\nLiteral \\r and \\x1b\nlast line")
+
+	if err := os.WriteFile(filepath.Join(root, "openlune/instructions.md"), content, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := cli.Run(context.Background(), []string{"apply", "--client", "claude-code"}, root, app, cli.Options{
+		Input:       strings.NewReader("yes\n"),
+		Output:      &stdout,
+		ErrorOutput: &stderr,
+		Interactive: true,
+	})
+
+	if code != 0 {
+		t.Fatal("apply failed", &stderr)
+	}
+
+	preview := stdout.String()
+
+	for _, raw := range []string{"\r", "\x1b", "\b", "\t", "\x7f", "\u009b", "\u202e", "\u2066", "\u2028", "\u2029"} {
+		if strings.Contains(preview, raw) {
+			t.Fatalf("preview emitted terminal control %q", raw)
+		}
+	}
+
+	for _, visible := range []string{"Review café 日本語", `\rreplacement\x1b[2J\b\t\x7f\u009b\u202e\u2066\u2028\u2029`, `Literal \\r and \\x1b`, "+last line\n\\ No newline at end of file\n", "Proceed? [y/N]"} {
+		if !strings.Contains(preview, visible) {
+			t.Fatalf("missing visible review content %q in %s", visible, preview)
+		}
+	}
+
+	actual, err := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
+	if err != nil || !bytes.Equal(actual, content) {
+		t.Fatalf("native instructions changed during preview escaping: %v", err)
+	}
+}
+
+func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
+	selected := nativeTestAdapter{
+		id:   client.ClaudeCode,
+		file: ".sample/instructions.txt",
+	}
+	implementations := []adapter.Adapter{
+		selected,
+		nativeTestAdapter{
+			id:   client.CopilotCLI,
+			file: ".second/instructions.txt",
+		},
+		nativeTestAdapter{
+			id:   "test-third",
+			file: ".third/instructions.txt",
+		},
+		nativeTestAdapter{
+			id:   "test-fourth",
+			file: ".fourth/instructions.txt",
+		},
+	}
+	root, app := workflow(t, implementations...)
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+
+		return cli.Run(context.Background(), args, root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		})
+	}
+
+	if err := os.Mkdir(filepath.Join(root, ".third"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	conflict := filepath.Join(root, ".third/instructions.txt")
+
+	if err := os.WriteFile(conflict, []byte("other client instructions\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("plan", "--manifest", "openlune/instructions-only.yaml", "--client", "claude-code") != 0 || !strings.Contains(stdout.String(), ".third/instructions.txt") {
+		t.Fatal("planner ignored adapter-declared discovery path", &stderr)
+	}
+
+	if run("apply", "--manifest", "openlune/instructions-only.yaml", "--yes") != 0 {
+		t.Fatal("custom native workflow failed", &stderr)
+	}
+
+	if run("verify", "--manifest", "openlune/instructions-only.yaml") != 0 || run("plan", "--manifest", "openlune/instructions-only.yaml") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
+		t.Fatal("custom native workflow did not converge", &stderr, &stdout)
+	}
+
+}
+
+// This adapter deliberately uses paths and a file format unrelated to either
+// production client. Only the selected ID must exist in the manifest catalog.
+type nativeTestAdapter struct {
+	id      client.ID
+	file    string
+	aliases []string
+}
+
+func (implementation nativeTestAdapter) Definition() adapter.Definition {
+	return adapter.Definition{
+		Identity: adapter.Identity{
+			Client:         implementation.id,
+			AdapterVersion: "test-native-1",
+		},
+		InstructionPaths: append([]string{implementation.file}, implementation.aliases...),
+	}
+}
+
+func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
+	if setup.Instructions == nil || len(setup.Agents) != 0 {
+		return adapter.Compilation{}, fmt.Errorf("test adapter requires project instructions only")
+	}
+
+	return adapter.Compilation{
+		Identity: implementation.Definition().Identity,
+		Files: []artifact.File{
+			{
+				Resource: spec.Resource{Kind: spec.InstructionsKind},
+				Path:     implementation.file,
+				Content:  append([]byte("custom native format\n"), setup.Instructions.Source.Content...),
+			},
+		},
+	}, nil
+}
+
+func (implementation nativeTestAdapter) AllowsNativePath(name string) bool {
+	return name == implementation.file
+}

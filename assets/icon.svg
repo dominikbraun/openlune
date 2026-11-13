@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="512" height="512" viewBox="-20.5 -10 110 110"
+     fill="none" role="img" focusable="false"
+     preserveAspectRatio="xMidYMid meet"
+     aria-labelledby="openlune-icon-title openlune-icon-description">
+  <title id="openlune-icon-title">OpenLune icon</title>
+  <desc id="openlune-icon-description">
+    A bold L with an upward-swept, tapered foot and a floating circular moon.
+    Both shapes use vertical periwinkle-to-blue-violet gradients, with
+    the moon's gradient spanning its own height for added depth.
+    The background is transparent.
+  </desc>
+
+  <defs>
+    <linearGradient id="openlune-icon-gradient" gradientUnits="userSpaceOnUse"
+                    x1="0" y1="0" x2="0" y2="100">
+      <stop offset="0" stop-color="#A4A2ED"/>
+      <stop offset="1" stop-color="#5654B5"/>
+    </linearGradient>
+    <!-- Reuse the palette across the moon's full diameter. -->
+    <linearGradient id="openlune-icon-moon-gradient" href="#openlune-icon-gradient"
+                    gradientUnits="userSpaceOnUse"
+                    x1="42" y1="25" x2="42" y2="53"/>
+  </defs>
+
+  <!-- The fuller icon is distinct from the wordmark's straight-footed L. -->
+  <g fill="url(#openlune-icon-gradient)">
+    <path d="M-7 -5H7V74Q7 82 16 82
+             C37 82 57 78 76 67C62 86 38 95 15 95
+             H11Q-7 95 -7 77Z"/>
+    <circle cx="42" cy="39" r="14" fill="url(#openlune-icon-moon-gradient)"/>
+  </g>
+</svg>

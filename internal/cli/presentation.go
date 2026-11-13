@@ -1,0 +1,376 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/initialization"
+	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/state"
+)
+
+// Terminal describes one output stream. The executable detects these values;
+// rendering does not inspect process streams or environment variables. Zero
+// values select plain, unanimated output with an 80-column layout.
+type Terminal struct {
+	IsTerminal bool
+	Width      int
+	Profile    colorprofile.Profile
+}
+
+type presenter struct {
+	output   io.Writer
+	terminal Terminal
+	accent   lipgloss.Style
+	muted    lipgloss.Style
+	success  lipgloss.Style
+	warning  lipgloss.Style
+	failure  lipgloss.Style
+}
+
+func newPresenter(output io.Writer, terminal Terminal, colorMode string, plain bool) *presenter {
+	if terminal.Width <= 0 {
+		terminal.Width = 80
+	}
+
+	if !terminal.IsTerminal {
+		terminal.Profile = colorprofile.NoTTY
+	}
+
+	switch colorMode {
+	case "always":
+		terminal.Profile = colorprofile.TrueColor
+	case "never":
+		terminal.Profile = colorprofile.ASCII
+	}
+
+	if plain {
+		terminal.IsTerminal = false
+		terminal.Profile = colorprofile.NoTTY
+	}
+
+	return &presenter{
+		output: &colorprofile.Writer{
+			Forward: output,
+			Profile: terminal.Profile,
+		},
+		terminal: terminal,
+		accent:   lipgloss.NewStyle().Foreground(lipgloss.Color("#8785DB")).Bold(true),
+		muted:    lipgloss.NewStyle().Foreground(lipgloss.Color("8")),
+		success:  lipgloss.NewStyle().Foreground(lipgloss.Color("2")),
+		warning:  lipgloss.NewStyle().Foreground(lipgloss.Color("3")),
+		failure:  lipgloss.NewStyle().Foreground(lipgloss.Color("1")),
+	}
+}
+
+func (p *presenter) styled(style lipgloss.Style, text string) string {
+	if p.terminal.Profile <= colorprofile.ASCII {
+		return text
+	}
+
+	return style.Render(text)
+}
+
+func (p *presenter) heading(command string) {
+	fmt.Fprintln(p.output)
+	fmt.Fprintln(p.output, p.styled(p.accent, "OpenLune")+"  /  "+strings.ToUpper(command))
+	fmt.Fprintln(p.output)
+}
+
+func (p *presenter) section(title string) {
+	width := min(p.terminal.Width, 80)
+	rule := strings.Repeat("─", max(0, width-ansi.StringWidth(title)-2))
+	fmt.Fprintln(p.output)
+	fmt.Fprintln(p.output, p.styled(p.accent, title)+" "+p.styled(p.muted, rule))
+}
+
+func (p *presenter) field(label, value string) {
+	value = terminalText(value)
+	label = p.styled(p.muted, fmt.Sprintf("%-14s", label))
+
+	if p.terminal.Width < 52 {
+		fmt.Fprintln(p.output, "  "+label)
+		fmt.Fprintln(p.output, ansi.Hardwrap("    "+value, max(1, p.terminal.Width), true))
+
+		return
+	}
+
+	wrapped := ansi.Hardwrap(value, max(1, p.terminal.Width-16), true)
+	fmt.Fprintln(p.output, "  "+label+strings.ReplaceAll(wrapped, "\n", "\n"+strings.Repeat(" ", 16)))
+}
+
+func (p *presenter) note(message string) {
+	wrapped := ansi.Wrap(terminalText(message), max(1, p.terminal.Width-2), "")
+	fmt.Fprintln(p.output, p.styled(p.warning, "! ")+strings.ReplaceAll(wrapped, "\n", "\n  "))
+}
+
+func (p *presenter) outcome(message string) {
+	fmt.Fprintln(p.output)
+	fmt.Fprintln(p.output, p.styled(p.success, message))
+}
+
+func (p *presenter) plan(command, manifestPath string, result planning.Result) {
+	p.heading(command)
+	p.field("Client", string(result.Client))
+	p.field("Manifest", manifestPath)
+	p.field("Adapter", result.Compilation.Identity.AdapterVersion)
+
+	if len(result.Compilation.Disclosures) != 0 {
+		p.section("Review")
+
+		for _, disclosure := range result.Compilation.Disclosures {
+			p.note(disclosure)
+		}
+	}
+
+	for _, server := range result.MCP.Servers {
+		p.section("MCP " + terminalText(server.ID))
+		p.field("Status", string(server.Status))
+		exposure := result.Compilation.MCP[server.ID]
+		tools := "all advertised tools (inherited; future tools included)"
+
+		if !exposure.Inherited {
+			tools = jsonText(exposure.Tools)
+		}
+
+		p.field("Native name", exposure.NativeName)
+		p.field("Exposure", tools)
+		p.field("Agent access", "separate from server exposure")
+
+		if server.External != nil {
+			p.field("Command", server.External.Command)
+			p.field("Arguments", jsonText(server.External.Arguments))
+			p.field("Environment", jsonText(server.External.Environment))
+		}
+
+		if server.Recipe != nil {
+			for _, tool := range server.Recipe.Tools {
+				p.field("Mise tool", tool.Tool+" @ "+tool.VersionRequest)
+			}
+
+			p.field("Command", server.Recipe.Launch.Command)
+			p.field("Arguments", jsonText(server.Recipe.Launch.Arguments))
+			p.field("Environment", jsonText(server.Recipe.Launch.Environment))
+		}
+
+		if server.Lock != nil {
+			p.field("Platform", server.Lock.Platform)
+			p.field("Mise version", server.Lock.MiseVersion)
+
+			for _, file := range server.Lock.NativeFiles {
+				p.field("Native lock", file.Path)
+				p.field("Integrity", fmt.Sprintf("%d bytes; sha256=%s", len(file.Content), file.SHA256))
+			}
+		}
+
+		if initializer := server.Initialization; initializer != nil {
+			status := string(initializer.Requirement)
+			if initializer.Inputs == nil {
+				status = "pending command discovery after installation; concrete review required"
+			}
+
+			p.field("Initialize", status)
+			p.field("Init command", initializer.Declaration.Command)
+			p.field("Init args", jsonText(initializer.Declaration.Arguments))
+			p.field("Init env", jsonText(initializer.Declaration.Environment))
+			if initializer.Decision != "" {
+				p.field("Init decision", string(initializer.Decision))
+			}
+
+			if initializer.Inputs != nil {
+				digest, _ := initializer.Inputs.Digest()
+				p.field("Init path", initializer.Inputs.Executable)
+				p.field("Init root", initializer.Inputs.RepositoryRoot)
+				p.field("Init inputs", digest)
+				if initializer.Inputs.InstallationID != "" {
+					p.field("Init lock", initializer.Inputs.InstallationID)
+					p.field("Init context", jsonText(initializer.Inputs.Environment))
+				} else {
+					p.field("Init context", "apply process environment, then server env, then init env; reuse tracks declared overrides and selected executable")
+					p.note("Inherited environment changes alone do not require rerun. Use --rerun-init " + server.ID + " when they matter to initialization; all effective values are rechecked during this apply.")
+				}
+			}
+
+			if initializer.Before.Exists {
+				attempt, err := initialization.DecodeAttempt(initializer.Before.Content)
+				if err == nil && attempt.FormatVersion == 1 {
+					p.note("Legacy initialization success is reusable only when its complete original inputs still match. Approved reuse upgrades the attempt without execution; otherwise explicit rerun is required. Failed or interrupted attempts require retry.")
+				}
+			}
+
+			p.note("Initialization runs directly from the repository root with EOF input before configuration publication. It may change repository or external files; effects remain after failure. Repository and executable contents are not audited for reuse.")
+		}
+	}
+
+	if len(result.MCP.Servers) != 0 {
+		p.note("MCP preparation may download mise and contact registries. Installation executes package/backend code. Completed effects are kept on failure; configuration is published afterward.")
+	}
+
+	ids := make([]string, 0, len(result.Compilation.Agents))
+
+	for id := range result.Compilation.Agents {
+		ids = append(ids, id)
+	}
+
+	slices.Sort(ids)
+
+	for _, id := range ids {
+		agent := result.Compilation.Agents[id]
+		p.section("Agent " + terminalText(id))
+
+		if agent.Capabilities.Requested == nil {
+			p.field("Capabilities", "inherited")
+		} else {
+			p.field("Capabilities", fmt.Sprint(agent.Capabilities.Requested))
+		}
+
+		defaults := "explicit tool selection"
+
+		if agent.Capabilities.Inherited {
+			defaults = "inherited from client"
+		}
+
+		p.field("Tool defaults", defaults)
+
+		for _, tool := range agent.Capabilities.Granted {
+			p.field("Native tool", fmt.Sprintf("%s = %v", tool.Name, tool.Capabilities))
+		}
+
+		p.field("Model", settingText(agent.Model))
+		p.field("Effort", settingText(agent.Effort))
+
+		for _, disclosure := range agent.Capabilities.Disclosures {
+			p.note(disclosure)
+		}
+	}
+
+	p.section("Changes")
+	created, updated := 0, 0
+
+	for _, change := range result.Changes {
+		style, marker := p.success, "+ CREATE"
+
+		if change.Action == "update" {
+			style, marker = p.warning, "~ UPDATE"
+			updated++
+		} else {
+			created++
+		}
+
+		fmt.Fprintln(p.output)
+		fmt.Fprintln(p.output, p.styled(style, marker)+"  "+terminalText(change.File.Path))
+		p.diff(change.File.Path, change.Before.Content, change.After.Content)
+	}
+
+	lockChanged := len(result.MCP.LockContent) != 0 && !state.EqualSnapshot(result.MCP.BeforeLock, state.Snapshot{
+		Exists:  true,
+		Content: result.MCP.LockContent,
+	})
+
+	if lockChanged {
+		fmt.Fprintln(p.output)
+		fmt.Fprintln(p.output, p.styled(p.accent, "~ LOCK")+"    "+terminalText(result.MCP.LockPath))
+		p.diff(result.MCP.LockPath, result.MCP.BeforeLock.Content, result.MCP.LockContent)
+	}
+
+	for _, name := range result.Retained {
+		fmt.Fprintln(p.output, "= RETAIN  "+terminalText(name)+" (resource removed; ownership preserved)")
+	}
+
+	if len(result.Changes) == 0 {
+		fmt.Fprintln(p.output, "No configuration changes.")
+	}
+
+	fmt.Fprintln(p.output)
+	fmt.Fprintf(p.output, "%d to create · %d to update · %d retained\n", created, updated, len(result.Retained))
+
+	if lockChanged {
+		fmt.Fprintln(p.output, "Dependency lock will be published.")
+	}
+
+	if result.OwnershipChanged {
+		fmt.Fprintln(p.output, "Client ownership will be updated.")
+	}
+
+	if command == "plan" {
+		next := "openlune apply"
+		if manifestPath != "" && manifestPath != manifest.DefaultPath {
+			next += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
+		}
+
+		instruction := "Next: " + next + " (reviews a fresh plan)"
+		if terminalText(next) != next {
+			instruction = "Next: run openlune apply with the same --manifest argument (reviews a fresh plan; manifest path contains nonprinting characters)."
+		}
+
+		fmt.Fprintln(p.output, p.styled(p.muted, instruction))
+	}
+}
+
+func settingText(setting adapter.Setting) string {
+	if setting.Inherited {
+		return "inherited"
+	}
+
+	return strconv.Quote(setting.Value)
+}
+
+// diff shows all changed lines in one hunk. It omits the common prefix and
+// suffix, escapes source controls, and leaves source bytes unchanged.
+func (p *presenter) diff(name string, beforeContent, afterContent []byte) {
+	before := strings.SplitAfter(string(beforeContent), "\n")
+	after := strings.SplitAfter(string(afterContent), "\n")
+	prefix := 0
+
+	for prefix < len(before) && prefix < len(after) && before[prefix] == after[prefix] {
+		prefix++
+	}
+
+	beforeEnd, afterEnd := len(before), len(after)
+
+	for beforeEnd > prefix && afterEnd > prefix && before[beforeEnd-1] == after[afterEnd-1] {
+		beforeEnd--
+		afterEnd--
+	}
+
+	fmt.Fprintln(p.output, p.styled(p.muted, "--- "+terminalText(name)+" (before)"))
+	fmt.Fprintln(p.output, p.styled(p.muted, "+++ "+terminalText(name)+" (after)"))
+
+	for _, group := range []struct {
+		marker string
+		lines  []string
+		style  lipgloss.Style
+	}{
+		{
+			marker: "-",
+			lines:  before[prefix:beforeEnd],
+			style:  p.failure,
+		},
+		{
+			marker: "+",
+			lines:  after[prefix:afterEnd],
+			style:  p.success,
+		},
+	} {
+		for _, line := range group.lines {
+			if line == "" {
+				continue
+			}
+
+			fmt.Fprintln(p.output, p.styled(group.style, group.marker+terminalText(strings.TrimSuffix(line, "\n"))))
+
+			if !strings.HasSuffix(line, "\n") {
+				fmt.Fprintln(p.output, "\\ No newline at end of file")
+			}
+		}
+	}
+}

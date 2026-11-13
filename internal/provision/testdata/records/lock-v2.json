@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "recipeRevision": "mise-tools-v1",
+  "miseVersion": "2026.11.6",
+  "platform": "macos-arm64",
+  "recipe": {
+    "tools": [
+      {
+        "tool": "node",
+        "version": "24.22.3"
+      },
+      {
+        "tool": "npm:@colbymchenry/codegraph",
+        "version": "1.6.0"
+      }
+    ],
+    "launch": {
+      "command": "codegraph",
+      "arguments": [
+        "serve",
+        "--mcp"
+      ],
+      "environment": {
+        "CODEGRAPH_NO_DOWNLOAD": "1"
+      }
+    }
+  },
+  "nativeFiles": [
+    {
+      "path": ".mise/locks/545ea538461003efdc8c81c244531b003f6f26cfccf6c0073b3239fdedf49446/opaque.native",
+      "content": "bmF0aXZlIC5taXNlL2xvY2tzLzU0NWVhNTM4NDYxMDAzZWZkYzhjODFjMjQ0NTMxYjAwM2Y2ZjI2Y2ZjY2Y2YzAwNzNiMzIzOWZkZWRmNDk0NDYvb3BhcXVlLm5hdGl2ZQ==",
+      "sha256": "c4554b319a658593e55351ed2fa640187900e4a4e08b3e1050043b931082ab5b"
+    },
+    {
+      "path": ".mise/locks/bec83b35a44b9b33e93c8d3d99127f8515d0c83fe5ece9ea5e9f00632e9ec478/opaque.native",
+      "content": "bmF0aXZlIC5taXNlL2xvY2tzL2JlYzgzYjM1YTQ0YjliMzNlOTNjOGQzZDk5MTI3Zjg1MTVkMGM4M2ZlNWVjZTllYTVlOWYwMDYzMmU5ZWM0Nzgvb3BhcXVlLm5hdGl2ZQ==",
+      "sha256": "dad92f92acb3ce66d0c6d1d316d41910c1c209426a8d88fda7aa2b6a0b49165d"
+    },
+    {
+      "path": "mise.lock",
+      "content": "bmF0aXZlIG1pc2UubG9jaw==",
+      "sha256": "6b1d6f24fed45581fdd30c3ecac1619edbc7fe757cfa40b3f2f68a9ed0e25028"
+    }
+  ]
+}

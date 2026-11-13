@@ -1,0 +1,13 @@
+version: "0.1"
+
+mcp:
+  runtime-probe:
+    transport: stdio
+    command: python3
+    args: [openlune/probe.py]
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    install:
+      tools:
+        - tool: python
+          version: "3.13.9"

@@ -1,0 +1,731 @@
+package manifest_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/spec"
+)
+
+const minimal = "version: \"0.1\"\ninstructions:\n  source: instructions.md\n"
+const reviewer = "version: \"0.1\"\nagents:\n  reviewer:\n    description: Review changes.\n    instructions: agents/reviewer.md\n"
+
+func TestOfflineFixturesResolveIndependently(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "")
+
+	if err := os.CopyFS(root, os.DirFS("../../examples/offline")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, home, "CLAUDE.md", "user-owned home instructions\n")
+	write(t, root, "CLAUDE.md", "user-owned project instructions\n")
+	beforeRoot, beforeHome := snapshot(t, root), snapshot(t, home)
+
+	for _, name := range []string{"manifest.yaml", "instructions-only.yaml", "client-settings.yaml"} {
+		t.Run(name, func(t *testing.T) {
+			document := load(t, root, "openlune/"+name)
+			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+				setup, err := document.Resolve(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if setup.Instructions == nil || setup.Instructions.Source.Path != "instructions.md" {
+					t.Fatalf("instructions missing: %#v", setup)
+				}
+
+				assertSource(t, root, setup.Instructions.Source)
+
+				for agentID, agent := range setup.Agents {
+					if agent.Name != agentID {
+						t.Fatalf("name = %q, want %q", agent.Name, agentID)
+					}
+
+					assertSource(t, root, agent.Instructions)
+				}
+
+				if name == "instructions-only.yaml" {
+					if len(setup.Agents) != 0 {
+						t.Fatal("instructions-only fixture produced agents")
+					}
+
+					continue
+				}
+
+				agent := setup.Agents["reviewer"]
+
+				if name == "client-settings.yaml" {
+					if setup.Agents["inherited"].Capabilities != nil || setup.Agents["no-tools"].Capabilities == nil || len(setup.Agents["no-tools"].Capabilities) != 0 {
+						t.Fatal("lost omitted versus explicitly empty capabilities")
+					}
+
+					if id == client.ClaudeCode {
+						if agent.Capabilities == nil || len(agent.Capabilities) != 0 || agent.Model == nil || *agent.Model != "sonnet" || agent.Effort == nil || *agent.Effort != "high" {
+							t.Fatalf("Claude settings: %#v", agent)
+						}
+
+						*agent.Model = "changed"
+						*agent.Effort = "changed"
+					} else if !reflect.DeepEqual(agent.Capabilities, []spec.Capability{"files.read"}) || agent.Model != nil || agent.Effort != nil {
+						t.Fatalf("Copilot inherited another client's settings: %#v", agent)
+					}
+				} else if len(agent.Capabilities) != 3 || agent.Model != nil || agent.Effort != nil {
+					t.Fatalf("default reviewer: %#v", agent)
+				}
+
+				setup.Instructions.Source.Content[0] = '!'
+				agent.Instructions.Content[0] = '!'
+
+				if len(agent.Capabilities) != 0 {
+					agent.Capabilities[0] = "changed"
+				}
+
+				setup.Agents["reviewer"] = spec.Agent{}
+				fresh, err := document.Resolve(id)
+				if err != nil || fresh.Agents["reviewer"].Name != "reviewer" || fresh.Instructions.Source.Content[0] == '!' || fresh.Agents["reviewer"].Instructions.Content[0] == '!' {
+					t.Fatalf("resolution aliases mutable data: %#v, %v", fresh, err)
+				}
+
+				if fresh.Agents["reviewer"].Model != nil && *fresh.Agents["reviewer"].Model != "sonnet" {
+					t.Fatal("model aliases resolved pointer")
+				}
+
+				if fresh.Agents["reviewer"].Effort != nil && *fresh.Agents["reviewer"].Effort != "high" {
+					t.Fatal("effort aliases resolved pointer")
+				}
+
+				if capabilities := fresh.Agents["reviewer"].Capabilities; len(capabilities) > 0 && capabilities[0] != "files.read" {
+					t.Fatal("capabilities alias resolved slice")
+				}
+			}
+		})
+	}
+
+	if !reflect.DeepEqual(beforeRoot, snapshot(t, root)) || !reflect.DeepEqual(beforeHome, snapshot(t, home)) {
+		t.Fatal("loading or resolution changed repository/home files")
+	}
+}
+
+func TestDiscoveryAndNormalization(t *testing.T) {
+	root := repository(t, minimal)
+	document := load(t, root, "")
+
+	if document.Path != manifest.DefaultPath {
+		t.Fatalf("path = %q", document.Path)
+	}
+
+	write(t, root, "config/custom.yaml", strings.ReplaceAll(minimal, "instructions.md", "./text//guide.txt"))
+	write(t, root, "config/text/guide.txt", "Literal @outside.md and $(touch marker) are not evaluated.\n")
+	document = load(t, root, "./config//custom.yaml")
+	setup, err := document.Resolve(client.ClaudeCode)
+	if err != nil || document.Path != "config/custom.yaml" || setup.Instructions.Source.Path != "text/guide.txt" {
+		t.Fatalf("custom discovery: %#v, %v", document, err)
+	}
+
+	for _, id := range []client.ID{"", "unknown"} {
+		if _, err := document.Resolve(id); err == nil {
+			t.Fatalf("resolved invalid client %q", id)
+		}
+	}
+
+	if _, err := (manifest.Manifest{}).Resolve(client.ClaudeCode); err == nil {
+		t.Fatal("resolved unloaded document")
+	}
+
+	legacyRoot := t.TempDir()
+	write(t, legacyRoot, "openlune.yaml", minimal)
+
+	if _, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: legacyRoot}); err == nil {
+		t.Fatal("fell back to root template")
+	}
+
+	// A nested supplied root must not discover an ancestor's manifest.
+	nested := filepath.Join(root, "nested")
+
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: nested}); err == nil {
+		t.Fatal("searched ancestor repositories")
+	}
+}
+
+func TestStrictSchema(t *testing.T) {
+	cases := []struct {
+		content string
+		want    string
+	}{
+		{
+			content: "",
+			want:    "decode YAML",
+		},
+		{
+			content: "[",
+			want:    "decode YAML",
+		},
+		{
+			content: "[]",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: "{}",
+			want:    "version",
+		},
+		{
+			content: "version: \"0.2\"\n",
+			want:    "unsupported format version",
+		},
+		{
+			content: "version: \"0.1\"\n",
+			want:    "at least one",
+		},
+		{
+			content: minimal + "---\n",
+			want:    "exactly one",
+		},
+		{
+			content: minimal + "---\n[",
+			want:    "trailing YAML",
+		},
+		{
+			content: minimal + "version: \"0.1\"\n",
+			want:    "already defined",
+		},
+		{
+			content: minimal + "unexpected: {}\n",
+			want:    "unexpected",
+		},
+		{
+			content: minimal + "skills: {}\n",
+			want:    "skills",
+		},
+		{
+			content: minimal + "mcp: {server: {transport: http, command: server}}\n",
+			want:    "mcp",
+		},
+		{
+			content: minimal + "provisioning: {}\n",
+			want:    "provisioning",
+		},
+		{
+			content: minimal + "automations: []\n",
+			want:    "automations",
+		},
+		{
+			content: "version: \"0.1\"\ninstructions: []\n",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: "version: \"0.1\"\ninstructions: {}\n",
+			want:    "instructions.source",
+		},
+		{
+			content: minimal + "  scoped: {}\n",
+			want:    "field scoped",
+		},
+		{
+			content: minimal + "  source: other.md\n",
+			want:    "already defined",
+		},
+		{
+			content: strings.ReplaceAll(minimal, "instructions.md", "123"),
+			want:    "instructions.source",
+		},
+		{
+			content: strings.ReplaceAll(minimal, "instructions.md", "true"),
+			want:    "instructions.source",
+		},
+		{
+			content: minimal + "  other: *missing\n",
+			want:    "YAML",
+		},
+		{
+			content: minimal + "  ? [complex, key]\n  : value\n",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: reviewer + "    model: sonnet\n",
+			want:    "field model",
+		},
+		{
+			content: reviewer + "    effort: high\n",
+			want:    "field effort",
+		},
+		{
+			content: reviewer + "    nativeTools: [LSP]\n",
+			want:    "nativeTools",
+		},
+		{
+			content: strings.ReplaceAll(reviewer, "reviewer:", "bad_id:"),
+			want:    "invalid resource ID",
+		},
+		{
+			content: strings.ReplaceAll(reviewer, "reviewer:", strings.Repeat("a", 65)+":"),
+			want:    "invalid resource ID",
+		},
+		{
+			content: reviewer + "    name: ' '\n",
+			want:    "native name",
+		},
+		{
+			content: reviewer + "    name: renamed-reviewer\n    name: another\n",
+			want:    "already defined",
+		},
+		{
+			content: reviewer + "    description: Again\n",
+			want:    "already defined",
+		},
+		{
+			content: strings.ReplaceAll(reviewer, "    description: Review changes.\n", ""),
+			want:    "description",
+		},
+		{
+			content: strings.ReplaceAll(reviewer, "    instructions: agents/reviewer.md\n", ""),
+			want:    "instructions",
+		},
+		{
+			content: strings.ReplaceAll(reviewer, "Review changes.", "\"  \""),
+			want:    "nonblank string",
+		},
+		{
+			content: reviewer + "    capabilities: files.read\n",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: reviewer + "    capabilities: [files.read, files.read]\n",
+			want:    "duplicate capability",
+		},
+		{
+			content: reviewer + "    capabilities: [shell.execute]\n",
+			want:    "unknown or unsupported capability",
+		},
+		{
+			content: reviewer + "    capabilities: [3]\n",
+			want:    "capabilities[0]",
+		},
+		{
+			content: reviewer + "    clients: []\n",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: reviewer + "    clients:\n      unknown: {}\n",
+			want:    "unknown client",
+		},
+		{
+			content: reviewer + "    clients:\n      claude-code:\n        nativeTools: [LSP]\n",
+			want:    "nativeTools",
+		},
+		{
+			content: reviewer + "    clients:\n      claude-code:\n        effort: \"\"\n",
+			want:    "clients.claude-code.effort",
+		},
+		{
+			content: reviewer + "    clients:\n      claude-code:\n        capabilities: [unknown]\n",
+			want:    "unknown or unsupported capability",
+		},
+		{
+			content: reviewer + "    clients:\n      claude-code:\n        model: sonnet\n        model: opus\n",
+			want:    "already defined",
+		},
+		{
+			content: reviewer + "    clients:\n      claude-code: {}\n      claude-code: {}\n",
+			want:    "already defined",
+		},
+		{
+			content: reviewer + "  reviewer: {}\n",
+			want:    "already defined",
+		},
+		{
+			content: reviewer + "  another:\n    name: reviewer\n    description: Another.\n    instructions: agents/reviewer.md\n",
+			want:    "duplicate native name",
+		},
+	}
+
+	for index, test := range cases {
+		t.Run(fmt.Sprintf("%02d_%s", index, test.want), func(t *testing.T) {
+			root := repository(t, test.content)
+			document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), manifest.DefaultPath) {
+				t.Fatalf("error = %v, want %q with manifest path", err, test.want)
+			}
+
+			if !reflect.DeepEqual(document, manifest.Manifest{}) {
+				t.Fatal("returned partial document")
+			}
+		})
+	}
+}
+
+func TestClientSettingsResolvePerField(t *testing.T) {
+	root := repository(t, reviewer+`    name: native-reviewer
+    capabilities: [files.read]
+    clients:
+      claude-code:
+        model: " sonnet "
+      copilot-cli:
+        effort: high
+`)
+	document := load(t, root, "")
+
+	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+		setup, err := document.Resolve(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		agent, exists := setup.Agents["reviewer"]
+
+		if !exists || agent.Name != "native-reviewer" || !reflect.DeepEqual(agent.Capabilities, []spec.Capability{"files.read"}) {
+			t.Fatalf("ownership ID, native name, or shared capabilities changed: %#v", setup)
+		}
+
+		if id == client.ClaudeCode {
+			if agent.Model == nil || *agent.Model != " sonnet " || agent.Effort != nil {
+				t.Fatalf("Claude settings not preserved independently: %#v", agent)
+			}
+		} else if agent.Model != nil || agent.Effort == nil || *agent.Effort != "high" {
+			t.Fatalf("Copilot settings not preserved independently: %#v", agent)
+		}
+	}
+}
+
+func TestInstructionFrontmatterIsLiteralText(t *testing.T) {
+	for _, content := range []string{
+		"---\ntitle: Project guidance\n---\nFollow these conventions.\n",
+		"\ufeff\n---\r\nmodel: sonnet\r\n---\r\nGuidance.\r\n",
+		"---\n\nA leading Markdown separator.\n",
+	} {
+		t.Run(fmt.Sprintf("%q", content), func(t *testing.T) {
+			root := repository(t, minimal)
+			write(t, root, "openlune/instructions.md", content)
+			loadedManifest := load(t, root, "")
+			setup, err := loadedManifest.Resolve(client.ClaudeCode)
+			if err != nil || string(setup.Instructions.Source.Content) != content {
+				t.Fatalf("project instruction text was rejected or changed: %v", err)
+			}
+
+			// Prompt text stays literal even when it resembles native metadata.
+			combined := minimal + strings.TrimPrefix(reviewer, "version: \"0.1\"\n")
+			combined = strings.ReplaceAll(combined, "agents/reviewer.md", "instructions.md")
+			write(t, root, manifest.DefaultPath, combined)
+			loadedManifest = load(t, root, "")
+			setup, err = loadedManifest.Resolve(client.ClaudeCode)
+			if err != nil || string(setup.Agents["reviewer"].Instructions.Content) != content {
+				t.Fatalf("agent prompt text was rejected or changed: %v", err)
+			}
+		})
+	}
+
+	// A later thematic separator is ordinary agent prompt content.
+	root := repository(t, reviewer)
+	content := "# Review guidance\n\n---\n\nReport actionable findings.\n"
+	write(t, root, "openlune/agents/reviewer.md", content)
+	loadedManifest := load(t, root, "")
+	setup, err := loadedManifest.Resolve(client.ClaudeCode)
+	if err != nil || string(setup.Agents["reviewer"].Instructions.Content) != content {
+		t.Fatalf("ordinary Markdown separator was rejected or changed: %v", err)
+	}
+}
+
+func TestDiagnosticLocations(t *testing.T) {
+	root := repository(t, reviewer+"    model: sonnet\n")
+	_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+
+	for _, part := range []string{manifest.DefaultPath, "line 6", "field model"} {
+		if err == nil || !strings.Contains(err.Error(), part) {
+			t.Fatalf("diagnostic missing %q: %v", part, err)
+		}
+	}
+}
+
+func TestUnsafePathsAndSourceContents(t *testing.T) {
+	for _, unsafe := range []string{"../outside.md", "dir/../instructions.md", "/etc/passwd", "~/guide.md", "C:/guide.md", `dir\guide.md`, "\x00", "."} {
+		t.Run(fmt.Sprintf("%q", unsafe), func(t *testing.T) {
+			// YAML double-quoted string escaping differs from Go only for NUL here.
+			quoted := fmt.Sprintf("%q", unsafe)
+			quoted = strings.ReplaceAll(quoted, `\x00`, `\0`)
+			root := repository(t, strings.ReplaceAll(minimal, "instructions.md", quoted))
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+
+			if err == nil || !strings.Contains(err.Error(), "instructions.source") {
+				t.Fatalf("unsafe source accepted or lacked context: %v", err)
+			}
+
+			_, err = (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+				RepositoryRoot: root,
+				Path:           unsafe,
+			})
+
+			if err == nil || !strings.Contains(err.Error(), "manifest path") {
+				t.Fatalf("unsafe manifest accepted: %v", err)
+			}
+		})
+	}
+
+	for name, content := range map[string]string{
+		"blank":       " \n\t",
+		"bom-only":    "\ufeff \n\t",
+		"invalidUTF8": "\xff",
+		"nul":         "guide\x00text",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := repository(t, reviewer)
+			write(t, root, "openlune/agents/reviewer.md", content)
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+
+			if err == nil || !strings.Contains(err.Error(), "agents.reviewer.instructions") || !strings.Contains(err.Error(), "agents/reviewer.md") {
+				t.Fatalf("invalid source accepted or lacked context: %v", err)
+			}
+		})
+	}
+}
+
+func TestFilesystemContainment(t *testing.T) {
+	for _, scenario := range []string{"inside-file", "inside-directory", "outside-file", "outside-directory", "relative-outside-directory", "absolute-inside", "dangling", "loop", "manifest-link", "manifest-directory-inside", "manifest-directory-escape", "directory-source", "missing-source"} {
+		t.Run(scenario, func(t *testing.T) {
+			root := repository(t, minimal)
+			outside := t.TempDir()
+			write(t, outside, "secret.md", "Outside secret\n")
+			write(t, root, "openlune/text/guide.md", "Inside guidance\n")
+			source := "link.md"
+			manifestPath := ""
+			valid := false
+
+			switch scenario {
+			case "inside-file":
+				link(t, "text/guide.md", filepath.Join(root, "openlune/link.md"))
+				valid = true
+			case "inside-directory":
+				link(t, "text", filepath.Join(root, "openlune/link"))
+				source = "link/guide.md"
+				valid = true
+			case "outside-file":
+				write(t, root, "secret.md", "Outside manifest directory\n")
+				link(t, "../secret.md", filepath.Join(root, "openlune/link.md"))
+			case "outside-directory":
+				link(t, outside, filepath.Join(root, "openlune/link"))
+				source = "link/secret.md"
+			case "relative-outside-directory":
+				relative, err := filepath.Rel(filepath.Join(root, "openlune"), outside)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				link(t, relative, filepath.Join(root, "openlune/link"))
+				source = "link/secret.md"
+			case "absolute-inside":
+				link(t, filepath.Join(root, "openlune/text/guide.md"), filepath.Join(root, "openlune/link.md"))
+			case "dangling":
+				link(t, "not-present", filepath.Join(root, "openlune/link.md"))
+			case "loop":
+				link(t, "link.md", filepath.Join(root, "openlune/link.md"))
+			case "manifest-link":
+				link(t, "manifest.yaml", filepath.Join(root, "openlune/linked.yaml"))
+				manifestPath = "openlune/linked.yaml"
+			case "manifest-directory-inside":
+				link(t, "openlune", filepath.Join(root, "alias"))
+				manifestPath = "alias/manifest.yaml"
+				source = "instructions.md"
+				valid = true
+			case "manifest-directory-escape":
+				link(t, outside, filepath.Join(root, "external"))
+				manifestPath = "external/manifest.yaml"
+			case "directory-source":
+				source = "text"
+			case "missing-source":
+				source = "missing.md"
+			}
+
+			write(t, root, manifest.DefaultPath, strings.ReplaceAll(minimal, "instructions.md", source))
+			beforeRoot, beforeOutside := snapshot(t, root), snapshot(t, outside)
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+				RepositoryRoot: root,
+				Path:           manifestPath,
+			})
+
+			if (err == nil) != valid {
+				t.Fatalf("valid=%v, error=%v", valid, err)
+			}
+
+			if !valid && !strings.Contains(err.Error(), "manifest") {
+				t.Fatalf("missing error context: %v", err)
+			}
+
+			if !reflect.DeepEqual(beforeRoot, snapshot(t, root)) || !reflect.DeepEqual(beforeOutside, snapshot(t, outside)) {
+				t.Fatal("loader mutated filesystem")
+			}
+		})
+	}
+}
+
+func TestCancellationAndRequiredRepository(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := (manifest.FileLoader{}).Load(ctx, manifest.Request{RepositoryRoot: t.TempDir()})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v", err)
+	}
+
+	if _, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{}); err == nil || !strings.Contains(err.Error(), "RepositoryRoot") {
+		t.Fatalf("missing repository: %v", err)
+	}
+}
+
+func repository(t *testing.T, content string) string {
+	t.Helper()
+	root := t.TempDir()
+	write(t, root, manifest.DefaultPath, content)
+	write(t, root, "openlune/instructions.md", "Project guidance\n")
+	write(t, root, "openlune/agents/reviewer.md", "Reviewer guidance\n")
+
+	return root
+}
+
+func load(t *testing.T, root, manifestPath string) manifest.Manifest {
+	t.Helper()
+	document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+		RepositoryRoot: root,
+		Path:           manifestPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return document
+}
+
+func write(t *testing.T, root, name, content string) {
+	t.Helper()
+	filename := filepath.Join(root, name)
+
+	if err := os.MkdirAll(filepath.Dir(filename), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filename, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func link(t *testing.T, target, name string) {
+	t.Helper()
+
+	if err := os.Symlink(target, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertSource(t *testing.T, root string, source spec.Source) {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(root, "openlune", source.Path))
+	if err != nil || string(content) != string(source.Content) {
+		t.Fatalf("source %q bytes changed: %v", source.Path, err)
+	}
+}
+
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := make(map[string]string)
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		relative, err := filepath.Rel(root, name)
+		if err != nil {
+			return err
+		}
+
+		if entry.IsDir() {
+			files[relative+"/"] = ""
+
+			return nil
+		}
+
+		if entry.Type()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(name)
+			files[relative] = "symlink:" + target
+
+			return err
+		}
+
+		content, err := os.ReadFile(name)
+		files[relative] = string(content)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return files
+}
+
+func TestStandardYAMLBehavior(t *testing.T) {
+	for name, content := range map[string]string{
+		"unquoted version": strings.Replace(minimal, `"0.1"`, `0.1`, 1),
+		"anchor":           strings.Replace(minimal, "source: instructions.md", "source: &source instructions.md", 1),
+		"alias":            minimal + "agents:\n  reviewer:\n    description: Review changes.\n    instructions: instructions.md\n    capabilities: &tools [files.read]\n    clients:\n      claude-code:\n        capabilities: *tools\n",
+		"merge":            "version: \"0.1\"\ninstructions:\n  <<: {source: instructions.md}\n",
+		"scalar tag":       strings.Replace(minimal, "source: instructions.md", "source: !text instructions.md", 1),
+		"null optional":    reviewer + "    name: null\n    capabilities: null\n    clients:\n      claude-code:\n        capabilities: null\n        model: null\n        effort: null\ninstructions: null\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			load(t, repository(t, content), "")
+		})
+	}
+}
+
+func TestYAMLScalarConversionAndEmptyOverrides(t *testing.T) {
+	root := repository(t, `version: 0.1
+agents:
+  reviewer:
+    description: 123
+    instructions: 456
+    capabilities: [files.read]
+    clients:
+      claude-code:
+        capabilities: []
+        model: 789
+        effort: null
+`)
+	write(t, root, "openlune/456", "Review these changes.\n")
+	document := load(t, root, "")
+	claude, err := document.Resolve(client.ClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	agent := claude.Agents["reviewer"]
+
+	if agent.Description != "123" || agent.Instructions.Path != "456" || agent.Model == nil || *agent.Model != "789" || agent.Effort != nil {
+		t.Fatalf("standard scalar conversion was lost: %+v", agent)
+	}
+
+	if agent.Capabilities == nil || len(agent.Capabilities) != 0 {
+		t.Fatal("empty client capabilities did not replace the shared list")
+	}
+
+	copilot, err := document.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(copilot.Agents["reviewer"].Capabilities, []spec.Capability{"files.read"}) {
+		t.Fatal("omitted client capabilities did not preserve the shared list")
+	}
+}

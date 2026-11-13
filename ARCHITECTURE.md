@@ -193,7 +193,7 @@ implemented. Clients launch configured servers through separate connections.
 
 Manifest format `"0.1"` is versioned separately from the executable. The typed YAML
 loader uses `go.yaml.in/yaml/v3` with `KnownFields(true)`. It requires exactly one
-document and at least one project instruction, agent or MCP server.
+document and at least one project instruction, agent, skill or MCP server.
 
 Loading rejects unknown fields, duplicate keys, unsupported versions, invalid names
 or paths, blank required values, duplicate native names, and unknown or duplicate
@@ -209,6 +209,7 @@ partial manifest.
 | `agents.<id>.instructions` | Required Markdown prompt source, separate from native configuration. |
 | `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`. |
 | `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, model and effort. |
+| `skills.<id>.source` | Required local directory containing root `SKILL.md`. Loading is implemented; native rendering and publication remain unimplemented. |
 | `mcp.<id>` | Stable server identity; optional `name` defaults to ID. Native names must be unique within MCP declarations. |
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
 | `mcp.<id>.command`, `args`, `env` | Required command, optional argument list and literal environment overrides. No shell or environment expansion. |
@@ -276,16 +277,147 @@ allowed when they stay within the relevant root. This includes a symlink to the
 manifest directory within the repository. Once opened, that directory is the
 boundary for source reads. Absolute, escaping, dangling and looping links fail.
 
-Sources must be regular files containing nonblank UTF-8 text without NUL. Keep
-accepted bytes unchanged, including a byte order mark (BOM). A BOM alone does not
-count as nonblank content.
+Instruction and agent sources must be regular files containing nonblank UTF-8
+text without NUL. Keep accepted bytes unchanged, including a byte order mark
+(BOM). A BOM alone does not count as nonblank content.
 
 Agent prompts and project instructions pass through unchanged, including leading
 Markdown separators and frontmatter-shaped text. An agent source is the prompt
 body; adapters put it after their own closed metadata block. Source text does not
 override manifest settings. OpenLune does not evaluate includes, commands,
 templates, environment substitutions or URLs in source text. This does not define
-metadata semantics for future `SKILL.md` files.
+skill metadata semantics; those follow the separate contract below.
+
+## Repository skills — source loading current, publication planned
+
+Milestone 5a implements declarations, source loading and independent resolved
+snapshots. Both adapters currently reject any setup containing skills with an
+explicit unimplemented-rendering error. Plan, apply and verify therefore cannot
+silently omit a skill or report it configured. Milestones 5b and 5c will implement
+the rendering, review and publication contract settled here.
+
+### Declaration and metadata — current
+
+```yaml
+version: "0.1"
+skills:
+  change-review:
+    source: skills/review-source
+```
+
+The map key is the stable resource ID in the `skill` ownership namespace. It uses
+the same ID syntax as agents and servers. `source` is the only accepted manifest
+field. It names a directory within the manifest directory using the existing
+source-path rules. Unlike file paths, `.` can name the manifest directory itself.
+Its basename need not match the native name. No native name,
+description or client settings are duplicated in the manifest.
+
+Root `SKILL.md` owns all metadata. It must be UTF-8 text without NUL, starting
+with a line containing exactly `---`, followed by one YAML metadata mapping and
+a closing `---` line. LF and CRLF are accepted and preserved. A leading BOM or
+blank line fails because native frontmatter discovery depends on the first line.
+The body can be empty. It remains literal, including Markdown separators,
+templates, references, argument placeholders and command-shaped text. OpenLune
+never expands or executes it. A client may interpret it when the skill is used.
+
+| Frontmatter field | Loaded meaning |
+| --- | --- |
+| `name` | Required nonblank UTF-8 native name without NUL, independent of resource ID and source basename. Duplicate names within skill declarations fail. Selected adapters will check native name/path limits in 5b. |
+| `description` | Required nonblank string of at most 1024 Unicode characters. |
+| `license` | Optional string; an explicit empty value is preserved. It does not trigger license-file lookup. |
+| `compatibility` | Optional nonblank string of at most 500 Unicode characters, describing prerequisites without installing or checking them. |
+| `metadata` | Optional string-to-string properties map. Omitted and explicitly empty maps remain distinct. OpenLune does not interpret the properties. |
+
+Strings cannot contain NUL, including escaped NUL in YAML. The strict YAML
+decoder rejects duplicate keys, malformed values and unknown fields. YAML scalar
+conversion, aliases, merges and optional nulls follow the same library behavior
+as the manifest. Null optional values count as omitted. Required null values fail.
+The five supported fields form the initial descriptive subset. Tool approvals
+such as `allowed-tools`, invocation controls, models, hooks and other client
+extensions are unimplemented and fail explicitly, even when empty. Dropping or
+passing through unknown behavioral metadata would hide client differences.
+Skill metadata never rewrites agent grants or server exposure.
+
+### Source snapshot — current
+
+`spec.SkillSource` keeps the normalized manifest-relative directory path and a
+sorted list of `spec.SkillFile` values. Each file has a skill-relative slash path,
+original bytes and an executable flag. The snapshot includes every regular file,
+including hidden files, nested directories' files, empty files and binary assets.
+There are no implicit ignore rules. Only root `SKILL.md` receives Markdown/text
+and frontmatter checks. Other Markdown and supporting files are opaque bytes.
+Directories are traversal structure, not artifacts; empty directories are omitted.
+
+The loader opens the source directory through the manifest's `os.Root`, then
+roots every tree read in that skill directory. A contained source-directory alias
+is allowed. Relative file and directory links inside the tree are followed only
+within the skill root and materialized at their logical relative paths. Absolute,
+escaping, dangling and looping links fail. An internal link cannot reach another
+file beside the skill, even if that file is beneath the manifest directory.
+Directory aliases can duplicate files at different logical paths; ancestor cycles
+fail. Sockets, devices and other nonregular entries fail rather than disappear.
+Supporting filenames follow the existing relative-path rules so they can later
+be published through the shared writer.
+
+Any source execute bit sets `SkillFile.Executable`; other source permission bits,
+timestamps, ownership and symlink identity are not copied. Scripts are accepted as
+data. Loading and resolving execute no commands and write no files. Resolution
+deep-copies every map, slice, byte buffer and optional setting pointer. Callers
+can change one resolved setup without changing another setup or the manifest.
+Callers must trust source directories during loading; this is not a hostile
+concurrent-filesystem snapshot or a filesystem sandbox.
+
+### Native rendering and publication — settled, unimplemented
+
+The interfaces below were checked on 2026-11-13 against the current official
+[Copilot CLI skill guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills),
+[Claude Code skill reference](https://code.claude.com/docs/en/skills) and
+[Agent Skills specification](https://agentskills.io/specification). These are
+documentation references, not runtime qualification for a client version. The
+existing Copilot CLI 1.0.107 and Claude Code 2.1.318 agent fixtures do not qualify
+skills. Version-attributed skill rendering fixtures belong to 5b.
+
+| Adapter | Chosen output | Documented differences and limits |
+| --- | --- | --- |
+| Copilot CLI | `.github/skills/<name>/SKILL.md` and supporting relative paths | Requires skill name and description; documents lowercase names with hyphens. Also discovers `.claude/skills` and `.agents/skills` project locations. |
+| Claude Code | `.claude/skills/<name>/SKILL.md` and supporting relative paths | Can derive omitted name/description, but OpenLune requires them for shared declarations. Native frontmatter name can differ from its directory. Supports additional behavioral metadata that OpenLune does not yet implement. |
+
+The Agent Skills standard documents names of 1–64 lowercase alphanumeric
+characters or hyphens, without leading, trailing or consecutive hyphens, matching
+the published directory. Native clients have different naming interfaces; 5b
+must check each selected adapter's documented limits rather than impose the
+resource-ID grammar on native names. The loader accepts broader names without
+promising they compile for either client. Do not infer additional limits from
+the tested fixtures. Claude's reference also identifies refused invisible,
+control, direction-changing and angle-bracket characters. Other configuration,
+duplicate discovery and command-name collisions can affect actual invocation.
+Copilot's discovery of Claude's location requires a coexistence disclosure;
+writing separate paths does not prove isolation.
+
+Adapters will publish the original SKILL.md bytes and every supporting file,
+with no frontmatter re-encoding or body transformation for the supported subset.
+Native directories use the native name; each file's ownership uses the resource
+ID. A name change creates new paths and retains old files and claims. Changing
+an ID does not adopt those files. Publication owns individual files, never a
+directory or unrelated files. Shared-client agreement remains per artifact.
+
+Executable support requires a focused artifact/writer/ownership extension in 5c
+before any skill can be published. Skill files will explicitly request 0755 when
+executable and 0644 otherwise, on creation and update. Ownership must record and
+verify those skill permissions, and review/rechecks must detect their changes.
+Existing instruction/agent permission behavior stays unchanged. The current
+writer does not implement these skill mode requirements; preserving snapshot
+bytes alone is not runnable-script support. The extension must use the existing
+atomic publication and rollback behavior, including mode-aware checks.
+
+Review equality must include the source path, all logical file paths, bytes,
+parsed metadata and executable flags. File additions, removals, content changes
+and executable changes invalidate a reviewed result. Removed files and skills
+remain owned and retained under the existing policy, and may remain discoverable
+or influence a retained skill. No automatic deletion, adoption, directory takeover
+or claim release is included. Applying or verifying skills must never execute
+their scripts. Script dependencies remain user managed; remote skill acquisition
+and skill dependency installation are outside increment 5.
 
 ## Selection, rendering and capability mapping — current
 
@@ -1200,39 +1332,16 @@ describes the actual mixed-runtime and native-tool checks and their limits.
 
 ## Broader support contracts — open
 
-The [planned increments 5–8](PROJECT_BRIEF.md#broader-support-sequence--planned)
+The [increments 5–8](PROJECT_BRIEF.md#broader-support-sequence--planned)
 separate skills, agent tool access, provisioning coverage and additional hosts.
 The questions below must be resolved in this document before the corresponding
 implementation. They do not extend the current manifest or guarantee native
 client support. Check current official dependency interfaces when settling each
 contract and record the sources and versions used.
 
-### Skill sources and publication
-
-Settle the declaration for a local skill directory, its stable resource ID and
-native name. Define metadata ownership between the manifest and `SKILL.md`,
-including precedence, required fields, client-specific fields and unknown-field
-handling. Agent source text is currently a literal prompt body; that rule does
-not answer how skill frontmatter should be read or emitted.
-
-Define the source-tree snapshot: included files, relative paths, nested directories,
-binary assets, script permissions and contained symlinks. Distinguish Markdown
-validation from supporting-file validation. Decide which bytes and metadata are
-preserved or transformed and how changes invalidate a reviewed plan. Source
-loading and compilation must not execute skill content.
-
-Adapters own native discovery locations, metadata encoding and any client-specific
-limits. Determine whether native directory names must follow skill names and how
-renames affect output identity. Model a skill's files as owned artifacts without
-claiming an entire directory or authorizing writes to unrelated files. Check
-shared-client agreement per output under the existing ownership contract.
-
-The current writer creates native files with mode 0644, preserves modes on updates
-and does not track mode drift. If skill execution needs executable supporting
-files, settle that focused artifact/writer change explicitly; copying bytes alone
-does not establish runnable script support. Removed files remain retained under
-the current policy and can affect discovery. Automatic deletion, adoption and
-claim release are not implicit parts of skill support.
+Milestone 5a has settled the [skill source and publication contract](#repository-skills--source-loading-current-publication-planned)
+and implemented source loading. Skill rendering and publication remain
+unimplemented. The remaining open contracts follow.
 
 ### Agent access composition
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,7 +24,12 @@ type declaration struct {
 	Version      string                      `yaml:"version"`
 	Instructions *instructionDeclaration     `yaml:"instructions"`
 	Agents       map[string]agentDeclaration `yaml:"agents"`
+	Skills       map[string]skillDeclaration `yaml:"skills"`
 	MCP          map[string]mcpDeclaration   `yaml:"mcp"`
+}
+
+type skillDeclaration struct {
+	Source string `yaml:"source"`
 }
 
 type mcpDeclaration struct {
@@ -81,6 +87,10 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			MCP:    make(map[string]spec.MCPServer, len(declared.MCP)),
 		},
 		clients: make(map[string]map[client.ID]agentSettings, len(declared.Agents)),
+	}
+
+	if declared.Skills != nil {
+		document.setup.Skills = make(map[string]spec.Skill, len(declared.Skills))
 	}
 
 	if declared.Instructions != nil {
@@ -208,8 +218,27 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		document.setup.MCP[id] = server
 	}
 
-	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.MCP) == 0 {
-		return Manifest{}, fmt.Errorf("at least one instruction, agent or MCP resource is required")
+	for _, id := range slices.Sorted(maps.Keys(declared.Skills)) {
+		field := "skills." + id
+
+		if !validName(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; use lowercase hyphen-separated words, at most 64 characters", field)
+		}
+
+		if err := nonblank(declared.Skills[id].Source, field+".source"); err != nil {
+			return Manifest{}, err
+		}
+
+		sourceDirectory, err := normalizePath(declared.Skills[id].Source, true)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("%s.source: %w", field, err)
+		}
+
+		document.setup.Skills[id] = spec.Skill{Source: spec.SkillSource{Path: sourceDirectory}}
+	}
+
+	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.MCP) == 0 && len(document.setup.Skills) == 0 {
+		return Manifest{}, fmt.Errorf("at least one instruction, agent, skill or MCP resource is required")
 	}
 
 	return document, nil

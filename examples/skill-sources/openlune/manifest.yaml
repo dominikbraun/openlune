@@ -1,0 +1,4 @@
+version: "0.1"
+skills:
+  change-review:
+    source: skills/review-source

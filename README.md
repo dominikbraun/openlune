@@ -48,7 +48,11 @@ runtime behavior remain unqualified. See the
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
 Initialization is supported, with a separate
 [real initializer qualification](internal/initialization/testdata/qualification/README.md).
-Skills, HTTP MCP and agent MCP references remain unimplemented.
+Local skill source loading and descriptive metadata are implemented in milestone
+5a. Native skill rendering and publication remain unimplemented; configuration
+commands explicitly reject skills until 5b. See the
+[source example](examples/skill-sources/README.md). HTTP MCP and agent MCP
+references remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs
 coexist. A shared managed file or JSON entry is tracked once and can be updated

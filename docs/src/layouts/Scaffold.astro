@@ -1,0 +1,47 @@
+---
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title} | OpenLune</title>
+  </head>
+  <body>
+    <main>
+      <slot />
+      <nav aria-label="Site">
+        <a href="/">Home</a>
+        <a href="/docs/">Documentation</a>
+      </nav>
+    </main>
+  </body>
+</html>
+
+<style>
+  :global(html) {
+    color-scheme: light dark;
+    font-family: system-ui, sans-serif;
+    line-height: 1.6;
+  }
+
+  main {
+    max-width: 48rem;
+    margin: 10vh auto;
+    padding: 1.5rem;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+  }
+</style>

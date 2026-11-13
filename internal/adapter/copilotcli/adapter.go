@@ -69,6 +69,10 @@ func (a Adapter) Definition() adapter.Definition {
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
+	if len(setup.Skills) != 0 {
+		return adapter.Compilation{}, fmt.Errorf("Copilot CLI skill rendering is not implemented (milestone 5b)")
+	}
+
 	result := adapter.Compilation{
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),

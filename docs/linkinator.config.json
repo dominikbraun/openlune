@@ -1,0 +1,11 @@
+{
+  "serverRoot": "dist",
+  "port": 4322,
+  "recurse": true,
+  "checkFragments": true,
+  "checkCss": true,
+  "timeout": 10000,
+  "skip": ["^(?!http://localhost:4322(?:/|$))"],
+  "urlRewriteSearch": "^https://openlune\\.io(?=/|$)",
+  "urlRewriteReplace": "http://localhost:4322"
+}

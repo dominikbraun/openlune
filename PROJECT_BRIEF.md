@@ -148,23 +148,24 @@ will discover or execute them as intended.
 | 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
-| 5. Repository skills | Planned: local skill sources, native rendering and owned publication. See [5a–5c](#increment-5-repository-skills--planned). |
+| 5. Repository skills | 5a implemented: local source snapshots and metadata. Native rendering, review and publication remain planned in [5b–5c](#increment-5-repository-skills--in-progress). |
 | 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
 | 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
 | 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
 for the recorded Copilot/Python smoke case. This does not qualify every package,
-client or execution context. Skills may proceed separately once their small
-metadata contract is agreed. Prioritize real client smoke checks. Broader work
+client or execution context. The skill metadata contract is settled and source
+loading is implemented. Prioritize real client smoke checks. Broader work
 does not need to wait for tests of every platform and client combination.
 
 The loader accepts stdio MCP servers with optional ordered mise tool requirements
 and direct initialization commands. Plan and verify stay offline. Explicit apply
 may execute package/backend code and reviewed initialization. The client launches
-servers through saved local OpenLune state without initializing. Skills, automations,
-scoped instructions, agent MCP access and native-tool additions remain unimplemented
-and are rejected by the loader.
+servers through saved local OpenLune state without initializing. The loader also
+accepts local skill directories and descriptive SKILL.md metadata. Adapters reject
+skills until rendering is implemented in 5b. Automations, scoped instructions,
+agent MCP access and native-tool additions remain rejected by the loader.
 
 Multiple clients can coexist in one checkout. OpenLune owns each generated file
 or JSON entry once and records which clients use it. Client-specific outputs stay
@@ -237,9 +238,10 @@ package initializer remains unqualified; the recorded smoke check uses external 
 
 ## Broader support sequence — planned
 
-The former increment 5 is split into increments 5–8 below. All are unimplemented.
-Start with 5a, then complete the skills workflow before expanding agent tool
-access. Each milestone should produce a reviewable change with its own completion
+The former increment 5 is split into increments 5–8 below. Milestone 5a is
+implemented; the remaining milestones are unimplemented. Complete the skills
+workflow before expanding agent tool access. Each milestone should produce a
+reviewable change with its own completion
 checks. Contract milestones settle the named decisions before dependent code is
 implemented; this plan does not itself accept new manifest fields. The
 [open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
@@ -264,7 +266,7 @@ instruction and agent discovery/settings, and managed initialization. The manage
 initializer check belongs to 7a; none of these checks reopens increment 4's
 completed external-initializer gate or blocks unrelated work.
 
-### Increment 5: Repository skills — planned
+### Increment 5: Repository skills — in progress
 
 Outcome: maintain a local skill directory once and publish it for the selected
 client through plan → apply → verify. Target the existing Copilot CLI and Claude
@@ -272,17 +274,19 @@ Code adapters, reporting concrete differences instead of assuming identical
 discovery or invocation behavior. Remote skill installation and skill dependency
 management are outside this increment.
 
-**5a. Source and metadata contract.** Check the supported skill interfaces for
-both clients, then settle the small metadata contract in the architecture. Define
-which values come from the manifest and which come from `SKILL.md`, resource
-identity, source-tree boundaries, and treatment of supporting files. Keep native
-names separate from ownership identities. Do not reuse agent prompt handling
-without deciding how skill frontmatter is interpreted.
+**5a. Source and metadata contract — implemented.** The manifest declares local
+skill directories by stable resource ID. SKILL.md owns native names and descriptive
+metadata. The [architecture contract](ARCHITECTURE.md#repository-skills--source-loading-current-publication-planned)
+records native discovery paths, metadata limits, contained snapshots, supporting
+assets and script permissions. Client-specific behavioral metadata is not yet
+implemented. Rendering and publication remain separate work.
 
-Completion: the contract identifies native discovery paths and concrete limits;
-loader/spec tests cover a skill-only manifest, multiple skills, malformed metadata,
-source containment, and independent copies of resolved source data. Supporting
-assets and executable scripts have an explicit policy. Loading executes nothing.
+Completion: offline tests cover skill-only and multiple-skill manifests, malformed
+metadata, source containment, contained symlinks, binary/empty supporting files,
+executable flags and independent resolved data. Loading writes and executes
+nothing. The [source example](examples/skill-sources/README.md) is loader-only;
+both adapters explicitly reject skill rendering until 5b. No skill discovery or
+invocation has runtime qualification.
 
 **5b. Native rendering and review.** Render the agreed skill representation for
 each adapter. Show source-to-output mappings, metadata, inherited behavior and
@@ -434,7 +438,7 @@ Settle each contract when its feature is implemented; examples are not schema co
   remains unsequenced. Exhaustive installed-file drift detection is deferred. Current
   checks cover saved launch metadata and paths; tools may change their installed
   files without triggering an audit.
-- Portability: skill metadata, scoped instructions, agent MCP-tool references,
+- Portability: skill behavioral metadata, scoped instructions, agent MCP-tool references,
   native-tool additions, and additional capability families. Increments 5–6
   sequence skills and agent access; scoped instructions remain separate later work.
 - Client lifecycle: explicit client removal or release of retained claims,

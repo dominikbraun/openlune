@@ -208,10 +208,6 @@ func TestStrictSchema(t *testing.T) {
 			want:    "unexpected",
 		},
 		{
-			content: minimal + "skills: {}\n",
-			want:    "skills",
-		},
-		{
 			content: minimal + "mcp: {server: {transport: http, command: server}}\n",
 			want:    "mcp",
 		},

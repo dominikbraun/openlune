@@ -170,6 +170,23 @@ func (p *presenter) environment(result planning.Result) {
 		})
 	}
 
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
+		skill := result.Compilation.Skills[id]
+		resource := spec.Resource{
+			Kind: spec.SkillKind,
+			ID:   id,
+		}
+
+		nodes = append(nodes, node{
+			title: p.resourceTitle("Skill", displayName(skill.Metadata.Name, id), result.ResourceActions[resource]),
+			children: []string{
+				terminalText(skill.Metadata.Description),
+				p.treeField("Invoke", skillInvocationText(skill.InvocationNames)),
+				p.treeField("Behavior", "client defaults for invocation, tools and model"),
+			},
+		})
+	}
+
 	for _, server := range result.MCP.Servers {
 		exposure := result.Compilation.MCP[server.ID]
 		action := result.ResourceActions[spec.Resource{
@@ -384,6 +401,8 @@ func (p *presenter) environmentNotices(result planning.Result) {
 
 		if retained.Resource.Kind == spec.MCPLaunchKind {
 			p.note("Retained MCP launch settings at " + location + "; removed declarations do not remove saved settings.")
+		} else if retained.Resource.Kind == spec.SkillKind {
+			p.note("Retained skill " + retained.Resource.ID + " at " + location + "; removed skill files can remain discoverable or affect execution.")
 		} else {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}

@@ -138,6 +138,10 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		compilation.Files = append(compilation.Files, *mcpPlan.LaunchFile)
 	}
 
+	if err := validateSkillOutputSeparation(req.RepositoryRoot, document.Path, setup, compilation, mcpPlan.LockPath); err != nil {
+		return Result{}, err
+	}
+
 	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
 	if err != nil {
 		return Result{}, err
@@ -206,13 +210,19 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	overlap = slices.Compact(overlap)
 
 	observed := make(map[string]state.Snapshot)
+	trackExecutable := make(map[string]bool)
 
 	for _, file := range compilation.Files {
 		if !allowsFile(implementation, file.Path, file.Resource) {
 			return Result{}, fmt.Errorf("adapter returned unsupported output %s", file.Path)
 		}
 
+		if (file.Resource.Kind == spec.SkillKind) != (file.Executable != nil) {
+			return Result{}, fmt.Errorf("adapter returned invalid executable requirement for %s", file.Path)
+		}
+
 		observed[file.Path] = state.Snapshot{}
+		trackExecutable[file.Path] = file.Executable != nil
 	}
 
 	for _, entry := range compilation.Entries {
@@ -226,11 +236,19 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	for _, record := range ownership.Records {
 		if _, used := record.Claims[req.Client]; used {
 			observed[record.Path] = state.Snapshot{}
+			trackExecutable[record.Path] = record.Executable != nil
 		}
 	}
 
 	for name := range observed {
-		snapshot, err := workspace.Read(name)
+		var snapshot state.Snapshot
+		var err error
+
+		if trackExecutable[name] {
+			snapshot, err = workspace.ReadExecutable(name)
+		} else {
+			snapshot, err = workspace.Read(name)
+		}
 		if err != nil {
 			return Result{}, err
 		}
@@ -273,6 +291,7 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	}
 
 	result.Notices = disclosures
+
 	result.Client = req.Client
 	result.Ownership = ownershipSnapshot
 	result.MCP = mcpPlan
@@ -287,9 +306,9 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 // Reconcile compares desired files with observed files and recorded ownership.
 // Local edits, missing owned files and unowned destinations block apply, even if
 // an unowned file already has the desired bytes. Removed ownership records stay.
-// Agreements contains the desired hashes approved by every other client claiming
+// Agreements contains the requirements approved by every other client claiming
 // a shared output. The caller must check their manifests before reconciliation.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string][32]byte) (Result, error) {
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -315,14 +334,23 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			continue
 		}
 
-		if !snapshot.Exists || sha256.Sum256(snapshot.Content) != record.SHA256 {
-			return Result{}, fmt.Errorf("managed artifact %s is missing or locally modified; restore it before replanning", record.Path)
+		actual := OutputRequirements{
+			SHA256:     sha256.Sum256(snapshot.Content),
+			Executable: snapshot.Executable,
+		}
+
+		if !snapshot.Exists || !record.requirements().equal(actual) {
+			return Result{}, fmt.Errorf("managed artifact %s is missing or locally modified (contents or tracked owner-execute bit); restore it before replanning", record.Path)
 		}
 	}
 
 	seen := make(map[string]bool)
 
 	for _, file := range compilation.Files {
+		if (file.Resource.Kind == spec.SkillKind) != (file.Executable != nil) {
+			return Result{}, fmt.Errorf("invalid executable requirement for %s", file.Path)
+		}
+
 		if seen[file.Path] {
 			return Result{}, fmt.Errorf("duplicate output %s", file.Path)
 		}
@@ -337,7 +365,11 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		recordIndex, owned := records[file.Path]
 
 		if owned {
-			if err := checkClaim(ownership.Records[recordIndex], compilation.Identity.Client, file.Resource, sha256.Sum256(file.Content), agreements); err != nil {
+			desired := OutputRequirements{
+				SHA256:     sha256.Sum256(file.Content),
+				Executable: file.Executable,
+			}
+			if err := checkClaim(ownership.Records[recordIndex], compilation.Identity.Client, file.Resource, desired, agreements); err != nil {
 				return Result{}, err
 			}
 		}
@@ -347,8 +379,9 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		after := state.Snapshot{
-			Exists:  true,
-			Content: bytes.Clone(file.Content),
+			Exists:     true,
+			Content:    bytes.Clone(file.Content),
+			Executable: cloneExecutable(file.Executable),
 		}
 
 		if !state.EqualSnapshot(before, after) {
@@ -358,7 +391,9 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				action = "update"
 			}
 
-			result.ResourceActions[file.Resource] = action
+			if result.ResourceActions[file.Resource] != "update" {
+				result.ResourceActions[file.Resource] = action
+			}
 
 			result.Changes = append(result.Changes, Change{
 				File:   file,
@@ -369,9 +404,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		record := Record{
-			Claims: map[client.ID]spec.Resource{compilation.Identity.Client: file.Resource},
-			Path:   file.Path,
-			SHA256: sha256.Sum256(file.Content),
+			Claims:     map[client.ID]spec.Resource{compilation.Identity.Client: file.Resource},
+			Path:       file.Path,
+			SHA256:     sha256.Sum256(file.Content),
+			Executable: cloneExecutable(file.Executable),
 		}
 
 		if owned {
@@ -406,6 +442,12 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 }
 
 func allowsFile(implementation adapter.Adapter, name string, resource spec.Resource) bool {
+	if resource.Kind == spec.SkillKind {
+		skillAdapter, ok := implementation.(adapter.SkillAdapter)
+
+		return ok && skillAdapter.AllowsSkillFile(name, resource.ID)
+	}
+
 	if resource.Kind == spec.MCPLaunchKind {
 		return resource.ID == "" && name == mcp.LaunchPath
 	}

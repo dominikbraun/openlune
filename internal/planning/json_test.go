@@ -31,7 +31,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 	}
 
 	identity := ".mcp.json#/mcpServers/first"
-	agreements := map[string][32]byte{identity: initial.NextOwnership.Records[0].SHA256}
+	agreements := map[string]planning.OutputRequirements{identity: {SHA256: initial.NextOwnership.Records[0].SHA256}}
 	shared, err := planning.Reconcile(second, initial.NextOwnership, observed, agreements)
 	if err != nil || len(shared.Changes) != 0 || len(shared.NextOwnership.Records) != 2 || len(shared.NextOwnership.Records[0].Claims) != 2 {
 		t.Fatalf("add a shared entry claim: %#v, %v", shared, err)
@@ -59,7 +59,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 		Content: content,
 	}
 	second.Entries[0].Content = []byte(`{"command":"/updated"}`)
-	agreements[identity] = sha256.Sum256(second.Entries[0].Content)
+	agreements[identity] = planning.OutputRequirements{SHA256: sha256.Sum256(second.Entries[0].Content)}
 	updated, err := planning.Reconcile(second, shared.NextOwnership, observed, agreements)
 	if err != nil || len(updated.Changes) != 1 || !strings.Contains(string(updated.Changes[0].After.Content), "private-local-edit") {
 		t.Fatalf("shared entry update overwrote private data: %#v, %v", updated, err)

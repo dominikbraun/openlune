@@ -23,7 +23,32 @@ type Record struct {
 	SHA256 [32]byte
 	Object string `json:",omitempty"`
 	Key    string `json:",omitempty"`
-	Claims map[client.ID]spec.Resource
+	// Executable records only a skill file's owner-execute requirement.
+	// Nil preserves the existing byte-only ownership of other artifacts.
+	Executable *bool `json:",omitempty"`
+	Claims     map[client.ID]spec.Resource
+}
+
+// OutputRequirements describes the contents and optional owner-execute bit that
+// all clients sharing one output must agree on. Nil differs from explicit false.
+type OutputRequirements struct {
+	SHA256     [32]byte
+	Executable *bool
+}
+
+func (r OutputRequirements) equal(other OutputRequirements) bool {
+	if (r.Executable == nil) != (other.Executable == nil) {
+		return false
+	}
+
+	return r.SHA256 == other.SHA256 && (r.Executable == nil || *r.Executable == *other.Executable)
+}
+
+func (r Record) requirements() OutputRequirements {
+	return OutputRequirements{
+		SHA256:     r.SHA256,
+		Executable: r.Executable,
+	}
 }
 
 // AppliedClient records which manifest to load when checking a shared output.
@@ -49,6 +74,7 @@ func (o Ownership) clone() Ownership {
 
 	for index := range o.Records {
 		o.Records[index].Claims = maps.Clone(o.Records[index].Claims)
+		o.Records[index].Executable = cloneExecutable(o.Records[index].Executable)
 	}
 
 	return o
@@ -138,6 +164,10 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 		entryPaths[record.Path] = entry
 
 		for id, resource := range record.Claims {
+			if (resource.Kind == spec.SkillKind) != (record.Executable != nil) || record.Executable != nil && entry {
+				return Ownership{}, false, fmt.Errorf("invalid executable ownership requirement at %s", identity)
+			}
+
 			if _, found := ownership.Clients[id]; !found {
 				return Ownership{}, false, fmt.Errorf("ownership claim at %s has no applied client %s", identity, id)
 			}
@@ -154,7 +184,7 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 				switch resource.Kind {
 				case spec.InstructionsKind, spec.MCPLaunchKind:
 					valid = resource.ID == ""
-				case spec.AgentKind:
+				case spec.AgentKind, spec.SkillKind:
 					valid = resource.ID != ""
 				}
 
@@ -176,18 +206,28 @@ func safeManifestPath(name string) bool {
 	return name != "" && utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && !strings.HasPrefix(name, "~") && !strings.ContainsAny(name, "\\:\x00") && filepath.ToSlash(filepath.Clean(name)) == name
 }
 
-func checkClaim(record Record, id client.ID, resource spec.Resource, hash [32]byte, agreements map[string][32]byte) error {
+func checkClaim(record Record, id client.ID, resource spec.Resource, desired OutputRequirements, agreements map[string]OutputRequirements) error {
 	if previous, found := record.Claims[id]; found && previous != resource {
 		return fmt.Errorf("ownership identity conflict at %s", recordIdentity(record))
 	}
 
 	for other := range record.Claims {
 		if other != id {
-			if agreed, found := agreements[recordIdentity(record)]; !found || agreed != hash {
+			if agreed, found := agreements[recordIdentity(record)]; !found || !agreed.equal(desired) {
 				return fmt.Errorf("shared output conflict at %s with client %s", recordIdentity(record), other)
 			}
 		}
 	}
 
 	return nil
+}
+
+func cloneExecutable(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+
+	copy := *value
+
+	return &copy
 }

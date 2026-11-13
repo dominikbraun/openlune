@@ -13,6 +13,10 @@ type File struct {
 	// the path and any symlinks stay within the repository.
 	Path    string
 	Content []byte
+	// Executable requests the owner's execute bit for a skill file. Nil keeps
+	// the existing permission policy for other files. Updates change only this
+	// bit and preserve unrelated current permissions.
+	Executable *bool
 }
 
 // JSONEntry describes one member of a named top-level JSON object. Ownership

@@ -12,6 +12,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -23,14 +24,14 @@ type publicationTestWorkspace struct {
 	restored      []string
 }
 
-func (workspace *publicationTestWorkspace) Replace(name string, before state.Snapshot, content []byte, mode os.FileMode) error {
+func (workspace *publicationTestWorkspace) ReplaceFile(name string, before, after state.Snapshot, mode os.FileMode) error {
 	if workspace.beforeReplace != nil {
 		if err := workspace.beforeReplace(name); err != nil {
 			return err
 		}
 	}
 
-	if err := workspace.Workspace.Replace(name, before, content, mode); err != nil {
+	if err := workspace.Workspace.ReplaceFile(name, before, after, mode); err != nil {
 		return err
 	}
 
@@ -85,6 +86,95 @@ func assertPublicationContent(t *testing.T, workspace *publicationTestWorkspace,
 	actual, err := workspace.Read(name)
 	if err != nil || !state.EqualSnapshot(actual, expected) {
 		t.Fatalf("%s: got %+v, %v; want %+v", name, actual, err, expected)
+	}
+}
+
+func TestSkillPublicationFailureRestoresExecuteIntent(t *testing.T) {
+	for _, mutation := range []string{"none", "unrelated permissions", "owner execute"} {
+		t.Run(mutation, func(t *testing.T) {
+			root, workspace := publicationFixture(t)
+			executable, nonexecutable := true, false
+			previous := state.Snapshot{
+				Exists:     true,
+				Content:    []byte("old script"),
+				Executable: &nonexecutable,
+			}
+			published := state.Snapshot{
+				Exists:     true,
+				Content:    []byte("new script"),
+				Executable: &executable,
+			}
+
+			if err := workspace.ReplaceFile("script", state.Snapshot{}, previous, 0644); err != nil {
+				t.Fatal(err)
+			}
+
+			workspace.beforeReplace = func(name string) error {
+				if name != planning.OwnershipPath {
+					return nil
+				}
+
+				mode := os.FileMode(0744)
+				if mutation == "unrelated permissions" {
+					mode = 0770 | os.ModeSticky
+				} else if mutation == "owner execute" {
+					mode = 0644
+				}
+
+				if err := os.Chmod(filepath.Join(root, "script"), mode); err != nil {
+					t.Fatal(err)
+				}
+
+				return errors.New("ownership publication failed")
+			}
+
+			current := planning.Result{Changes: []planning.Change{
+				{
+					File: artifact.File{
+						Resource:   spec.Resource{Kind: spec.SkillKind},
+						Path:       "script",
+						Executable: &executable,
+					},
+					Before: previous,
+					After:  published,
+				},
+				{
+					File: artifact.File{
+						Path:       "new-script",
+						Executable: &executable,
+					},
+					After: published,
+				},
+			}}
+			result, err := publish(context.Background(), workspace, current, Result{})
+			if err == nil || result.Changed != 2 || !strings.Contains(err.Error(), "ownership publication failed") {
+				t.Fatalf("publication failure = %#v, %v", result, err)
+			}
+
+			if _, err := os.Stat(filepath.Join(root, "new-script")); !os.IsNotExist(err) {
+				t.Fatal("new executable file was not removed during rollback")
+			}
+
+			actual, readError := workspace.ReadExecutable("script")
+			if mutation == "owner execute" {
+				if readError != nil || string(actual.Content) != "new script" || *actual.Executable || !strings.Contains(err.Error(), "manual repair required") {
+					t.Fatalf("rollback overwrote a detected execute edit: %#v, %v", actual, err)
+				}
+
+				return
+			}
+
+			if readError != nil || !state.EqualSnapshot(actual, previous) {
+				t.Fatalf("prior executable intent was not restored: %#v, %v", actual, readError)
+			}
+
+			if mutation == "unrelated permissions" {
+				info, err := os.Stat(filepath.Join(root, "script"))
+				if err != nil || info.Mode()&(os.ModePerm|os.ModeSticky) != 0670|os.ModeSticky {
+					t.Fatalf("rollback lost unrelated current permissions: %v, %v", info, err)
+				}
+			}
+		})
 	}
 }
 

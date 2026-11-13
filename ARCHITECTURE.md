@@ -192,7 +192,7 @@ implemented. Clients launch configured servers through separate connections.
 
 Manifest format `"0.1"` is versioned separately from the executable. The typed YAML
 loader uses `go.yaml.in/yaml/v3` with `KnownFields(true)`. It requires exactly one
-document and at least one project instruction, agent or MCP server.
+document and at least one project instruction, agent, skill or MCP server.
 
 Loading rejects unknown fields, duplicate keys, unsupported versions, invalid names
 or paths, blank required values, duplicate native names, and unknown or duplicate
@@ -208,6 +208,7 @@ partial manifest.
 | `agents.<id>.instructions` | Required Markdown prompt source, separate from native configuration. |
 | `agents.<id>.capabilities` | Optional list of `files.read`, `files.find`, `files.search`. |
 | `agents.<id>.clients.<client>` | Only `copilot-cli` and `claude-code`; optional capabilities, model and effort. |
+| `skills.<id>.source` | Required local directory containing `SKILL.md`. Metadata comes from that file. Plan/apply/verify manage each file and its owner-execute requirement. |
 | `mcp.<id>` | Stable server identity; optional `name` defaults to ID. Native names must be unique within MCP declarations. |
 | `mcp.<id>.transport` | Required `stdio`; other transports fail. |
 | `mcp.<id>.command`, `args`, `env` | Required command, optional argument list and literal environment overrides. No shell or environment expansion. |
@@ -266,8 +267,9 @@ library. Validation and source errors identify the field or path involved. They 
 not promise column numbers or a complete path through nested YAML fields.
 
 Paths must be relative. Reject any `..` component, backslashes, colons or drive
-syntax, an initial tilde, NUL, and paths that become `.` after cleaning. Normalize
-slash paths, repeated separators and `.` components. Use `os.Root` to keep file
+syntax, an initial tilde, NUL, and file paths that become `.` after cleaning.
+Skill directory sources may use `.` to select the manifest directory itself.
+Normalize slash paths, repeated separators and `.` components. Use `os.Root` to keep file
 access within the allowed directory.
 
 The manifest file cannot be a symlink. Relative source and directory symlinks are
@@ -275,8 +277,8 @@ allowed when they stay within the relevant root. This includes a symlink to the
 manifest directory within the repository. Once opened, that directory is the
 boundary for source reads. Absolute, escaping, dangling and looping links fail.
 
-Sources must be regular files containing nonblank UTF-8 text without NUL. Keep
-accepted bytes unchanged, including a byte order mark (BOM). A BOM alone does not
+Instruction and agent sources must be regular files containing nonblank UTF-8
+text without NUL. Keep accepted bytes unchanged, including a byte order mark (BOM). A BOM alone does not
 count as nonblank content.
 
 Agent prompts and project instructions pass through unchanged, including leading
@@ -284,7 +286,236 @@ Markdown separators and frontmatter-shaped text. An agent source is the prompt
 body; adapters put it after their own closed metadata block. Source text does not
 override manifest settings. OpenLune does not evaluate includes, commands,
 templates, environment substitutions or URLs in source text. This does not define
-metadata semantics for future `SKILL.md` files.
+metadata semantics for `SKILL.md`, which has the separate contract below.
+
+## Repository skills — current
+
+Milestone 5a implements local declarations, metadata loading and source snapshots.
+Milestone 5b implements deterministic rendering and offline plan review for both
+adapters. Milestone 5c connects per-file publication, ownership, verification and
+bounded rollback, including executable intent. Apply and verify never execute
+skill content or an AI client. Publication does not install prerequisites or
+establish client discovery; runtime evidence is recorded separately below.
+
+### Declaration and metadata — current
+
+```yaml
+version: "0.1"
+skills:
+  review-workflow:
+    source: skills/review
+```
+
+The manifest owns the stable resource ID and source-directory path. IDs use the
+existing resource-ID grammar in a separate skills namespace. Sources resolve
+relative to the manifest directory using the existing path and containment rules.
+Unlike a file source, `source: .` selects that whole directory, including the
+manifest and any other regular files inside it; no implicit exclusions apply.
+Planning rejects a source directory that contains a generated file or ownership
+state, after resolving source and manifest-directory symlinks. Publishing there
+would change the next source snapshot and prevent unchanged repeat apply. This
+is an OpenLune publication boundary; `source: .` remains valid when its manifest
+directory is separate from generated outputs. No source files are excluded to
+work around overlap.
+
+Neither the ID nor the source directory supplies a default native name. The
+manifest accepts no skill metadata overrides or `clients` block.
+
+The directory must contain a regular `SKILL.md` file at its root. That file owns
+the native metadata and body. Its first line must be `---`, followed by one YAML
+mapping and a closing `---` line. LF and CRLF are accepted, including a closing
+delimiter at EOF. Leading blank lines and a BOM before the opening delimiter fail
+because they prevent consistent native frontmatter recognition. The whole file
+must be UTF-8 without NUL. The body may be empty; supporting files need not be text.
+
+The implemented frontmatter fields are:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required nonblank native name, independent of the resource ID and source-directory name. Duplicate native names across declared skills fail. |
+| `description` | Required nonblank text describing the skill and when to use it. |
+| `license` | Optional descriptive string. It does not validate a license or load another file. |
+| `compatibility` | Optional descriptive prerequisites. OpenLune does not install or enforce them. |
+| `metadata` | Optional map of string keys to string values for descriptive data. |
+
+Decoded strings must be UTF-8 without NUL. The loader preserves their values and
+delegates YAML scalar conversion, aliases and merges to `go.yaml.in/yaml/v3`, as
+with the manifest. Optional nulls mean omitted. Explicit empty strings/maps remain
+distinct from omission. Duplicate keys, malformed metadata, unknown fields and
+wrong collection types fail. Frontmatter fields that change invocation, grant
+tools, choose execution contexts, configure hooks or set client-specific behavior
+are unimplemented and rejected, even when false or empty. This is an implementation
+gap, not a claim that either client forbids them. `allowed-tools` is not an agent
+grant or MCP exposure declaration, and OpenLune must not silently strip it.
+
+`spec.Skill` holds typed metadata and `SkillSource`. The snapshot includes the
+complete original `SKILL.md`, including frontmatter, comments, line endings and
+body. Native rendering preserves these bytes rather than reconstructing
+frontmatter or wrapping it as an agent prompt. OpenLune never expands substitutions,
+resolves Markdown links, fetches URLs or evaluates commands in any source file.
+Clients can interpret that content later according to their native semantics.
+
+The shared loader checks text and declaration validity. Adapters own documented
+client name/length constraints and other native limits, implemented in 5b.
+The loader does not impose the Agent Skills standard's
+name grammar on every client or require the source basename to match `name`.
+
+### Source-tree snapshot — current
+
+Open the selected directory through the manifest's `os.Root`, then use a new
+`os.Root` at that directory for all entries. A relative source-directory alias
+may stay within the manifest directory. Links inside a skill must stay within
+that skill, even if a sibling target would remain inside the manifest directory.
+Absolute, escaping, dangling and looping links fail. Directory cycles fail too.
+Independent contained aliases are allowed.
+
+Read every regular file recursively, including hidden files, nested Markdown,
+binary assets and empty files. Do not filter names by extension or interpret
+supporting files. Reject special files rather than opening devices or pipes.
+Entry paths must obey the existing portable relative-path rules. Preserve each
+logical slash path and its exact bytes. Sort the complete file list by path.
+Contained links become independent file copies at their logical paths; the
+snapshot does not retain link identities or produce native symlinks. Empty
+directories are omitted because they produce no file artifact.
+
+Each `SkillFile` records whether the owner's execute bit is set. Other permission
+bits, timestamps, ownership and extended attributes are not copied. This captures
+script execution intent without copying writable or special permission bits.
+Loading and resolving execute nothing and write no files. Every resolution copies
+maps, optional pointers, file lists and each byte slice, independently of earlier
+resolutions and later filesystem edits. Loading is not an atomic filesystem
+snapshot; the existing concurrent-edit and trusted-directory limits still apply.
+
+### Native rendering and review — current
+
+Use `.github/skills/<resource-id>/` for Copilot CLI and
+`.claude/skills/<resource-id>/` for Claude Code. The root file is `SKILL.md`.
+Keep the resource ID in the directory path and native `name` in frontmatter.
+The client guides allow these to differ. Changing a native name will update the
+same owned file; changing the ID will create new paths and retain the old ones.
+Claude also allows invocation through the directory name, so review shows
+that additional ID-based command name. Do not claim discovery isolation: Copilot
+also discovers `.claude/skills/`, and other skill locations or client settings
+can shadow or disable a declaration.
+
+Each file is a separate desired artifact identified by the skill's resource ID
+and relative output path. Rendering a skill does not own its directory or
+authorize writes to unrelated files. `artifact.File.Executable` carries the explicit
+owner-execute requirement for each skill file; nil retains the existing policy
+for other files. `SkillAdapter.AllowsSkillFile` checks the output path against its
+resource ID. Planning checks every destination and ownership claim before review.
+
+Compilation copies metadata, mappings, invocation names and file bytes. Adapters
+sort resource IDs and relative file paths and never read or write files or run
+processes. Exact duplicate file paths and file/directory overlaps fail as invalid
+inputs. Unsafe or non-UTF-8 output paths fail the native file boundary. Native
+names remain separate from filesystem paths and must be unique among skills.
+
+The Copilot adapter checks its documented leading letter/number, permitted name
+characters, 64-character name limit and 1024-character description limit. It
+does not impose the portable standard's lowercase-only convention. Claude checks
+documented command-name characters and spacing, the 500-character compatibility
+limit, the reserved `synced` directory and `anthropic-skills` namespace. It also
+rejects exact collisions between one declared skill's native name and another's
+directory invocation alias, since both commands cannot identify the requested
+skills. OpenLune does not reproduce the client's wider name normalization or
+external discovery precedence.
+
+Claude descriptions longer than its 1536-character listing limit remain accepted
+and complete, with a truncation disclosure. A `.claude-plugin/plugin.json` inside
+a Claude skill changes it into a plugin; that behavior is unimplemented and fails
+explicitly rather than introducing undeclared agents, hooks or MCP configuration.
+The same file remains an ordinary supporting asset for the Copilot skill adapter.
+
+Review uses typed `SkillCompilation` metadata, invocation names and source/output
+mappings. The compact tree shows native names, descriptions, commands and inherited
+behavior. Details show all metadata, file mappings, new-file 0644/0755 modes,
+owner-execute requirements for updates and
+client-specific disclosures. Text diffs preserve authored content. Binary files
+show byte counts and SHA-256 values rather than a lossy text diff. Source additions,
+removals, bytes and executable intent participate in reviewed-plan equality.
+Retargeting a symlink to identical bytes and executable intent does not change the
+resolved snapshot. Plan checks both bytes and the tracked owner-execute bit under
+the existing ownership rules, including retained files and shared-client agreement.
+
+### Publication and ownership — current
+
+Create skill files as 0644 or 0755 according to their explicit executable intent.
+Updates change the owner's execute bit and preserve other existing permission
+bits. For example, updating a 0755 file to non-executable intent yields 0655,
+not a reset to 0644. Other permission changes are not skill drift and do not cause
+an unchanged apply to rewrite files. Instruction, agent and private-file permission
+behavior remains unchanged.
+
+Ownership version 2 adds an optional `Executable` boolean to each file record.
+Every skill claim requires that field, including explicit false. Other resource
+kinds and JSON entries require omission. Existing version-2 records without it
+remain valid for their original resource kinds, with no migration write. The
+stored SHA-256 remains the hash of file bytes; executable intent is separate data.
+Resource IDs must agree with the native directory through the selected adapter.
+
+`state.Workspace.ReadExecutable` observes a skill's owner-execute bit in an
+optional `Snapshot.Executable` value. Ordinary reads omit it. Snapshot equality
+and review checks compare it only when captured. `ReplaceFile` accepts the desired
+snapshot and publishes bytes and executable intent together through the existing
+same-directory atomic replacement. The existing `Replace` interface keeps its
+ordinary permission-preservation policy. Neither operation executes the file.
+
+Shared files require agreement on content and presence/value of executable intent.
+Retained shared claims preserve both applied requirements. The production adapters
+currently use distinct native directories, while workflow tests also exercise
+shared skill outputs with test adapters. Applying one client leaves other clients'
+private outputs and local edits alone. No directory is adopted or owned as a unit.
+
+Returned publication failures undo completed configuration writes before ownership
+commits, under the existing bounded rollback contract. An existing skill file
+regains its prior bytes and tracked owner-execute bit while preserving unrelated
+current permissions. Detected edits to published bytes or the owner-execute bit
+prevent that file's rollback and require manual repair. New files are removed only
+while their contents and full published permissions still match. Created directories
+remain, and abrupt termination still has no automatic recovery.
+
+Apply and verify must never execute skill scripts. Removed files and skills retain
+their outputs and claims under the existing ownership policy. Review must explain
+that retained files may still affect discovery or execution. There is no automatic
+deletion, adoption, directory takeover, claim release, remote installation or skill
+dependency management in increment 5.
+
+### Dependency references and evidence
+
+Reviewed on 2026-11-13 using the current official documentation:
+
+- [Copilot CLI skills reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference)
+  documents native metadata, name/description limits and discovery precedence.
+  It permits broader names than the portable standard, with a 64-character name
+  limit and 1024-character description limit.
+- [Copilot CLI skill guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
+  describes supporting files and scripts. Matching the directory to the native
+  name is typical, not required by that guide.
+- [Claude Code skills](https://code.claude.com/docs/en/skills)
+  documents project discovery, command names, frontmatter, supporting files and
+  native content substitutions. It allows defaults that OpenLune's shared contract
+  does not use. Names cannot contain control characters, direction-changing text,
+  private-use/unassigned characters, angle brackets or irregular whitespace.
+  Its description listing can truncate text. The adapter must report that limit;
+  truncation is not an OpenLune input-length rejection.
+- [Agent Skills specification](https://agentskills.io/specification)
+  defines the descriptive fields and supporting-file layout. Its portable naming
+  convention does not override a client's broader documented interface.
+
+These are documentation checks, not version-qualified client execution evidence.
+5a has offline loading/resolution coverage. The
+[5b fixtures](internal/adapter/testdata/skills/README.md) attribute native rendering
+to the Copilot CLI 1.0.107 and Claude Code 2.1.318 release references, while noting
+that live documentation can describe newer behavior. Tests cover literal source
+bytes, supporting files, executable intent, client limits, collisions, independent
+copies and offline review. The [5c qualification record](internal/adapter/testdata/skills/qualification/README.md)
+records successful Copilot CLI 1.0.83 discovery and body loading through the native
+skill tool on macOS arm64 with a fake home and local model stub. Repeat apply and
+verify made zero writes. This qualifies only the `repository-notes` example in that
+context, not the newer rendering reference version, automatic selection, broad
+names or supporting-script execution. Claude was unavailable and remains runtime-
+unqualified. Both clients have offline publication and ownership workflow coverage.
 
 ## Selection, rendering and capability mapping — current
 
@@ -413,7 +644,8 @@ repository inode binding is used.
 
 `.openlune/ownership.json` version 2 owns generated artifacts independently of
 client selection. Each record contains one path and content hash. JSON-entry
-records also contain `Object` and `Key`. A `Claims` map associates each client
+records also contain `Object` and `Key`. Skill file records additionally contain
+the owner-execute `Executable` boolean. A `Claims` map associates each client
 using the artifact with its resource identity. `Clients` records the canonical,
 repository-relative manifest path last applied for each client. One file or JSON
 entry is recorded once, even when several clients use it.
@@ -427,7 +659,7 @@ client checks its private and shared artifacts, including retained declarations.
 A client can add a claim to an already managed output when its desired content
 agrees with every existing user's current requirements. Planning loads each such
 client's saved manifest and compiles its output offline. Whole files must agree
-byte for byte. JSON entries must agree after deterministic JSON encoding. Before
+byte for byte and on tracked executable intent. JSON entries must agree after deterministic JSON encoding. Before
 updating a shared output, all users must agree on the new content. Missing or
 invalid participating manifests, incompatible native formats and resource identity
 changes fail with context. Other clients' private outputs are not published by
@@ -435,8 +667,9 @@ that apply. Shared users and their manifest paths are named in the review.
 
 Adding a claim without changing native bytes still requires confirmation and
 publication of ownership. Verify reports unrecorded client usage. Unchanged
-applies rewrite neither native files nor ownership. Permission changes do not
-count as drift or ownership. Apply fails for:
+applies rewrite neither native files nor ownership. Only a skill's tracked
+owner-execute bit counts as permission drift or ownership. Other permission
+changes do not. Apply fails for:
 
 - Unmanaged destinations, even when their bytes match.
 - Missing or locally edited artifacts used by the selected client.
@@ -445,7 +678,8 @@ count as drift or ownership. Apply fails for:
 
 Removed declarations retain their output and client claims. A retained shared
 claim whose declaration no longer renders that artifact preserves its applied
-content; it cannot authorize another client to change those bytes. There is no
+content and tracked executable intent; it cannot authorize another client to
+change those requirements. There is no
 client removal, claim-release, automatic deletion, or adoption workflow yet.
 
 Version-1 single-client ownership is read without adopting files. Apply for the
@@ -492,8 +726,9 @@ symlinks in path components and targets that are not regular files. It checks th
 observed contents, then atomically publishes a temporary file from the same directory.
 Selection uses this writer too.
 
-New private directories use 0700, private files use 0600, and native files use 0644.
-Updates preserve the permissions observed by the writer. Ordinary failures remove
+New private directories use 0700, private files use 0600, and native files use 0644
+or 0755 for an executable skill file. Updates preserve current permissions except
+for a skill's explicit owner-execute requirement. Ordinary failures remove
 temporary files; abrupt termination may leave them behind. The writer does not
 sync the filesystem or guarantee that writes survive a power loss.
 
@@ -507,7 +742,8 @@ no ownership write and completes when its publication succeeds.
 
 Rollback restores prior file contents only while the entire published file still
 matches, including unrelated values in shared JSON. Restored files preserve current
-permissions, including setuid, setgid and sticky bits. New files are removed only
+permissions, including setuid, setgid and sticky bits, except that a skill regains
+its prior tracked owner-execute bit. New files are removed only
 while their published contents and permissions match. Detected edits or unsafe
 paths prevent that file's cleanup. Cleanup continues for the remaining files.
 Errors retain the original cause, report restored or removed files as a count,
@@ -1206,32 +1442,8 @@ implementation. They do not extend the current manifest or guarantee native
 client support. Check current official dependency interfaces when settling each
 contract and record the sources and versions used.
 
-### Skill sources and publication
-
-Settle the declaration for a local skill directory, its stable resource ID and
-native name. Define metadata ownership between the manifest and `SKILL.md`,
-including precedence, required fields, client-specific fields and unknown-field
-handling. Agent source text is currently a literal prompt body; that rule does
-not answer how skill frontmatter should be read or emitted.
-
-Define the source-tree snapshot: included files, relative paths, nested directories,
-binary assets, script permissions and contained symlinks. Distinguish Markdown
-validation from supporting-file validation. Decide which bytes and metadata are
-preserved or transformed and how changes invalidate a reviewed plan. Source
-loading and compilation must not execute skill content.
-
-Adapters own native discovery locations, metadata encoding and any client-specific
-limits. Determine whether native directory names must follow skill names and how
-renames affect output identity. Model a skill's files as owned artifacts without
-claiming an entire directory or authorizing writes to unrelated files. Check
-shared-client agreement per output under the existing ownership contract.
-
-The current writer creates native files with mode 0644, preserves modes on updates
-and does not track mode drift. If skill execution needs executable supporting
-files, settle that focused artifact/writer change explicitly; copying bytes alone
-does not establish runnable script support. Removed files remain retained under
-the current policy and can affect discovery. Automatic deletion, adoption and
-claim release are not implicit parts of skill support.
+Skill decisions and implementation are recorded in the [repository skills contract](#repository-skills--current).
+The questions below concern later increments.
 
 ### Agent access composition
 

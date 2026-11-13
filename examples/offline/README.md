@@ -6,6 +6,11 @@ files beneath that directory. `openlune/instructions-only.yaml` contains just
 project instructions. OpenLune keeps source text unchanged and does not evaluate
 includes or commands.
 
+The [skills example](../skills/README.md) demonstrates local skills with supporting
+files and executable intent. This example stays focused on instructions and agents.
+The [skill rendering fixture](../../internal/adapter/testdata/skills/README.md)
+can also be inspected with plan, apply and verify in a temporary copy.
+
 Build OpenLune with `go build -o /tmp/openlune ./cmd/openlune`, then copy this
 fixture into a temporary repository and run from that copy:
 

@@ -97,7 +97,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 					continue
 				}
 
-				for _, want := range []string{"Source dir", "Native dir", "MIT", "Git required.", "Metadata", "File mapping", "0755 for new files", "0644 for new files", "Owner execute", "binary supporting file", "runtime-unqualified", "session"} {
+				for _, want := range []string{"Source dir", "Native dir", "MIT", "Git required.", "Metadata", "File mapping", "0755 for new files", "0644 for new files", "Owner execute", "binary supporting file", "session"} {
 					if !strings.Contains(joined, want) {
 						t.Fatalf("missing %q in skill review: %s", want, actual)
 					}

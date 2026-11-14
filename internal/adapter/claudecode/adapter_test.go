@@ -85,22 +85,13 @@ func TestModelAndEffortRendering(t *testing.T) {
 
 			expectedModel := adapter.Setting{Inherited: test.model == nil}
 			expectedEffort := adapter.Setting{Inherited: test.effort == nil}
-			disclosures := strings.Join(compilation.Disclosures, "\n")
 
 			if test.model != nil {
 				expectedModel.Value = *test.model
-
-				if !strings.Contains(disclosures, "organization fallback") {
-					t.Fatal("missing model runtime disclosure")
-				}
 			}
 
 			if test.effort != nil {
 				expectedEffort.Value = *test.effort
-
-				if !strings.Contains(disclosures, "CLAUDE_CODE_EFFORT_LEVEL") || !strings.Contains(disclosures, "model or organization limits") {
-					t.Fatal("missing effort runtime disclosure")
-				}
 			}
 
 			compiledAgent := compilation.Agents["reviewer"]

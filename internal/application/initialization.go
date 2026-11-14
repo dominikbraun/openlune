@@ -136,15 +136,6 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		}
 	}
 
-	rechecked, err := s.Planner.Plan(ctx, planRequest)
-	if err != nil {
-		return current, err
-	}
-
-	if !planning.Equal(current, rechecked) {
-		return current, fmt.Errorf("configuration changed during initializer review; run apply again")
-	}
-
 	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
 	if err != nil {
 		return current, err

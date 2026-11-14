@@ -158,7 +158,7 @@ mcp:
 				nativeAddition = "WebFetch"
 			}
 
-			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "unqualified", "inherited", "separate from server exposure"} {
+			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "inherited", "separate from server exposure"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("details omitted %q: %s", want, &stdout)
 				}

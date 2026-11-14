@@ -71,8 +71,9 @@ func (recipe Recipe) clone() Recipe {
 }
 
 // Installation records declared inputs, host and acquisition provenance.
-// Format 2 identity uses only ordered tool requirements and host. It records no resolved dependency graph. Moving version
-// requests reuse an existing valid environment until explicit manual replacement.
+// Format 2 identity uses only ordered tool requirements and host. Acquisition
+// provenance is informational. Moving version requests reuse an existing valid
+// environment until explicit manual replacement.
 type Installation struct {
 	FormatVersion  int    `json:"version"`
 	RecipeRevision string `json:"recipeRevision"`
@@ -103,10 +104,6 @@ func (installation Installation) Validate() error {
 
 	if installation.Platform != mise.Platform {
 		return fmt.Errorf("unsupported local installation host %q; current host is %s", installation.Platform, mise.Platform)
-	}
-
-	if installation.RecipeRevision == "" || installation.MiseVersion == "" {
-		return fmt.Errorf("local installation is missing acquisition provenance; inspect the installation before applying again")
 	}
 
 	return installation.Recipe.Validate()

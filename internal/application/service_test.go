@@ -180,6 +180,46 @@ func TestCreateVerifyConvergeAndUpdateBothClients(t *testing.T) {
 	}
 }
 
+func TestEmptySetupConvergesAndCanAddFirstResource(t *testing.T) {
+	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+		t.Run(string(id), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
+			planner := planner(t)
+			service := application.Service{Planner: planner}
+			verify := verification.Service{Planner: planner}
+			verifyRequest := verification.Request{
+				RepositoryRoot: root,
+				Client:         id,
+			}
+
+			if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 0 {
+				t.Fatalf("apply empty setup: %+v %v", result, err)
+			}
+
+			if result, err := verify.Verify(ctx, verifyRequest); err != nil || len(result.Findings) != 0 {
+				t.Fatalf("verify empty setup: %+v %v", result, err)
+			}
+
+			before := fileMetadata(t, root)
+			if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 0 || result.OwnershipChanged {
+				t.Fatalf("reapply empty setup: %+v %v", result, err)
+			}
+
+			assertMetadata(t, before, fileMetadata(t, root))
+			write(t, root, "openlune/instructions.md", []byte("Project instructions.\n"))
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+			if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 1 {
+				t.Fatalf("add first resource: %+v %v", result, err)
+			}
+
+			if result, err := verify.Verify(ctx, verifyRequest); err != nil || len(result.Findings) != 0 {
+				t.Fatalf("verify first resource: %+v %v", result, err)
+			}
+		})
+	}
+}
+
 func TestUnownedAndOwnedConflicts(t *testing.T) {
 	for _, scenario := range []string{"identical-unowned", "different-unowned", "edited-owned", "missing-owned", "lost-state", "corrupt-state", "empty-state"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -335,6 +375,19 @@ func TestRemovedResourcesRetainArtifactsAndOwnership(t *testing.T) {
 	if string(previousOwnership) != string(read(t, root, planning.OwnershipPath)) || string(previousAgent) != string(read(t, root, ".claude/agents/reviewer.md")) {
 		t.Fatal("removed resource/state was modified")
 	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
+	result = plan(t, planner, root, client.ClaudeCode)
+	if len(result.Changes) != 0 || !reflect.DeepEqual(result.Retained, []string{".claude/agents/reviewer.md", "CLAUDE.md"}) {
+		t.Fatalf("removing final declaration did not retain artifacts: %#v", result)
+	}
+
+	before := fileMetadata(t, root)
+	if result, err := applier.Apply(ctx, request(root, client.ClaudeCode)); err != nil || result.Changed != 0 || result.OwnershipChanged {
+		t.Fatalf("apply after removing final declaration: %+v %v", result, err)
+	}
+
+	assertMetadata(t, before, fileMetadata(t, root))
 }
 
 func TestConfirmationRequired(t *testing.T) {

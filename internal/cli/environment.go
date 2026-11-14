@@ -166,7 +166,7 @@ func (p *presenter) environment(result planning.Result) {
 		children = append(children, p.treeField("Tool access", tools))
 
 		if len(agent.NativeTools) != 0 {
-			children = append(children, p.treeField("Native additions", terminalText(strings.Join(agent.NativeTools, ", "))))
+			children = append(children, p.treeField("Native additions", strings.Join(agent.NativeTools, ", ")))
 		}
 		resource := spec.Resource{
 			Kind: spec.AgentKind,

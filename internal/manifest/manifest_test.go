@@ -162,6 +162,27 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 	}
 }
 
+func TestEmptyManifestResolvesForEachClient(t *testing.T) {
+	for _, fields := range []string{"", "instructions: null\nagents: {}\nskills: {}\nmcp: {}\n"} {
+		t.Run(fmt.Sprintf("%q", fields), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: '0.1'\n"+fields)
+			document := load(t, root, "")
+
+			for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+				setup, err := document.Resolve(clientID)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if setup.Instructions != nil || len(setup.Agents) != 0 || len(setup.Skills) != 0 || len(setup.MCP) != 0 {
+					t.Fatalf("empty manifest produced resources: %#v", setup)
+				}
+			}
+		})
+	}
+}
+
 func TestStrictSchema(t *testing.T) {
 	cases := []struct {
 		content string
@@ -186,10 +207,6 @@ func TestStrictSchema(t *testing.T) {
 		{
 			content: "version: \"0.2\"\n",
 			want:    "unsupported format version",
-		},
-		{
-			content: "version: \"0.1\"\n",
-			want:    "at least one",
 		},
 		{
 			content: minimal + "---\n",
@@ -490,7 +507,7 @@ func TestUnsafePathsAndSourceContents(t *testing.T) {
 }
 
 func TestFilesystemContainment(t *testing.T) {
-	for _, scenario := range []string{"inside-file", "inside-directory", "outside-file", "outside-directory", "relative-outside-directory", "absolute-inside", "dangling", "loop", "manifest-link", "manifest-directory-inside", "manifest-directory-escape", "directory-source", "missing-source"} {
+	for _, scenario := range []string{"inside-file", "inside-directory", "outside-file", "outside-directory", "relative-outside-directory", "absolute-inside", "dangling", "loop", "manifest-link", "manifest-link-escape", "manifest-directory-inside", "manifest-directory-escape", "directory-source", "missing-source"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := repository(t, minimal)
 			outside := t.TempDir()
@@ -531,6 +548,12 @@ func TestFilesystemContainment(t *testing.T) {
 			case "manifest-link":
 				link(t, "manifest.yaml", filepath.Join(root, "openlune/linked.yaml"))
 				manifestPath = "openlune/linked.yaml"
+				source = "instructions.md"
+				valid = true
+			case "manifest-link-escape":
+				write(t, root, "outside.yaml", minimal)
+				link(t, "../outside.yaml", filepath.Join(root, "openlune/linked.yaml"))
+				manifestPath = "openlune/linked.yaml"
 			case "manifest-directory-inside":
 				link(t, "openlune", filepath.Join(root, "alias"))
 				manifestPath = "alias/manifest.yaml"
@@ -564,6 +587,23 @@ func TestFilesystemContainment(t *testing.T) {
 				t.Fatal("loader mutated filesystem")
 			}
 		})
+	}
+}
+
+func TestManifestAliasSourcesUseSelectedDirectory(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "openlune/configs/setup.yaml", minimal)
+	write(t, root, "openlune/instructions.md", "Instructions beside the selected manifest.\n")
+	write(t, root, "openlune/configs/instructions.md", "Instructions beside the link target.\n")
+	link(t, "configs/setup.yaml", filepath.Join(root, "openlune/manifest.yaml"))
+	document := load(t, root, "")
+	setup, err := document.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if document.Path != manifest.DefaultPath || string(setup.Instructions.Source.Content) != "Instructions beside the selected manifest.\n" {
+		t.Fatalf("manifest alias changed source resolution: %#v", setup.Instructions)
 	}
 }
 

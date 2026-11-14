@@ -61,8 +61,8 @@ agents:
 
 		run("plan", "--client", "copilot-cli")
 		preview := strings.Join(strings.Fields(stdout.String()), " ")
-		if empty && (!strings.Contains(preview, "Exposure []") || !strings.Contains(preview, "Capabilities []") || !strings.Contains(preview, "runtime behavior remains unqualified")) {
-			t.Fatalf("plan lost empty tool selections or runtime disclosure: %s", &stdout)
+		if empty && (!strings.Contains(preview, "Exposure []") || !strings.Contains(preview, "Capabilities []")) {
+			t.Fatalf("plan lost empty tool selections: %s", &stdout)
 		}
 
 		run("apply", "--yes")

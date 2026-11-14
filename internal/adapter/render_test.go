@@ -44,16 +44,8 @@ func TestOfflineRenderers(t *testing.T) {
 				t.Fatal("compilation is nondeterministic", err)
 			}
 
-			if len(compilation.Files) != 2 || len(compilation.Disclosures) == 0 {
-				t.Fatal("missing artifacts/disclosures or false runtime qualification")
-			}
-
-			for _, evidence := range implementation.Definition().Compatibility {
-				for _, resource := range evidence.Resources {
-					if resource == spec.AgentKind || resource == spec.InstructionsKind {
-						t.Fatal("MCP checks cannot qualify instructions or agents")
-					}
-				}
+			if len(compilation.Files) != 2 {
+				t.Fatal("missing artifacts")
 			}
 
 			if compilation.Identity != implementation.Definition().Identity {
@@ -61,19 +53,13 @@ func TestOfflineRenderers(t *testing.T) {
 			}
 
 			instructionPath, agentPath := ".github/copilot-instructions.md", ".github/agents/reviewer.agent.md"
-			reference, otherClient := "Copilot CLI 1.0.107", "Claude Code"
 
 			if id == client.ClaudeCode {
 				instructionPath, agentPath = "CLAUDE.md", ".claude/agents/reviewer.md"
-				reference, otherClient = "Claude Code 2.1.318", "Copilot CLI"
 			}
 
 			if compilation.Files[0].Path != instructionPath || compilation.Files[1].Path != agentPath {
 				t.Fatal("adapter changed native output locations")
-			}
-
-			if !strings.Contains(compilation.Disclosures[0], reference) || strings.Contains(strings.Join(compilation.Disclosures, "\n"), otherClient) {
-				t.Fatal("adapter disclosures contain another client's compatibility reference")
 			}
 
 			if !bytes.Equal(compilation.Files[0].Content, setup.Instructions.Source.Content) {
@@ -226,50 +212,56 @@ func TestAdapterCapabilityOrderAndDeduplication(t *testing.T) {
 	}
 }
 
-func TestCopilotAgentEmptyAndInheritedTools(t *testing.T) {
-	for _, test := range []struct {
-		name         string
-		capabilities []spec.Capability
-	}{
-		{name: "inherited"},
-		{
-			name:         "empty",
-			capabilities: []spec.Capability{},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			compilation, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
-				Name:         "reviewer",
-				Description:  "Review.",
-				Instructions: spec.Source{Content: []byte("Review this.\n")},
-				Capabilities: test.capabilities,
-			}}})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")
-			var metadata struct {
-				Tools []string `yaml:"tools"`
-			}
-			if err := yaml.Unmarshal([]byte(frontmatter), &metadata); err != nil {
-				t.Fatal(err)
-			}
-
-			inherited := test.capabilities == nil
-			mapping := compilation.Agents["reviewer"].Capabilities
-			if mapping.Inherited != inherited || !reflect.DeepEqual(mapping.Requested, test.capabilities) || len(mapping.Granted) != 0 {
-				t.Fatalf("incorrect tool mapping: %#v", mapping)
-			}
-
-			if inherited {
-				if metadata.Tools != nil || strings.Contains(frontmatter, "tools:") {
-					t.Fatal("inherited tools became an explicit restriction")
+func TestAgentEmptyAndInheritedTools(t *testing.T) {
+	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+		for _, test := range []struct {
+			name         string
+			capabilities []spec.Capability
+		}{
+			{name: "inherited"},
+			{
+				name:         "empty",
+				capabilities: []spec.Capability{},
+			},
+		} {
+			t.Run(string(implementation.Definition().Identity.Client)+"/"+test.name, func(t *testing.T) {
+				compilation, err := implementation.Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
+					Name:         "reviewer",
+					Description:  "Review.",
+					Instructions: spec.Source{Content: []byte("Review this.\n")},
+					Capabilities: test.capabilities,
+				}}})
+				if err != nil {
+					t.Fatal(err)
 				}
-			} else if metadata.Tools == nil || len(metadata.Tools) != 0 || !strings.Contains(frontmatter, "tools: []") {
-				t.Fatalf("empty tools were lost: %s", frontmatter)
-			}
-		})
+
+				frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")
+				var metadata struct {
+					Tools []string `yaml:"tools"`
+				}
+				if err := yaml.Unmarshal([]byte(frontmatter), &metadata); err != nil {
+					t.Fatal(err)
+				}
+
+				inherited := test.capabilities == nil
+				mapping := compilation.Agents["reviewer"].Capabilities
+				if mapping.Inherited != inherited || !reflect.DeepEqual(mapping.Requested, test.capabilities) || len(mapping.Granted) != 0 {
+					t.Fatalf("incorrect tool mapping: %#v", mapping)
+				}
+
+				if inherited {
+					if metadata.Tools != nil || strings.Contains(frontmatter, "tools:") {
+						t.Fatal("inherited tools became an explicit restriction")
+					}
+				} else if metadata.Tools == nil || len(metadata.Tools) != 0 || !strings.Contains(frontmatter, "tools: []") {
+					t.Fatalf("empty tools were lost: %s", frontmatter)
+				}
+
+				if !inherited && implementation.Definition().Identity.Client == client.ClaudeCode && !strings.Contains(strings.Join(mapping.Disclosures, " "), "refuse to launch") {
+					t.Fatal("missing empty-tool launch limit")
+				}
+			})
+		}
 	}
 }
 
@@ -318,10 +310,6 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 			setup := spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}}
 			compilation, err := implementation.Compile(setup)
 			bad := len(capabilities) == 1 && capabilities[0] == "shell.execute"
-
-			if implementation.Definition().Identity.Client == client.ClaudeCode && capabilities != nil && len(capabilities) == 0 {
-				bad = true
-			}
 
 			if implementation.Definition().Identity.Client == client.CopilotCLI && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
 				bad = true

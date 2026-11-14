@@ -192,14 +192,10 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("%s.name: duplicate native name %q, also used by mcp.%s", field, name, previous)
 		}
 
-		seenTools := make(map[string]bool)
-
-		for _, tool := range declaredServer.Tools {
-			if tool == "" || strings.ContainsAny(tool, "*\x00") || strings.TrimSpace(tool) != tool || seenTools[tool] {
-				return Manifest{}, fmt.Errorf("%s.tools: expected unique explicit tool names without wildcards or surrounding whitespace", field)
+		for index, tool := range declaredServer.Tools {
+			if err := spec.ValidateNativeName(tool); err != nil {
+				return Manifest{}, fmt.Errorf("%s.tools[%d]: %w", field, index, err)
 			}
-
-			seenTools[tool] = true
 		}
 
 		server := spec.MCPServer{
@@ -237,10 +233,6 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		}
 
 		document.setup.Skills[id] = spec.Skill{Source: spec.SkillSource{Path: source}}
-	}
-
-	if document.setup.Instructions == nil && len(document.setup.Agents) == 0 && len(document.setup.Skills) == 0 && len(document.setup.MCP) == 0 {
-		return Manifest{}, fmt.Errorf("at least one instruction, agent, skill or MCP resource is required")
 	}
 
 	return document, nil

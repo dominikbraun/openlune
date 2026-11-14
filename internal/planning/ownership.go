@@ -133,7 +133,7 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 		return Ownership{}, false, fmt.Errorf("decode %s: %w", OwnershipPath, err)
 	}
 
-	if ownership.Version != 2 || len(ownership.Clients) == 0 || len(ownership.Records) == 0 {
+	if ownership.Version != 2 || len(ownership.Clients) == 0 {
 		return Ownership{}, false, fmt.Errorf("%s has an unsupported version or incomplete ownership", OwnershipPath)
 	}
 

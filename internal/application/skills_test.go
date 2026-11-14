@@ -443,7 +443,6 @@ type sharedSkillAdapter struct {
 func (a sharedSkillAdapter) Definition() adapter.Definition {
 	definition := a.Adapter.Definition()
 	definition.Identity.Client = a.clientID
-	definition.Compatibility = nil
 
 	return definition
 }

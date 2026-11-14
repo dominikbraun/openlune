@@ -53,7 +53,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 			"User and model invocation inherit Copilot CLI defaults. Tools, approvals and model stay with the session; this skill grants no additional tools.",
 			"Copilot also discovers .agents/skills and .claude/skills. Other locations, duplicate-name precedence and ignoredSkillsLocations can affect discovery.",
 			"License, compatibility and metadata remain descriptive source data; OpenLune does not enforce prerequisites.",
-			"Skill rendering follows the Copilot CLI 1.0.107 documentation reference. Discovery and body loading through the native skill tool passed with the repository-notes example on Copilot CLI 1.0.83, macOS arm64 and a local model stub. Other names, versions, contexts and supporting-script execution remain runtime-unqualified.",
 		}
 		compiled[id] = skill
 	}

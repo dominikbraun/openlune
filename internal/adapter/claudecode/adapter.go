@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion           = "6"
+	adapterVersion           = "7"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
@@ -27,38 +27,32 @@ const (
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
-var (
-	readTool = adapter.Tool{
+var capabilityTools = []adapter.Tool{
+	{
 		Name:         "Read",
 		Capabilities: []spec.Capability{"files.read"},
-	}
-	globTool = adapter.Tool{
+	},
+	{
 		Name:         "Glob",
 		Capabilities: []spec.Capability{"files.find"},
-	}
-	grepTool = adapter.Tool{
+	},
+	{
 		Name:         "Grep",
 		Capabilities: []spec.Capability{"files.search"},
-	}
-	editTool = adapter.Tool{
+	},
+	{
 		Name:         "Edit",
 		Capabilities: []spec.Capability{"files.write"},
-	}
-	writeTool = adapter.Tool{
+	},
+	{
 		Name:         "Write",
 		Capabilities: []spec.Capability{"files.write"},
-	}
-	notebookEditTool = adapter.Tool{
+	},
+	{
 		Name:         "NotebookEdit",
 		Capabilities: []spec.Capability{"files.write"},
-	}
-	capabilityTools = map[spec.Capability][]adapter.Tool{
-		"files.read":   {readTool},
-		"files.find":   {globTool},
-		"files.search": {grepTool},
-		"files.write":  {editTool, writeTool, notebookEditTool},
-	}
-)
+	},
+}
 
 type Adapter struct{}
 
@@ -71,17 +65,6 @@ func (a Adapter) Definition() adapter.Definition {
 			AdapterVersion: adapterVersion,
 		},
 		InstructionPaths: []string{instructionPath, alternateInstructionPath},
-		Compatibility: []adapter.Compatibility{{
-			Resources:        []spec.ResourceKind{spec.MCPKind},
-			ClientVersion:    "2.1.325",
-			OS:               "linux",
-			Arch:             "amd64",
-			ExecutionContext: "Debian 12 container under Rosetta amd64 emulation; isolated project and home; public mcp get health check",
-			Limitations: []string{
-				"Managed Python 3.13.9; fresh apply, initialization, inherited-exposure MCP connection, initialize/tools/list, verify and unchanged reuse with mise unavailable.",
-				"No model request or MCP tool invocation. Model-visible availability, instructions, agents, other distributions and hardware-native amd64 execution remain unqualified.",
-			},
-		}},
 	}
 }
 
@@ -90,9 +73,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
-			"Instructions and agents use documentation-backed rendering; their runtime behavior is unqualified (Claude Code 2.1.318 reference).",
-			"Project-local profiles, launched from the repository root; other user/project configuration can affect discovery and execution.",
-			"Tool selection is not a filesystem boundary, approval policy, or sandbox. No client is executed by OpenLune.",
+			"Configuration checks do not establish client discovery or runtime behavior.",
+			"Other client configuration and invocation settings can affect discovery and execution.",
+			"Tool selection does not replace client permissions or sandboxing.",
 		},
 	}
 
@@ -150,11 +133,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if tools != nil && len(tools) == 0 {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: explicit empty capabilities are not runtime-qualified; Claude Code can refuse zero-tool subagents; omission instead inherits defaults", agentID)
+			mapping.Disclosures = append(mapping.Disclosures, "Explicit empty tools render tools: []; Claude Code can refuse to launch a subagent whose tool list resolves to no tools.")
 		}
 
 		if len(agent.NativeTools) != 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Claude filters unavailable tools by model, session and foreground/background context, even when listed; a list resolving to zero tools can prevent launch. Native selectors are client-owned; runtime behavior remains unqualified.")
+			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Claude resolves selectors and filters unavailable tools; a selection resolving to no tools can prevent subagent launch.")
 		}
 
 		profile := agentProfile{
@@ -167,12 +150,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Instructions: string(agent.Instructions.Content),
 		}
 
-		if !model.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model availability, alias resolution, invocation/environment overrides, and organization fallback remain runtime-dependent.", agentID))
-		}
-
-		if !effort.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s effort can be overridden by CLAUDE_CODE_EFFORT_LEVEL or invocation settings, and lowered by model or organization limits.", agentID))
+		if !model.Inherited || !effort.Inherited {
+			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model and effort requests remain subject to client overrides, model availability and organization limits.", agentID))
 		}
 
 		content, err := renderAgent(profile)
@@ -273,7 +252,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		return mapping, nil
 	}
 
-	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, globTool.Name, grepTool.Name, editTool.Name, writeTool.Name, notebookEditTool.Name})
+	tools, err := adapter.MapTools(requested, capabilityTools)
 	if err != nil {
 		return mapping, err
 	}
@@ -281,13 +260,13 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	mapping.Granted = tools
 	mapping.Disclosures = []string{
 		"Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.",
-		"Native grants shown are the rendered allowlist; client-injected workflow tools and actual runtime enforcement remain unqualified.",
+		"The rendered allowlist requests tools; the client owns availability and enforcement.",
 	}
 
 	mapping.Disclosures = append(mapping.Disclosures, "Glob/Grep availability depends on Claude Code's execution context; this profile assumes project-local subagent execution, not forks or teammates.")
 
 	if slices.Contains(requested, "files.write") {
-		mapping.Disclosures = append(mapping.Disclosures, "File changes use Edit (text replacement), Write (creation/overwrite), and NotebookEdit (cell changes, not execution). Editing can reveal existing content. Existing-file changes may require prior reads; request files.read separately. Native approvals, path and format rules still apply; runtime behavior is unqualified.")
+		mapping.Disclosures = append(mapping.Disclosures, "File changes use Edit (text replacement), Write (creation/overwrite), and NotebookEdit (cell changes, not execution). Editing can reveal existing content. Existing-file changes may require prior reads; request files.read separately. Native approvals, path and format rules still apply.")
 	}
 
 	return mapping, nil

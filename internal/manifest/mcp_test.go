@@ -2,12 +2,52 @@ package manifest_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 )
+
+func TestMCPToolExposurePreservesNativeChoices(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		field string
+		want  []string
+	}{
+		{name: "omitted"},
+		{
+			name:  "no tools",
+			field: "    tools: []\n",
+			want:  []string{},
+		},
+		{
+			name:  "all tools",
+			field: "    tools: ['*']\n",
+			want:  []string{"*"},
+		},
+		{
+			name:  "literal repeated tools",
+			field: "    tools: [search.v2, search.v2, future-tool]\n",
+			want:  []string{"search.v2", "search.v2", "future-tool"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: stdio\n    command: server\n"+test.field)
+			document := load(t, root, "")
+			setup, err := document.Resolve(client.CopilotCLI)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !reflect.DeepEqual(setup.MCP["server"].Tools, test.want) {
+				t.Fatalf("native tool exposure = %#v, want %#v", setup.MCP["server"].Tools, test.want)
+			}
+		})
+	}
+}
 
 func TestMCPDeclarationsCopyChoicesAndMultipleRequirements(t *testing.T) {
 	root := t.TempDir()
@@ -98,14 +138,9 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			want:   "PATH",
 		},
 		{
-			name:   "tool wildcard",
-			server: "transport: stdio\n    command: server\n    tools: ['*']",
-			want:   "without wildcards",
-		},
-		{
-			name:   "duplicate tools",
-			server: "transport: stdio\n    command: server\n    tools: [one, one]",
-			want:   "unique explicit tool",
+			name:   "blank tool selector",
+			server: "transport: stdio\n    command: server\n    tools: [' ']",
+			want:   "tools[0]",
 		},
 		{
 			name:   "empty initialization",

@@ -4,7 +4,6 @@ package copilotcli
 import (
 	"bytes"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,26 +27,20 @@ var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
 // Both search capabilities map to the same combined native tool.
-var (
-	readTool = adapter.Tool{
+var capabilityTools = []adapter.Tool{
+	{
 		Name:         "read",
 		Capabilities: []spec.Capability{"files.read"},
-	}
-	searchTool = adapter.Tool{
+	},
+	{
 		Name:         "search",
 		Capabilities: []spec.Capability{"files.find", "files.search"},
-	}
-	editTool = adapter.Tool{
+	},
+	{
 		Name:         "edit",
 		Capabilities: []spec.Capability{"files.write"},
-	}
-	capabilityTools = map[spec.Capability][]adapter.Tool{
-		"files.read":   {readTool},
-		"files.find":   {searchTool},
-		"files.search": {searchTool},
-		"files.write":  {editTool},
-	}
-)
+	},
+}
 
 type Adapter struct{}
 
@@ -60,37 +53,6 @@ func (a Adapter) Definition() adapter.Definition {
 			AdapterVersion: adapterVersion,
 		},
 		InstructionPaths: []string{instructionPath},
-		Compatibility: []adapter.Compatibility{{
-			Resources:        []spec.ResourceKind{spec.MCPKind},
-			ClientVersion:    "1.0.83",
-			OS:               "darwin",
-			Arch:             "arm64",
-			ExecutionContext: "Project-root stdio MCP session with an isolated home and local model stub",
-			Limitations: []string{
-				"Managed Python 3.13.9 smoke server; discovery, initialization, explicit exposure and unchanged repeat apply only.",
-				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
-			},
-		}, {
-			Resources:        []spec.ResourceKind{spec.MCPKind},
-			ClientVersion:    "1.0.112",
-			OS:               "linux",
-			Arch:             "amd64",
-			ExecutionContext: "Debian 12 container under Rosetta amd64 emulation; project-root stdio MCP with an isolated home and local model stub",
-			Limitations: []string{
-				"Managed Python 3.13.9; fresh apply, initialization, native discovery, explicit exposure, verify and unchanged reuse with mise unavailable.",
-				"No paid model call or MCP tool invocation. Other distributions and hardware-native amd64 execution remain unqualified.",
-			},
-		}, {
-			Resources:        []spec.ResourceKind{spec.SkillKind},
-			ClientVersion:    "1.0.83",
-			OS:               "darwin",
-			Arch:             "arm64",
-			ExecutionContext: "Project-root skill invocation with an isolated home and local model stub",
-			Limitations: []string{
-				"repository-notes example with matching native name and resource ID; discovery and body loading through the native skill tool only.",
-				"No paid model call, supporting-script execution or model-quality check. Other names, versions and contexts remain unqualified.",
-			},
-		}},
 	}
 }
 
@@ -99,9 +61,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Identity: a.Definition().Identity,
 		Agents:   make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
-			"Instructions and agents use documentation-backed rendering; their runtime behavior is unqualified (Copilot CLI 1.0.107 reference).",
-			"Project-local profiles, launched from the repository root; other user/project configuration can affect discovery and execution.",
-			"Tool selection is not a filesystem boundary, approval policy, or sandbox. No client is executed by OpenLune.",
+			"Configuration checks do not establish client discovery or runtime behavior.",
+			"Other client configuration and invocation settings can affect discovery and execution.",
+			"Tool selection does not replace client permissions or sandboxing.",
 		},
 	}
 
@@ -155,7 +117,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if len(agent.NativeTools) != 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Copilot ignores unknown names; aliases may overlap. Availability and effective tools depend on the client, session and invocation; runtime behavior remains unqualified.")
+			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Copilot resolves aliases and ignores unknown names.")
 		}
 
 		profile := agentProfile{
@@ -192,7 +154,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if !model.Inherited || !effort.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model/effort are native requests. Invocation options, per-call values and subagents settings can override them; unavailable or unsupported requests can fall back to session settings. Model availability, effective effort and runtime behavior remain unqualified.", agentID))
+			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model and effort requests can be overridden by the client; unavailable settings can fall back to session defaults.", agentID))
 		}
 	}
 
@@ -214,23 +176,17 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	if len(setup.MCP) != 0 {
 		result.MCP = make(map[string]adapter.MCPCompilation, len(setup.MCP))
 
-		for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
-			server := setup.MCP[id]
+		for id, server := range setup.MCP {
 			result.MCP[id] = adapter.MCPCompilation{
 				NativeName: server.Name,
 				Tools:      slices.Clone(server.Tools),
 				Inherited:  server.Tools == nil,
-			}
-
-			if server.Tools != nil && len(server.Tools) == 0 {
-				result.Disclosures = append(result.Disclosures, fmt.Sprintf("MCP server %s: explicit empty MCP exposure renders tools: []; its runtime behavior remains unqualified.", id))
 			}
 		}
 	}
 
 	if len(entries) != 0 {
 		result.Disclosures = append(result.Disclosures,
-			"MCP discovery, managed stdio launch and explicit exposure were tested with Copilot CLI 1.0.83 on macOS arm64 and 1.0.112 on Debian 12 amd64 under Rosetta emulation, using local model stubs. Other versions and contexts remain unqualified.",
 			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
 			"MCP servers launch through saved local OpenLune state; launch never resolves, downloads or initializes.",
 		)
@@ -278,14 +234,14 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		return mapping, nil
 	}
 
-	tools, err := adapter.MapTools(requested, capabilityTools, []string{readTool.Name, searchTool.Name, editTool.Name})
+	tools, err := adapter.MapTools(requested, capabilityTools)
 	if err != nil {
 		return mapping, err
 	}
 
 	mapping.Granted = tools
 	mapping.Disclosures = []string{
-		"Native grants shown are the rendered allowlist; client-injected workflow tools and actual runtime enforcement remain unqualified.",
+		"The rendered allowlist requests tools; the client owns availability and enforcement.",
 	}
 
 	if len(tools) != 0 {
@@ -293,7 +249,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	}
 
 	if slices.Contains(requested, "files.write") {
-		mapping.Disclosures = append(mapping.Disclosures, "File changes include creation and modification through the native edit group; individual edit operations cannot be isolated. Editing can reveal existing content. Client approvals and path rules still apply; runtime behavior is unqualified.")
+		mapping.Disclosures = append(mapping.Disclosures, "File changes include creation and modification through the native edit group; individual edit operations cannot be isolated. Editing can reveal existing content. Client approvals and path rules still apply.")
 	}
 
 	return mapping, nil

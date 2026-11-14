@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -12,6 +13,87 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/mise"
 )
+
+func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
+	for _, field := range []string{"mise version", "recipe revision", "both"} {
+		t.Run(field, func(t *testing.T) {
+			service, fixture := newTestService(t)
+			installation := testInstallation(t, service)
+			path, err := service.Install(t.Context(), installation)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			editRecord(t, filepath.Dir(path), func(record *launchRecord) {
+				if field != "recipe revision" {
+					record.Installation.MiseVersion = ""
+				}
+
+				if field != "mise version" {
+					record.Installation.RecipeRevision = ""
+				}
+			})
+
+			before := treeMetadata(t, service.storageDirectory)
+			calls := fixture.calls
+			fixture.DiscoveryError = "mise is unavailable"
+			if reused, err := service.Install(t.Context(), installation); err != nil || reused != path {
+				t.Fatalf("reuse without provenance: %s %v", reused, err)
+			}
+
+			var output bytes.Buffer
+			if err := Run(t.Context(), path, t.TempDir(), nil, &output, &output); err != nil {
+				t.Fatal(err)
+			}
+
+			if !strings.Contains(output.String(), "serve\n--mcp\n") {
+				t.Fatalf("saved launch lost arguments: %q", output.String())
+			}
+
+			if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
+				t.Fatal("reuse without provenance acquired mise or wrote files")
+			}
+		})
+	}
+}
+
+func TestOfflineReuseAcceptsEarlierDuplicatedLaunchSettings(t *testing.T) {
+	service, fixture := newTestService(t)
+	installation := testInstallation(t, service)
+	path, err := service.Install(t.Context(), installation)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	launch, err := LoadLaunch(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	editRecord(t, filepath.Dir(path), func(record *launchRecord) {
+		record.Arguments = launch.Arguments
+		record.Environment = launch.Environment
+	})
+
+	before := treeMetadata(t, service.storageDirectory)
+	calls := fixture.calls
+	if reused, err := service.Install(t.Context(), installation); err != nil || reused != path {
+		t.Fatalf("reuse earlier launch settings: %s %v", reused, err)
+	}
+
+	var output bytes.Buffer
+	if err := Run(t.Context(), path, t.TempDir(), nil, &output, &output); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(output.String(), "serve\n--mcp\n") {
+		t.Fatalf("earlier saved launch lost arguments: %q", output.String())
+	}
+
+	if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
+		t.Fatal("reuse of earlier launch settings acquired mise or wrote files")
+	}
+}
 
 func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 	service, fixture := newTestService(t)

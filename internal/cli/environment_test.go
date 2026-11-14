@@ -30,6 +30,12 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 					Model:        adapter.Setting{Value: "custom-model"},
 					Effort:       adapter.Setting{Value: "high"},
 				},
+				"native": {
+					Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{}},
+					NativeTools:  []string{`Read(C:\work\*)`},
+					Model:        adapter.Setting{Inherited: true},
+					Effort:       adapter.Setting{Inherited: true},
+				},
 			},
 			MCP: map[string]adapter.MCPCompilation{
 				"pending": {Inherited: true},
@@ -59,6 +65,10 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 
 		if strings.ContainsAny(actual, "\x1b\u202e") {
 			t.Fatalf("controls survived review: %q", actual)
+		}
+
+		if width == 80 && !strings.Contains(actual, `Native additions: Read(C:\\work\\*)`) {
+			t.Fatalf("native selector was escaped more than once: %s", actual)
 		}
 
 		joined := strings.Join(strings.Fields(actual), " ")

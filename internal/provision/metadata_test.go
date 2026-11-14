@@ -2,8 +2,6 @@ package provision
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -44,20 +42,6 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 
 			if client.calls != operations || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
 				t.Fatal("reuse ran mise or repaired package-managed files")
-			}
-
-			content, err := os.ReadFile(recordPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var record map[string]any
-			if err := json.Unmarshal(content, &record); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, found := record["files"]; found || record["version"] != float64(5) {
-				t.Fatal("launch record retained the installed-file inventory")
 			}
 		})
 	}

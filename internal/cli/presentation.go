@@ -239,7 +239,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 	}
 
 	if len(result.MCP.Servers) != 0 {
-		p.note("MCP preparation may download mise and contact registries. Installation executes package/backend code. Completed effects are kept on failure; configuration is published afterward.")
+		p.note("MCP preparation may download mise and contact registries. Installation can run third-party code. Changes made during installation are not undone if apply fails. Configuration is published afterward.")
 	}
 
 	ids := make([]string, 0, len(result.Compilation.Agents))

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 
@@ -312,10 +313,14 @@ func displayName(name, id string) string {
 }
 
 func commandText(command string, arguments []string) string {
-	parts := []string{strconv.Quote(command)}
+	parts := append([]string{command}, arguments...)
 
-	for _, argument := range arguments {
-		parts = append(parts, strconv.Quote(argument))
+	for index, part := range parts {
+		if part == "" || strings.ContainsFunc(part, func(character rune) bool {
+			return !unicode.IsLetter(character) && !unicode.IsNumber(character) && !strings.ContainsRune("-._/:=@%+,", character)
+		}) {
+			parts[index] = strconv.Quote(part)
+		}
 	}
 
 	return strings.Join(parts, " ")
@@ -354,7 +359,7 @@ func (p *presenter) preparation(result planning.Result) {
 		}
 
 		if (install || launchChanged) && server.Launch != nil {
-			p.field("Client launch", commandText(server.Launch.Command, server.Launch.Arguments))
+			p.field("Command", commandText(server.Launch.Command, server.Launch.Arguments))
 			p.declaredEnvironment("Launch env", server.Launch.Environment)
 		}
 
@@ -393,7 +398,7 @@ func (p *presenter) preparation(result planning.Result) {
 	}
 
 	if installation {
-		p.note("Dependency preparation may download mise and contact registries. Installation executes package/backend code; completed effects remain after failure.")
+		p.note("Dependency setup may download and run third-party code.")
 	}
 }
 

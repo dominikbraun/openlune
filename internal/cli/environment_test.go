@@ -200,7 +200,7 @@ func TestReusedInstallationLaunchChangesRemainVisible(t *testing.T) {
 			LaunchChanged:       changed,
 			Launch: &provision.LaunchSpec{
 				Command:     "server-command",
-				Arguments:   []string{"--literal", "a b", "${value}"},
+				Arguments:   []string{"--literal", "a b", "${value}", ""},
 				Environment: map[string]string{"INDEX_MODE": "", "LITERAL": "$(untouched)"},
 			},
 		}}}}
@@ -215,7 +215,7 @@ func TestReusedInstallationLaunchChangesRemainVisible(t *testing.T) {
 			continue
 		}
 
-		for _, want := range []string{`"server-command" "--literal" "a b" "${value}"`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`} {
+		for _, want := range []string{`Command       server-command --literal "a b" "${value}" ""`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`} {
 			if !strings.Contains(output.String(), want) {
 				t.Fatalf("reused installation hid launch setting %q: %s", want, &output)
 			}
@@ -236,7 +236,7 @@ func TestPendingLaunchDiscoveryShowsWorkWithoutReinstallation(t *testing.T) {
 	var output bytes.Buffer
 	view := newPresenter(&output, Terminal{Width: 120}, "never", true)
 	view.preparation(result)
-	for _, want := range []string{"discover launch command", "tools are reused", `"new-command"`} {
+	for _, want := range []string{"discover launch command", "tools are reused", "Command       new-command"} {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("pending discovery omitted %q: %s", want, &output)
 		}

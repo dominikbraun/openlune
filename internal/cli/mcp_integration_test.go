@@ -29,111 +29,24 @@ func TestNativeMCPIntegration(t *testing.T) {
 		t.Skip("set OPENLUNE_MCP_INTEGRATION=1 for real managed installation and Copilot launch")
 	}
 
-	if err := mise.CheckPlatform(); err != nil {
-		t.Skip(err)
-	}
-
 	copilot, err := exec.LookPath("copilot")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	directory := t.TempDir()
-	binary := filepath.Join(directory, "openlune")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../cmd/openlune")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build CLI: %v: %s", err, output)
-	}
-
-	root := filepath.Join(directory, "project")
-	home := filepath.Join(directory, "home")
-	for _, name := range []string{filepath.Join(root, "openlune"), home} {
-		if err := os.MkdirAll(name, 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	serverPath := filepath.Join(root, "smoke.py")
-	if err := os.WriteFile(serverPath, []byte(smokeMCPServer), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	serverPathJSON, _ := json.Marshal(serverPath)
-	pythonCommand := "python3"
-	if runtime.GOOS == "windows" {
-		pythonCommand = "python"
-	}
-
-	manifest := fmt.Sprintf(`version: "0.1"
-mcp:
-  smoke:
-    transport: stdio
-    command: %s
-    args: [%s]
-    env: {PYTHONDONTWRITEBYTECODE: "1"}
-    tools: [visible]
-    initialize:
-      command: %s
-      args: ["--version"]
-    install:
-      tools:
-        - {tool: python, version: "3.13.9"}
-`, pythonCommand, serverPathJSON, pythonCommand)
-	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	baseEnvironment := []string{
-		"HOME=" + home,
-		"PATH=" + os.Getenv("PATH"),
-		"TMPDIR=" + directory,
-		"COPILOT_HOME=" + filepath.Join(home, ".copilot"),
+	fixture := newNativeMCPFixture(t, []string{"visible"})
+	root, home, binary, directory := fixture.root, fixture.home, fixture.binary, fixture.directory
+	run := fixture.run
+	baseEnvironment := append(fixture.environment,
+		"COPILOT_HOME="+filepath.Join(home, ".copilot"),
 		"COPILOT_AUTO_UPDATE=false",
 		"COPILOT_TELEMETRY_DISABLED=true",
 		"COPILOT_OFFLINE=true",
 		"USE_TGREP=false",
-	}
+	)
 
-	if runtime.GOOS == "windows" {
-		baseEnvironment = append(baseEnvironment,
-			"USERPROFILE="+home,
-			"APPDATA="+filepath.Join(home, "AppData", "Roaming"),
-			"LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"),
-			"TEMP="+directory,
-			"TMP="+directory,
-		)
-		for _, key := range []string{"SystemRoot", "COMSPEC", "PATHEXT"} {
-			if value, ok := os.LookupEnv(key); ok {
-				baseEnvironment = append(baseEnvironment, key+"="+value)
-			}
-		}
-	}
+	fixture.environment = baseEnvironment
 
-	run := func(executable string, environment []string, arguments ...string) []byte {
-		t.Helper()
-		command, err := processcommand.CommandContext(ctx, root, executable, arguments...)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		command.Env = environment
-		output, err := command.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s %v: %v: %s", executable, arguments, err, output)
-		}
-
-		return output
-	}
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -207,10 +120,7 @@ mcp:
 		t.Fatalf("client did not complete against local provider: %s", clientOutput)
 	}
 
-	evidence, err := os.ReadFile(filepath.Join(root, "client-evidence.jsonl"))
-	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) || !bytes.Contains(bytes.ReplaceAll(evidence, []byte(`\\`), []byte("/")), []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9")) {
-		t.Fatalf("native client did not launch and discover MCP: %v: %s", err, evidence)
-	}
+	fixture.checkConnection()
 
 	mutex.Lock()
 	requestBytes := bytes.Join(requests, []byte("\n"))
@@ -220,19 +130,159 @@ mcp:
 		t.Fatalf("native exposure filter did not reach the model request: %s", requestBytes)
 	}
 
-	before := integrationMetadata(t, root)
-	repeat := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(repeat, []byte("Declared environment configuration is unchanged.")) || bytes.Contains(repeat, []byte("Prepared dependencies:")) || bytes.Contains(repeat, []byte("Initialized 1")) {
-		t.Fatalf("repeat apply was not unchanged: %s", repeat)
-	}
-
-	after := integrationMetadata(t, root)
-	if !bytes.Equal(before, after) {
-		t.Fatal("repeat apply changed repository or private installation files")
-	}
-
-	run(binary, baseEnvironment, "verify")
+	fixture.checkReuse()
 	t.Logf("Client: %s; host: %s/%s; native discovery and initialize/tools/list succeeded with managed mise unavailable; the server reported managed Python 3.13.9; explicit exposure retained visible and excluded hidden_probe_tool; repeat apply made no writes. Local provider requests: %d. No paid model call or MCP tool invocation.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH, requestCount)
+}
+
+type nativeMCPFixture struct {
+	t           *testing.T
+	ctx         context.Context
+	directory   string
+	binary      string
+	root        string
+	home        string
+	environment []string
+}
+
+func newNativeMCPFixture(t *testing.T, tools []string) *nativeMCPFixture {
+	t.Helper()
+	if err := mise.CheckPlatform(); err != nil {
+		t.Skip(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	t.Cleanup(cancel)
+	directory := t.TempDir()
+	binary := filepath.Join(directory, "openlune")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../cmd/openlune")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build CLI: %v: %s", err, output)
+	}
+
+	root := filepath.Join(directory, "project with spaces")
+	home := filepath.Join(directory, "home")
+	for _, name := range []string{filepath.Join(root, "openlune"), home} {
+		if err := os.MkdirAll(name, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	serverPath := filepath.Join(root, "smoke.py")
+	if err := os.WriteFile(serverPath, []byte(smokeMCPServer), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	serverPathJSON, _ := json.Marshal(serverPath)
+	pythonCommand := "python3"
+	if runtime.GOOS == "windows" {
+		pythonCommand = "python"
+	}
+
+	exposure := ""
+	if tools != nil {
+		encoded, _ := json.Marshal(tools)
+		exposure = "    tools: " + string(encoded) + "\n"
+	}
+
+	manifest := fmt.Sprintf(`version: "0.1"
+mcp:
+  smoke:
+    transport: stdio
+    command: %s
+    args: [%s]
+    env: {PYTHONDONTWRITEBYTECODE: "1"}
+%s    initialize:
+      command: %s
+      args: ["--version"]
+    install:
+      tools:
+        - {tool: python, version: "3.13.9"}
+`, pythonCommand, serverPathJSON, exposure, pythonCommand)
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	baseEnvironment := []string{
+		"HOME=" + home,
+		"PATH=" + os.Getenv("PATH"),
+		"TMPDIR=" + directory,
+	}
+
+	if runtime.GOOS == "windows" {
+		baseEnvironment = append(baseEnvironment,
+			"USERPROFILE="+home,
+			"APPDATA="+filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"),
+			"TEMP="+directory,
+			"TMP="+directory,
+		)
+		for _, key := range []string{"SystemRoot", "WINDIR", "COMSPEC", "PATHEXT"} {
+			if value, ok := os.LookupEnv(key); ok {
+				baseEnvironment = append(baseEnvironment, key+"="+value)
+			}
+		}
+	}
+
+	return &nativeMCPFixture{
+		t:           t,
+		ctx:         ctx,
+		directory:   directory,
+		binary:      binary,
+		root:        root,
+		home:        home,
+		environment: baseEnvironment,
+	}
+}
+
+func (f *nativeMCPFixture) run(executable string, environment []string, arguments ...string) []byte {
+	f.t.Helper()
+	command, err := processcommand.CommandContext(f.ctx, f.root, executable, arguments...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+
+	command.Env = environment
+	output, err := command.CombinedOutput()
+	if err != nil {
+		f.t.Fatalf("%s %v: %v: %s", executable, arguments, err, output)
+	}
+
+	return output
+}
+
+func (f *nativeMCPFixture) checkConnection() {
+	f.t.Helper()
+	evidence, err := os.ReadFile(filepath.Join(f.root, "client-evidence.jsonl"))
+	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) || !bytes.Contains(bytes.ReplaceAll(evidence, []byte(`\\`), []byte("/")), []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9")) {
+		f.t.Fatalf("native client did not launch and discover MCP: %v: %s", err, evidence)
+	}
+
+	if bytes.Contains(evidence, []byte(`"method": "tools/call"`)) {
+		f.t.Fatal("native client invoked an MCP tool")
+	}
+}
+
+func (f *nativeMCPFixture) checkReuse() {
+	f.t.Helper()
+	before := integrationMetadata(f.t, f.root)
+	repeat := f.run(f.binary, f.environment, "apply", "--yes")
+	if !bytes.Contains(repeat, []byte("Declared environment configuration is unchanged.")) || bytes.Contains(repeat, []byte("Prepared dependencies:")) || !bytes.Contains(repeat, []byte("Initialized 0 MCP server(s); reused 1")) {
+		f.t.Fatalf("repeat apply was not unchanged: %s", repeat)
+	}
+
+	f.run(f.binary, f.environment, "verify")
+	after := integrationMetadata(f.t, f.root)
+	if !bytes.Equal(before, after) {
+		f.t.Fatal("repeat apply or verify changed repository or private installation files")
+	}
 }
 
 func integrationMetadata(t *testing.T, root string) []byte {

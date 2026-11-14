@@ -6,7 +6,7 @@ allowlists or guarantees for other client versions and hosts.
 
 | Host | Status |
 | --- | --- |
-| macOS arm64 | Tests and vet passed. Copilot CLI 1.0.83 passed fresh managed installation, initialization, MCP connection, verify and unchanged reuse. |
+| macOS arm64 | Tests and vet passed. Copilot CLI 1.0.83 and Claude Code 2.1.323 passed fresh managed installation, initialization, MCP connection, verify and unchanged reuse. |
 | Linux amd64 | Tests, vet, acquisition and managed workflows passed on Debian 12 under Rosetta amd64 emulation in Docker, running as root. Copilot CLI 1.0.112 and Claude Code 2.1.325 connected through saved managed launches. Hardware-native and unprivileged execution were not separately checked. |
 | Windows amd64 | Implemented; test cross-compilation and vet passed. No native Windows environment was available. Runtime, package installation, filesystem behavior and both clients remain unqualified. |
 
@@ -30,13 +30,7 @@ go vet ./...
 OPENLUNE_MISE_INTEGRATION=1 go test ./internal/mise -run TestManagedReleaseIntegration -count=1 -v
 OPENLUNE_PROVISION_INTEGRATION=1 go test ./internal/provision -run 'Integration$' -count=1 -v
 OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -count=1 -v
-```
-
-For the Linux Claude check, build the CLI and run:
-
-```sh
-go build -o /tmp/openlune ./cmd/openlune
-python3 internal/provision/testdata/qualification/linux/claude-run.py /tmp/openlune /tmp/openlune-claude-results
+OPENLUNE_CLAUDE_MCP_INTEGRATION=1 go test ./internal/cli -run TestClaudeMCPIntegration -count=1 -v
 ```
 
 The integration checks download and execute declared packages. Optional
@@ -55,9 +49,9 @@ From PowerShell at the repository root:
 & .\internal\provision\testdata\qualification\windows\replay.ps1 -Managed -Copilot -Claude
 ```
 
-The Claude probe also needs Python. The runner writes results and logs to a
-temporary directory, or `-EvidenceDirectory`. Inspect failures and skipped tests
-before recording qualification. The runner itself has not been executed on Windows.
+Both client checks use the same Go fixture and install their own managed Python.
+The runner writes results and logs to a temporary directory, or
+`-EvidenceDirectory`. Inspect failures and skipped tests before recording qualification. The runner itself has not been executed on Windows.
 `-FullSuite` includes historical Unix fixtures that are not yet portable.
 
 ## Focused workflow replays

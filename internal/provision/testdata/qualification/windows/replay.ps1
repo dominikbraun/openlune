@@ -20,18 +20,6 @@ function Invoke-GoCheck {
     $code = $LASTEXITCODE
     $results.Add([pscustomobject]@{ name = $Name; exitCode = $code; log = $log })
 }
-function Invoke-ClaudeCheck {
-    param([string]$Binary)
-    $ErrorActionPreference = 'Continue'
-    $log = Join-Path $EvidenceDirectory 'claude-native-mcp.log'
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        'Python is required for the optional Claude probe.' | Set-Content -Encoding utf8 $log
-        $results.Add([pscustomobject]@{ name = 'claude-native-mcp'; exitCode = 127; log = $log })
-        return
-    }
-    & python (Join-Path $PSScriptRoot 'claude-run.py') $Binary (Join-Path $EvidenceDirectory 'claude') 2>&1 | Tee-Object -FilePath $log | Out-Host
-    $results.Add([pscustomobject]@{ name = 'claude-native-mcp'; exitCode = $LASTEXITCODE; log = $log })
-}
 Push-Location $repository
 try {
     $hostRecord = [ordered]@{
@@ -66,6 +54,7 @@ try {
 
     $previousMise = $env:OPENLUNE_MISE_INTEGRATION
     $previousProvision = $env:OPENLUNE_PROVISION_INTEGRATION
+    $previousClaude = $env:OPENLUNE_CLAUDE_MCP_INTEGRATION
     $previousMCP = $env:OPENLUNE_MCP_INTEGRATION
     try {
         if ($Managed) {
@@ -75,11 +64,8 @@ try {
             Invoke-GoCheck -Name 'managed-provision' -Arguments @('test', '-count=1', '-v', './internal/provision', '-run', 'Integration$')
         }
         if ($Claude) {
-            $binary = Join-Path $EvidenceDirectory 'openlune.exe'
-            Invoke-GoCheck -Name 'claude-build' -Arguments @('build', '-o', $binary, './cmd/openlune')
-            if ($results[$results.Count - 1].exitCode -eq 0) {
-                Invoke-ClaudeCheck -Binary $binary
-            }
+            $env:OPENLUNE_CLAUDE_MCP_INTEGRATION = '1'
+            Invoke-GoCheck -Name 'claude-native-mcp' -Arguments @('test', '-count=1', '-v', './internal/cli', '-run', '^TestClaudeMCPIntegration$')
         }
         if ($Copilot) {
             $env:OPENLUNE_MCP_INTEGRATION = '1'
@@ -89,6 +75,7 @@ try {
         $env:OPENLUNE_MISE_INTEGRATION = $previousMise
         $env:OPENLUNE_PROVISION_INTEGRATION = $previousProvision
         $env:OPENLUNE_MCP_INTEGRATION = $previousMCP
+        $env:OPENLUNE_CLAUDE_MCP_INTEGRATION = $previousClaude
     }
 } finally {
     $results | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $EvidenceDirectory 'results.json')

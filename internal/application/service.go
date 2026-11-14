@@ -5,6 +5,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -210,14 +211,40 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		installed[server.RecordPath] = true
 	}
 
-	needsInitializationReview := false
+	// Prepare each server command separately when several launches share tools.
+	launchPrepared := false
+
 	for _, server := range current.MCP.Servers {
-		if server.Initialization != nil && server.Initialization.Inputs == nil {
-			needsInitializationReview = true
+		if server.Installation == nil || server.Launch == nil {
+			continue
 		}
+
+		if _, err := provision.LoadLaunchSpec(ctx, server.RecordPath, *server.Launch); err == nil {
+			continue
+		} else if !errors.Is(err, provision.ErrCommandLookupMissing) {
+			return result, err
+		}
+
+		if provisioner == nil && s.ProvisionerFor != nil {
+			provisioner, err = s.ProvisionerFor(req.RepositoryRoot)
+			if err != nil {
+				return result, err
+			}
+		}
+
+		preparer, ok := provisioner.(CommandPreparer)
+		if !ok {
+			return result, fmt.Errorf("MCP server %s requires managed launch command preparation", server.ID)
+		}
+
+		if err := preparer.PrepareCommand(ctx, server.RecordPath, server.Launch.Command); err != nil {
+			return result, fmt.Errorf("prepare MCP server %s launch: %w", server.ID, err)
+		}
+
+		launchPrepared = true
 	}
 
-	if result.Installed != 0 {
+	if result.Installed != 0 || launchPrepared {
 		fresh, err := s.Planner.Plan(ctx, planRequest)
 		if err != nil {
 			return result, err
@@ -230,7 +257,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		current = fresh
 	}
 
-	current, err = s.initialize(ctx, req, planRequest, current, provisioner, needsInitializationReview, &result)
+	current, err = s.initialize(ctx, req, planRequest, current, provisioner, &result)
 	if err != nil {
 		return result, err
 	}

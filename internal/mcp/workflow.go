@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -37,6 +38,9 @@ const (
 type ServerPlan struct {
 	// ConfigurationAction is "create", "update", or empty for unchanged.
 	ConfigurationAction string
+	Launch              *provision.LaunchSpec
+	LaunchChanged       bool
+	LaunchPending       bool
 	ID                  string
 	Recipe              *provision.Recipe
 	Installation        *provision.Installation
@@ -102,10 +106,6 @@ func Validate(server spec.MCPServer) error {
 
 	if server.Install != nil {
 		return Recipe(server).Validate()
-	}
-
-	if !filepath.IsAbs(server.Command) && (strings.ContainsAny(server.Command, "/\\") || server.Command == "." || server.Command == "..") {
-		return fmt.Errorf("external command must be an executable name or absolute path")
 	}
 
 	return nil
@@ -231,6 +231,15 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 				Environment: maps.Clone(server.Environment),
 			}
 
+			operation.Launch = &provision.LaunchSpec{
+				Command:     command,
+				Arguments:   slices.Clone(server.Arguments),
+				Environment: maps.Clone(server.Environment),
+			}
+			previousExternal, _ := json.Marshal(launches.Servers[id].External)
+			proposedExternal, _ := json.Marshal(launch.External)
+			operation.LaunchChanged = !bytes.Equal(previousExternal, proposedExternal)
+
 			operation.External = launch.External
 			operation.Status = External
 		} else {
@@ -254,13 +263,15 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 
 			recipe := Recipe(server)
 			operation.Recipe = &recipe
+			operation.Launch = &recipe.Launch
+			launch.Managed = &recipe.Launch
 			installation, err := provision.NewInstallation(recipe)
 			if err != nil {
 				return Plan{}, nil, err
 			}
 
 			operation.Installation = &installation
-			operation.RecordPath, err = provision.RecordPath(Storage(root), installation)
+			operation.RecordPath, err = provision.FindRecordPath(ctx, Storage(root), installation, launches.Servers[id].RecordPath)
 			if err != nil {
 				return Plan{}, nil, err
 			}
@@ -283,7 +294,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 				} else if err != nil {
 					return Plan{}, nil, err
 				} else {
-					if _, err := provision.LoadLaunch(ctx, operation.RecordPath); err != nil {
+					if err := provision.CheckInstallation(ctx, operation.RecordPath); err != nil {
 						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
 					}
 
@@ -292,11 +303,34 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 				installationStatuses[operation.RecordPath] = operation.Status
 			}
 
+			previous := launches.Servers[id]
+			previousSpec := previous.Managed
+			if previousSpec == nil && previous.RecordPath != "" && previous.RecordPath == operation.RecordPath {
+				savedSpec, err := provision.SavedLaunchSpec(ctx, previous.RecordPath)
+				if err != nil {
+					return Plan{}, nil, err
+				}
+				previousSpec = &savedSpec
+			}
+			desiredJSON, _ := json.Marshal(recipe.Launch)
+			previousJSON, _ := json.Marshal(previousSpec)
+			operation.LaunchChanged = !bytes.Equal(desiredJSON, previousJSON)
+			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath {
+				launch.Managed = nil
+			}
+			if operation.Status == Reuse {
+				if _, err := provision.LoadLaunchSpec(ctx, operation.RecordPath, recipe.Launch); err != nil {
+					if !errors.Is(err, provision.ErrCommandLookupMissing) {
+						return Plan{}, nil, fmt.Errorf("MCP server %s launch: %w", id, err)
+					}
+					operation.LaunchPending = true
+				}
+			}
 			launch.RecordPath = operation.RecordPath
 		}
 
 		if server.Initialize != nil {
-			initializer, err := prepareInitialization(ctx, root, id, server, operation)
+			initializer, err := prepareInitialization(ctx, root, id, server, operation, launches.Servers[id])
 			if err != nil {
 				return Plan{}, nil, err
 			}

@@ -7,14 +7,13 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/planning"
-	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
 // CommandPreparer discovers a command within an existing managed installation.
 // Only apply uses it. Plan and verify read saved lookup data instead.
 type CommandPreparer interface {
-	PrepareCommand(context.Context, provision.Installation, string) error
+	PrepareCommand(context.Context, string, string) error
 }
 
 func checkInitializationDecisions(plan planning.Result, decisions map[string]initialization.Decision) error {
@@ -34,8 +33,8 @@ func checkInitializationDecisions(plan planning.Result, decisions map[string]ini
 		if _, err := initializer.Requirement.Authorize(decisions[server.ID]); err != nil {
 			if initializer.Requirement == initialization.RerunRequired && initializer.Before.Exists {
 				previous, decodeError := initialization.DecodeAttempt(initializer.Before.Content)
-				if decodeError == nil && previous.FormatVersion == 1 {
-					return fmt.Errorf("MCP server %s legacy initialization success no longer matches its complete original inputs; its saved digest cannot prove reuse after inherited environment changes: %w", server.ID, err)
+				if decodeError == nil && previous.FormatVersion < 3 {
+					return fmt.Errorf("MCP server %s legacy initialization success no longer matches provable compatible inputs; its saved digest cannot prove reuse after inherited environment or declaration changes: %w", server.ID, err)
 				}
 			}
 
@@ -54,7 +53,8 @@ func checkInitializationDecisions(plan planning.Result, decisions map[string]ini
 
 // samePreparationInputs allows only installation readiness and newly discovered
 // initializer inputs to change. Declarations, attempts and configuration must
-// still match the reviewed plan. Concrete inputs receive another review.
+// still match the reviewed plan. Discovery within the approved managed tools
+// needs no separate authorization.
 func samePreparationInputs(before, after planning.Result) bool {
 	after.MCP.Servers = slices.Clone(after.MCP.Servers)
 
@@ -66,6 +66,8 @@ func samePreparationInputs(before, after planning.Result) bool {
 		server := &after.MCP.Servers[index]
 		previous := before.MCP.Servers[index]
 		server.Status = previous.Status
+		server.LaunchPending = previous.LaunchPending
+
 		if server.Initialization != nil && previous.Initialization != nil && previous.Initialization.Inputs == nil {
 			initializer := *server.Initialization
 			initializer.Inputs = nil
@@ -77,7 +79,7 @@ func samePreparationInputs(before, after planning.Result) bool {
 	return planning.Equal(before, after)
 }
 
-func (s Service) initialize(ctx context.Context, req Request, planRequest planning.Request, current planning.Result, provisioner Provisioner, needsReview bool, result *Result) (planning.Result, error) {
+func (s Service) initialize(ctx context.Context, req Request, planRequest planning.Request, current planning.Result, provisioner Provisioner, result *Result) (planning.Result, error) {
 	hasInitialization := false
 
 	for _, server := range current.MCP.Servers {
@@ -105,7 +107,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 			return current, fmt.Errorf("MCP server %s requires managed initializer command preparation", server.ID)
 		}
 
-		if err := preparer.PrepareCommand(ctx, *server.Installation, initializer.Declaration.Command); err != nil {
+		if err := preparer.PrepareCommand(ctx, server.RecordPath, initializer.Declaration.Command); err != nil {
 			return current, fmt.Errorf("prepare MCP server %s initializer: %w; installations are kept; no MCP launch bindings or native configuration published", server.ID, err)
 		}
 	}
@@ -131,17 +133,6 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 	for _, server := range current.MCP.Servers {
 		if server.Initialization != nil && server.Initialization.Inputs == nil {
 			return current, fmt.Errorf("MCP server %s initializer is still pending; no configuration published", server.ID)
-		}
-	}
-
-	if needsReview {
-		approved, err := req.Confirm(ctx, current)
-		if err != nil {
-			return current, err
-		}
-
-		if !approved {
-			return current, fmt.Errorf("apply cancelled after initializer preparation; installations are kept; no initializer executed or configuration published")
 		}
 	}
 
@@ -190,7 +181,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 				return current, err
 			}
 
-			if previous.FormatVersion != 1 {
+			if previous.FormatVersion == 3 {
 				continue
 			}
 		} else {

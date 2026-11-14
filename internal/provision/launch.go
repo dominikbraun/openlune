@@ -57,11 +57,7 @@ func loadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 		return Launch{}, err
 	}
 
-	return Launch{
-		Command:     record.Command,
-		Arguments:   slices.Clone(record.Arguments),
-		Environment: slices.Clone(record.Environment),
-	}, nil
+	return record.appliedLaunch()
 }
 
 func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
@@ -130,11 +126,18 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("launch record location or installation identity mismatch")
 	}
 
-	if err := mise.CheckEnvironment(directory, record.Installation.Recipe.Tools); err != nil {
-		return launchRecord{}, err
+	// HOME is a runtime directory. Its absence or redirection changes private
+	// managed execution, unlike disposable package-manager preparation files.
+	home := filepath.Join(directory, "home")
+	info, err := os.Lstat(home)
+	if err != nil {
+		return launchRecord{}, fmt.Errorf("inspect launch HOME %s: %w", home, err)
+	}
+	if !info.IsDir() {
+		return launchRecord{}, fmt.Errorf("launch HOME %s must be a directory, not a symlink", home)
 	}
 
-	launch, err := record.appliedLaunch()
+	launch, err := record.appliedSettings()
 	if err != nil {
 		return launchRecord{}, err
 	}
@@ -173,6 +176,11 @@ func Run(ctx context.Context, recordPath, repositoryRoot string, input io.Reader
 		return err
 	}
 
+	return RunLaunch(ctx, launch, repositoryRoot, input, output, errorOutput)
+}
+
+// RunLaunch executes a previously checked launch with literal arguments and environment.
+func RunLaunch(ctx context.Context, launch Launch, repositoryRoot string, input io.Reader, output, errorOutput io.Writer) error {
 	if !filepath.IsAbs(repositoryRoot) {
 		return fmt.Errorf("managed launch requires an absolute repository root")
 	}

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,7 +27,8 @@ type Declaration struct {
 
 // Validate checks literal settings without looking up or executing the command.
 // Managed commands must name an installed executable and cannot override the
-// environment variables reserved by mise. External commands may use absolute paths.
+// environment variables reserved by mise. External commands may use absolute
+// or project-relative paths.
 func (declaration Declaration) Validate(managed bool) error {
 	command := declaration.Command
 	if !literal(command) || strings.TrimSpace(command) == "" {
@@ -37,8 +39,6 @@ func (declaration Declaration) Validate(managed bool) error {
 		if command == "." || command == ".." || strings.ContainsAny(command, "/\\:") {
 			return fmt.Errorf("initialize.command must name an executable installed by mise")
 		}
-	} else if !filepath.IsAbs(command) && (command == "." || command == ".." || strings.ContainsAny(command, "/\\")) {
-		return fmt.Errorf("initialize.command must name an executable or use an absolute path")
 	}
 
 	for _, argument := range declaration.Arguments {
@@ -63,7 +63,7 @@ func (declaration Declaration) Validate(managed bool) error {
 // Inputs contains the complete reviewed execution context. Executable is the
 // selected absolute path. Environment includes all effective values, including
 // inherited external values. ServerEnvironment preserves declared overrides.
-// InstallationID is provision.Installation.Identity for managed tools and empty for
+// InstallationID identifies the actual saved managed environment and is empty for
 // external commands. RepositoryRoot is the canonical execution directory.
 //
 // Digest uses declared external configuration rather than inherited values for
@@ -79,6 +79,11 @@ type Inputs struct {
 	Environment       map[string]string `json:"environment,omitempty"`
 	ServerEnvironment map[string]string `json:"serverEnvironment,omitempty"`
 	InstallationID    string            `json:"installationID,omitempty"`
+
+	// PreviousInputs contains reconstructed saved declarations for legacy matching.
+	// It is not encoded. Assess checks equivalent current inputs and the historical
+	// digest before using it as evidence for reuse.
+	PreviousInputs *Inputs `json:"-"`
 }
 
 func (inputs Inputs) Validate() error {
@@ -113,15 +118,33 @@ func (inputs Inputs) Validate() error {
 	return nil
 }
 
-// Digest hashes version-2 reuse inputs deterministically. External inherited
-// environment values are excluded. Declared server and initializer overrides,
-// selected executable and managed environment remain significant. The complete
-// environment still belongs to Inputs for execution and review consistency.
+// Digest hashes version-3 reuse inputs deterministically. External inherited
+// environment values and shadowed declared overrides are excluded. Effective
+// overrides, the selected executable and managed environment remain significant.
+// The complete environment still belongs to Inputs for execution and review
+// consistency.
 func (inputs Inputs) Digest() (string, error) {
 	if err := inputs.Validate(); err != nil {
 		return "", err
 	}
 
+	if inputs.InstallationID == "" {
+		inputs.Environment = nil
+	}
+
+	overrides := maps.Clone(inputs.ServerEnvironment)
+	if overrides == nil {
+		overrides = make(map[string]string)
+	}
+
+	maps.Copy(overrides, inputs.Declaration.Environment)
+	inputs.ServerEnvironment = overrides
+	inputs.Declaration.Environment = nil
+
+	return inputs.digest(3)
+}
+
+func (inputs Inputs) versionTwoDigest() (string, error) {
 	if inputs.InstallationID == "" {
 		inputs.Environment = nil
 	}

@@ -108,16 +108,17 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 	}
 }
 
-func TestNativeMCPConflictingClientFormatsFailWithoutWrites(t *testing.T) {
+func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
 	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
 		t.Fatal(err)
 	}
 
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n    tools: [visible]\n"))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
-		t.Fatalf("different native MCP formats did not conflict: %v", err)
+	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
+		t.Fatalf("explicit exposure was broadened for Claude: %v", err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
@@ -181,7 +182,7 @@ func TestClientsCannotChangeEachOthersMCPBinding(t *testing.T) {
 	assertMetadata(t, before, fileMetadata(t, root))
 }
 
-func TestManagedMCPClientsInstallIndependentRecipes(t *testing.T) {
+func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) {
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -200,12 +201,12 @@ func TestManagedMCPClientsInstallIndependentRecipes(t *testing.T) {
 	claude := request(root, client.ClaudeCode)
 	claude.ManifestPath = "claude/manifest.yaml"
 	result, err := service.Apply(ctx, claude)
-	if err != nil || result.Installed != 1 || *calls != 2 {
+	if err != nil || result.Installed != 0 || *calls != 1 {
 		t.Fatalf("second client's managed recipe: %#v, %v, calls=%d", result, err, *calls)
 	}
 
 	for _, req := range []application.Request{request(root, client.CopilotCLI), claude} {
-		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) || *calls != 2 {
+		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) || *calls != 1 {
 			t.Fatalf("managed client reuse: %#v, %v, calls=%d", result, err, *calls)
 		}
 	}

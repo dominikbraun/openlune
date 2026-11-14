@@ -321,15 +321,15 @@ INDEXER
 		initializer := plan.MCP.Servers[0].Initialization
 		reviews = append(reviews, initializer.Inputs != nil)
 		if _, err := os.Stat(filepath.Join(root, "initialized")); !os.IsNotExist(err) {
-			t.Fatal("managed initialization ran before concrete review")
+			t.Fatal("managed initialization ran before approval")
 		}
 
 		return true, nil
 	}
 
 	result, err := service.Apply(t.Context(), req)
-	if err != nil || result.Initialized != 1 || len(reviews) != 2 || reviews[0] || !reviews[1] {
-		t.Fatalf("managed initialization = %#v, %v; concrete reviews %v", result, err, reviews)
+	if err != nil || result.Initialized != 1 || len(reviews) != 1 || reviews[0] {
+		t.Fatalf("managed initialization = %#v, %v; reviews %v", result, err, reviews)
 	}
 
 	content, err := os.ReadFile(filepath.Join(root, "initialized"))
@@ -348,6 +348,32 @@ INDEXER
 	if !sameSnapshot(before, treeSnapshot(t, root)) {
 		t.Fatal("managed repeat wrote files")
 	}
+
+	// Restoring missing command lookup metadata discovers a reusable success.
+	// It must not ask for another execution approval or repeat initializer effects.
+	lookups, err := filepath.Glob(filepath.Join(root, ".openlune", "provision", "installations", "*", "commands", "*.json"))
+	if err != nil || len(lookups) != 1 {
+		t.Fatalf("initializer lookup files = %v, %v", lookups, err)
+	}
+
+	if err := os.Remove(lookups[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	approvalCount := 0
+	req.Confirm = func(context.Context, planning.Result) (bool, error) {
+		approvalCount++
+
+		return approvalCount == 1, nil
+	}
+
+	result, err = service.Apply(t.Context(), req)
+	if err != nil || result.InitializationReused != 1 || result.Initialized != 0 || approvalCount != 1 {
+		t.Fatalf("restored lookup repeated approval or initialization: %#v, %v; approvals %d", result, err, approvalCount)
+	}
+
+	beforeCalls = *calls
+	req.Confirm = func(context.Context, planning.Result) (bool, error) { return true, nil }
 
 	// Changing only initialization does not change the installation identity.
 	manifest = strings.Replace(manifest, "MODE: selected", "MODE: changed", 1)
@@ -386,14 +412,12 @@ INDEXER
 			}
 			req := request(root, client.CopilotCLI)
 			req.Confirm = func(ctx context.Context, plan planning.Result) (bool, error) {
-				if plan.MCP.Servers[0].Initialization.Inputs != nil {
-					if mode == "decline" {
-						return false, nil
-					}
+				if mode == "decline" {
+					return false, nil
+				}
 
-					if mode == "review edit" {
-						write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "command: indexer", "command: server", 1)))
-					}
+				if mode == "review edit" {
+					write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "command: indexer", "command: server", 1)))
 				}
 
 				return true, nil
@@ -407,7 +431,13 @@ INDEXER
 			}
 
 			result, err := service.Apply(ctx, req)
-			if err == nil || result.Installed != 1 || result.Initialized != 0 {
+			wantInstalled := 1
+
+			if mode == "decline" || mode == "review edit" {
+				wantInstalled = 0
+			}
+
+			if err == nil || result.Installed != wantInstalled || result.Initialized != 0 {
 				t.Fatalf("initializer %s did not stop publication after installation: %#v, %v", mode, result, err)
 			}
 
@@ -488,12 +518,13 @@ func TestExternalInitializationInheritedEnvironmentReuseAndReview(t *testing.T) 
 		t.Fatal("changed reviewed environment wrote files or ran initialization")
 	}
 
-	// A server declaration change still requires rerun, even when init.env shadows it.
+	// A server override shadowed by init.env does not change initializer effects.
 	manifest := string(read(t, root, "openlune/manifest.yaml"))
 	write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "MODE: server", "MODE: other-server", 1)))
 	req.Confirm = func(context.Context, planning.Result) (bool, error) { return true, nil }
-	if _, err := service.Apply(t.Context(), req); err == nil || !strings.Contains(err.Error(), "--rerun-init") {
-		t.Fatalf("declared server environment change reused success: %v", err)
+	result, err = service.Apply(t.Context(), req)
+	if err != nil || result.InitializationReused != 1 || result.Initialized != 0 {
+		t.Fatalf("shadowed server environment repeated initialization: %#v, %v", result, err)
 	}
 }
 
@@ -571,7 +602,7 @@ func TestLegacyInitializationReuseUpgradesWithoutExecution(t *testing.T) {
 	}
 
 	attempt, err := initialization.DecodeAttempt(read(t, root, name))
-	if err != nil || attempt.FormatVersion != 2 || string(read(t, root, "runs")) != "run\n" {
+	if err != nil || attempt.FormatVersion != 3 || string(read(t, root, "runs")) != "run\n" {
 		t.Fatalf("legacy success reran or did not upgrade: %#v, %v", attempt, err)
 	}
 
@@ -663,5 +694,101 @@ mcp:
 				t.Fatalf("launch did not use saved server executable: %q, %v", &output, err)
 			}
 		})
+	}
+}
+
+func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
+	root, planner := externalInitializer(t)
+	declaredExecutable := filepath.Join(root, "initializer")
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := string(read(t, root, "openlune/manifest.yaml"))
+	manifest = strings.ReplaceAll(manifest, declaredExecutable, "./initializer")
+	manifest = strings.Replace(manifest, "command: /bin/cat", "command: ./initializer", 1)
+	write(t, root, "openlune/manifest.yaml", []byte(manifest))
+
+	service := application.Service{Planner: planner}
+	req := request(root, client.CopilotCLI)
+	req.Confirm = func(_ context.Context, plan planning.Result) (bool, error) {
+		server := plan.MCP.Servers[0]
+		want := filepath.Join(root, "initializer")
+
+		if server.External.Command != want || server.Initialization.Inputs.Executable != want {
+			t.Fatalf("relative commands not checked against project: %#v", server)
+		}
+
+		return true, nil
+	}
+
+	result, err := service.Apply(t.Context(), req)
+	if err != nil || result.Initialized != 1 {
+		t.Fatalf("relative initializer: %#v, %v", result, err)
+	}
+}
+
+func TestLegacyVersionTwoShadowedOverridesReuse(t *testing.T) {
+	root, planner := externalInitializer(t)
+	service := application.Service{Planner: planner}
+	req := request(root, client.CopilotCLI)
+
+	if _, err := service.Apply(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := planner.Plan(t.Context(), planning.Request{
+		RepositoryRoot: root,
+		Client:         client.CopilotCLI,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inputs := *plan.MCP.Servers[0].Initialization.Inputs
+	inputs.Environment = nil
+	content, err := json.Marshal(struct {
+		Version int                   `json:"version"`
+		Inputs  initialization.Inputs `json:"inputs"`
+	}{
+		Version: 2,
+		Inputs:  inputs,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	attempt := initialization.Attempt{
+		FormatVersion: 2,
+		ServerID:      "index",
+		InputDigest:   fmt.Sprintf("%x", sha256.Sum256(content)),
+		Status:        initialization.Succeeded,
+	}
+
+	content, err = attempt.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	name, _ := initialization.AttemptPath("index")
+	write(t, root, name, content)
+
+	manifest := string(read(t, root, "openlune/manifest.yaml"))
+	manifest = strings.Replace(manifest, "MODE: server", "MODE: changed-shadowed", 1)
+	write(t, root, "openlune/manifest.yaml", []byte(manifest))
+
+	result, err := service.Apply(t.Context(), req)
+	if err != nil || result.InitializationReused != 1 || result.Initialized != 0 {
+		t.Fatalf("compatible legacy declaration reran: %#v, %v", result, err)
+	}
+
+	if got := string(read(t, root, "runs")); got != "run\n" {
+		t.Fatalf("legacy initializer repeated effects: %q", got)
+	}
+
+	upgraded, err := initialization.DecodeAttempt(read(t, root, name))
+	if err != nil || upgraded.FormatVersion != 3 {
+		t.Fatalf("legacy attempt not upgraded: %#v, %v", upgraded, err)
 	}
 }

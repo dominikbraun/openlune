@@ -35,10 +35,12 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			Type    string   `json:"type"`
 			Command string   `json:"command"`
 			Args    []string `json:"args"`
+			Tools   []string `json:"tools"`
 		}{
 			Type:    "stdio",
 			Command: server.Launcher.Command,
 			Args:    server.Launcher.Arguments,
+			Tools:   []string{"*"},
 		})
 		if err != nil {
 			return nil, fmt.Errorf("MCP server %s: %w", id, err)

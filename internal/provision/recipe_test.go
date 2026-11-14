@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestInstallationIdentityUsesDeclarationsAndIntegration(t *testing.T) {
+func TestInstallationIdentityUsesToolsAndHost(t *testing.T) {
 	recipe := qualifiedRecipe()
 	recipe.Tools[0].VersionRequest = "latest"
 	installation, err := NewInstallation(recipe)
@@ -40,8 +40,6 @@ func TestInstallationIdentityUsesDeclarationsAndIntegration(t *testing.T) {
 	for _, change := range []func(*Installation){
 		func(value *Installation) { value.Recipe.Tools[0].VersionRequest = "another-channel" },
 		func(value *Installation) { slices.Reverse(value.Recipe.Tools) },
-		func(value *Installation) { value.Recipe.Launch.Arguments = []string{"different", ""} },
-		func(value *Installation) { value.Recipe.Launch.Environment["LITERAL"] = "" },
 	} {
 		changed, err := NewInstallation(installation.Recipe)
 		if err != nil {
@@ -58,16 +56,14 @@ func TestInstallationIdentityUsesDeclarationsAndIntegration(t *testing.T) {
 
 	for _, change := range []func(*Installation){
 		func(value *Installation) { value.FormatVersion++ },
-		func(value *Installation) { value.RecipeRevision = "future" },
 		func(value *Installation) { value.Platform = "linux/amd64" },
-		func(value *Installation) { value.MiseVersion = "other" },
 	} {
 		changed := installation
 
 		change(&changed)
 
 		if err := changed.Validate(); err == nil {
-			t.Fatal("incompatible integration metadata accepted")
+			t.Fatal("incompatible installation format or host accepted")
 		}
 	}
 }

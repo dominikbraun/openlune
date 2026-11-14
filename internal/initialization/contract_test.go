@@ -127,17 +127,17 @@ func TestAttemptMatching(t *testing.T) {
 	}
 }
 
-func TestVersionTwoInputDigest(t *testing.T) {
+func TestVersionThreeInputDigest(t *testing.T) {
 	digest, err := externalInputs().Digest()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Changing encoding invalidates saved successes. Change the contract version
-	// deliberately instead of silently changing the identity of version-2 inputs.
-	const expected = "dcad42f63ed486e9b43a04c2a9af217736bf8e627e7fa4d86d4a61b56a247eb0"
+	// deliberately instead of silently changing the identity of version-3 inputs.
+	const expected = "e6fbaef05e9a45c86f833697ce960021f2fc0050062e5d0aca7e43b7ed9717c8"
 	if digest != expected {
-		t.Fatalf("version-2 digest = %q, want %q", digest, expected)
+		t.Fatalf("version-3 digest = %q, want %q", digest, expected)
 	}
 }
 
@@ -282,12 +282,6 @@ func TestInvalidInputs(t *testing.T) {
 			},
 		},
 		{
-			name: "relative command path",
-			change: func(inputs *initialization.Inputs) {
-				inputs.Declaration.Command = "./indexer"
-			},
-		},
-		{
 			name: "managed absolute command",
 			change: func(inputs *initialization.Inputs) {
 				inputs.InstallationID = strings.Repeat("a", 64)
@@ -371,8 +365,8 @@ func TestInheritedExternalEnvironmentDoesNotChangeReuse(t *testing.T) {
 	}
 
 	inputs.ServerEnvironment = map[string]string{"LITERAL": "server value shadowed by initializer"}
-	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RerunRequired {
-		t.Fatalf("declared server change = %q, %v", requirement, err)
+	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.Unchanged {
+		t.Fatalf("shadowed declared server change = %q, %v", requirement, err)
 	}
 }
 
@@ -398,6 +392,73 @@ func TestLegacyAttemptMatching(t *testing.T) {
 		attempt.Status = status
 		if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RetryRequired {
 			t.Fatalf("legacy %s = %q, %v", status, requirement, err)
+		}
+	}
+}
+
+func TestEffectiveDeclaredOverrides(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		managed bool
+	}{
+		{name: "external"},
+		{
+			name:    "managed",
+			managed: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			inputs := externalInputs()
+
+			if test.managed {
+				inputs.InstallationID = strings.Repeat("a", 64)
+			}
+
+			inputs.ServerEnvironment = map[string]string{"LITERAL": "shadowed"}
+			attempt := successfulAttempt(t, inputs)
+
+			inputs.ServerEnvironment["LITERAL"] = "different shadowed value"
+
+			if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.Unchanged {
+				t.Fatalf("shadowed override changed reuse: %s, %v", got, err)
+			}
+
+			inputs.ServerEnvironment["EXPLICIT_EMPTY"] = ""
+
+			if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.RerunRequired {
+				t.Fatalf("explicit empty lost: %s, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestVersionTwoSuccessUpgradeMatching(t *testing.T) {
+	inputs := externalInputs()
+	attempt := initialization.Attempt{
+		FormatVersion: 2,
+		ServerID:      inputs.ServerID,
+		InputDigest:   "dcad42f63ed486e9b43a04c2a9af217736bf8e627e7fa4d86d4a61b56a247eb0",
+		Status:        initialization.Succeeded,
+	}
+	original := externalInputs()
+	inputs.ServerEnvironment = map[string]string{"LITERAL": "shadowed"}
+	inputs.PreviousInputs = &original
+
+	if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.Unchanged {
+		t.Fatalf("compatible old declaration: %s, %v", got, err)
+	}
+
+	inputs.Declaration.Arguments = []string{"different"}
+
+	if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.RerunRequired {
+		t.Fatalf("material change matched old success: %s, %v", got, err)
+	}
+
+	for _, status := range []initialization.AttemptStatus{initialization.Failed, initialization.Started} {
+		attempt.Status = status
+
+		if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.RetryRequired {
+			t.Fatalf("old failed/interrupted attempt lost retry: %s, %v", got, err)
 		}
 	}
 }

@@ -171,7 +171,7 @@ will discover or execute them as intended.
 | 5. Repository skills | [5a–5c](#increment-5-repository-skills--implemented) implemented: local sources, native review, per-file publication, executable intent, ownership and verification. Copilot CLI 1.0.83 passed discovery and body loading in the recorded isolated smoke context. Claude has offline coverage only. [Evidence](internal/adapter/testdata/skills/qualification/README.md). |
 | 6. Agent tool access | 6a implemented for file changes (`files.write`), with offline coverage. 6c implements client-native tool additions with offline coverage. See [6a and 6c](#increment-6-agent-tool-access--planned). |
 | 7. Provisioning coverage | 7a and 7b qualified the original workflow. 7c is deferred because existing identifier syntax represents the needed option. 7d implements normal installation without dependency locking, with current Python/uv, npm and native-tool qualification. See [7a–7d](#increment-7-provisioning-coverage). |
-| 8. Contributor workflow simplification | Planned from both product-experience audits: simplify setup and updates, preserve compatible installations, justify launch checks and initialization decisions, and improve client choice. See [8a–8i](#increment-8-contributor-workflow-simplification--planned). |
+| 8. Contributor workflow simplification | Implemented: reuse tools across launch changes and compatible integration updates, retry acquisition, review launch changes, share inherited-exposure MCP entries, accept relative external commands, and simplify initialization reuse and approval. See [8a–8i](#increment-8-contributor-workflow-simplification--current) for evidence and limits. |
 | 9. Additional hosts | Planned: platform and local installation contracts, then one additional host at a time. See [9a–9c](#increment-9-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
@@ -199,8 +199,8 @@ client the next command targets; it does not remove previous outputs.
 
 Client coexistence and shared-output updates have offline workflow coverage.
 Actual simultaneous client discovery and runtime behavior remain unqualified.
-The current Copilot and Claude MCP entry formats conflict at the same native
-server name; distinct names in separate manifests can coexist. Removed client
+Copilot and Claude share inherited-exposure MCP entries at the same native
+server name. Explicit exposure remains unsupported by Claude. Removed client
 claims remain protected. Explicit client removal and claim release are deferred.
 
 Installation storage is local to each checkout. Commit the manifest and sources;
@@ -218,10 +218,10 @@ initializer's effects. Apply detects effective environment changes during review
 This is local reuse of declared configuration, not a claim that inherited state
 is reproducible.
 
-The current matching also retains server overrides hidden by initializer values.
-This is an implementation limitation addressed by 8h: only the effective declared
-inputs should determine reuse. Recording declarations for review does not justify
-repeating initialization when its inputs are unchanged.
+Initialization matching uses the effective declared overrides after initializer
+values replace server values. Shadowed server edits do not repeat initialization.
+Full declarations and effective execution inputs remain available for review and
+change detection during apply.
 
 External servers and initializers look up command names using the same effective
 PATH. Server settings overlay the inherited environment; initializer settings
@@ -259,9 +259,8 @@ failed apply.
 
 Apply reuses successful unchanged initialization independently of client
 selection. The current implementation requires an explicit per-server rerun after
-any persisted input-digest change. Increment 8a/8f/8h narrows this to meaningful
-initialization changes; internal identity and shadowed values must not trigger
-another run. Failed or interrupted attempts need an explicit retry, possibly after
+meaningful initialization changes. Launch arguments, compatible integration
+updates and shadowed server overrides do not trigger another run. Failed or interrupted attempts need an explicit retry, possibly after
 manual cleanup. Ordinary apply approval does not replace these choices. An
 explicit rerun may repeat unchanged inputs after repository changes. Increment 7a
 adds a [managed TypeScript initializer check](internal/initialization/testdata/qualification/managed/README.md)
@@ -272,7 +271,7 @@ alongside increment 4's external Git evidence.
 Milestones 5a–5c, 6a and 6c are implemented; 6b was removed from scope.
 Increment 7 status and evidence are recorded below. Increment 8 prioritizes the
 product-experience audit findings before additional-host work in increment 9.
-Both remain planned. Each milestone should produce a reviewable change with its
+Increment 8 is implemented; increment 9 remains planned. Each milestone should produce a reviewable change with its
 own completion checks. Contract milestones settle the named decisions before
 dependent code is implemented; this plan does not itself accept new manifest fields. The
 [open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
@@ -506,234 +505,91 @@ records versions, commands and limits. No new backend-options schema was needed.
 Credentials, additional
 hosts, HTTP transport and explicit upgrade/reinstall UX remain separate work.
 
-### Increment 8: Contributor workflow simplification — planned
+### Increment 8: Contributor workflow simplification — current
 
-Outcome: let contributors change commands, recover from failed setup and choose
-another client without unnecessary installations, repeated initialization or
-manual bookkeeping. Each safeguard must protect a concrete outcome at a
-proportionate cost. Removing dependency locks in 7d was a real simplification;
-this increment addresses friction that remains in the implemented workflow.
+Contributors can change commands, retry failed acquisition and choose another
+client without unnecessary tool installations or repeated initialization. These
+changes follow the [product-experience audits](PRODUCT_EXPERIENCE_AUDIT.md).
+Technical contracts live in [ARCHITECTURE.md](ARCHITECTURE.md#contributor-workflow-simplification--increment-8-current).
 
-The first five milestones follow the [product-experience audit](PRODUCT_EXPERIENCE_AUDIT.md)
-performed against clean revision `ba05b5c02e0677c79ec2fd5cdf1236baaffba091`.
-The audit reproduced these scenarios with the CLI, including real mise/jq
-installation on macOS arm64. It did not establish new AI-client discovery,
-MCP protocol or model-behavior qualification. Existing tests and documentation
-describe current behavior; they do not justify retaining the restrictions.
+**8a. Preserve installations across launch-only changes — implemented.** Ordered
+tool requirements and host identify new installations. Each server saves its own
+command, arguments and environment. Launch-only edits reuse compatible tools;
+selecting another executable may prepare a command lookup but does not install
+tools again. Existing supported installations retain their paths and packages.
+Initialization follows the actual environment and effective initializer inputs,
+so changing server arguments alone does not require rerun.
 
-Four further milestones address the follow-up audit of internal bookkeeping at
-the same code revision, with the original milestone documentation present as
-uncommitted changes. Fresh Python/uv/HTTPie and Node/TypeScript installations
-succeeded through both OpenLune and direct mise. A per-package Python selector
-also worked. Further probes confirmed unnecessary launch prerequisites, a rerun
-for an overridden variable and a second approval after command discovery proved
-reuse. A disposable build with only the pinned mise version changed demonstrated
-upgrade invalidation; this was a simulation, not an actual released upgrade.
+**8b. Make acquisition failures safely retryable — implemented.** Acquire mise
+before creating an installation directory. A failed download or cancellation at
+that boundary leaves no incomplete installation to repair. Repeating apply can
+retry acquisition. Failures after package execution begins retain possible
+effects and name the installation directory for inspection and move-aside repair.
+Existing incomplete or invalid installations are never treated as fresh work
+merely because their launch record is missing.
 
-All milestones are unimplemented. Product outcomes below are planned; the
-[technical decisions for increment 8](ARCHITECTURE.md#contributor-workflow-simplification--increment-8-open)
-must be settled before changing the corresponding contracts. Increment 8 does
-not depend on additional-host work. The milestones can ship independently;
-8a and 8c must use the same meaning of a launch change. Coordinate 8a's record
-transition with 8f's compatibility rules and 8h's initializer matching. Recheck
-8b, 8c, 8g and 8i after record or preparation changes. Start with 8a and 8b
-because they interrupt ordinary updates and setup recovery; settle 8f before
-shipping any transition that would invalidate existing installations.
+**8c. Show every launch change in default review — implemented.** Review shows
+the proposed command, literal arguments and declared overrides whenever launch
+behavior changes, including reuse and reversions. Unchanged launches stay compact.
+Installation readiness and initialization-only changes do not determine whether
+a launch change is shown. Details and default output authorize the same work.
 
-**8a. Preserve installations across launch-only changes — planned.** Changing
-only jq's launch arguments currently installs the same version again, then
-requires an explicit initializer rerun after installation has completed. Launch
-settings participate in installation identity even though mise does not use
-those settings to install tools.
+**8d. Use one shared MCP declaration with a second client — implemented.** Both
+adapters emit a common project entry for inherited exposure: `type: stdio` and
+`tools: ["*"]`. The same manifest can be applied in either client order without
+creating a second native entry. Claude still rejects explicit exposure lists.
+Existing active entries update through normal ownership review; unmanaged entries,
+local edits, retained names and participating-client agreement remain protected.
+Existing entries under different names remain retained and may still be discovered;
+this change does not automatically delete or consolidate them.
 
-Separate the decision to install tools from the decision to change a saved
-launch. Reuse a valid environment when installation requirements are unchanged.
-Changing launch arguments alone must not invalidate successful initialization.
-Changes that actually affect the initializer's executable, effective environment
-or declared inputs must retain meaningful rerun checks. Preserve literal tool
-and version requests, command semantics and unchanged local reuse.
+**8e. Run repository-relative external commands directly — implemented.** External
+server and initializer paths such as `./scripts/server` resolve against the
+canonical project root, including under `-C`. Review and saved launch use the
+checked absolute path. Missing explicit paths fail without PATH fallback.
+Executable names still use effective PATH; arguments receive no shell expansion.
+Managed commands continue to use mise discovery.
 
-Completion: focused tests and a real managed workflow cover argument-only edits,
-launch command selection, environment overrides and unchanged repeat apply.
-Demonstrate zero tool installations for launch-only edits and no initializer
-execution when its relevant inputs are unchanged. Changed installation requests
-and meaningful initializer changes still receive review. Define and test the
-transition from existing records without discarding working installations,
-ownership or attempts merely because the representation changes. The tradeoff
-is a focused record transition, not a general cache-sharing or migration framework.
+**8f. Preserve compatible installations across integration updates — implemented.**
+Saved provenance records the mise version and integration revision used to create
+an environment. It does not require equality with the current acquisition pin.
+Supported prior records retain their original identities and installation paths.
+Unknown formats and incompatible hosts still fail with specific guidance.
+Changing bookkeeping alone neither upgrades packages nor repeats initialization.
 
-**8b. Make acquisition failures safely retryable — planned.** A failed download
-of mise currently leaves an installation directory without a launch record.
-Repeating apply then fails before retrying the download and tells the contributor
-to run apply again. No package code need have run for this repair burden to arise.
+**8g. Check launch prerequisites independently of installation scaffolding — implemented.**
+Saved launch, offline verification and reuse check installed roots, runtime PATH,
+selected executables and containment. They do not require mise's disposable cache,
+state or generated configuration. When a later mise operation needs preparation
+files, missing files are restored and edited files are preserved with an error.
+Package-specific missing runtime files can still make the command itself fail;
+OpenLune does not inventory package contents or promise their integrity.
 
-After a failure before package execution, restoring connectivity and repeating
-apply should be sufficient. Distinguish that case from uncertain package effects
-or invalid existing installations. When manual inspection is necessary, name the
-exact affected directory and the safe next action. Preserve ownership and
-initializer attempts; never suggest deleting them to bypass checks.
+**8h. Match initialization on effective declared overrides — implemented.** The
+matching format merges server and initializer overrides before hashing them.
+Changing, adding or removing shadowed server values does not repeat effects or
+rewrite an already current successful attempt. Meaningful effective changes still
+require rerun. Prior successful attempts migrate when their historical digest can
+be verified, using saved declarations where available. A digest alone cannot prove
+reuse when the original inputs are unavailable. Failed and interrupted attempts
+still require explicit retry.
 
-Completion: reproduce acquisition failure and cancellation, then successful
-retry without manual state edits. Cover failures after package execution begins
-separately and preserve their effects and actionable diagnostics. Verify that
-working installations and contributor edits survive. Prefer avoiding premature
-state or cleaning up known unchanged scaffolding; any added state must justify
-its purpose. Automatic package rollback, general repair and crash recovery remain
-outside this milestone.
+**8i. Ask for another initialization decision only when necessary — implemented.**
+The initial approval covers declared managed initialization in the declared tool
+environment. Fresh command discovery or restored lookup metadata does not by itself
+require another approval, particularly when discovery confirms success reuse.
+Material input changes still stop apply for a new review. Explicit retry/rerun
+choices, attempt checks and effective-input rechecks remain mandatory. Refusal of
+the initial review executes nothing; package and preparation effects may remain
+after a later failure or cancellation.
 
-**8c. Show every launch change in default review — planned.** Switching between
-two already installed jq launch configurations currently displays only an update
-and installation reuse. Default apply changes the command without showing it.
-
-Show the proposed command, literal arguments and declared environment overrides
-whenever a managed or external launch changes, including reuse of an existing
-installation. Keep unchanged resources compact. Installation readiness must not
-decide whether a behavioral change deserves review; hashes and internal record
-paths remain details.
-
-Completion: default plan and apply expose launch changes for new installations,
-existing installations, reversions and external servers. Compare default and
-detailed output, including escaped arguments and narrow terminals. Confirm both
-views authorize the same work and preserve review-time change checks. This adds
-information to existing review, not another confirmation stage. Reproduce the
-original two-installation case as well as 8a's eventual reuse behavior.
-
-**8d. Use one shared MCP declaration with a second client — planned.** Applying
-an inherited-exposure MCP declaration to Copilot and then Claude currently fails
-because their generated entries conflict. The error asks contributors to align
-already identical manifests. Separate manifests and native names work around
-the collision but undermine local client choice.
-
-Make the error truthful immediately, then settle a native output strategy that
-lets compatible declarations serve both clients without maintaining duplicate
-manifests. Check documented native interfaces rather than assuming the current
-rendering differences are unavoidable. Preserve explicit exposure requirements,
-unmanaged entries, local edits and shared-input agreement. A genuinely unsupported
-explicit request must still fail clearly; inherited exposure is the baseline
-scenario for this milestone.
-
-Completion: exercise the same manifest with both clients, in both apply orders,
-including unchanged reuse, initialization reuse and later shared changes. Check
-that the chosen output strategy does not introduce unintended duplicate server
-launches or rely on guessed discovery precedence. Record native documentation
-and attempt isolated client discovery/launch checks, distinguishing offline
-coverage from runtime evidence. Plan the handling of existing conflicting or
-duplicated outputs explicitly. If no faithful strategy is established, record
-the concrete blocker and leave that outcome open; improved diagnostics alone
-do not complete 8d. The tradeoff is native compatibility work, not silent
-weakening of settings or a new manifest-copying workflow.
-
-**8e. Run repository-relative external commands directly — planned.** An external
-`command: ./scripts/server` currently fails, while `command: server` with
-`env: {PATH: scripts}` runs the same executable. Contributors should not need to
-alter PATH or hardcode a checkout location to express that intent.
-
-Allow explicit repository-relative executable paths for external servers and
-initializers. Resolve them against the canonical project root, review the selected
-executable and save an absolute launch path. Keep executable-name PATH lookup and
-absolute commands working. This does not add shell expansion or change managed
-command discovery through mise.
-
-Completion: temporary-project workflows cover relative server and initializer
-paths, paths containing spaces, literal arguments, `-C`, missing or nonexecutable
-targets and unchanged reuse. An invalid explicit path must not fall back to a
-different PATH command. Plan and verify execute nothing; saved launch does not
-look the command up again. Define link handling and path normalization without
-adding restrictions unsupported by a concrete boundary. The tradeoff is an
-explicit resolution rule, not a new execution abstraction.
-
-**8f. Preserve compatible installations across integration updates — planned.**
-Changing only OpenLune's pinned mise version in a disposable build caused saved
-HTTPie and Node launches to fail and plan to propose fresh installations. The
-packages and launch-record format were unchanged. Current validation requires
-the recorded mise version and integration revision to equal the executable's
-current constants, even when launch never invokes mise.
-
-Separate installation provenance from compatibility with saved state. A change
-to the package manager used for future installations must not by itself break
-working launches, reinstall tools or invalidate successful initialization.
-Require replacement only for an identified incompatibility, with a concrete
-explanation and recovery path. Coordinate this with 8a without treating ordinary
-OpenLune updates as requests to upgrade the contributor's packages.
-
-Completion: an upgrade simulation reads and launches supported prior records,
-reuses their installations and attempts, and installs new declarations with the
-current integration. Cover a genuinely incompatible record or host separately.
-Preserve executable/path checks and pinned-download integrity. The tradeoff is
-maintaining readers for supported formats and explicit compatibility decisions,
-not accepting arbitrary historical records or building a general migration system.
-
-**8g. Check launch prerequisites independently of installation scaffolding — planned.**
-Removing mise's private cache, state directory or generated empty configuration
-file blocked saved OpenLune launch in the follow-up audit. HTTPie and Node still
-ran directly with the saved executable, arguments and exact environment. Apply
-also refused to proceed when the cache was absent.
-
-Limit saved-launch checks to the state needed to honor the applied command and
-its execution boundaries. Check installation-time configuration when an operation
-actually needs mise. Missing disposable scaffolding must not force replacement
-of a working installation. Preserve checks for required executables, runtime
-paths and containment; do not assume every backend uses the same runtime files.
-
-Completion: remove only disposable installation scaffolding in real managed
-fixtures and demonstrate saved launch, offline verification and unchanged reuse
-without downloads or tool installation. Missing real prerequisites must still
-fail clearly. Any preparation operation that needs scaffolding must handle its
-absence safely and preserve contributor edits. The tradeoff is defining checks
-by their purpose, rather than retaining one broad completeness validator.
-
-**8h. Match initialization on effective declared overrides — planned.** Changing
-an external server's `MODE` value forced an initializer rerun even though
-`initialize.env` overrode it with an unchanged value. The command, selected
-executable and complete effective environment were identical. The persisted
-digest nevertheless included the shadowed server declaration.
-
-Do not invalidate successful initialization for a server override that the
-initializer never receives. Keep the full declarations available for review,
-while matching on their effective contribution to initialization. Preserve the
-existing distinction between declared overrides and incidental inherited values;
-hashing the full inherited environment would reintroduce terminal-session churn.
-
-Completion: cover changed, added and removed shadowed server overrides, unchanged
-reuse, meaningful effective changes, and executable selection through PATH.
-Demonstrate no execution or attempt rewrite for irrelevant changes after the
-matching-format transition. Test compatibility with previous successful attempts
-and preserve explicit retry after failure or interruption. The tradeoff is a
-focused matching transition, not additional execution history or broader hashing.
-
-**8i. Ask for another initialization decision only when necessary — planned.**
-After a successful TypeScript initializer, removing its saved command lookup
-caused apply to rediscover the identical executable and ask for a second approval.
-That review already said there were no configuration changes and initialization
-would reuse its previous success. No initializer ran.
-
-Reassess the need for approval after command discovery. Restoring preparation
-metadata that confirms reuse must not demand another execution decision. For
-fresh initialization, challenge whether the first approval already covers the
-declared command in the declared managed environment. Another review needs
-material execution information outside that approval, not merely a newly known
-internal path. Preserve input rechecks and explicit retry/rerun decisions.
-
-Completion: interactive and noninteractive workflows cover fresh initialization,
-missing lookup metadata that resolves to reuse, material discovery changes,
-refusal and retry/rerun requirements. Confirm that metadata recovery neither
-repeats initializer effects nor prompts for an operation that will not run.
-Document what warrants a second review and show the relevant change when one
-is needed. The tradeoff is an explicit approval boundary, not persisted approvals
-or weaker checks for changes during apply.
-
-For each milestone, update the owning contracts, examples and recovery guidance.
-Run focused checks and the full Go suite for implementation changes. Keep real
-probes disposable and record tested versions and contexts. The combined gate is
-a walkthrough of first setup, unchanged reuse, launch-only update, acquisition
-failure/retry, second-client setup, a repository script, a compatible integration
-update, disposable-cache loss and initializer lookup recovery. Include a fresh
-Python/uv/package recipe with no preinstalled installer or warm cache and compare
-it with normal mise installation. Justify any extra OpenLune prerequisite or
-decision by the contributor outcome it protects. No step should require
-understanding internal hashes or editing state for an ordinary supported action.
-This increment does not add dependency locking, automatic adoption/deletion,
-explicit upgrades, additional hosts, HTTP MCP or general process supervision.
+The [increment 8 qualification record](internal/provision/testdata/qualification/increment8/README.md)
+separates offline coverage, real installation checks and client discovery evidence.
+Checks cover first setup, reuse, launch edits, acquisition failure/retry,
+second-client setup, relative scripts, prior records, disposable preparation-file
+loss and lookup recovery. Runtime results qualify only their recorded recipes,
+client versions, host and context. Other hosts, HTTP MCP, automatic adoption or
+removal, explicit package upgrades and general process supervision remain deferred.
 
 ### Increment 9: Additional hosts — planned
 
@@ -788,9 +644,9 @@ Settle each contract when its feature is implemented; examples are not schema co
   acquisition retry behavior, complete launch review, shared MCP output strategy
   and repository-relative external commands. It also separates record compatibility
   from provenance, launch checks from installation scaffolding, and effective
-  initializer inputs from declaration bookkeeping. Additional approvals need a
-  material execution reason. Its planned outcomes do not change
-  the current contracts until implemented.
+  initializer inputs from declaration bookkeeping. The implemented contracts retain meaningful input checks without an extra
+  approval for expected command discovery. Future changes must preserve these
+  contributor outcomes.
 - Portability: skill metadata, scoped instructions and additional capability
   families. Increments 5–6
   sequence skills and agent access; scoped instructions remain separate later work.

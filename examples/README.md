@@ -20,7 +20,8 @@ cd "$project_root/project"
 
 The final plan should report no changes. Use `claude-code` instead for Claude,
 `--details` for generated diffs, or `apply --yes` for noninteractive approval.
-Try each client in a fresh copy: their default MCP entries conflict.
+You can apply the same inherited-exposure MCP declaration to both clients in
+one copy. Shared entries remain protected by ownership and declaration agreement.
 
 ## Alternative manifests
 

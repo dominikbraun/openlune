@@ -229,10 +229,14 @@ func (p *presenter) environment(result planning.Result) {
 			p.styled(p.muted, "Preparation: ") + p.styled(p.preparationStyle(server.Status), terminalText(status)),
 		}
 
+		if server.LaunchPending {
+			children = append(children, p.treeField("Launch", "prepare command discovery in existing installation"))
+		}
+
 		if initializer := server.Initialization; initializer != nil {
 			status := initializerStatus(server.ID, initializer)
 			if initializer.Inputs == nil {
-				status += "; command discovery pending after installation; review required"
+				status += "; command discovery pending after installation"
 			}
 
 			children = append(children, p.styled(p.muted, "Initialization: ")+p.styled(p.initializationStyle(initializer), terminalText(status)))
@@ -327,10 +331,7 @@ func (p *presenter) preparation(result planning.Result) {
 	for _, server := range result.MCP.Servers {
 		initializer := server.Initialization
 		install := server.Status == mcp.Install
-		launchChanged := server.External != nil && (server.ConfigurationAction != "" || result.ResourceActions[spec.Resource{
-			Kind: spec.MCPKind,
-			ID:   server.ID,
-		}] != "")
+		launchChanged := server.LaunchChanged || server.LaunchPending
 
 		if !install && !launchChanged && (initializer == nil || initializer.Requirement == initialization.Unchanged && initializer.Decision == "") {
 			continue
@@ -344,14 +345,15 @@ func (p *presenter) preparation(result planning.Result) {
 			for _, tool := range server.Recipe.Tools {
 				p.field("Install", tool.Tool+" @ "+tool.VersionRequest)
 			}
-
-			p.field("Client launch", commandText(server.Recipe.Launch.Command, server.Recipe.Launch.Arguments))
-			p.declaredEnvironment("Launch env", server.Recipe.Launch.Environment)
 		}
 
-		if launchChanged {
-			p.field("Client launch", commandText(server.External.Command, server.External.Arguments))
-			p.declaredEnvironment("Server env", server.External.Environment)
+		if server.LaunchPending {
+			p.field("Preparation", "discover launch command in existing installation; tools are reused")
+		}
+
+		if (install || launchChanged) && server.Launch != nil {
+			p.field("Client launch", commandText(server.Launch.Command, server.Launch.Arguments))
+			p.declaredEnvironment("Launch env", server.Launch.Environment)
 		}
 
 		if initializer == nil || initializer.Requirement == initialization.Unchanged && initializer.Decision == "" {
@@ -380,7 +382,7 @@ func (p *presenter) preparation(result planning.Result) {
 				p.field("Environment", "apply process environment with declared overrides")
 			}
 		} else {
-			p.field("Working dir", "repository root; concrete command review follows installation")
+			p.field("Working dir", "repository root; command discovery follows installation")
 		}
 	}
 

@@ -54,6 +54,16 @@ func (record launchRecord) appliedLaunch() (Launch, error) {
 		return Launch{}, fmt.Errorf("applied MCP executable: %w", err)
 	}
 
+	return record.appliedSettings()
+}
+
+// appliedSettings checks environment requirements independently of command selection.
+func (record launchRecord) appliedSettings() (Launch, error) {
+	roots, err := record.installationRoots()
+	if err != nil {
+		return Launch{}, err
+	}
+
 	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, record.Installation.Recipe.Launch.Environment)
 	if err != nil {
 		return Launch{}, err

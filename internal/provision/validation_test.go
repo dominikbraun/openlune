@@ -195,7 +195,7 @@ func TestRecipeValidationAndCopy(t *testing.T) {
 		recipe := qualifiedRecipe()
 		mutate(&recipe)
 
-		if err := recipe.validate(); err == nil {
+		if err := recipe.Validate(); err == nil {
 			t.Fatalf("invalid recipe accepted: %+v", recipe)
 		}
 	}

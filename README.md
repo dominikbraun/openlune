@@ -21,7 +21,9 @@ Apply can resolve and install declared MCP tools through managed mise on macOS
 arm64. Declare every package/runtime requirement as data; mise interprets tool
 identifiers and versions. OpenLune saves local installation and launch state, and
 the AI client starts the server through OpenLune without resolving or downloading.
-Unchanged valid apply installs and writes nothing. Launch and reuse check saved
+Unchanged valid apply installs and writes nothing. Launch-only changes reuse the
+same tools, and compatible OpenLune integration updates retain existing installations.
+Launch and reuse check saved
 metadata, installation roots and executable paths. They do not audit installed
 file contents; changes to package files can go undetected.
 
@@ -41,8 +43,10 @@ for client-specific rules and retained profiles from older generated filenames.
 
 A real Copilot CLI 1.0.83/Python smoke check on macOS arm64 covered discovery,
 managed launch, explicit tool exposure and unchanged repeat apply using a local
-model stub. It made no paid model call. Claude MCP runtime, instructions and agent
-runtime behavior remain unqualified. See the
+model stub. It made no paid model call. An isolated Claude Code 2.1.323 check
+accepted the shared inherited-exposure format and connected to a fixture server;
+full model-visible MCP behavior, instructions and agent runtime remain unqualified.
+See the [shared MCP evidence](internal/adapter/testdata/mcp-shared/README.md),
 [3c evidence](internal/cli/testdata/qualification/README.md),
 [provisioning evidence](internal/provision/testdata/qualification/README.md),
 [project example](examples/README.md) and [project brief](PROJECT_BRIEF.md).
@@ -88,9 +92,10 @@ openlune apply -C ../my-project
 openlune verify -C ../my-project
 ```
 
-Copilot and Claude render different MCP entry formats, so using the same native
-server name in `.mcp.json` conflicts. Use distinct names in separate manifests
-when applying MCP configuration for both clients.
+A declaration with inherited MCP exposure can use the same manifest and native
+server name for both clients. Both share one managed `.mcp.json` entry. Claude
+still rejects explicit exposure lists. Previously generated entries with different
+names remain retained; OpenLune does not automatically consolidate or delete them.
 
 To try the built CLI in a temporary directory, follow the
 [manual test walkthrough](testdata/manual/README.md).
@@ -199,7 +204,11 @@ a fresh checkout cannot adopt existing native entries. Apply reviews the declare
 runtimes, package versions and commands, then lets mise resolve and install them.
 There is no dependency lock or lock-review step. Unchanged valid installations
 are reused; fresh checkouts may resolve different transitive dependencies.
-Package and backend effects are kept on failure. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
+Changing only a server command, arguments or environment does not reinstall
+unchanged tools. Default review shows changed launch settings even when tools are
+already installed. Failed mise acquisition can be retried with ordinary apply.
+Failures after package execution begins keep possible effects and name the
+installation directory for inspection. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
 for storage, ownership, launch and repair limits.
 
 Older `openlune.lock` files are ignored and left untouched. Existing installations
@@ -228,13 +237,18 @@ not force rerun. Execution still inherits the full environment; request rerun wh
 inherited settings such as HOME or credentials matter to initialization. Apply
 rechecks the full effective environment during review.
 
-External command lookup uses inherited PATH with server `env` overrides; initializer
-`env` overrides apply afterward. Absolute commands bypass lookup. Client launch uses
+External command names use inherited PATH with server `env` overrides; initializer
+`env` overrides apply afterward. Explicit paths such as `./scripts/server` resolve
+against the project root, including with `-C`; absolute paths bypass PATH lookup.
+Missing explicit paths never fall back to another command. Client launch uses
 the saved absolute server executable. Older successful attempts upgrade without
 execution when their original complete inputs match. When an old digest cannot
 prove reuse after changes, explicit rerun is required.
 
-Pending managed initializer commands receive a concrete review after installation.
+The initial apply review authorizes declared initialization in the managed tool
+environment. Expected command discovery does not ask for another approval.
+Initializer overrides shadow server overrides for reuse, so changing a hidden
+server value does not repeat initialization.
 Failure keeps package and initializer effects and prevents new configuration
 publication. Inspect those effects and perform any cleanup before retrying.
 

@@ -1,0 +1,396 @@
+{
+  "checkedAtUTC": "2026-11-14T10:35:51.201785+00:00",
+  "host": "Darwin/arm64",
+  "binarySHA256": "2722eda846880789482a2fc339bb5e4b789b906fcd676f50f28e9f40fcda0224",
+  "oldBinarySHA256": "485b8f086c256a01dbd4c0fdced49476a457b89cd73476ba9fe0786959e007be",
+  "runs": [
+    {
+      "project": "legacy",
+      "command": [
+        "$OLD_OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: install declared dependencies\n   Initialization: will run; command discovery pending after installation;\n   review required\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       jq @ 1.8.1\n  Client launch \"jq\" \"--version\"\n  Launch env    MODE=\"old\"\n  Init command  \"jq\" \"--version\"\n  Init env      MODE=\"initializer\"\n  Server env    MODE=\"old\"\n  Working dir   repository root; concrete command review follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: will run\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"jq\" \"--version\"\n  Init env      MODE=\"initializer\"\n  Server env    MODE=\"old\"\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-increment8-o6hvq6f_/legacy/.openlune/provision/installations/4\n                1fb92eed09b8693f84bf333bad5863115259f00068a3cf5688a6c02c1ff8f7b/\n                data/installs/jq/1.8.1/jq\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-increment8-o6hvq6f_/legacy\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nDeclared environment configuration applied.\nPrepared dependencies: 1 environment(s) installed.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "... Installing MCP server tool \u00b7 0/1 complete\nOK  Installing MCP server tool \u00b7 1/1 complete\n  Initializer   jq-1.8.1\n"
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 update\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Client launch \"jq\" \"-n\" \"\\\\\"launch-only\\\\\"\"\n  Launch env    MODE=\"shadowed change\"\n\nDeclared environment configuration applied.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "\"launch-only\"\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "claude-code",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        claude-code\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "/private/tmp/openlune-increment8-upgrade",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 update\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nDeclared environment configuration applied.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "/private/tmp/openlune-increment8-upgrade",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "\"launch-only\"\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 update\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nDeclared environment configuration applied.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "verify",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  VERIFY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nManaged configuration matches declared inputs.\n",
+      "stderr": ""
+    },
+    {
+      "project": "legacy",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "\"launch-only\"\n",
+      "stderr": ""
+    },
+    {
+      "project": "retry",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: install declared dependencies\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       jq @ 1.8.1\n  Client launch \"jq\" \"--version\"\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n",
+      "stderr": "... Installing MCP server tool \u00b7 0/1 complete\nFAILED  Installing MCP server tool \u00b7 0/1 complete\nopenlune apply: install MCP server tool: acquire mise before installing $SANDBOX/retry/.openlune/provision/installations/bc17e5f94d5098f192d96bf5797c6b49efef1907d93316c10798380d8a12414c: download mise 2026.11.6 from https://github.com/jdx/mise/releases/download/v2026.11.6/mise-v2026.11.6-macos-arm64: Get \"https://github.com/jdx/mise/releases/download/v2026.11.6/mise-v2026.11.6-macos-arm64\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused; retry openlune apply; completed preparation/installations are kept; no native configuration published\n"
+    },
+    {
+      "project": "retry",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: install declared dependencies\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       jq @ 1.8.1\n  Client launch \"jq\" \"--version\"\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nDeclared environment configuration applied.\nPrepared dependencies: 1 environment(s) installed.\n",
+      "stderr": "... Installing MCP server tool \u00b7 0/1 complete\nOK  Installing MCP server tool \u00b7 1/1 complete\n"
+    },
+    {
+      "project": "retry",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "jq-1.8.1\n",
+      "stderr": ""
+    },
+    {
+      "project": "npm",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: install declared dependencies\n   Initialization: will run; command discovery pending after installation\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       node @ 24.22.3\n  Install       npm:typescript @ 5.9.3\n  Client launch \"node\" \"--version\"\n  Init command  \"tsc\" \"--init\"\n  Working dir   repository root; command discovery follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nDeclared environment configuration applied.\nPrepared dependencies: 1 environment(s) installed.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "... Installing MCP server tool \u00b7 0/1 complete\nOK  Installing MCP server tool \u00b7 1/1 complete\n  Initializer   \n  Initializer   Created a new tsconfig.json\n  Initializer   \n  Initializer   You can learn more at https://aka.ms/tsconfig\n"
+    },
+    {
+      "project": "npm",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: preparation pending; command discovery pending after\n   installation\n\nNo configuration changes.\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\"\n  Working dir   repository root; command discovery follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "npm",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 update\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Client launch \"tsc\" \"--version\"\n\nDeclared environment configuration applied.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "npm",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "Version 5.9.3\n",
+      "stderr": ""
+    },
+    {
+      "project": "npm",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "claude-code",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        claude-code\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 unchanged\n   Server exposure: all advertised tools (inherited)\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "project": "python",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: install declared dependencies\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       python @ 3.13.9\n  Install       uv @ 0.12.10\n  Install       pypi:httpie @ 3.2.4\n  Client launch \"http\" \"--version\"\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nDeclared environment configuration applied.\nPrepared dependencies: 1 environment(s) installed.\n",
+      "stderr": "... Installing MCP server tool \u00b7 0/1 complete\nOK  Installing MCP server tool \u00b7 1/1 complete\n"
+    },
+    {
+      "project": "python",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "3.2.4\n",
+      "stderr": ""
+    },
+    {
+      "project": "direct-mise",
+      "command": [
+        "$SANDBOX/python/.openlune/provision/mise/2026.11.6/darwin-arm64/mise",
+        "install"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": "mise by @jdx \u2013 installing 3 tools\nmise \u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591 0/3 \u00b7 3.0s\n  python@3.13.9      downloading  2.8s  8.4/17.0 MB \u00b7 3.3 MB/s\n  uv@0.12.10         downloading  2.8s  7.7/16.5 MB \u00b7 3.8 MB/s\n  pypi:httpie@3.2.4  waiting for uv@0.12.10, python@3.13.9\nmise \u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591 0/3 \u00b7 6.0s\n  python@3.13.9      downloading  5.8s  8.4/17.0 MB \u00b7 1.5 MB/s\n  uv@0.12.10         downloading  5.8s  7.7/16.5 MB \u00b7 1.5 MB/s\n  pypi:httpie@3.2.4  waiting for uv@0.12.10, python@3.13.9\nmise \u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591 0/3 \u00b7 9.0s\n  python@3.13.9      downloading  8.8s  8.7/17.0 MB \u00b7 1.0 MB/s\n  uv@0.12.10         downloading  8.8s  8.0/16.5 MB \u00b7 993 kB/s\n  pypi:httpie@3.2.4  waiting for uv@0.12.10, python@3.13.9\nmise \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591\u2591 0/3 \u00b7 12.0s\n  python@3.13.9      downloading  11.8s  17.0/17.0 MB \u00b7 1.5 MB/s\n  uv@0.12.10         downloading  11.8s  16.3/16.5 MB \u00b7 1.5 MB/s\n  pypi:httpie@3.2.4  waiting for uv@0.12.10, python@3.13.9\nmise \u2713 uv@0.12.10         12.9s  uv-aarch64-apple-darwin.tar.gz\nmise python@3.13.9 Python 3.13.9\nmise \u2713 python@3.13.9      14.2s  cpython-3.13.9+20251120-aarch64-apple-darwin-install_only_stripped.tar.gz\nmise \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591\u2591 2/3 \u00b7 15.0s\n  pypi:httpie@3.2.4  uv tool install httpie==3.2.4  680ms\nmise pypi:httpie@3.2.4 Resolved 16 packages in 773ms\nmise pypi:httpie@3.2.4 Downloading pygments (1.2MiB)\nmise pypi:httpie@3.2.4 Downloading pip (1.9MiB)\nmise pypi:httpie@3.2.4  Downloaded pygments\nmise pypi:httpie@3.2.4  Downloaded pip\nmise pypi:httpie@3.2.4 Prepared 16 packages in 768ms\nmise pypi:httpie@3.2.4 Installed 16 packages in 25ms\nmise pypi:httpie@3.2.4  + certifi==2026.10.23\nmise pypi:httpie@3.2.4  + charset-normalizer==3.5.2\nmise pypi:httpie@3.2.4  + defusedxml==0.7.1\nmise pypi:httpie@3.2.4  + httpie==3.2.4\nmise pypi:httpie@3.2.4  + idna==3.20\nmise pypi:httpie@3.2.4  + markdown-it-py==4.3.0\nmise pypi:httpie@3.2.4  + mdurl==0.1.2\nmise pypi:httpie@3.2.4  + multidict==7.2.1\nmise pypi:httpie@3.2.4  + pip==26.3\nmise pypi:httpie@3.2.4  + pygments==2.21.0\nmise pypi:httpie@3.2.4  + pysocks==1.7.1\nmise pypi:httpie@3.2.4  + requests==2.34.2\nmise pypi:httpie@3.2.4  + requests-toolbelt==1.0.0\nmise pypi:httpie@3.2.4  + rich==15.0.0\nmise pypi:httpie@3.2.4  + setuptools==84.2.1\nmise pypi:httpie@3.2.4  + urllib3==2.8.0\nmise pypi:httpie@3.2.4 Installed 3 executables: http, httpie, https\nmise \u2713 pypi:httpie@3.2.4  2.3s\nmise \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588 3/3 \u00b7 installed 3 tools in 16.7s\n"
+    },
+    {
+      "project": "direct-mise",
+      "command": [
+        "$SANDBOX/python/.openlune/provision/mise/2026.11.6/darwin-arm64/mise",
+        "exec",
+        "--",
+        "http",
+        "--version"
+      ],
+      "exit": 0,
+      "stdout": "3.2.4\n",
+      "stderr": ""
+    },
+    {
+      "project": "openlune-increment8-o6hvq6f_",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "-C",
+        "$SANDBOX/relative",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Directory     /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-increment8-o6hvq6f_/relative\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server tool \u00b7 add\n   Server exposure: all advertised tools (inherited)\n   Preparation: external prerequisite checked; user managed\n\nPrepare MCP tool \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Client launch \"/private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlu\n                ne-increment8-o6hvq6f_/relative/scripts with spaces/server\" \"lit\n                eral $VALUE\"\n\nDeclared environment configuration applied.\n",
+      "stderr": ""
+    },
+    {
+      "project": "openlune-increment8-o6hvq6f_",
+      "command": [
+        "$OPENLUNE",
+        "mcp",
+        "run",
+        "-C",
+        "$SANDBOX/relative",
+        "--server",
+        "tool"
+      ],
+      "exit": 0,
+      "stdout": "literal $VALUE\n",
+      "stderr": ""
+    }
+  ],
+  "assertions": [
+    "legacy: apply --client exits 0",
+    "legacy: apply --client exits 0",
+    "legacy: launch-only and shadowed changes do not execute initialization",
+    "legacy: transition retains installed record bytes and directory",
+    "legacy: mcp run exits 0",
+    "legacy: saved launch uses changed literal arguments",
+    "legacy: apply --client exits 0",
+    "legacy: same-manifest second client preserves successful attempt",
+    "legacy: apply --client exits 0",
+    "legacy: apply --client exits 0",
+    "legacy: mcp run exits 0",
+    "upgrade: changed acquisition pin and revision still launch existing packages without mise",
+    "upgrade: changed provenance constants preserve successful initialization",
+    "upgrade: changed provenance constants preserve installed record bytes and directory",
+    "legacy: apply --client exits 0",
+    "legacy: apply --client exits 0",
+    "legacy: verify --client exits 0",
+    "legacy: mcp run exits 0",
+    "legacy: launch, verify and repeat apply preserve all files without mise/cache/state/config",
+    "retry: apply --client exits 1",
+    "retry: acquisition failure creates no installation directory",
+    "retry: apply --client exits 0",
+    "retry: mcp run exits 0",
+    "retry: plain repeated apply succeeds after acquisition failure",
+    "npm: apply --client exits 0",
+    "npm: apply --client exits 0",
+    "npm: missing lookup recovery preserves successful attempt",
+    "npm: lookup recovery does not repeat initializer effects",
+    "npm: apply --client exits 0",
+    "npm: changing command reuses installed tools",
+    "npm: mcp run exits 0",
+    "npm: changed command launches saved checked executable",
+    "npm: apply --client exits 0",
+    "python: apply --client exits 0",
+    "python: mcp run exits 0",
+    "python: cold Python/uv/HTTPie installation launches requested version",
+    "direct-mise: install exits 0",
+    "direct-mise: exec -- exits 0",
+    "python: normal direct mise installs and launches the same cold recipe",
+    "openlune-increment8-o6hvq6f_: apply -C exits 0",
+    "openlune-increment8-o6hvq6f_: mcp run exits 0",
+    "relative: -C resolves explicit path with spaces and preserves literal arguments"
+  ],
+  "simulatedUpgradeSHA256": "e06cc0d57fb37285a9cad5cf98e091bbef637fd0dbd4ac4f3ec4612a6594ac55",
+  "miseVersion": "2026.11.6",
+  "cleanup": "Temporary repositories, downloads, installations and fake homes removed.",
+  "result": "PASS"
+}

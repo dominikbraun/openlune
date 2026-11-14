@@ -1,6 +1,7 @@
 package mise
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,12 +44,26 @@ func prepareEnvironment(directory string, tools []ToolRequirement) error {
 	}
 	defer workspace.Close()
 
-	if err := workspace.Replace("empty.toml", state.Snapshot{}, nil, 0600); err != nil {
-		return err
-	}
+	for name, content := range map[string][]byte{
+		"empty.toml":                 nil,
+		"managed/openlune.mise.toml": []byte(configuration(tools)),
+	} {
+		observed, err := workspace.Read(name)
+		if err != nil {
+			return err
+		}
 
-	if err := workspace.Replace("managed/openlune.mise.toml", state.Snapshot{}, []byte(configuration(tools)), 0600); err != nil {
-		return err
+		if observed.Exists {
+			if !bytes.Equal(observed.Content, content) {
+				return fmt.Errorf("mise preparation file %s was edited; inspect and restore it before command discovery", filepath.Join(directory, name))
+			}
+
+			continue
+		}
+
+		if err := workspace.Replace(name, state.Snapshot{}, content, 0600); err != nil {
+			return err
+		}
 	}
 
 	return nil

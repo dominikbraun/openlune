@@ -26,34 +26,37 @@ type Recipe struct {
 
 // LaunchSpec names an installed command, its arguments and environment values.
 // Values are used literally. Callers cannot override the managed HOME, PATH or
-// MISE_* variables. The installation identity includes these settings.
+// MISE_* variables. These settings do not affect tool installation identity.
 type LaunchSpec struct {
 	Command     string            `json:"command"`
 	Arguments   []string          `json:"arguments,omitempty"`
 	Environment map[string]string `json:"environment,omitempty"`
 }
 
-func (recipe Recipe) validate() error {
+// Validate checks literal recipe inputs without resolving or installing tools.
+// Mise owns the meaning of tool identifiers and version requests.
+func (recipe Recipe) Validate() error {
 	if err := mise.ValidateTools(recipe.Tools); err != nil {
 		return err
 	}
 
-	if !safeRelative(recipe.Launch.Command) || strings.Contains(recipe.Launch.Command, "/") {
-		return fmt.Errorf("launch command %q must name an installed executable", recipe.Launch.Command)
+	return recipe.Launch.Validate()
+}
+
+// Validate checks literal managed launch settings without command discovery.
+func (launch LaunchSpec) Validate() error {
+	if !safeRelative(launch.Command) || strings.Contains(launch.Command, "/") {
+		return fmt.Errorf("launch command %q must name an installed executable", launch.Command)
 	}
 
-	for _, argument := range recipe.Launch.Arguments {
+	for _, argument := range launch.Arguments {
 		if !literalValue(argument) {
 			return fmt.Errorf("launch arguments must be UTF-8 without NUL")
 		}
 	}
 
-	return mise.ValidateEnvironment(recipe.Launch.Environment)
+	return mise.ValidateEnvironment(launch.Environment)
 }
-
-// Validate checks the recipe's structure without resolving or installing tools.
-// Mise owns the meaning of tool identifiers and version requests.
-func (recipe Recipe) Validate() error { return recipe.validate() }
 
 func literalValue(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
@@ -67,8 +70,8 @@ func (recipe Recipe) clone() Recipe {
 	return recipe
 }
 
-// Installation identifies a local environment from declared inputs, the host and
-// integration versions. It records no resolved dependency graph. Moving version
+// Installation records declared inputs, host and acquisition provenance.
+// Format 2 identity uses only ordered tool requirements and host. It records no resolved dependency graph. Moving version
 // requests reuse an existing valid environment until explicit manual replacement.
 type Installation struct {
 	FormatVersion  int    `json:"version"`
@@ -81,7 +84,7 @@ type Installation struct {
 // NewInstallation copies declared inputs without reading files or running mise.
 func NewInstallation(recipe Recipe) (Installation, error) {
 	installation := Installation{
-		FormatVersion:  1,
+		FormatVersion:  2,
 		RecipeRevision: recipeRevision,
 		MiseVersion:    mise.TestedMiseVersion,
 		Platform:       mise.Platform,
@@ -94,8 +97,16 @@ func NewInstallation(recipe Recipe) (Installation, error) {
 func digest(content []byte) string { return fmt.Sprintf("%x", sha256.Sum256(content)) }
 
 func (installation Installation) Validate() error {
-	if installation.FormatVersion != 1 || installation.RecipeRevision != recipeRevision || installation.MiseVersion != mise.TestedMiseVersion || installation.Platform != mise.Platform {
-		return fmt.Errorf("unsupported local installation format, integration version or host; inspect and move the installation aside before applying again")
+	if installation.FormatVersion != 1 && installation.FormatVersion != 2 {
+		return fmt.Errorf("unsupported local installation format %d; inspect and move the installation aside before applying again", installation.FormatVersion)
+	}
+
+	if installation.Platform != mise.Platform {
+		return fmt.Errorf("unsupported local installation host %q; current host is %s", installation.Platform, mise.Platform)
+	}
+
+	if installation.RecipeRevision == "" || installation.MiseVersion == "" {
+		return fmt.Errorf("local installation is missing acquisition provenance; inspect the installation before applying again")
 	}
 
 	return installation.Recipe.Validate()
@@ -108,7 +119,18 @@ func (installation Installation) Identity() (string, error) {
 		return "", err
 	}
 
-	content, err := json.Marshal(installation)
+	var inputs any = installation
+	if installation.FormatVersion == 2 {
+		inputs = struct {
+			Platform string                 `json:"platform"`
+			Tools    []mise.ToolRequirement `json:"tools"`
+		}{
+			Platform: installation.Platform,
+			Tools:    installation.Recipe.Tools,
+		}
+	}
+
+	content, err := json.Marshal(inputs)
 	if err != nil {
 		return "", err
 	}

@@ -14,7 +14,7 @@ import (
 )
 
 type publicationWorkspace interface {
-	Replace(string, state.Snapshot, []byte, os.FileMode) error
+	ReplaceFile(string, state.Snapshot, state.Snapshot, os.FileMode) error
 	Restore(string, state.Snapshot, state.Snapshot, os.FileMode) error
 }
 
@@ -36,6 +36,10 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 		mode := os.FileMode(0644)
 		if change.File.Path == mcp.LaunchPath {
 			mode = 0600
+		}
+
+		if change.After.Executable != nil && *change.After.Executable {
+			mode = 0755
 		}
 
 		writes = append(writes, publicationWrite{
@@ -85,7 +89,7 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 			return stopped(err)
 		}
 
-		if err := workspace.Replace(write.path, write.before, write.after.Content, write.mode); err != nil {
+		if err := workspace.ReplaceFile(write.path, write.before, write.after, write.mode); err != nil {
 			return stopped(fmt.Errorf("publish %s: %w", write.path, err))
 		}
 
@@ -98,7 +102,10 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 			return stopped(err)
 		}
 
-		if err := workspace.Replace(planning.OwnershipPath, current.Ownership, ownership, 0600); err != nil {
+		if err := workspace.ReplaceFile(planning.OwnershipPath, current.Ownership, state.Snapshot{
+			Exists:  true,
+			Content: ownership,
+		}, 0600); err != nil {
 			return stopped(fmt.Errorf("publish ownership: %w", err))
 		}
 

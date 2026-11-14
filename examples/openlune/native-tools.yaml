@@ -1,0 +1,12 @@
+version: "0.1"
+
+agents:
+  researcher:
+    description: Research using the selected client's web tool.
+    instructions: agents/researcher.md
+    capabilities: []
+    clients:
+      copilot-cli:
+        nativeTools: [web]
+      claude-code:
+        nativeTools: [WebFetch, WebSearch]

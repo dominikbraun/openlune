@@ -63,13 +63,13 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 
 		joined := strings.Join(strings.Fields(actual), " ")
 
-		for _, want := range []string{"explicit empty list", "client defaults", "custom-model", "high", "command discovery", "--retry-init", "OTHER.md", "all advertised tools"} {
+		for _, want := range []string{"none requested", "client defaults", "custom-model", "high", "command discovery", "--retry-init", "OTHER.md", "all advertised tools"} {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("missing %q: %s", want, actual)
 			}
 		}
 
-		// Keep the overview and footer within the terminal. The copyable next
+		// Keep the overview within the terminal. The copyable next
 		// command keeps its established unbroken suggestion contract.
 		tree, _, _ := strings.Cut(actual, "Next: ")
 
@@ -121,5 +121,62 @@ func TestInitializerOverviewStates(t *testing.T) {
 		}); actual != test.want {
 			t.Fatalf("got %q, want %q", actual, test.want)
 		}
+	}
+}
+
+func TestEnvironmentShowsOnlyConfiguredModelAndEffort(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		model  adapter.Setting
+		effort adapter.Setting
+		want   string
+		hidden string
+	}{
+		{
+			name:   "inherited",
+			model:  adapter.Setting{Inherited: true},
+			effort: adapter.Setting{Inherited: true},
+			want:   "Tool access: client defaults",
+			hidden: "inherited",
+		},
+		{
+			name:   "model only",
+			model:  adapter.Setting{Value: "chosen-model"},
+			effort: adapter.Setting{Inherited: true},
+			want:   "Model: chosen-model",
+			hidden: "Effort:",
+		},
+		{
+			name:   "effort only",
+			model:  adapter.Setting{Inherited: true},
+			effort: adapter.Setting{Value: "high"},
+			want:   "Effort: high",
+			hidden: "Model:",
+		},
+		{
+			name:   "both configured",
+			model:  adapter.Setting{Value: "chosen-model"},
+			effort: adapter.Setting{Value: "high"},
+			want:   "Model: chosen-model · Effort: high",
+			hidden: "inherited",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{Width: 100}, "never", true)
+			view.environment(planning.Result{
+				Compilation: adapter.Compilation{
+					Agents: map[string]adapter.AgentCompilation{"reviewer": {
+						Model:        test.model,
+						Effort:       test.effort,
+						Capabilities: adapter.CapabilityMapping{Inherited: true},
+					}},
+				},
+			})
+
+			if !strings.Contains(output.String(), test.want) || strings.Contains(output.String(), test.hidden) {
+				t.Fatalf("want %q without %q: %s", test.want, test.hidden, &output)
+			}
+		})
 	}
 }

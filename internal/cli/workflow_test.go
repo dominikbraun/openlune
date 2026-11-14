@@ -29,7 +29,12 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(root, os.DirFS("../../examples/offline")); err != nil {
+	if err := os.CopyFS(root, os.DirFS("../../examples")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Keep configuration workflow tests independent of managed installation.
+	if err := os.Rename(filepath.Join(root, "openlune/instructions-and-agents.yaml"), filepath.Join(root, "openlune/manifest.yaml")); err != nil {
 		t.Fatal(err)
 	}
 

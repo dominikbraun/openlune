@@ -36,7 +36,7 @@ func TestVersionAttributedNativeReferenceFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := os.CopyFS(root, os.DirFS("../../examples/offline")); err != nil {
+			if err := os.CopyFS(root, os.DirFS("../../examples")); err != nil {
 				t.Fatal(err)
 			}
 

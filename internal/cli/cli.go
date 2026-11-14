@@ -282,8 +282,6 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 		if *details {
 			view.technicalReview(result.Environment)
-		} else {
-			view.limits()
 		}
 
 		for _, finding := range result.Findings {

@@ -18,7 +18,10 @@ import (
 )
 
 func TestOfflineRenderers(t *testing.T) {
-	document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: "../../examples/offline"})
+	document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+		RepositoryRoot: "../../examples",
+		Path:           "openlune/instructions-and-agents.yaml",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

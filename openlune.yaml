@@ -1,5 +1,5 @@
 # Illustrative MCP schema; provide the referenced Markdown sources to use it.
-# For a complete supported input fixture, see examples/offline/README.md.
+# For a complete supported input fixture, see examples/README.md.
 # Source paths are relative to the manifest; client selection is local to each user.
 version: "0.1"
 

@@ -447,7 +447,9 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
 				name := filepath.Join(directory, "home")
-				mustRemove(t, name)
+				if err := os.Rename(name, name+"-original"); err != nil {
+					t.Fatal(err)
+				}
 
 				if err := os.Symlink(t.TempDir(), name); err != nil {
 					t.Fatal(err)

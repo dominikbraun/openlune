@@ -72,3 +72,20 @@ project `.mcp.json` path and `enabled: true`. The command exited successfully.
 No server connection, model request, or tool invocation is claimed by this
 Copilot configuration inspection. It demonstrates native discovery and common
 format acceptance, separately from the earlier MCP runtime qualification.
+
+## Linux managed connection check
+
+On 2026-11-14, Claude Code 2.1.325 connected through the OpenLune-generated
+inherited-exposure entry on Debian 12 amd64 under Rosetta emulation. A fresh
+managed Python 3.13.9 installation and initializer completed first; the acquired
+mise directory was removed before `claude mcp get smoke`. The public health
+command reported Connected and the server recorded initialize/tools/list through
+OpenLune's saved managed launch. Verify and zero-write unchanged apply passed.
+No model request or MCP tool invocation occurred; model-visible availability is
+not established. The [increment 9 evidence](../../../provision/testdata/qualification/increment9/README.md)
+contains the replay script, command output, transcript, environment and limits.
+
+The same record includes Copilot CLI 1.0.112's actual Linux MCP launch with a
+local model stub and explicit exposure. This evidence is bounded to the recorded
+Debian container, emulated CPU context and client versions; it does not qualify
+hardware-native amd64, all distributions or other resource families.

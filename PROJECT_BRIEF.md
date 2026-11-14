@@ -43,7 +43,8 @@ Copilot CLI and Claude Code support project instructions, agents, local skills
 and stdio MCP configuration. Agent settings include portable file capabilities
 and client-specific native tools, model and effort. MCP installation and direct
 initialization are implemented; managed provisioning is implemented for macOS
-arm64 and Linux amd64. Linux runtime and client qualification remains pending.
+arm64 and Linux amd64. Linux runtime checks passed on Debian 12 under amd64
+emulation; the host record bounds the qualified clients and context.
 Compatible inherited-exposure MCP declarations share one native entry.
 
 OpenLune protects unmanaged configuration and local edits. Removed resources
@@ -58,32 +59,18 @@ recipes, host and context; historical checks are not guarantees for current code
 
 ## Increment 9 — Linux support and host compatibility
 
-Linux implementation and the Windows feasibility assessment are complete. The
-[qualification record](internal/provision/testdata/qualification/increment9/README.md)
-records passing macOS checks and the Linux runtime/client checks still pending
-because a test host was unavailable.
+Linux amd64 implements the same contributor journey and shared manifest as
+macOS arm64, without lock management or forced replacement of compatible local
+state. The [qualification record](internal/provision/testdata/qualification/increment9/README.md)
+records fresh apply, initialization, actual MCP connections through both clients,
+verify, unchanged reuse and meaningful failures on Debian 12 under Rosetta amd64
+emulation. This is runtime evidence for that context, not hardware-native amd64
+or all Linux distributions. macOS arm64's runtime check also passed.
 
-The goal is the same contributor journey on Linux amd64, without changing the
-shared manifest or reintroducing lock management. Preserve macOS arm64 support.
-
-- **9a — Host compatibility.** Identify assumptions in acquisition, executable
-  discovery, environment, paths and process handling. Keep compatible local state
-  usable and preserve macOS arm64 behavior. Add only the distinctions needed by
-  the next host, not a general portability framework. Include a focused native
-  Windows feasibility assessment: identify dependency and execution/path blockers
-  and avoid adding unnecessary Unix assumptions. Windows implementation is not
-  required to complete increment 9.
-- **9b — Linux amd64.** Implement it and exercise fresh apply, initialization,
-  actual client MCP launch, verify and unchanged reuse. Cover meaningful failure
-  cases. Report implementation and runtime qualification separately if a test
-  host or client is unavailable.
-- **9c — Optional WSL qualification.** If a test environment is available, exercise
-  the Linux workflow with OpenLune, installed tools and the AI client all running
-  inside WSL. This does not establish native Windows support or Windows-to-WSL
-  client interoperability and is not required to complete increment 9.
-
-Cross-compilation or downloading mise alone does not establish host support.
-Host work does not depend on qualifying every package or backend.
+The focused Windows feasibility assessment is complete; native implementation
+remains the next host milestone. WSL was unavailable and remains unqualified.
+A future WSL check must run OpenLune, installed tools and the client inside Linux;
+it would not establish native Windows or Windows-to-WSL interoperability.
 
 ## Next host milestone — native Windows
 
@@ -93,11 +80,8 @@ process handling. Qualify fresh apply, initialization, actual MCP launch through
 both supported clients, verify, unchanged reuse and meaningful failure cases on
 Windows. Report implementation and runtime qualification separately.
 
-The increment 9 assessment may support bringing this work forward if the changes
-are small and a Windows test environment is available; it is not a completion
-requirement for increment 9. Further hosts, including macOS amd64 and Linux
-arm64, remain candidates chosen from contributor need using the same
-outcome-based checks.
+Further hosts, including macOS amd64 and Linux arm64, remain candidates chosen
+from contributor need using the same outcome-based checks.
 
 ## Website and later work
 

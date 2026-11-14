@@ -144,11 +144,12 @@ versions; unchanged reuse does not upgrade packages.
 
 Managed provisioning is implemented for macOS arm64 and Linux amd64. Linux
 acquires the static musl mise executable; installed tools retain their own host
-requirements. Linux runtime and client qualification remains pending in the
-[increment 9 record](internal/provision/testdata/qualification/increment9/README.md).
+requirements. The [host record](internal/provision/testdata/qualification/increment9/README.md)
+bounds Linux runtime qualification to Debian 12 under Rosetta amd64 emulation.
 Acquisition verifies its pinned mise binary; that pin is provenance, not the
-compatibility policy for already installed packages. Storage is private to the checkout, isolated from
-personal mise configuration and inherited contributor variables.
+compatibility policy for already installed packages. Storage is private to the
+checkout, isolated from personal mise configuration and inherited contributor
+variables.
 
 Installation reuse follows tool requirements and host. Each server has its own
 launch settings. Launch-only edits reuse compatible tools, and missing command
@@ -238,7 +239,8 @@ Read only the evidence relevant to the change. These records describe checks
 performed, not additional product requirements or permanent input allowlists.
 
 - [Host compatibility](internal/provision/testdata/qualification/increment9/README.md):
-  Linux implementation, release integrity, runtime limits and Windows assessment.
+  Linux implementation and bounded Debian/Rosetta runtime checks, release integrity
+  and Windows assessment.
 - [Workflow and provisioning](internal/provision/testdata/qualification/increment8/README.md):
   launch reuse, failures, compatibility transitions, Python/uv and npm checks.
 - [Shared MCP configuration](internal/adapter/testdata/mcp-shared/README.md):

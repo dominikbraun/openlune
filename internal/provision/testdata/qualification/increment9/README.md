@@ -1,10 +1,12 @@
 # Increment 9: host compatibility
 
-Checked 2026-11-14 on macOS arm64, Go 1.27.3. Linux amd64 managed
-provisioning is implemented but **not runtime-qualified**. The available Docker
-client could not connect to its daemon; no Linux host, native Windows host or
-WSL environment was available. No Linux apply, initializer, installed package
-or AI-client MCP launch was executed. Cross-compilation is build evidence only.
+Checked 2026-11-14. Linux amd64 runtime qualification passed in a Debian 12
+container using **Rosetta amd64 emulation on an arm64 Docker daemon**, kernel
+7.0.14-linuxkit and Go 1.27.3. This is actual Linux executable/client execution,
+not hardware-native amd64 evidence or qualification of all distributions. The
+[environment and result summary](linux/result.json) bounds the checks below.
+macOS arm64's native smoke also passed. No native Windows or WSL environment was
+available; those remain unqualified.
 
 ## Acquisition and compatibility
 
@@ -14,7 +16,8 @@ The Linux `linux-x64-musl` executable was downloaded independently: 160816408
 bytes, SHA-256 `fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d`.
 macOS `file` identifies it as x86-64 ELF, static PIE. This avoids a dynamic glibc
 requirement for mise itself; it does not qualify downloaded tool binaries or
-Linux distributions. No downloaded Linux executable ran on this macOS host.
+Linux distributions. The same pinned binary subsequently passed actual Linux
+execution and verified reuse in the container.
 
 The macOS asset, storage directory and `darwin/arm64` installation identity are
 unchanged. Host identity now follows the actual Go host. Linux installations use
@@ -24,54 +27,73 @@ forced reinstall. The Unix private PATH, HOME/MISE isolation, executable checks,
 symlink boundaries and direct `exec.CommandContext` execution are shared by both
 implemented hosts. No shell is inserted around commands or arguments.
 
-## Checks and replay
+## Runtime results
 
-The [macOS smoke result](macos-smoke.json) passed with Copilot CLI 1.0.83,
-Python 3.13.9 and mise 2026.11.6: fresh apply, managed initialization, actual
-native MCP discovery/initialize/tools/list through a local model stub, verify
-and zero-write reuse with mise removed. This preserves a concrete macOS runtime
-check; it establishes no Linux client behavior. No paid model call or MCP tool
-invocation occurred.
+| Check | Evidence and outcome |
+| --- | --- |
+| Linux ordinary suite and vet | [Go suite](linux/go-test.txt), `go vet ./...` exit 0; all packages pass. |
+| Linux mise acquisition | [Release check](linux/mise-integration.txt): fresh verified download, actual `2026.11.6 linux-x64` execution, verified reuse without another download. |
+| Python application | [Package checks](linux/provision-integration.txt): Python 3.13.9, uv 0.12.10 and HTTPie 3.2.4; saved launch and zero-write reuse with mise removed; missing executable and installation-root failures. |
+| npm application | Same package log: CodeGraph 1.6.0, Node 24.22.3, bundled Node 24.16.0 and Python 3.13.9; fresh install, actual MCP initialize/tools/list, saved launch, zero-write reuse without mise, missing-root rejection. |
+| Copilot CLI 1.0.112 | [Native test](linux/copilot-integration.txt): fresh apply and managed initializer, native MCP launch/discovery and initialize/tools/list with mise unavailable, explicit exposure reaching one local model-stub request, verify and zero-write unchanged reuse. No paid model request or MCP tool invocation. |
+| Claude Code 2.1.325 | [Workflow output](linux/claude-result.json) and [protocol transcript](linux/claude-transcript.jsonl): fresh managed apply/initializer, shared inherited-exposure entry, public `mcp get` reports Connected after mise removal, actual initialize/tools/list, verify and zero-write unchanged reuse. No model request or MCP tool invocation; model-visible tool availability is not established. |
+| macOS arm64 | [Smoke result](macos-smoke.json): Copilot CLI 1.0.83, Python 3.13.9 and mise 2026.11.6; fresh apply, managed initialization, native MCP initialize/tools/list through a local model stub, verify and zero-write reuse with mise removed. |
 
-Passed on the macOS host:
+The Linux client processes received separate fake homes and explicitly constructed
+environments without credentials. The container received source, not contributor
+homes or client configuration. Container processes ran as root; unprivileged
+Linux execution was not separately qualified. These MCP checks do not qualify instruction, agent
+or skill runtime behavior. Version, recipe, distribution, kernel and emulation
+context are part of the evidence, not production input allowlists.
 
-- `GOCACHE=/tmp/openlune-increment9-go-cache go test ./...`
-- `GOCACHE=/tmp/openlune-increment9-go-cache go vet ./...`
-- Linux amd64 test compilation (`GOOS=linux GOARCH=amd64 go test -exec /usr/bin/true ./...`);
-  the executor deliberately does not run the foreign test binaries.
-- Windows amd64 CLI compilation (`GOOS=windows GOARCH=amd64 go build ./cmd/openlune`).
-- `git diff --check`.
+The first Linux suite exposed a fixture assumption: its malicious-HOME test
+removed HOME assuming it was empty. A standalone invocation of the Go helper
+with no OpenLune production calls created [`.cache/rosetta`](linux/home-cache-probe.txt).
+The fixture now preserves HOME by renaming it before replacing it with a symlink;
+the intended rejection and no-execution checks remain. The complete suite then
+passed, including managed apply, initialization success/failure/cancellation,
+retry/rerun, changed inputs, client switching, acquisition integrity errors,
+publication protection and saved-launch failures.
 
-Ordinary `go test ./...` uses fake mise and temporary repositories. The managed
-workflow checks now run on Linux amd64 as well as macOS arm64, covering apply,
-initialization reuse across clients, failed/canceled initialization, retry/rerun,
-changed inputs, saved launch without mise, missing executables/roots, acquisition
-integrity failures, publication protection and unchanged reuse. These tests do
-not qualify a real Linux tool installation or client.
+Linux qualification used `golang:1.27.3-bookworm` with explicit
+`--platform linux/amd64`; the image digest is recorded in `linux/result.json`.
+The container installed xz-utils, Git and Python for qualification tooling.
+Node 24.22.3 came from the [official Linux distribution](https://nodejs.org/dist/v24.22.3/).
+Copilot used its [official npm installation](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli),
+`npm install -g @github/copilot`; Claude used its
+[official native installer](https://code.claude.com/docs/en/setup),
+`curl -fsSL https://claude.ai/install.sh` followed by execution in the container.
+Managed recipes used only their declared requirements and fresh private stores.
 
-Run the following on a Linux amd64 host with Go 1.27.3 and network access:
+Earlier macOS checks also passed full tests/vet, Linux amd64 test compilation,
+Windows amd64 CLI compilation and `git diff --check`. Cross-compilation alone
+establishes no runtime or client support.
+
+## Replay
+
+On a Linux amd64 host with Go 1.27.3 and network access, run from the repository:
 
 ```sh
 go test ./...
-OPENLUNE_MISE_INTEGRATION=1 go test ./internal/mise -run TestManagedReleaseIntegration -v
-OPENLUNE_PROVISION_INTEGRATION=1 go test ./internal/provision -run 'TestProvisionIntegration|TestPythonPackageIntegration' -v
-OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -v
+go vet ./...
+OPENLUNE_MISE_INTEGRATION=1 go test ./internal/mise -run TestManagedReleaseIntegration -count=1 -v
+OPENLUNE_PROVISION_INTEGRATION=1 go test ./internal/provision -run 'TestProvisionIntegration|TestPythonPackageIntegration' -count=1 -v
+OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -count=1 -v
+go build -o /tmp/openlune ./cmd/openlune
+python3 internal/provision/testdata/qualification/increment9/claude-run.py /tmp/openlune /tmp/openlune-claude-evidence
 ```
 
-The provisioning tests use fresh stores, actual Node/Python/npm or Python/uv/PyPI
-recipes, direct MCP protocol checks, unchanged reuse with mise removed and missing
-installation failures. The optional `OPENLUNE_TEST_MISE_BINARY` variable imports
-only the digest-verified executable for the current host, never packages/caches.
-The client test requires Copilot installed on the Linux PATH; it uses a fake home
-and local model stub, runs a managed initializer during fresh apply, performs
-actual MCP initialize/tools/list, verifies and checks unchanged apply without
-writes. No paid model call is needed.
+The native client checks require the corresponding client installed on PATH.
+Copilot uses a local model stub; Claude uses its public health command. The
+[Claude replay script](claude-run.py) extracts the existing smoke server fixture,
+applies an inherited-exposure declaration, trusts only its disposable project,
+and saves redacted output and protocol evidence. Both checks avoid contributor
+credentials and paid providers. No actual MCP tool invocation is requested.
 
-Also qualify Claude Code on Linux with the shared inherited-exposure fixture in
-[the shared MCP record](../../../../adapter/testdata/mcp-shared/README.md), recording
-client version, distribution, kernel, package versions and protocol evidence.
-Do not treat the Copilot test as Claude evidence. On WSL, all components must run
-inside Linux; the same procedure does not qualify native Windows interoperability.
+The optional `OPENLUNE_TEST_MISE_BINARY` variable imports only a digest-verified
+mise executable for the current host, never installed packages or caches.
+On WSL, all components must run inside Linux; the same procedure does not qualify
+native Windows interoperability.
 
 ## Native Windows assessment
 

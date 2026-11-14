@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -264,8 +263,8 @@ func makeInstalledFixture(t *testing.T, directory string, recipe Recipe, extraTo
 func newTestService(t *testing.T) (*Service, *fakeMiseProcess) {
 	t.Helper()
 
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("qualified platform is darwin/arm64")
+	if err := mise.CheckPlatform(); err != nil {
+		t.Skip(err)
 	}
 
 	client := &fakeMiseProcess{
@@ -448,7 +447,9 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
 				name := filepath.Join(directory, "home")
-				mustRemove(t, name)
+				if err := os.Rename(name, name+"-original"); err != nil {
+					t.Fatal(err)
+				}
 
 				if err := os.Symlink(t.TempDir(), name); err != nil {
 					t.Fatal(err)

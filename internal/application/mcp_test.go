@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -78,8 +77,8 @@ func mcpFixture(t *testing.T, manifestContent string) (string, planning.Service)
 
 func workflowProvisioner(t *testing.T, root, script string) (application.Provisioner, *int) {
 	t.Helper()
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("managed provisioning is qualified only on darwin/arm64")
+	if err := mise.CheckPlatform(); err != nil {
+		t.Skip(err)
 	}
 
 	root, err := filepath.EvalSymlinks(root)

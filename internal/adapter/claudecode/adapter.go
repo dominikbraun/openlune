@@ -65,13 +65,23 @@ type Adapter struct{}
 var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
-	// Leave Compatibility empty until runtime tests cover this client version and context.
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.ClaudeCode,
 			AdapterVersion: adapterVersion,
 		},
 		InstructionPaths: []string{instructionPath, alternateInstructionPath},
+		Compatibility: []adapter.Compatibility{{
+			Resources:        []spec.ResourceKind{spec.MCPKind},
+			ClientVersion:    "2.1.325",
+			OS:               "linux",
+			Arch:             "amd64",
+			ExecutionContext: "Debian 12 container under Rosetta amd64 emulation; isolated project and home; public mcp get health check",
+			Limitations: []string{
+				"Managed Python 3.13.9; fresh apply, initialization, inherited-exposure MCP connection, initialize/tools/list, verify and unchanged reuse with mise unavailable.",
+				"No model request or MCP tool invocation. Model-visible availability, instructions, agents, other distributions and hardware-native amd64 execution remain unqualified.",
+			},
+		}},
 	}
 }
 

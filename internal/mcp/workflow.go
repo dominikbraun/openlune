@@ -20,6 +20,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -98,6 +99,10 @@ func Validate(server spec.MCPServer) error {
 		}
 	}
 
+	if err := processenv.ValidateAliases(server.Environment); err != nil {
+		return fmt.Errorf("env: %w", err)
+	}
+
 	if server.Initialize != nil {
 		if err := server.Initialize.Validate(server.Install != nil); err != nil {
 			return err
@@ -164,7 +169,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			return Plan{}, nil, fmt.Errorf("MCP needs an absolute OpenLune executable and paths without native ${...} interpolation syntax")
 		}
 
-		if err := checkExecutable(executable); err != nil {
+		if err := externalcommand.Validate(executable); err != nil {
 			return Plan{}, nil, fmt.Errorf("OpenLune launcher: %w", err)
 		}
 	}
@@ -217,10 +222,9 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		launch := binding{}
 
 		if server.Install == nil {
-			environment := initialization.EnvironmentMap(os.Environ())
-			maps.Copy(environment, server.Environment)
+			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Environment)
 
-			command, err := externalcommand.Lookup(root, server.Command, environment["PATH"])
+			command, err := externalcommand.LookupWithPathExt(root, server.Command, environment["PATH"], environment["PATHEXT"])
 			if err != nil {
 				return Plan{}, nil, fmt.Errorf("MCP server %s external prerequisite: %w; install it or declare install.tools", id, err)
 			}

@@ -45,7 +45,7 @@ func (recipe Recipe) Validate() error {
 
 // Validate checks literal managed launch settings without command discovery.
 func (launch LaunchSpec) Validate() error {
-	if !safeRelative(launch.Command) || strings.Contains(launch.Command, "/") {
+	if !safeRelative(launch.Command) || strings.ContainsAny(launch.Command, `/\`) {
 		return fmt.Errorf("launch command %q must name an installed executable", launch.Command)
 	}
 

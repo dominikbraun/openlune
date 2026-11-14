@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -291,6 +292,8 @@ func NormalizePath(value string) (string, error) {
 // normalizeRelativePath also allows the root directory itself for skill sources.
 // File paths still use NormalizePath, which rejects that directory result.
 func normalizeRelativePath(value string) (string, error) {
+	value = filepath.ToSlash(value)
+
 	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "\\:\x00") {
 		return "", fmt.Errorf("expected a relative path without absolute, drive, tilde, backslash, or NUL syntax")
 	}

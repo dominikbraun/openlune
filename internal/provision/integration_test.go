@@ -8,17 +8,22 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processcommand"
 )
 
-const platformBundle = "node_modules/.mise/@colbymchenry+codegraph-darwin-arm64@1.6.0/node_modules/@colbymchenry/codegraph-darwin-arm64"
+func codegraphPlatformBundle() string {
+	platform := runtime.GOOS + "-" + strings.ReplaceAll(runtime.GOARCH, "amd64", "x64")
+
+	return "node_modules/.mise/@colbymchenry+codegraph-" + platform + "@1.6.0/node_modules/@colbymchenry/codegraph-" + platform
+}
 
 // Opt-in checks use fresh private storage and fake homes. Only the verified
 // pinned mise binary may be imported; tools and their caches start empty.
@@ -53,7 +58,11 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 			t.Fatal(err)
 		}
 
-		writeTestFile(t, filepath.Join(storage, "mise", mise.TestedMiseVersion, "darwin-arm64/mise"), string(content), 0700)
+		executable := "mise"
+		if runtime.GOOS == "windows" {
+			executable += ".exe"
+		}
+		writeTestFile(t, filepath.Join(storage, "mise", mise.TestedMiseVersion, runtime.GOOS+"-"+runtime.GOARCH, executable), string(content), 0700)
 	}
 
 	acquisitions := 0
@@ -99,6 +108,12 @@ func TestProvisionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for _, name := range []string{"node", "python"} {
+		if err := service.PrepareCommand(ctx, recordPath, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Discovery must be complete at installation time. Launch and reuse must
 	// work even when the managed mise executable is no longer available.
 	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
@@ -113,8 +128,10 @@ func TestProvisionIntegration(t *testing.T) {
 	repository := t.TempDir()
 	assertVersion := func(executable string, arguments []string, expected string) {
 		t.Helper()
-		command := exec.CommandContext(ctx, executable, arguments...)
-		command.Dir = repository
+		command, err := processcommand.CommandContext(ctx, repository, executable, arguments...)
+		if err != nil {
+			t.Fatal(err)
+		}
 		command.Env = launch.Environment
 		output, err := command.CombinedOutput()
 		if err != nil || strings.TrimSpace(string(output)) != expected {
@@ -135,10 +152,23 @@ func TestProvisionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertVersion(filepath.Join(record.Directory, record.Requirements["node"], "bin/node"), []string{"--version"}, "v24.22.3")
-	assertVersion(filepath.Join(record.Directory, record.Requirements["python"], "bin/python3"), []string{"--version"}, "Python 3.13.9")
-	assertVersion(filepath.Join(record.Directory, record.Requirements["python"], "bin/python3"), []string{"-c", "import fractions, http.server; print('imports succeeded')"}, "imports succeeded")
-	assertVersion(filepath.Join(record.Directory, record.Requirements["npm:@colbymchenry/codegraph"], platformBundle, "node"), []string{"--version"}, "v24.16.0")
+	commands := make(map[string]Launch)
+	for _, name := range []string{"node", "python"} {
+		command, err := LoadCommand(ctx, recordPath, name, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commands[name] = command
+	}
+	assertVersion(commands["node"].Command, []string{"--version"}, "v24.22.3")
+	assertVersion(commands["python"].Command, []string{"--version"}, "Python 3.13.9")
+	assertVersion(commands["python"].Command, []string{"-c", "import fractions, http.server; print('imports succeeded')"}, "imports succeeded")
+	if runtime.GOOS != "windows" {
+		// This optional package's bundled Node layout is recorded only for Unix.
+		// Command discovery and the protocol check below remain host-independent.
+		assertVersion(filepath.Join(record.Directory, record.Requirements["npm:@colbymchenry/codegraph"], codegraphPlatformBundle(), "node"), []string{"--version"}, "v24.16.0")
+	}
+
 	performMCPHandshake(t, ctx, recordPath, repository)
 
 	before := treeMetadata(t, storage)

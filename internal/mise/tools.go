@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-const Platform = "darwin/arm64"
+const Platform = runtime.GOOS + "/" + runtime.GOARCH
 
 // ToolRequirement declares a mise tool and version request. Mise interprets both,
 // chooses the backend and resolves dependencies. OpenLune does not distinguish
@@ -19,11 +19,9 @@ type ToolRequirement struct {
 
 // CheckPlatform rejects hosts whose managed integration is not implemented.
 func CheckPlatform() error {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		return fmt.Errorf("managed provisioning is implemented only on darwin/arm64, not %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
+	_, err := pinnedRelease(runtime.GOOS, runtime.GOARCH)
 
-	return nil
+	return err
 }
 
 // ValidateTools checks basic structure without interpreting mise selectors or

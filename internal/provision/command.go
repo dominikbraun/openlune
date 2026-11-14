@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -42,7 +43,7 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 // LoadCommandWithEnvironment selects a command with current server and initializer
 // overrides. Initializer values take precedence over server values.
 func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, serverEnvironment, overrides map[string]string) (Launch, error) {
-	if !literalValue(name) || strings.TrimSpace(name) == "" || !safeRelative(name) || strings.Contains(name, "/") {
+	if !literalValue(name) || strings.TrimSpace(name) == "" || !safeRelative(name) || strings.ContainsAny(name, `/\`) {
 		return Launch{}, fmt.Errorf("managed command must name an installed executable")
 	}
 
@@ -90,17 +91,22 @@ func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, se
 		return Launch{}, err
 	}
 
-	values := make(map[string]string)
-	for key, value := range serverEnvironment {
-		values[key] = value
+	if err := mise.ValidateEnvironment(serverEnvironment); err != nil {
+		return Launch{}, err
 	}
 
-	for key, value := range overrides {
-		values[key] = value
+	if err := mise.ValidateEnvironment(overrides); err != nil {
+		return Launch{}, err
 	}
+
+	values := processenv.Values(serverEnvironment, overrides)
 
 	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, values)
 	if err != nil {
+		return Launch{}, err
+	}
+
+	if err := validateRuntimeDirectories(record.Directory, environment); err != nil {
 		return Launch{}, err
 	}
 

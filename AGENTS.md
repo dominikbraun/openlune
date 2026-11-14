@@ -8,8 +8,9 @@ only when they help the current task; do not load every document by default.
 ## Working rules
 
 - Start from the contributor outcome. Before adding or retaining a rejection,
-  record, abstraction or approval, identify the concrete problem it solves.
-  Existing code, tests and documentation do not justify a restriction by themselves.
+  record, abstraction, approval, test, script or document, identify the concrete
+  problem it solves. This is a reasoning check, not a requirement to write a justification.
+  Existing code, tests and documentation do not justify their own retention.
   Follow the architecture's [validation policy](ARCHITECTURE.md#validation-and-compatibility-policy).
 - Let dependencies own their syntax and resolution. Check supported interfaces
   before narrowing inputs; tested examples are not production allowlists.
@@ -22,13 +23,22 @@ only when they help the current task; do not load every document by default.
 - Handle errors with operation/resource context. Verify meaningful outcomes,
   valid alternatives and failure paths with checks appropriate to the change.
   Report what ran, current limits and any unverified claims.
+- Tests should catch a product regression. Do not add tests that merely require
+  evidence records, dates or source counts, or validate handwritten examples
+  without exercising the implementation. Prefer existing test infrastructure;
+  add a separate harness only for behavior it cannot reasonably exercise.
 
 ## Documentation
 
 Keep product decisions in the brief, technical boundaries in the architecture,
 and working instructions here. Update the owning document instead of repeating
-a contract elsewhere. Keep format details with code and tests, and qualification
-evidence beside its fixtures. Remove completed task plans; Git retains history.
+a contract elsewhere. Keep format details with code and tests. Qualification
+needs executable checks and a concise summary of observed results, tested
+versions/environments and remaining limits. Use one existing guide rather than
+adding reports per increment, platform or run. Keep generated logs local and
+ignored; commit qualification data only when a test uses it to check behavior.
+Do not duplicate pins, hashes or test assertions in prose. Remove completed task
+plans and superseded reports; Git retains history.
 
 Distinguish implemented behavior, agreed future work and proposals. Write brief,
 plain explanations of purpose, effects, ownership and limits. Do not narrate code

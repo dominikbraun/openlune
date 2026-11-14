@@ -41,13 +41,15 @@ copy to avoid retaining outputs from a previous manifest.
 ## MCP runtime probe
 
 The probe's `runtime` tool reports its Python executable and version. Apply may
-download mise and Python and execute backend code; managed installation currently
-requires macOS arm64. Mise resolves dependencies during normal installation;
+download mise and Python and execute backend code; managed installation
+supports macOS arm64 and Linux amd64, with Windows qualification pending
+(see [tested environments](../internal/provision/testdata/qualification/README.md)).
+Mise resolves dependencies during normal installation;
 no shared dependency lock is created or required. Unchanged apply reuses the
 installation without writes. Plan and verify stay offline. Keep the built OpenLune binary
 available for client launches.
 
 These commands configure the project without starting an AI client. They do not
 prove client discovery or tool enforcement. See the [main README](../README.md)
-for workflow details and [MCP runtime evidence](../internal/cli/testdata/qualification/README.md)
+for workflow details and [runtime qualification](../internal/provision/testdata/qualification/README.md)
 for tested behavior.

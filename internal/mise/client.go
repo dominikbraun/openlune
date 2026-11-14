@@ -69,7 +69,7 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 		return Discovery{}, err
 	}
 
-	if !safeRelative(command) || strings.Contains(command, "/") {
+	if !safeRelative(command) || strings.ContainsAny(command, `/\`) {
 		return Discovery{}, fmt.Errorf("launch command %q must name an installed executable", command)
 	}
 
@@ -111,7 +111,7 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 		return "", err
 	}
 
-	if !safeRelative(command) || strings.Contains(command, "/") {
+	if !safeRelative(command) || strings.ContainsAny(command, `/\`) {
 		return "", fmt.Errorf("command must name an installed executable")
 	}
 
@@ -137,7 +137,11 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 		return "", err
 	}
 
-	return strings.TrimSpace(string(output)), nil
+	name := strings.TrimSpace(string(output))
+	if filepath.IsAbs(name) {
+		name = filepath.Clean(name)
+	}
+	return name, nil
 }
 
 // Acquire obtains the verified package manager before creating installation state.

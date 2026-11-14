@@ -3,10 +3,12 @@ package initialization
 import (
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/externalcommand"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -90,12 +92,9 @@ func ExternalInputs(repositoryRoot, serverID string, declaration Declaration, se
 	declaration.Arguments = slices.Clone(declaration.Arguments)
 	declaration.Environment = maps.Clone(declaration.Environment)
 
-	environment := make(map[string]string)
-	maps.Copy(environment, inherited)
-	maps.Copy(environment, serverEnvironment)
-	maps.Copy(environment, declaration.Environment)
+	environment := processenv.Values(inherited, serverEnvironment, declaration.Environment)
 
-	command, err := externalcommand.Lookup(repositoryRoot, declaration.Command, environment["PATH"])
+	command, err := externalcommand.LookupWithPathExt(repositoryRoot, declaration.Command, environment["PATH"], environment["PATHEXT"])
 	if err != nil {
 		return Inputs{}, fmt.Errorf("MCP server %s initializer: %w", serverID, err)
 	}
@@ -121,8 +120,13 @@ func EnvironmentMap(entries []string) map[string]string {
 
 	for _, entry := range entries {
 		name, value, found := strings.Cut(entry, "=")
+		if runtime.GOOS == "windows" && strings.HasPrefix(entry, "=") {
+			name, value, found = strings.Cut(entry[1:], "=")
+			name = "=" + name
+		}
+
 		if found {
-			values[name] = value
+			values[processenv.Key(name)] = value
 		}
 	}
 

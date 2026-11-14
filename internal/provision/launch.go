@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processcommand"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -185,8 +185,11 @@ func RunLaunch(ctx context.Context, launch Launch, repositoryRoot string, input 
 		return fmt.Errorf("managed launch requires an absolute repository root")
 	}
 
-	command := exec.CommandContext(ctx, launch.Command, launch.Arguments...)
-	command.Dir = repositoryRoot
+	command, err := processcommand.CommandContext(ctx, repositoryRoot, launch.Command, launch.Arguments...)
+	if err != nil {
+		return fmt.Errorf("prepare managed command %s: %w", launch.Command, err)
+	}
+
 	command.Env = launch.Environment
 	command.Stdin = input
 	command.Stdout = output

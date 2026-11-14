@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mise"
 )
 
@@ -121,4 +122,76 @@ func TestPythonPackageIntegration(t *testing.T) {
 	}
 
 	t.Log("Python HTTPie 3.2.4 through uv; saved direct launch, zero-write reuse and missing executable/all installation-root failures with mise unavailable")
+}
+
+// A real npm wrapper must work as an initializer independently of the server command.
+func TestTypeScriptInitializationIntegration(t *testing.T) {
+	service, _, _ := newIntegrationService(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+
+	installation, err := NewInstallation(Recipe{
+		Tools: []mise.ToolRequirement{
+			{
+				Tool:           "node",
+				VersionRequest: "24.22.3",
+			},
+			{
+				Tool:           "npm:typescript",
+				VersionRequest: "5.9.3",
+			},
+		},
+		Launch: LaunchSpec{
+			Command:   "node",
+			Arguments: []string{"--version"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recordPath, err := service.Install(ctx, installation)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.PrepareCommand(ctx, recordPath, "tsc"); err != nil {
+		t.Fatal(err)
+	}
+
+	command, err := LoadCommand(ctx, recordPath, "tsc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repository, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	identity, err := installation.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inputs := initialization.Inputs{
+		ServerID:       "typescript",
+		RepositoryRoot: repository,
+		Declaration: initialization.Declaration{
+			Command:   "tsc",
+			Arguments: []string{"--init"},
+		},
+		Executable:     command.Command,
+		Environment:    initialization.EnvironmentMap(command.Environment),
+		InstallationID: identity,
+	}
+	var output bytes.Buffer
+	if _, err := initialization.Execute(ctx, inputs, initialization.NoDecision, &output, &output); err != nil {
+		t.Fatalf("run managed tsc initializer: %v: %s", err, &output)
+	}
+
+	config, err := os.ReadFile(filepath.Join(repository, "tsconfig.json"))
+	if err != nil || !bytes.Contains(config, []byte(`"compilerOptions"`)) {
+		t.Fatalf("initializer did not create TypeScript configuration: %v: %s", err, &output)
+	}
 }

@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
+	"github.com/dominikbraun/openlune/internal/processcommand"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -94,19 +94,6 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	return saved, nil
 }
 
-func checkExecutable(command string) error {
-	info, err := os.Stat(command)
-	if err != nil {
-		return fmt.Errorf("inspect executable %s: %w", command, err)
-	}
-
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0 {
-		return fmt.Errorf("command %s must be a regular owner-executable file", command)
-	}
-
-	return nil
-}
-
 // Run launches only saved local state. It does not read a manifest, acquire mise,
 // resolve, install or initialize. Stdout belongs entirely to the MCP protocol.
 // External commands remain user managed and inherit the client's environment.
@@ -162,27 +149,16 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 		return provision.RunLaunch(ctx, selected, repositoryRoot, input, output, errorOutput)
 	}
 
-	if err := checkExecutable(launch.External.Command); err != nil {
+	if err := externalcommand.Validate(launch.External.Command); err != nil {
 		return fmt.Errorf("external MCP server %s: %w; restore the prerequisite and run openlune apply", id, err)
 	}
 
-	environment := make(map[string]string)
-
-	for _, variable := range os.Environ() {
-		name, value, found := strings.Cut(variable, "=")
-		if found {
-			environment[name] = value
-		}
+	command, err := processcommand.CommandContext(ctx, repositoryRoot, launch.External.Command, launch.External.Arguments...)
+	if err != nil {
+		return fmt.Errorf("prepare external MCP server %s: %w", id, err)
 	}
 
-	maps.Copy(environment, launch.External.Environment)
-	command := exec.CommandContext(ctx, launch.External.Command, launch.External.Arguments...)
-	command.Dir = repositoryRoot
-	command.Env = make([]string, 0, len(environment))
-
-	for _, name := range slices.Sorted(maps.Keys(environment)) {
-		command.Env = append(command.Env, name+"="+environment[name])
-	}
+	command.Env = processenv.Merge(os.Environ(), launch.External.Environment)
 
 	command.Stdin = input
 	command.Stdout = output

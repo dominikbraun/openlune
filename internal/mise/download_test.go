@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -89,7 +90,7 @@ func TestAcquisitionAndVerifiedOfflineReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if before.Mode().Perm() != 0700 {
+	if runtime.GOOS != "windows" && before.Mode().Perm() != 0700 {
 		t.Fatalf("executable permissions: %v", before.Mode())
 	}
 
@@ -99,7 +100,7 @@ func TestAcquisitionAndVerifiedOfflineReuse(t *testing.T) {
 		}
 
 		info, err := os.Stat(name)
-		if err != nil || info.Mode().Perm() != 0700 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) {
 			t.Fatalf("private directory %s: %v, %v", name, info, err)
 		}
 	}
@@ -210,6 +211,9 @@ func TestDownloadFailuresLeaveNoExecutableAndCanRetry(t *testing.T) {
 func TestStoredExecutableMustStillBeValid(t *testing.T) {
 	for _, change := range []string{"content", "not executable", "writable by others", "symlink", "directory"} {
 		t.Run(change, func(t *testing.T) {
+			if runtime.GOOS == "windows" && (change == "not executable" || change == "writable by others") {
+				t.Skip("Windows does not expose POSIX permission bits")
+			}
 			downloader := testDownloader(t, func(*http.Request) (*http.Response, error) {
 				return response(testExecutable, http.StatusOK), nil
 			})
@@ -237,6 +241,9 @@ func TestStoredExecutableMustStillBeValid(t *testing.T) {
 					}
 
 					err = os.Symlink(target, executable)
+					if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+						t.Skip("symlink creation requires Windows Developer Mode or privilege")
+					}
 				} else {
 					err = os.Mkdir(executable, 0700)
 				}
@@ -275,6 +282,9 @@ func TestUnsafeStoragePathsFailBeforeDownloading(t *testing.T) {
 
 			target := t.TempDir()
 			if err := os.Symlink(target, link); err != nil {
+				if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) {
+					t.Skip("symlink creation requires Windows Developer Mode or privilege")
+				}
 				t.Fatal(err)
 			}
 
@@ -399,7 +409,7 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 	}
 
 	_, err := NewDownloader(storage, client)
-	supported := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
+	supported := (runtime.GOOS == "darwin" && runtime.GOARCH == "arm64") || (runtime.GOOS == "linux" && runtime.GOARCH == "amd64") || (runtime.GOOS == "windows" && runtime.GOARCH == "amd64")
 	if supported && err != nil || !supported && err == nil {
 		t.Fatalf("constructor platform support on %s/%s: %v", runtime.GOOS, runtime.GOARCH, err)
 	}
@@ -408,7 +418,7 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 		t.Fatalf("constructor created storage: %v", err)
 	}
 
-	for _, platform := range [][2]string{{"linux", "amd64"}, {"darwin", "amd64"}, {"windows", "arm64"}} {
+	for _, platform := range [][2]string{{"linux", "arm64"}, {"darwin", "amd64"}, {"windows", "arm64"}} {
 		if _, err := pinnedRelease(platform[0], platform[1]); err == nil {
 			t.Fatalf("unpinned platform accepted: %v", platform)
 		}
@@ -421,4 +431,77 @@ func assertNoStagingFiles(t *testing.T, downloader *Downloader) {
 	if err != nil || len(matches) != 0 {
 		t.Fatalf("staging files left behind: %v, %v", matches, err)
 	}
+}
+
+func TestPinnedHostReleases(t *testing.T) {
+	for _, host := range []struct {
+		os       string
+		arch     string
+		platform string
+		asset    string
+		digest   string
+		size     int64
+	}{
+		{
+			os:       "darwin",
+			arch:     "arm64",
+			platform: "darwin-arm64",
+			asset:    "macos-arm64",
+			digest:   "8b9b3459f331bde1e7b830d829dddd7cda5a558063103e451fba9f976e91acdb",
+			size:     142276064,
+		},
+		{
+			os:       "windows",
+			arch:     "amd64",
+			platform: "windows-amd64",
+			asset:    "windows-x64.exe",
+			digest:   "7c47026a1eba747411ea23cab9ee60223b2dff190e000ff300d4b3c851fe211f",
+			size:     253959288,
+		},
+		{
+			os:       "linux",
+			arch:     "amd64",
+			platform: "linux-amd64",
+			asset:    "linux-x64-musl",
+			digest:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
+			size:     160816408,
+		},
+	} {
+		t.Run(host.platform, func(t *testing.T) {
+			pinned, err := pinnedRelease(host.os, host.arch)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if pinned.platform != host.platform || pinned.sha256 != host.digest || pinned.size != host.size || pinned.url != "https://github.com/jdx/mise/releases/download/v"+TestedMiseVersion+"/mise-v"+TestedMiseVersion+"-"+host.asset {
+				t.Fatalf("wrong host release: %+v", pinned)
+			}
+		})
+	}
+}
+
+func TestWindowsExecutablePublicationAndOfflineReuse(t *testing.T) {
+	downloader := testDownloader(t, func(*http.Request) (*http.Response, error) {
+		return response(testExecutable, http.StatusOK), nil
+	})
+	downloader.release.platform = "windows-amd64"
+
+	executable, err := downloader.Ensure(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(executable) != "mise.exe" {
+		t.Fatalf("Windows executable path: %s", executable)
+	}
+	downloader.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("verified Windows executable attempted a download")
+		return nil, errors.New("offline")
+	})
+	for _, operation := range []func(context.Context) (string, error){downloader.Lookup, downloader.Ensure} {
+		found, err := operation(context.Background())
+		if err != nil || found != executable {
+			t.Fatalf("Windows offline reuse: %q, %v", found, err)
+		}
+	}
+	assertNoStagingFiles(t, downloader)
 }

@@ -56,7 +56,7 @@ func TestInstallationIdentityUsesToolsAndHost(t *testing.T) {
 
 	for _, change := range []func(*Installation){
 		func(value *Installation) { value.FormatVersion++ },
-		func(value *Installation) { value.Platform = "linux/amd64" },
+		func(value *Installation) { value.Platform = "different/host" },
 	} {
 		changed := installation
 

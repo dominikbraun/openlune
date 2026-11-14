@@ -42,39 +42,26 @@ or model behavior.
 Copilot CLI and Claude Code support project instructions, agents, local skills
 and stdio MCP configuration. Agent settings include portable file capabilities
 and client-specific native tools, model and effort. MCP installation and direct
-initialization are implemented; managed provisioning currently supports macOS
-arm64. Compatible inherited-exposure MCP declarations share one native entry.
+initialization are implemented; managed provisioning is implemented for macOS
+arm64, Linux amd64 and Windows amd64. Windows implementation awaits native
+runtime and client qualification.
+Compatible inherited-exposure MCP declarations share one native entry.
 
 OpenLune protects unmanaged configuration and local edits. Removed resources
 currently remain retained and may still be discovered; removal and adoption
 workflows are not implemented. Package and initializer effects can remain after
 failure. These limits describe current support, not permanent product choices.
 
-Increment 8's workflow corrections are implemented. The
-[qualification record](internal/provision/testdata/qualification/increment8/README.md)
-describes their coverage. Evidence qualifies only the recorded versions,
-recipes, host and context; historical checks are not guarantees for current code.
+## Next milestone: native Windows qualification
 
-## Next: increment 9 — additional hosts
+Complete the Windows contributor journey on a native machine: fresh apply,
+initialization, MCP launch through both supported clients, verify, unchanged
+reuse and meaningful failure cases. Implementation is present, but no Windows
+runtime was available to validate it. The [qualification guide](internal/provision/testdata/qualification/README.md)
+owns results and replay instructions.
 
-The goal is the same contributor journey on more hosts, without changing the
-shared manifest or reintroducing lock management.
-
-- **9a — Host compatibility.** Identify assumptions in acquisition, executable
-  discovery, environment, paths and process handling. Keep compatible local state
-  usable and preserve macOS arm64 behavior. Add only the distinctions needed by
-  the next host, not a general portability framework.
-- **9b — First additional host.** Linux amd64 is proposed, subject to dependency
-  support and test access. Implement it and exercise fresh apply, initialization,
-  actual client MCP launch, verify and unchanged reuse. Cover meaningful failure
-  cases. Report implementation and runtime qualification separately if a test
-  host or client is unavailable.
-- **9c — Further hosts.** Choose each from contributor need and use the same
-  outcome-based checks. macOS amd64 and Linux arm64 are candidates; Windows needs
-  a separate execution/path assessment. These are proposals, not a closed list.
-
-Cross-compilation or downloading mise alone does not establish host support.
-Host work does not depend on qualifying every package or backend.
+Further hosts, including macOS amd64 and Linux arm64, remain candidates chosen
+from contributor need using the same outcome-based checks.
 
 ## Website and later work
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -67,6 +68,9 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 	}
 
 	record.Command = strings.TrimSpace(string(command))
+	if filepath.IsAbs(record.Command) {
+		record.Command = filepath.Clean(record.Command)
+	}
 	content, err = client.run(ctx, executable, directory, "env", "--json")
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover launch environment: %w", err)
@@ -88,16 +92,25 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 }
 
 func installationPath(directory, name string) (string, error) {
-	if !filepath.IsAbs(name) || filepath.Clean(name) != name {
+	if !filepath.IsAbs(name) || filepath.Clean(name) != filepath.FromSlash(name) {
 		return "", fmt.Errorf("mise installation path must be absolute and clean: %q", name)
 	}
 
 	relative, err := filepath.Rel(directory, name)
-	if err != nil || !safeRelative(relative) || !strings.HasPrefix(filepath.ToSlash(relative), "data/") {
+	if err != nil || !safeRelative(relative) {
 		return "", fmt.Errorf("mise installation %s must stay beneath private data storage", name)
 	}
 
-	return filepath.ToSlash(relative), nil
+	saved := filepath.ToSlash(relative)
+	if runtime.GOOS == "windows" && len(saved) >= len("data/") && strings.EqualFold(saved[:len("data/")], "data/") {
+		saved = "data/" + saved[len("data/"):]
+	}
+
+	if !strings.HasPrefix(saved, "data/") {
+		return "", fmt.Errorf("mise installation %s must stay beneath private data storage", name)
+	}
+
+	return saved, nil
 }
 
 func decodeInstallations(directory string, content []byte) ([]ToolInstallation, error) {
@@ -158,7 +171,7 @@ func InstallationPaths(installations []ToolInstallation, requirements map[string
 
 	for _, installation := range installations {
 		key := installationKey(installation)
-		if !literalValue(installation.Tool) || strings.TrimSpace(installation.Tool) == "" || !literalValue(installation.ResolvedVersion) || strings.TrimSpace(installation.ResolvedVersion) == "" || key <= previous || !safeRelative(installation.Path) || !strings.HasPrefix(installation.Path, "data/") {
+		if !literalValue(installation.Tool) || strings.TrimSpace(installation.Tool) == "" || !literalValue(installation.ResolvedVersion) || strings.TrimSpace(installation.ResolvedVersion) == "" || key <= previous || !savedRelative(installation.Path) || !strings.HasPrefix(installation.Path, "data/") {
 			return nil, fmt.Errorf("invalid or duplicate applied tool installation %q", installation.Tool)
 		}
 
@@ -173,7 +186,13 @@ func InstallationPaths(installations []ToolInstallation, requirements map[string
 	}
 
 	for _, requirement := range tools {
-		if !slices.Contains(paths, requirements[requirement.Tool]) {
+		if !slices.ContainsFunc(paths, func(name string) bool {
+			if runtime.GOOS == "windows" {
+				return strings.EqualFold(name, requirements[requirement.Tool])
+			}
+
+			return name == requirements[requirement.Tool]
+		}) {
 			return nil, fmt.Errorf("required tool %s has no applied installation", requirement.Tool)
 		}
 	}

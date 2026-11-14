@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -30,6 +32,10 @@ func configuration(tools []ToolRequirement) string {
 }
 
 func prepareEnvironment(directory string, tools []ToolRequirement) error {
+	if runtime.GOOS == "windows" && windowsRoot() == "" {
+		return fmt.Errorf("locate Windows system directory for managed environment")
+	}
+
 	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
 		return fmt.Errorf("mise environment directory must be absolute and clean")
 	}
@@ -72,8 +78,8 @@ func prepareEnvironment(directory string, tools []ToolRequirement) error {
 // Give mise its own storage and configuration without inheriting the caller's
 // environment. Launch later adds the checked values from mise and caller settings.
 func controlledEnvironment(directory string) []string {
-	return []string{
-		"PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+	environment := []string{
+		"PATH=" + strings.Join(SystemDirectories(), string(os.PathListSeparator)),
 		"HOME=" + filepath.Join(directory, "home"),
 		"MISE_CONFIG_DIR=" + filepath.Join(directory, "config"),
 		"MISE_SYSTEM_CONFIG_DIR=" + filepath.Join(directory, "system"),
@@ -89,10 +95,39 @@ func controlledEnvironment(directory string) []string {
 		"MISE_AUTO_INSTALL=false",
 		"MISE_YES=1",
 	}
+
+	if runtime.GOOS == "windows" {
+		home := filepath.Join(directory, "home")
+		volume := filepath.VolumeName(home)
+		environment = append(environment,
+			"USERPROFILE="+home, "HOMEDRIVE="+volume, "HOMEPATH="+strings.TrimPrefix(home, volume),
+			"APPDATA="+filepath.Join(directory, "config"), "LOCALAPPDATA="+filepath.Join(directory, "data"),
+			"TEMP="+filepath.Join(directory, "cache"), "TMP="+filepath.Join(directory, "cache"),
+			"SystemRoot="+windowsRoot(), "WINDIR="+windowsRoot(),
+			"COMSPEC="+filepath.Join(windowsRoot(), "System32", "cmd.exe"),
+			"PATHEXT=.COM;.EXE;.BAT;.CMD")
+	}
+
+	return environment
+}
+
+// SystemDirectories lists the operating system paths admitted to managed PATH.
+// No contributor PATH or personal package-manager directory is inherited.
+func SystemDirectories() []string {
+	if runtime.GOOS == "windows" {
+		root := windowsRoot()
+		return []string{filepath.Join(root, "System32"), root, filepath.Join(root, "System32", "Wbem"), filepath.Join(root, "System32", "WindowsPowerShell", "v1.0")}
+	}
+
+	return []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 }
 
 func safeRelative(name string) bool {
-	return filepath.IsLocal(name) && name != "." && name == filepath.Clean(name) && !strings.ContainsAny(name, "\\:\x00")
+	return filepath.IsLocal(name) && name != "." && name == filepath.Clean(name) && !strings.ContainsAny(name, ":\x00")
+}
+
+func savedRelative(name string) bool {
+	return name != "." && filepath.IsLocal(filepath.FromSlash(name)) && path.Clean(name) == name && !strings.ContainsAny(name, "\\:\x00")
 }
 
 func privateDirectories(directory string, names ...string) error {
@@ -116,7 +151,7 @@ func privateDirectories(directory string, names ...string) error {
 	defer root.Close()
 
 	for _, name := range names {
-		if !safeRelative(name) || strings.Contains(name, "/") {
+		if !safeRelative(name) || strings.ContainsAny(name, `/\`) {
 			return fmt.Errorf("invalid private directory %q", name)
 		}
 
@@ -182,10 +217,15 @@ func validEnvironmentKey(key string) bool {
 }
 
 // ValidateEnvironment checks literal caller settings. The private HOME, PATH and
-// MISE_* variables belong to the integration and cannot be overridden.
+// MISE_* variables belong to the integration and cannot be overridden. Windows
+// home/configuration aliases and the system root have the same boundary.
 func ValidateEnvironment(values map[string]string) error {
+	if err := processenv.ValidateAliases(values); err != nil {
+		return err
+	}
+
 	for key, value := range values {
-		if !validEnvironmentKey(key) || key == "HOME" || key == "PATH" || strings.HasPrefix(key, "MISE_") {
+		if !validEnvironmentKey(key) || reservedEnvironmentKey(key) {
 			return fmt.Errorf("launch environment variable %q is invalid or reserved for the managed environment", key)
 		}
 
@@ -197,55 +237,94 @@ func ValidateEnvironment(values map[string]string) error {
 	return nil
 }
 
+func reservedEnvironmentKey(key string) bool {
+	key = processenv.Key(key)
+	if key == "HOME" || key == "PATH" || strings.HasPrefix(key, "MISE_") {
+		return true
+	}
+
+	if runtime.GOOS == "windows" {
+		switch key {
+		case "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR":
+			return true
+		}
+	}
+
+	return false
+}
+
 // LaunchEnvironment combines the controlled base, mise's discovered changes and
 // literal caller settings. It preserves PATH order and rejects changes to managed
 // values. It does not check PATH directories or read or write files.
 func LaunchEnvironment(directory string, discovered, overrides map[string]string) ([]string, error) {
+	if runtime.GOOS == "windows" && windowsRoot() == "" {
+		return nil, fmt.Errorf("locate Windows system directory for managed launch")
+	}
+
 	if err := ValidateEnvironment(overrides); err != nil {
 		return nil, err
+	}
+
+	if err := processenv.ValidateAliases(discovered); err != nil {
+		return nil, fmt.Errorf("mise discovery: %w", err)
 	}
 
 	environment := make(map[string]string)
 
 	for _, entry := range controlledEnvironment(directory) {
 		key, value, _ := strings.Cut(entry, "=")
-		environment[key] = value
+		environment[processenv.Key(key)] = value
 	}
 
-	for key, value := range discovered {
+	for key, value := range processenv.Values(discovered) {
+		key = processenv.Key(key)
 		if !validEnvironmentKey(key) || !literalValue(value) {
 			return nil, fmt.Errorf("invalid discovered environment variable %q", key)
 		}
 
-		if key != "PATH" {
-			if expected, controlled := environment[key]; controlled && value != expected {
+		if key != "PATH" && reservedEnvironmentKey(key) {
+			if expected, controlled := environment[key]; controlled && !equivalentControlledValue(key, expected, value) {
 				return nil, fmt.Errorf("discovered environment overrides managed %s", key)
 			}
 		}
 
-		environment[key] = value
+		environment[processenv.Key(key)] = value
 	}
 
-	if _, ok := discovered["PATH"]; !ok {
+	if _, ok := processenv.Values(discovered)["PATH"]; !ok {
 		return nil, fmt.Errorf("mise discovery is missing PATH")
 	}
 
-	for key, value := range overrides {
-		environment[key] = value
+	for key, value := range processenv.Values(overrides) {
+		environment[processenv.Key(key)] = value
 	}
 
-	keys := make([]string, 0, len(environment))
+	return processenv.Merge(nil, environment), nil
+}
 
-	for key := range environment {
-		keys = append(keys, key)
+// Windows directory aliases retain the same private environment boundary.
+// Non-path settings and all Unix values keep literal comparison semantics.
+func equivalentControlledValue(key, expected, value string) bool {
+	if expected == value {
+		return true
 	}
 
-	slices.Sort(keys)
-	entries := make([]string, 0, len(keys))
-
-	for _, key := range keys {
-		entries = append(entries, key+"="+environment[key])
+	if runtime.GOOS != "windows" {
+		return false
 	}
 
-	return entries, nil
+	if filepath.IsAbs(expected) && filepath.IsAbs(value) {
+		relative, err := filepath.Rel(expected, value)
+
+		return err == nil && relative == "."
+	}
+
+	switch key {
+	case "HOMEDRIVE":
+		return strings.EqualFold(expected, value)
+	case "HOMEPATH":
+		return filepath.VolumeName(value) == "" && strings.EqualFold(filepath.Clean(expected), filepath.Clean(value))
+	}
+
+	return false
 }

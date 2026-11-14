@@ -71,6 +71,16 @@ func (a Adapter) Definition() adapter.Definition {
 				"No paid model call or MCP tool invocation. Instructions, agents and empty tool lists remain runtime-unqualified.",
 			},
 		}, {
+			Resources:        []spec.ResourceKind{spec.MCPKind},
+			ClientVersion:    "1.0.112",
+			OS:               "linux",
+			Arch:             "amd64",
+			ExecutionContext: "Debian 12 container under Rosetta amd64 emulation; project-root stdio MCP with an isolated home and local model stub",
+			Limitations: []string{
+				"Managed Python 3.13.9; fresh apply, initialization, native discovery, explicit exposure, verify and unchanged reuse with mise unavailable.",
+				"No paid model call or MCP tool invocation. Other distributions and hardware-native amd64 execution remain unqualified.",
+			},
+		}, {
 			Resources:        []spec.ResourceKind{spec.SkillKind},
 			ClientVersion:    "1.0.83",
 			OS:               "darwin",
@@ -220,7 +230,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	if len(entries) != 0 {
 		result.Disclosures = append(result.Disclosures,
-			"MCP discovery, managed stdio launch and explicit exposure were tested with Copilot CLI 1.0.83 on macOS arm64 against a local model stub. Other versions and contexts remain unqualified.",
+			"MCP discovery, managed stdio launch and explicit exposure were tested with Copilot CLI 1.0.83 on macOS arm64 and 1.0.112 on Debian 12 amd64 under Rosetta emulation, using local model stubs. Other versions and contexts remain unqualified.",
 			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
 			"MCP servers launch through saved local OpenLune state; launch never resolves, downloads or initializes.",
 		)

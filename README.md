@@ -67,13 +67,13 @@ tools. Client-specific settings can declare native tools, model and effort.
 Native availability and permission checks remain with the client.
 
 Local skills copy `SKILL.md` and supporting files into client discovery paths.
-See the [skills example](examples/skills/README.md).
+See [local skills in the example project](example/README.md#local-skills).
 
 MCP servers declare a command, literal arguments/environment and optional
 `install.tools` requirements. Mise resolves and installs those requirements;
 OpenLune saves how the client should launch them. Optional `initialize` runs
 setup before publishing configuration. See the complete
-[examples](examples/README.md) for runnable manifests and the MCP probe.
+[example project](example/README.md) for runnable manifests and the MCP probe.
 
 Unchanged apply reuses valid installations without upgrading. Launch-only edits
 do not reinstall tools. Fresh installations may resolve different transitive
@@ -95,7 +95,8 @@ Use `--plain` to disable styling/animation, or `--color auto|always|never` for
 color control. Automatic color respects `NO_COLOR`; `--plain` takes precedence.
 These flags do not change execution or authorization.
 
-For a local walkthrough in a temporary copy, use the [examples](examples/README.md).
+For a local walkthrough, use the [example project](example/README.md) directly
+or copy it to a temporary directory.
 For development, read [AGENTS.md](AGENTS.md), the
 [product brief](PROJECT_BRIEF.md) and relevant [architecture](ARCHITECTURE.md)
 sections. Run the offline suite with `go test ./...`; runtime replay instructions

@@ -19,7 +19,7 @@ import (
 
 func TestOfflineRenderers(t *testing.T) {
 	document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
-		RepositoryRoot: "../../examples",
+		RepositoryRoot: "../../example",
 		Path:           "openlune/instructions-and-agents.yaml",
 	})
 	if err != nil {

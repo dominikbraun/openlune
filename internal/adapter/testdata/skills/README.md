@@ -35,6 +35,6 @@ cp -R internal/adapter/testdata/skills/source/. "$skill_preview_root/"
 
 These commands save local selection in the temporary copy and execute no skill
 content. They do not qualify client discovery or invocation. Apply and verify
-also work in the temporary copy. The [runnable skills example](../../../../examples/skills/README.md)
+also work in the temporary copy. The [runnable example](../../../../example/README.md#local-skills)
 and qualification procedures use a simpler skill and explain publication and
 retained outputs.

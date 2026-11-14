@@ -29,7 +29,7 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(root, os.DirFS("../../examples")); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
 		t.Fatal(err)
 	}
 

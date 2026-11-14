@@ -24,7 +24,7 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(root, os.DirFS("../../examples")); err != nil {
+	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
 		t.Fatal(err)
 	}
 

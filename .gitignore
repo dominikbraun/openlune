@@ -1,6 +1,5 @@
 /bin/
 /.openlune/
-/examples/**/.openlune/
 
 # Generated qualification output.
 /internal/**/qualification/**/*.json

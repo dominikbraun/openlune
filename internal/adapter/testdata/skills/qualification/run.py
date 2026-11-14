@@ -43,7 +43,7 @@ def main():
     if project.exists() or home.exists():
         parser.error("use a fresh output directory; project or home already exists")
 
-    shutil.copytree(repository / "examples/skills", project)
+    shutil.copytree(repository / "example/openlune", project / "openlune")
     home.mkdir()
     binary = output / "openlune"
     environment = {
@@ -99,7 +99,7 @@ def main():
         config = home / ".copilot"
         config.mkdir(exist_ok=True)
         (config / "config.json").write_text(json.dumps({"trustedFolders": [str(project)]}))
-        run(binary, ["plan", "--client", "copilot-cli"])
+        run(binary, ["plan", "--client", "copilot-cli", "--manifest", "openlune/skills-only.yaml"])
         run(binary, ["apply", "--yes"])
         run(binary, ["verify"])
         evidence["checks"]["freshApplyAndVerify"] = True

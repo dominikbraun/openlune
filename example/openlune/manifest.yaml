@@ -9,6 +9,10 @@ agents:
     instructions: agents/reviewer.md
     capabilities: [files.read, files.find, files.search]
 
+skills:
+  repository-notes:
+    source: skills/repository-notes
+
 mcp:
   runtime-probe:
     transport: stdio

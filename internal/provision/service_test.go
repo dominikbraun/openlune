@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -264,8 +263,8 @@ func makeInstalledFixture(t *testing.T, directory string, recipe Recipe, extraTo
 func newTestService(t *testing.T) (*Service, *fakeMiseProcess) {
 	t.Helper()
 
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("qualified platform is darwin/arm64")
+	if err := mise.CheckPlatform(); err != nil {
+		t.Skip(err)
 	}
 
 	client := &fakeMiseProcess{

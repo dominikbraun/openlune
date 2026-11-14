@@ -32,20 +32,30 @@ type release struct {
 	size     int64
 }
 
-// pinnedRelease lists the platforms checked for this implementation. Sizes and
-// digests come from the official release, not the response being downloaded.
+// pinnedRelease selects official executable assets. Sizes and digests come from
+// the release metadata, not the response being downloaded. The Linux musl asset
+// avoids requiring a particular host glibc version for mise itself.
 func pinnedRelease(goos, goarch string) (release, error) {
-	if goos != "darwin" || goarch != "arm64" {
-		return release{}, fmt.Errorf("managed mise %s is unsupported on %s/%s; no tested release is pinned for this platform", TestedMiseVersion, goos, goarch)
+	switch goos + "/" + goarch {
+	case "darwin/arm64":
+		return release{
+			version:  TestedMiseVersion,
+			platform: "darwin-arm64",
+			url:      darwinARM64DownloadURL,
+			sha256:   darwinARM64SHA256,
+			size:     darwinARM64Size,
+		}, nil
+	case "linux/amd64":
+		return release{
+			version:  TestedMiseVersion,
+			platform: "linux-amd64",
+			url:      "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-linux-x64-musl",
+			sha256:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
+			size:     160816408,
+		}, nil
+	default:
+		return release{}, fmt.Errorf("managed mise %s is not implemented on %s/%s; no release is pinned for this platform", TestedMiseVersion, goos, goarch)
 	}
-
-	return release{
-		version:  TestedMiseVersion,
-		platform: "darwin-arm64",
-		url:      darwinARM64DownloadURL,
-		sha256:   darwinARM64SHA256,
-		size:     darwinARM64Size,
-	}, nil
 }
 
 // Downloader fetches and verifies mise. Create it with NewDownloader and supply

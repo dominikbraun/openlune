@@ -8,6 +8,11 @@ Developers get a working AI setup without piecing it together by hand. Maintaine
 
 The shared setup works across supported AI clients, so your team can collaborate without everyone using the same one. OpenLune preserves native features and makes compatibility limits clear.
 
+Managed provisioning is implemented for macOS arm64 and Linux amd64. Linux
+runtime and client qualification is pending; see the
+[host compatibility record](internal/provision/testdata/qualification/increment9/README.md).
+Native Windows support is planned separately.
+
 ## Terminal output
 
 Plan and apply show the development environment: project instructions, named

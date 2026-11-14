@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/dominikbraun/openlune/internal/mise"
 )
 
 // This opt-in check downloads a managed Python and runs the installed Copilot
@@ -26,8 +28,8 @@ func TestNativeMCPIntegration(t *testing.T) {
 		t.Skip("set OPENLUNE_MCP_INTEGRATION=1 for real managed installation and Copilot launch")
 	}
 
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("managed provisioning is qualified only on darwin/arm64")
+	if err := mise.CheckPlatform(); err != nil {
+		t.Skip(err)
 	}
 
 	copilot, err := exec.LookPath("copilot")
@@ -71,6 +73,9 @@ mcp:
     args: [%s]
     env: {PYTHONDONTWRITEBYTECODE: "1"}
     tools: [visible]
+    initialize:
+      command: python3
+      args: ["--version"]
     install:
       tools:
         - {tool: python, version: "3.13.9"}
@@ -81,7 +86,7 @@ mcp:
 
 	baseEnvironment := []string{
 		"HOME=" + home,
-		"PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+		"PATH=" + os.Getenv("PATH"),
 		"TMPDIR=" + directory,
 		"COPILOT_HOME=" + filepath.Join(home, ".copilot"),
 		"COPILOT_AUTO_UPDATE=false",
@@ -125,8 +130,8 @@ mcp:
 	}
 
 	fresh := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(fresh, []byte("Installed 1 environment")) {
-		t.Fatalf("fresh apply did not install: %s", fresh)
+	if !bytes.Contains(fresh, []byte("Prepared dependencies: 1 environment(s) installed.")) || !bytes.Contains(fresh, []byte("Initialized 1 MCP server(s)")) {
+		t.Fatalf("fresh apply did not install and initialize: %s", fresh)
 	}
 
 	// Native launch and unchanged reuse must work without managed mise.
@@ -189,7 +194,7 @@ mcp:
 
 	before := integrationMetadata(t, root)
 	repeat := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(repeat, []byte("Applied 0 configuration change(s).")) || bytes.Contains(repeat, []byte("Installed 1")) {
+	if !bytes.Contains(repeat, []byte("Declared environment configuration is unchanged.")) || bytes.Contains(repeat, []byte("Prepared dependencies:")) || bytes.Contains(repeat, []byte("Initialized 1")) {
 		t.Fatalf("repeat apply was not unchanged: %s", repeat)
 	}
 

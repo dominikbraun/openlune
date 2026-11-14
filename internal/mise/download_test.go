@@ -399,7 +399,7 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 	}
 
 	_, err := NewDownloader(storage, client)
-	supported := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
+	supported := (runtime.GOOS == "darwin" && runtime.GOARCH == "arm64") || (runtime.GOOS == "linux" && runtime.GOARCH == "amd64")
 	if supported && err != nil || !supported && err == nil {
 		t.Fatalf("constructor platform support on %s/%s: %v", runtime.GOOS, runtime.GOARCH, err)
 	}
@@ -408,7 +408,7 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 		t.Fatalf("constructor created storage: %v", err)
 	}
 
-	for _, platform := range [][2]string{{"linux", "amd64"}, {"darwin", "amd64"}, {"windows", "arm64"}} {
+	for _, platform := range [][2]string{{"linux", "arm64"}, {"darwin", "amd64"}, {"windows", "arm64"}} {
 		if _, err := pinnedRelease(platform[0], platform[1]); err == nil {
 			t.Fatalf("unpinned platform accepted: %v", platform)
 		}
@@ -420,5 +420,44 @@ func assertNoStagingFiles(t *testing.T, downloader *Downloader) {
 	matches, err := filepath.Glob(filepath.Join(downloader.storageDirectory, filepath.FromSlash(downloader.directory()), ".download-*"))
 	if err != nil || len(matches) != 0 {
 		t.Fatalf("staging files left behind: %v, %v", matches, err)
+	}
+}
+
+func TestPinnedHostReleases(t *testing.T) {
+	for _, host := range []struct {
+		os       string
+		arch     string
+		platform string
+		asset    string
+		digest   string
+		size     int64
+	}{
+		{
+			os:       "darwin",
+			arch:     "arm64",
+			platform: "darwin-arm64",
+			asset:    "macos-arm64",
+			digest:   "8b9b3459f331bde1e7b830d829dddd7cda5a558063103e451fba9f976e91acdb",
+			size:     142276064,
+		},
+		{
+			os:       "linux",
+			arch:     "amd64",
+			platform: "linux-amd64",
+			asset:    "linux-x64-musl",
+			digest:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
+			size:     160816408,
+		},
+	} {
+		t.Run(host.platform, func(t *testing.T) {
+			pinned, err := pinnedRelease(host.os, host.arch)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if pinned.platform != host.platform || pinned.sha256 != host.digest || pinned.size != host.size || pinned.url != "https://github.com/jdx/mise/releases/download/v"+TestedMiseVersion+"/mise-v"+TestedMiseVersion+"-"+host.asset {
+				t.Fatalf("wrong host release: %+v", pinned)
+			}
+		})
 	}
 }

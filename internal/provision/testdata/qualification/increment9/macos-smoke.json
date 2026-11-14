@@ -1,0 +1,24 @@
+{
+  "checkedOn": "2026-11-14",
+  "host": "darwin/arm64",
+  "go": "1.27.3",
+  "mise": "2026.11.6",
+  "python": "3.13.9",
+  "client": "GitHub Copilot CLI 1.0.83",
+  "command": "OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -v",
+  "result": "PASS",
+  "testSeconds": 31.77,
+  "assertions": [
+    "Fresh digest-verified mise acquisition and managed Python installation",
+    "Managed python3 --version initializer succeeds",
+    "Copilot native MCP initialize and tools/list succeed with acquired mise directory removed",
+    "Model stub sees visible tool and does not see hidden_probe_tool",
+    "Unchanged apply performs no installation or initialization and changes no repository/private installation file metadata",
+    "Offline verify succeeds"
+  ],
+  "limits": [
+    "macOS arm64 only; no Linux or Windows executable ran",
+    "Local model stub; no paid model call or MCP tool invocation",
+    "One Copilot version; no new Claude runtime qualification"
+  ]
+}

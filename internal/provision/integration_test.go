@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,11 @@ import (
 	"github.com/dominikbraun/openlune/internal/mise"
 )
 
-const platformBundle = "node_modules/.mise/@colbymchenry+codegraph-darwin-arm64@1.6.0/node_modules/@colbymchenry/codegraph-darwin-arm64"
+func codegraphPlatformBundle() string {
+	platform := runtime.GOOS + "-" + strings.ReplaceAll(runtime.GOARCH, "amd64", "x64")
+
+	return "node_modules/.mise/@colbymchenry+codegraph-" + platform + "@1.6.0/node_modules/@colbymchenry/codegraph-" + platform
+}
 
 // Opt-in checks use fresh private storage and fake homes. Only the verified
 // pinned mise binary may be imported; tools and their caches start empty.
@@ -53,7 +58,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 			t.Fatal(err)
 		}
 
-		writeTestFile(t, filepath.Join(storage, "mise", mise.TestedMiseVersion, "darwin-arm64/mise"), string(content), 0700)
+		writeTestFile(t, filepath.Join(storage, "mise", mise.TestedMiseVersion, runtime.GOOS+"-"+runtime.GOARCH+"/mise"), string(content), 0700)
 	}
 
 	acquisitions := 0
@@ -138,7 +143,7 @@ func TestProvisionIntegration(t *testing.T) {
 	assertVersion(filepath.Join(record.Directory, record.Requirements["node"], "bin/node"), []string{"--version"}, "v24.22.3")
 	assertVersion(filepath.Join(record.Directory, record.Requirements["python"], "bin/python3"), []string{"--version"}, "Python 3.13.9")
 	assertVersion(filepath.Join(record.Directory, record.Requirements["python"], "bin/python3"), []string{"-c", "import fractions, http.server; print('imports succeeded')"}, "imports succeeded")
-	assertVersion(filepath.Join(record.Directory, record.Requirements["npm:@colbymchenry/codegraph"], platformBundle, "node"), []string{"--version"}, "v24.16.0")
+	assertVersion(filepath.Join(record.Directory, record.Requirements["npm:@colbymchenry/codegraph"], codegraphPlatformBundle(), "node"), []string{"--version"}, "v24.16.0")
 	performMCPHandshake(t, ctx, recordPath, repository)
 
 	before := treeMetadata(t, storage)

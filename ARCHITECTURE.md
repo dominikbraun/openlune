@@ -142,9 +142,12 @@ There is no dependency-lock step, resolver-bootstrap phase, backend allowlist or
 OpenLune dependency graph. Fresh installations can resolve different transitive
 versions; unchanged reuse does not upgrade packages.
 
-Managed provisioning currently supports macOS arm64. Acquisition verifies its
-pinned mise binary; that pin is provenance, not the compatibility policy for
-already installed packages. Storage is private to the checkout, isolated from
+Managed provisioning is implemented for macOS arm64 and Linux amd64. Linux
+acquires the static musl mise executable; installed tools retain their own host
+requirements. Linux runtime and client qualification remains pending in the
+[increment 9 record](internal/provision/testdata/qualification/increment9/README.md).
+Acquisition verifies its pinned mise binary; that pin is provenance, not the
+compatibility policy for already installed packages. Storage is private to the checkout, isolated from
 personal mise configuration and inherited contributor variables.
 
 Installation reuse follows tool requirements and host. Each server has its own
@@ -234,6 +237,8 @@ search and usable mobile/desktop navigation before claiming completion.
 Read only the evidence relevant to the change. These records describe checks
 performed, not additional product requirements or permanent input allowlists.
 
+- [Host compatibility](internal/provision/testdata/qualification/increment9/README.md):
+  Linux implementation, release integrity, runtime limits and Windows assessment.
 - [Workflow and provisioning](internal/provision/testdata/qualification/increment8/README.md):
   launch reuse, failures, compatibility transitions, Python/uv and npm checks.
 - [Shared MCP configuration](internal/adapter/testdata/mcp-shared/README.md):

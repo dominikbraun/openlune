@@ -2,3 +2,11 @@
 /.openlune/
 /examples/**/.openlune/
 /examples/mcp/.mcp.json
+
+# Generated qualification output; keep replay code and Markdown summaries.
+/internal/**/qualification/**/*.json
+/internal/**/qualification/**/*.jsonl
+/internal/**/qualification/**/*.txt
+/internal/**/qualification/**/*.log
+/internal/adapter/testdata/mcp-shared/claude-code-*.jsonl
+/internal/adapter/testdata/mcp-shared/copilot-cli-*.json

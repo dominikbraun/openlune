@@ -62,7 +62,7 @@ recipes, host and context; historical checks are not guarantees for current code
 
 Linux amd64 implements the same contributor journey and shared manifest as
 macOS arm64, without lock management or forced replacement of compatible local
-state. The [qualification record](internal/provision/testdata/qualification/increment9/README.md)
+state. The [qualification record](internal/provision/testdata/qualification/linux/README.md)
 records fresh apply, initialization, actual MCP connections through both clients,
 verify, unchanged reuse and meaningful failures on Debian 12 under Rosetta amd64
 emulation. This is runtime evidence for that context, not hardware-native amd64

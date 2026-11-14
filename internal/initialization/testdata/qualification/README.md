@@ -4,8 +4,9 @@ The later [increment 7a check](managed/README.md) adds real managed TypeScript
 initialization. The historical results below cover the external Git case.
 
 Checked on 2026-11-12 using a development build of increment 4c on macOS arm64
-(`Darwin/arm64`) and Git 2.49.0. The [captured results](evidence.json) identify
-the tested binary by SHA-256 and record every CLI command, exit status and outcome.
+(`Darwin/arm64`) and Git 2.49.0. The tested binary SHA-256 was
+`8ba1916709de23f1c8407b39e480bf095dc2fc7aeab05495b9ae5c8c531c3af1`.
+The replay script writes commands, exit statuses and outcomes to its output file.
 
 The [replay script](run.py) builds no fixtures or substitute initializer. It runs
 the installed `/usr/bin/git` with these literal arguments from a temporary

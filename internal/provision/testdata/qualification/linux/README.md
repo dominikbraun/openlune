@@ -1,17 +1,17 @@
-# Increment 9: host compatibility
+# Linux host qualification
 
 Checked 2026-11-14. Linux amd64 runtime qualification passed in a Debian 12
 container using **Rosetta amd64 emulation on an arm64 Docker daemon**, kernel
 7.0.14-linuxkit and Go 1.27.3. This is actual Linux executable/client execution,
-not hardware-native amd64 evidence or qualification of all distributions. The
-[environment and result summary](linux/result.json) bounds the checks below.
+not hardware-native amd64 evidence or qualification of all distributions. The run used base revision `5e4d3e86` plus uncommitted qualification fixture
+and adapter metadata/disclosure changes; it does not identify an exact committed tree.
 macOS arm64's native smoke also passed. No native Windows or WSL environment was
 available; those remain unqualified.
 
 ## Acquisition and compatibility
 
 The [official release metadata](https://api.github.com/repos/jdx/mise/releases/tags/v2026.11.6)
-provides the pinned assets recorded in [release-assets.json](release-assets.json).
+provides the pinned assets used by the acquisition implementation.
 The Linux `linux-x64-musl` executable was downloaded independently: 160816408
 bytes, SHA-256 `fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d`.
 macOS `file` identifies it as x86-64 ELF, static PIE. This avoids a dynamic glibc
@@ -31,13 +31,13 @@ implemented hosts. No shell is inserted around commands or arguments.
 
 | Check | Evidence and outcome |
 | --- | --- |
-| Linux ordinary suite and vet | [Go suite](linux/go-test.txt), `go vet ./...` exit 0; all packages pass. |
-| Linux mise acquisition | [Release check](linux/mise-integration.txt): fresh verified download, actual `2026.11.6 linux-x64` execution, verified reuse without another download. |
-| Python application | [Package checks](linux/provision-integration.txt): Python 3.13.9, uv 0.12.10 and HTTPie 3.2.4; saved launch and zero-write reuse with mise removed; missing executable and installation-root failures. |
-| npm application | Same package log: CodeGraph 1.6.0, Node 24.22.3, bundled Node 24.16.0 and Python 3.13.9; fresh install, actual MCP initialize/tools/list, saved launch, zero-write reuse without mise, missing-root rejection. |
-| Copilot CLI 1.0.112 | [Native test](linux/copilot-integration.txt): fresh apply and managed initializer, native MCP launch/discovery and initialize/tools/list with mise unavailable, explicit exposure reaching one local model-stub request, verify and zero-write unchanged reuse. No paid model request or MCP tool invocation. |
-| Claude Code 2.1.325 | [Workflow output](linux/claude-result.json) and [protocol transcript](linux/claude-transcript.jsonl): fresh managed apply/initializer, shared inherited-exposure entry, public `mcp get` reports Connected after mise removal, actual initialize/tools/list, verify and zero-write unchanged reuse. No model request or MCP tool invocation; model-visible tool availability is not established. |
-| macOS arm64 | [Smoke result](macos-smoke.json): Copilot CLI 1.0.83, Python 3.13.9 and mise 2026.11.6; fresh apply, managed initialization, native MCP initialize/tools/list through a local model stub, verify and zero-write reuse with mise removed. |
+| Linux ordinary suite and vet | `go test ./...` and `go vet ./...` exit 0; all packages pass. |
+| Linux mise acquisition | fresh verified download, actual `2026.11.6 linux-x64` execution, verified reuse without another download. |
+| Python application | Python 3.13.9, uv 0.12.10 and HTTPie 3.2.4; saved launch and zero-write reuse with mise removed; missing executable and installation-root failures. |
+| npm application | CodeGraph 1.6.0, Node 24.22.3, bundled Node 24.16.0 and Python 3.13.9; fresh install, actual MCP initialize/tools/list, saved launch, zero-write reuse without mise, missing-root rejection. |
+| Copilot CLI 1.0.112 | fresh apply and managed initializer, native MCP launch/discovery and initialize/tools/list with mise unavailable, explicit exposure reaching one local model-stub request, verify and zero-write unchanged reuse. No paid model request or MCP tool invocation. |
+| Claude Code 2.1.325 | fresh managed apply/initializer, shared inherited-exposure entry, public `mcp get` reports Connected after mise removal, actual initialize/tools/list, verify and zero-write unchanged reuse. No model request or MCP tool invocation; model-visible tool availability is not established. |
+| macOS arm64 | Copilot CLI 1.0.83, Python 3.13.9 and mise 2026.11.6; fresh apply, managed initialization, native MCP initialize/tools/list through a local model stub, verify and zero-write reuse with mise removed. |
 
 The Linux client processes received separate fake homes and explicitly constructed
 environments without credentials. The container received source, not contributor
@@ -48,7 +48,7 @@ context are part of the evidence, not production input allowlists.
 
 The first Linux suite exposed a fixture assumption: its malicious-HOME test
 removed HOME assuming it was empty. A standalone invocation of the Go helper
-with no OpenLune production calls created [`.cache/rosetta`](linux/home-cache-probe.txt).
+with no OpenLune production calls created `.cache/rosetta`.
 The fixture now preserves HOME by renaming it before replacing it with a symlink;
 the intended rejection and no-execution checks remain. The complete suite then
 passed, including managed apply, initialization success/failure/cancellation,
@@ -56,7 +56,8 @@ retry/rerun, changed inputs, client switching, acquisition integrity errors,
 publication protection and saved-launch failures.
 
 Linux qualification used `golang:1.27.3-bookworm` with explicit
-`--platform linux/amd64`; the image digest is recorded in `linux/result.json`.
+`--platform linux/amd64`, image digest
+`sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0`.
 The container installed xz-utils, Git and Python for qualification tooling.
 Node 24.22.3 came from the [official Linux distribution](https://nodejs.org/dist/v24.22.3/).
 Copilot used its [official npm installation](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli),
@@ -80,7 +81,7 @@ OPENLUNE_MISE_INTEGRATION=1 go test ./internal/mise -run TestManagedReleaseInteg
 OPENLUNE_PROVISION_INTEGRATION=1 go test ./internal/provision -run 'TestProvisionIntegration|TestPythonPackageIntegration' -count=1 -v
 OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -count=1 -v
 go build -o /tmp/openlune ./cmd/openlune
-python3 internal/provision/testdata/qualification/increment9/claude-run.py /tmp/openlune /tmp/openlune-claude-evidence
+python3 internal/provision/testdata/qualification/linux/claude-run.py /tmp/openlune /tmp/openlune-claude-evidence
 ```
 
 The native client checks require the corresponding client installed on PATH.

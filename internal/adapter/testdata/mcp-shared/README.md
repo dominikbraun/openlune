@@ -46,8 +46,7 @@ were disabled. No contributor configuration was used or changed.
 approval, with the expected stdio command and arguments. With the temporary
 project trusted and its server approved in the isolated client configuration,
 the same public command reported `Status: ✔ Connected`.
-The recorded [server transcript](claude-code-2.1.323.jsonl) contains launch,
-initialize and tools/list. No model request or tool invocation was made.
+The server recorded launch, initialize and tools/list. No model request or tool invocation was made.
 The health check established acceptance and connection, not model-visible tool
 availability, effective filtering, or full client workflow qualification.
 
@@ -66,7 +65,7 @@ using `copilot mcp get openlune-shared-check --json`. The temporary directory wa
 initialized as a Git repository and trusted only in a separate fake Copilot home,
 following the existing integration fixture. The process disabled automatic
 updates, telemetry and online behavior with the fixture's environment settings.
-The [reported configuration](copilot-cli-1.0.106-8.json) includes `type: stdio`,
+The reported configuration included `type: stdio`,
 `tools: ["*"]`, the expected command and arguments, `source: workspace`, the
 project `.mcp.json` path and `enabled: true`. The command exited successfully.
 No server connection, model request, or tool invocation is claimed by this
@@ -82,8 +81,8 @@ mise directory was removed before `claude mcp get smoke`. The public health
 command reported Connected and the server recorded initialize/tools/list through
 OpenLune's saved managed launch. Verify and zero-write unchanged apply passed.
 No model request or MCP tool invocation occurred; model-visible availability is
-not established. The [increment 9 evidence](../../../provision/testdata/qualification/increment9/README.md)
-contains the replay script, command output, transcript, environment and limits.
+not established. The [increment 9 evidence](../../../provision/testdata/qualification/linux/README.md)
+contains the replay script, results, environment and limits.
 
 The same record includes Copilot CLI 1.0.112's actual Linux MCP launch with a
 local model stub and explicit exposure. This evidence is bounded to the recorded

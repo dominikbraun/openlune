@@ -5,11 +5,14 @@ mise 2026.11.6. These checks qualify the installation and initialization workflo
 without OpenLune-managed dependency locks. They use temporary repositories and an
 empty home. No contributor configuration is used and no AI model call is made.
 
-The [CLI evidence](7d-evidence.json) and
-[initialization evidence](7d-initialization-evidence.json) record executable
-SHA-256 values, commands, exit statuses, output, observed versions and assertions.
-Temporary paths are replaced with `$SANDBOX`. All temporary repositories, private
-installations and fake homes are removed after the checks.
+The checked binaries had these SHA-256 values:
+
+- Installation workflow: `95c5628304439b62d2b18007638c6ba5df328a90b186a4fbf8e2180a11ae37fe`.
+- Initialization workflow: `b520f736659f2a4c6748889548c916e7cb6916165feda53fed8ed2d7a300538a`.
+
+Replay scripts write detailed output to the requested files, replacing temporary
+paths with `$SANDBOX`. Temporary repositories, installations and fake homes are
+removed after the checks.
 
 ## Supported dependency interface
 
@@ -101,8 +104,7 @@ the package's launcher and does not substitute an interpreter. The recipe sets
 values. Saved direct launch and zero-write reuse worked with mise unavailable.
 Missing installation roots failed offline. The Python and native checks also
 covered saved launch and unchanged reuse; Python covered missing executable and
-every reported installation root. The [captured Go output](7d-integration.txt)
-records results and observed versions.
+every reported installation root.
 
 ## Limits
 

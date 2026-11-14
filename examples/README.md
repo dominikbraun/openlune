@@ -43,7 +43,7 @@ copy to avoid retaining outputs from a previous manifest.
 The probe's `runtime` tool reports its Python executable and version. Apply may
 download mise and Python and execute backend code; managed installation
 is implemented for macOS arm64 and Linux amd64. Linux runtime checks passed on
-Debian 12 under Rosetta amd64 emulation (see the [host record](../internal/provision/testdata/qualification/increment9/README.md)).
+Debian 12 under Rosetta amd64 emulation (see the [host record](../internal/provision/testdata/qualification/linux/README.md)).
 Mise resolves dependencies during normal installation;
 no shared dependency lock is created or required. Unchanged apply reuses the
 installation without writes. Plan and verify stay offline. Keep the built OpenLune binary

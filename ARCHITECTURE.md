@@ -148,7 +148,7 @@ Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
 amd64. Windows native runtime and client qualification is pending in the
 [Windows record](internal/provision/testdata/qualification/windows/README.md). Linux
 acquires the static musl mise executable; installed tools retain their own host
-requirements. The [host record](internal/provision/testdata/qualification/increment9/README.md)
+requirements. The [host record](internal/provision/testdata/qualification/linux/README.md)
 bounds Linux runtime qualification to Debian 12 under Rosetta amd64 emulation.
 Acquisition verifies its pinned mise binary; that pin is provenance, not the
 compatibility policy for already installed packages. Storage is private to the
@@ -258,7 +258,7 @@ search and usable mobile/desktop navigation before claiming completion.
 Read only the evidence relevant to the change. These records describe checks
 performed, not additional product requirements or permanent input allowlists.
 
-- [Host compatibility](internal/provision/testdata/qualification/increment9/README.md):
+- [Host compatibility](internal/provision/testdata/qualification/linux/README.md):
   Linux implementation and bounded Debian/Rosetta runtime checks, release integrity
   and Windows assessment.
 - [Windows implementation](internal/provision/testdata/qualification/windows/README.md):

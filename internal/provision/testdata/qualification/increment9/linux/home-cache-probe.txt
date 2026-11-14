@@ -1,3 +1,0 @@
- d
-.cache d
-.cache/rosetta d

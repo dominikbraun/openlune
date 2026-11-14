@@ -1,6 +1,0 @@
-=== RUN   TestNativeMCPIntegration
-    mcp_integration_test.go:207: Client: GitHub Copilot CLI 1.0.112.
-        Run 'copilot update' to check for updates.; host: linux/amd64; native discovery and initialize/tools/list succeeded with managed mise unavailable; the server reported managed Python 3.13.9; explicit exposure retained visible and excluded hidden_probe_tool; repeat apply made no writes. Local provider requests: 1. No paid model call or MCP tool invocation.
---- PASS: TestNativeMCPIntegration (86.47s)
-PASS
-ok  	github.com/dominikbraun/openlune/internal/cli	86.538s

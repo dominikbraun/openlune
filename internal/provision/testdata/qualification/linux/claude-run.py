@@ -2,7 +2,7 @@
 """Disposable Claude MCP check; downloads/executes managed Python, no model call.
 
 Run inside the Linux qualification host from the repository root:
-  python3 internal/provision/testdata/qualification/increment9/claude-run.py OPENLUNE EVIDENCE_DIR
+  python3 internal/provision/testdata/qualification/linux/claude-run.py OPENLUNE EVIDENCE_DIR
 Requires claude on PATH. All project/client configuration lives in a temporary
 root; evidence contains only fixture declarations, process output and protocol.
 """

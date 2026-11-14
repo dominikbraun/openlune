@@ -42,9 +42,11 @@ Checked locally:
   local model-stub request, no paid model request and no MCP tool invocation.
 - Python replay syntax parsing and `git diff --check`.
 
-The machine-readable [check record](checks.json) records final regression results
-and the unexecuted Windows work. Historical Linux runtime/client evidence remains
-in [increment 9](../increment9/README.md); it does not qualify Windows.
+These checks used base revision `0da97339c8c9264f67c1df349138934056dd5173`
+plus uncommitted Windows implementation and qualification changes. Focused
+provisioning/initialization/MCP regressions and Windows test compilation passed
+after the final runtime-root checks. Historical Linux runtime/client evidence remains
+in [Linux qualification](../linux/README.md); it does not qualify Windows.
 
 ## Native replay
 

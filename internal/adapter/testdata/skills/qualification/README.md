@@ -6,8 +6,8 @@ the `repository-notes` example. Claude Code was unavailable on PATH, so its nati
 discovery and invocation remain unqualified. Both clients have offline workflow
 coverage for publication, ownership, executable intent and retained files.
 
-The [evidence record](evidence.json) records the successful run and the earlier
-failed probes. The rendering references for Copilot 1.0.107 and Claude 2.1.318
+The replay script writes detailed results to its requested output directory.
+The rendering references for Copilot 1.0.107 and Claude 2.1.318
 remain documentation-backed fixtures; this run does not qualify those versions.
 
 ## Reproduce the isolated Copilot check

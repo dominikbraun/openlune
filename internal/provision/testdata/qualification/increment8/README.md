@@ -22,8 +22,10 @@ integration revision constants changed to `2099.1.0` and
 `simulated-future-integration`. It does not download that fictitious release.
 This tests offline compatibility across constant changes, not a released upgrade.
 
-The [evidence](evidence.json) records binary hashes, commands, exit codes, output
-and assertions. Temporary paths are redacted. The script removes its temporary
+The tested new binary SHA-256 was
+`2722eda846880789482a2fc339bb5e4b789b906fcd676f50f28e9f40fcda0224`.
+The replay output records binary hashes, commands, exit codes and assertions,
+with temporary paths redacted. The script removes its temporary
 projects, installations, downloads and homes on completion or failure.
 
 ## Real workflow coverage

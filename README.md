@@ -10,7 +10,7 @@ The shared setup works across supported AI clients, so your team can collaborate
 
 Managed provisioning is implemented for macOS arm64 and Linux amd64. Linux
 runtime checks passed on Debian 12 under Rosetta amd64 emulation; see the
-[host compatibility record](internal/provision/testdata/qualification/increment9/README.md).
+[host compatibility record](internal/provision/testdata/qualification/linux/README.md).
 Windows amd64 implementation is available, with native runtime and client
 qualification still pending; see the
 [Windows record](internal/provision/testdata/qualification/windows/README.md).

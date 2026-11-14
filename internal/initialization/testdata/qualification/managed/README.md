@@ -5,9 +5,9 @@ implementation at the recorded date. Current normal installation, local reuse an
 initialization checks are recorded in [7d installation and initialization qualification](../../../../provision/testdata/qualification/7d-installation.md).
 
 Checked on 2026-11-14 with a development OpenLune build, Go 1.27.3 and macOS
-arm64 (`Darwin/arm64`). The [captured results](evidence.json) identify the binary
-by SHA-256 and record CLI commands, stdout, stderr, exit statuses, installation
-paths, managed command lookup, native lock digests and assertions.
+arm64 (`Darwin/arm64`). The tested binary SHA-256 was
+`b8d5a7bdfea3d9d8340a91586df05f6762d5f53cc0cbc18562a78a332326e5fd`.
+The replay script writes detailed results to its requested output file.
 
 The [replay script](run.py) runs the real TypeScript 5.9.3 initializer through
 the existing managed installation and initialization workflow. It uses mise

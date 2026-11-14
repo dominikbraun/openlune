@@ -1,7 +1,0 @@
-=== RUN   TestManagedReleaseIntegration
-    download_integration_test.go:67: verified acquisition and reuse: 2026.11.6 linux-x64 (2026-11-10)
-        mise WARN  mise version 2026.11.8 available
-        mise WARN  To update, run mise self-update
---- PASS: TestManagedReleaseIntegration (30.83s)
-PASS
-ok  	github.com/dominikbraun/openlune/internal/mise	30.899s

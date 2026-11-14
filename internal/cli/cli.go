@@ -250,11 +250,11 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			fmt.Fprintln(view.output, "Client ownership updated.")
 		}
 
-		if result.Resolved != 0 || result.Installed != 0 {
+		if result.Installed != 0 {
 			if *details {
-				fmt.Fprintf(view.output, "Resolved %d MCP recipe(s); installed %d locked environment(s).\n", result.Resolved, result.Installed)
+				fmt.Fprintf(view.output, "Installed %d environment(s).\n", result.Installed)
 			} else {
-				fmt.Fprintf(view.output, "Prepared dependencies: %d server declaration(s) resolved; %d environment(s) installed.\n", result.Resolved, result.Installed)
+				fmt.Fprintf(view.output, "Prepared dependencies: %d environment(s) installed.\n", result.Installed)
 			}
 		}
 

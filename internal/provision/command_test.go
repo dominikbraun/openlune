@@ -11,8 +11,8 @@ import (
 
 func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 	service, fixture := newTestService(t)
-	lock := resolveTestLock(t, service)
-	recordPath, err := service.Install(t.Context(), lock)
+	installation := testInstallation(t, service)
+	recordPath, err := service.Install(t.Context(), installation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 	writeTestFile(t, command, "#!/bin/sh\nexit 0\n", 0700)
 	fixture.CommandPath = command
 	beforeCalls := fixture.calls
-	if err := service.PrepareCommand(t.Context(), lock, "initializer"); err != nil {
+	if err := service.PrepareCommand(t.Context(), installation, "initializer"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -41,7 +41,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 	before := treeMetadata(t, service.storageDirectory)
 	beforeCalls = fixture.calls
 	fixture.DiscoveryError = "mise must remain unavailable"
-	if err := service.PrepareCommand(t.Context(), lock, "initializer"); err != nil {
+	if err := service.PrepareCommand(t.Context(), installation, "initializer"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,7 +57,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 		t.Fatalf("missing saved executable treated as unprepared lookup: %v", err)
 	}
 
-	if err := service.PrepareCommand(t.Context(), lock, "initializer"); err == nil || fixture.calls != beforeCalls {
+	if err := service.PrepareCommand(t.Context(), installation, "initializer"); err == nil || fixture.calls != beforeCalls {
 		t.Fatalf("missing saved executable triggered repair: %v", err)
 	}
 }
@@ -66,8 +66,8 @@ func TestManagedCommandRejectsOutsideExecutableAndQueryFailure(t *testing.T) {
 	for _, failQuery := range []bool{false, true} {
 		t.Run(map[bool]string{false: "outside installation", true: "mise query failure"}[failQuery], func(t *testing.T) {
 			service, fixture := newTestService(t)
-			lock := resolveTestLock(t, service)
-			recordPath, err := service.Install(t.Context(), lock)
+			installation := testInstallation(t, service)
+			recordPath, err := service.Install(t.Context(), installation)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,7 +78,7 @@ func TestManagedCommandRejectsOutsideExecutableAndQueryFailure(t *testing.T) {
 				fixture.DiscoveryError = "fixture query failed"
 			}
 
-			if err := service.PrepareCommand(t.Context(), lock, "initializer"); err == nil {
+			if err := service.PrepareCommand(t.Context(), installation, "initializer"); err == nil {
 				t.Fatal("unsafe or failed command lookup succeeded")
 			}
 

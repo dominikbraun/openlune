@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -45,22 +44,12 @@ func TestManagedToolSets(t *testing.T) {
 			service, client := newTestService(t)
 			client.Recipe = recipe
 			ctx := context.Background()
-			lock, err := service.Resolve(ctx, recipe)
+			installation, err := NewInstallation(recipe)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			encoded, err := lock.Encode()
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			lock, err = DecodeLock(encoded)
-			if err != nil || !reflect.DeepEqual(lock.Recipe, recipe) {
-				t.Fatalf("tool recipe did not round trip: %v", err)
-			}
-
-			recordPath, err := service.Install(ctx, lock)
+			recordPath, err := service.Install(ctx, installation)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,7 +70,7 @@ func TestManagedToolSets(t *testing.T) {
 			}
 
 			operations := client.calls
-			if _, err := service.Install(ctx, lock); err != nil || client.calls != operations {
+			if _, err := service.Install(ctx, installation); err != nil || client.calls != operations {
 				t.Fatalf("tool recipe could not reuse installation: %v", err)
 			}
 		})
@@ -151,14 +140,14 @@ func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, client := newTestService(t)
-			lock := resolveTestLock(t, service)
+			installation := testInstallation(t, service)
 			test.change(client)
 
-			if _, err := service.Install(context.Background(), lock); err == nil {
+			if _, err := service.Install(context.Background(), installation); err == nil {
 				t.Fatal("unsafe/failed discovery published an installation")
 			}
 
-			identity, err := lock.Identity()
+			identity, err := installation.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -228,12 +217,12 @@ func TestLaunchWithoutArguments(t *testing.T) {
 		recipe := qualifiedRecipe()
 		recipe.Launch.Arguments = arguments
 		client.Recipe = recipe
-		lock, err := service.Resolve(context.Background(), recipe)
+		installation, err := NewInstallation(recipe)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		recordPath, err := service.Install(context.Background(), lock)
+		recordPath, err := service.Install(context.Background(), installation)
 		if err != nil {
 			t.Fatal(err)
 		}

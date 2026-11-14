@@ -1,5 +1,5 @@
-// Package mcp connects declarations to shared dependency locks and saved launches.
-// Planning reads local state. Only explicit apply resolves or installs packages.
+// Package mcp connects declarations to private installations and saved launches.
+// Planning reads local state. Only explicit apply installs packages.
 package mcp
 
 import (
@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,27 +29,17 @@ const LaunchPath = ".openlune/mcp.json"
 type ServerStatus string
 
 const (
-	Unresolved ServerStatus = "unresolved (apply must resolve and review before installation)"
-	Install    ServerStatus = "install locked tools"
-	Reuse      ServerStatus = "reuse verified installation"
-	External   ServerStatus = "external (user managed; inherited environment plus literal env)"
+	Install  ServerStatus = "install declared tools"
+	Reuse    ServerStatus = "reuse verified installation"
+	External ServerStatus = "external (user managed; inherited environment plus literal env)"
 )
-
-// Lock combines independent server recipes. Removed server locks are retained.
-// Native lock files stay embedded in each portable provision.Lock unchanged.
-type Lock struct {
-	Version int                       `json:"version"`
-	Servers map[string]provision.Lock `json:"servers"`
-}
 
 type ServerPlan struct {
 	// ConfigurationAction is "create", "update", or empty for unchanged.
-	// Unresolved replacements report update while preserving the saved binding
-	// until concrete resolution can determine its replacement.
 	ConfigurationAction string
 	ID                  string
 	Recipe              *provision.Recipe
-	Lock                *provision.Lock
+	Installation        *provision.Installation
 	RecordPath          string
 	Status              ServerStatus
 	External            *ExternalLaunch
@@ -58,12 +47,8 @@ type ServerPlan struct {
 }
 
 type Plan struct {
-	LockPath    string
-	BeforeLock  state.Snapshot
-	NextLock    Lock
-	LockContent []byte
-	Servers     []ServerPlan
-	LaunchFile  *artifact.File
+	Servers    []ServerPlan
+	LaunchFile *artifact.File
 }
 
 // Recipe copies declared managed requirements and literal launch settings into
@@ -130,46 +115,11 @@ func literal(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 }
 
-func DecodeLock(content []byte) (Lock, error) {
-	var lock Lock
-
-	if err := state.DecodeJSON(content, &lock); err != nil {
-		return Lock{}, fmt.Errorf("decode shared dependency lock: %w", err)
-	}
-
-	if err := lock.Validate(); err != nil {
-		return Lock{}, err
-	}
-
-	return lock, nil
-}
-
-// Validate checks the combined lock and delegates each recipe/native lock to
-// provisioning. It does not interpret mise's lock content or read files.
-func (lock Lock) Validate() error {
-	if lock.Version != 1 || lock.Servers == nil {
-		return fmt.Errorf("unsupported shared dependency lock format")
-	}
-
-	for id, serverLock := range lock.Servers {
-		if id == "" {
-			return fmt.Errorf("dependency lock has an empty server ID")
-		}
-
-		if err := serverLock.Validate(); err != nil {
-			return fmt.Errorf("MCP server %s lock: %w", id, err)
-		}
-	}
-
-	return nil
-}
-
-// Overrides supplies concrete locks and prospective launch state for offline
+// Overrides supplies prospective launch state for offline
 // checks during apply. Nil fields use the files currently in the workspace.
 // InstallationStatuses shares inspected readiness across clients within one plan.
 // Supply a new empty map for each plan; never reuse it after filesystem changes.
 type Overrides struct {
-	Lock                 *Lock
 	LaunchState          *state.Snapshot
 	InstallationStatuses map[string]ServerStatus
 	// ClaimedServers includes retained server IDs used by this client. Bindings
@@ -177,63 +127,17 @@ type Overrides struct {
 	ClaimedServers []string
 }
 
-// Prepare reads locks, external prerequisites and installation metadata. It
+// Prepare reads external prerequisites and installation metadata. It
 // returns a new server map with stable launcher commands and shares the remaining
-// caller-owned server data without changing it. An override supplies locks
-// resolved during this apply, without publishing them first.
-func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
+// caller-owned server data without changing it.
+func Prepare(ctx context.Context, repositoryRoot, executable string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
 	workspace, err := state.OpenWorkspace(repositoryRoot)
 	if err != nil {
 		return Plan{}, nil, err
 	}
 	defer workspace.Close()
 
-	// Manifest directory aliases are supported. Publish the shared lock through
-	// its contained canonical repository path so the writer still rejects links.
-	rootPath, err := filepath.EvalSymlinks(repositoryRoot)
-	if err != nil {
-		return Plan{}, nil, err
-	}
-
-	manifestDirectory, err := filepath.EvalSymlinks(filepath.Join(repositoryRoot, filepath.FromSlash(path.Dir(manifestPath))))
-	if err != nil {
-		return Plan{}, nil, err
-	}
-
-	lockDirectory, err := filepath.Rel(rootPath, manifestDirectory)
-	if err != nil || lockDirectory == ".." || strings.HasPrefix(lockDirectory, ".."+string(filepath.Separator)) || filepath.IsAbs(lockDirectory) {
-		return Plan{}, nil, fmt.Errorf("dependency lock directory must stay within the repository")
-	}
-
-	result := Plan{
-		LockPath: path.Join(filepath.ToSlash(lockDirectory), "openlune.lock"),
-		NextLock: Lock{
-			Version: 1,
-			Servers: make(map[string]provision.Lock),
-		},
-	}
-	result.BeforeLock, err = workspace.Read(result.LockPath)
-	if err != nil {
-		return Plan{}, nil, err
-	}
-
-	if result.BeforeLock.Exists {
-		result.NextLock, err = DecodeLock(result.BeforeLock.Content)
-		if err != nil {
-			return Plan{}, nil, fmt.Errorf("%s: %w", result.LockPath, err)
-		}
-	}
-
-	if override := overrides.Lock; override != nil {
-		if err := override.Validate(); err != nil {
-			return Plan{}, nil, err
-		}
-
-		result.NextLock = Lock{
-			Version: override.Version,
-			Servers: maps.Clone(override.Servers),
-		}
-	}
+	result := Plan{}
 
 	// A client without active declarations still checks its retained bindings
 	// against prospective state, without requiring a launcher or installations.
@@ -270,20 +174,21 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		RepositoryRoot: root,
 		Servers:        make(map[string]binding),
 	}
+
 	snapshot, err := workspace.Read(LaunchPath)
 	if err != nil {
 		return Plan{}, nil, err
 	}
 
 	if snapshot.Exists {
-		launches, err = decodeLaunches(snapshot.Content, root, false)
+		launches, err = decodeLaunches(snapshot.Content, root)
 		if err != nil {
 			return Plan{}, nil, err
 		}
 	}
 
 	if overrides.LaunchState != nil {
-		proposed, err := decodeLaunches(overrides.LaunchState.Content, root, true)
+		proposed, err := decodeLaunches(overrides.LaunchState.Content, root)
 		if err != nil {
 			return Plan{}, nil, err
 		}
@@ -299,7 +204,7 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 
 	resolved := maps.Clone(servers)
 	ids := slices.Sorted(maps.Keys(servers))
-	// Several server IDs may use the same locked environment. Recheck it on
+	// Several server IDs may use the same private environment. Recheck it on
 	// every plan, but inspect it only once within this plan.
 	installationStatuses := overrides.InstallationStatuses
 	if installationStatuses == nil {
@@ -325,55 +230,69 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 				Arguments:   slices.Clone(server.Arguments),
 				Environment: maps.Clone(server.Environment),
 			}
+
 			operation.External = launch.External
 			operation.Status = External
 		} else {
+			if previous := launches.Servers[id]; previous.RecordPath != "" {
+				relative, err := filepath.Rel(root, previous.RecordPath)
+				if err != nil {
+					return Plan{}, nil, err
+				}
+
+				saved, err := workspace.Read(filepath.ToSlash(relative))
+				if err != nil {
+					return Plan{}, nil, err
+				}
+
+				if saved.Exists {
+					if err := provision.CheckRecordCompatibility(saved.Content, previous.RecordPath); err != nil {
+						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
+					}
+				}
+			}
+
 			recipe := Recipe(server)
 			operation.Recipe = &recipe
-			lock, found := result.NextLock.Servers[id]
-
-			if !found || !SameRecipe(lock.Recipe, recipe) {
-				operation.Status = Unresolved
-				// Preparation has not chosen the new installation yet. Keep the
-				// applied binding in this preview; concrete locks determine the
-				// replacement and shared-client agreement at the second review.
-				launch = launches.Servers[id]
-			} else {
-				operation.Lock = &lock
-				operation.RecordPath, err = provision.RecordPath(Storage(root), lock)
-				if err != nil {
-					return Plan{}, nil, err
-				}
-
-				relative, err := filepath.Rel(root, operation.RecordPath)
-				if err != nil {
-					return Plan{}, nil, err
-				}
-
-				if status, checked := installationStatuses[operation.RecordPath]; checked {
-					operation.Status = status
-				} else {
-					if _, err := workspace.Read(filepath.ToSlash(relative)); err != nil {
-						return Plan{}, nil, err
-					}
-
-					_, err = os.Lstat(filepath.Dir(operation.RecordPath))
-					if os.IsNotExist(err) {
-						operation.Status = Install
-					} else if err != nil {
-						return Plan{}, nil, err
-					} else {
-						if _, err := provision.LoadLaunch(ctx, operation.RecordPath); err != nil {
-							return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
-						}
-
-						operation.Status = Reuse
-					}
-					installationStatuses[operation.RecordPath] = operation.Status
-				}
-
-				launch.RecordPath = operation.RecordPath
+			installation, err := provision.NewInstallation(recipe)
+			if err != nil {
+				return Plan{}, nil, err
 			}
+
+			operation.Installation = &installation
+			operation.RecordPath, err = provision.RecordPath(Storage(root), installation)
+			if err != nil {
+				return Plan{}, nil, err
+			}
+
+			relative, err := filepath.Rel(root, operation.RecordPath)
+			if err != nil {
+				return Plan{}, nil, err
+			}
+
+			if status, checked := installationStatuses[operation.RecordPath]; checked {
+				operation.Status = status
+			} else {
+				if _, err := workspace.Read(filepath.ToSlash(relative)); err != nil {
+					return Plan{}, nil, err
+				}
+
+				_, err = os.Lstat(filepath.Dir(operation.RecordPath))
+				if os.IsNotExist(err) {
+					operation.Status = Install
+				} else if err != nil {
+					return Plan{}, nil, err
+				} else {
+					if _, err := provision.LoadLaunch(ctx, operation.RecordPath); err != nil {
+						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
+					}
+
+					operation.Status = Reuse
+				}
+				installationStatuses[operation.RecordPath] = operation.Status
+			}
+
+			launch.RecordPath = operation.RecordPath
 		}
 
 		if server.Initialize != nil {
@@ -390,8 +309,6 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 
 		if !exists {
 			operation.ConfigurationAction = "create"
-		} else if operation.Status == Unresolved {
-			operation.ConfigurationAction = "update"
 		} else {
 			// Compare persisted settings: omitempty makes nil and empty
 			// argument lists and environment maps equivalent in saved bindings.
@@ -428,22 +345,6 @@ func Prepare(ctx context.Context, repositoryRoot, manifestPath, executable strin
 		Resource: spec.Resource{Kind: spec.MCPLaunchKind},
 		Path:     LaunchPath,
 		Content:  append(content, '\n'),
-	}
-
-	if len(result.NextLock.Servers) != 0 {
-		result.LockContent, err = json.MarshalIndent(result.NextLock, "", "  ")
-		if err != nil {
-			return Plan{}, nil, err
-		}
-
-		result.LockContent = append(result.LockContent, '\n')
-		// Preserve formatting when no lock semantics changed.
-		if result.BeforeLock.Exists {
-			previous, _ := DecodeLock(result.BeforeLock.Content)
-			if reflect.DeepEqual(previous, result.NextLock) {
-				result.LockContent = slices.Clone(result.BeforeLock.Content)
-			}
-		}
 	}
 
 	return result, resolved, nil

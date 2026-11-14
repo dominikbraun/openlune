@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"time"
 
 	"github.com/dominikbraun/openlune/internal/client"
@@ -34,7 +33,6 @@ type Request struct {
 type ProvisioningOperation string
 
 const (
-	ResolveOperation ProvisioningOperation = "resolve"
 	InstallOperation ProvisioningOperation = "install"
 )
 
@@ -42,7 +40,7 @@ const (
 // after it ends.
 // Callbacks run synchronously, outside confirmation. They must not change inputs
 // or perform workflow operations. Completed counts successful operations in this
-// stage. Total counts recipes for resolution and unique environments for install.
+// stage. Total counts unique environments to install.
 // Done marks the end of one operation. Err is set only on a failed completion.
 type ProvisioningProgress struct {
 	Operation ProvisioningOperation
@@ -72,19 +70,17 @@ func (r Request) finish(progress ProvisioningProgress, err error) {
 
 type Result struct {
 	// Changed counts completed configuration writes, including writes later
-	// undone after a publication error. It excludes the shared dependency lock.
+	// undone after a publication error.
 	Changed              int
-	Resolved             int
 	Installed            int
 	Initialized          int
 	InitializationReused int
 	OwnershipChanged     bool
 }
 
-// Provisioner owns resolution and installation. Planning and launch never use it.
+// Provisioner owns installation. Planning and launch never use it.
 type Provisioner interface {
-	Resolve(context.Context, provision.Recipe) (provision.Lock, error)
-	Install(context.Context, provision.Lock) (string, error)
+	Install(context.Context, provision.Installation) (string, error)
 }
 
 type Service struct {
@@ -159,73 +155,6 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
-	resolved := mcp.Lock{
-		Version: current.MCP.NextLock.Version,
-		Servers: maps.Clone(current.MCP.NextLock.Servers),
-	}
-	unresolved := 0
-
-	for _, server := range current.MCP.Servers {
-		if server.Recipe != nil && server.Lock == nil {
-			unresolved++
-		}
-	}
-
-	for _, server := range current.MCP.Servers {
-		if server.Recipe == nil || server.Lock != nil {
-			continue
-		}
-
-		progress := ProvisioningProgress{
-			Operation: ResolveOperation,
-			ServerID:  server.ID,
-			Completed: result.Resolved,
-			Total:     unresolved,
-		}
-		req.report(progress)
-
-		resolveContext, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		lock, err := provisioner.Resolve(resolveContext, *server.Recipe)
-		cancel()
-		if err != nil {
-			req.finish(progress, err)
-
-			return result, fmt.Errorf("resolve MCP server %s: %w; preparation may have downloaded mise or registry data; no native configuration published", server.ID, err)
-		}
-
-		req.finish(progress, nil)
-
-		resolved.Servers[server.ID] = lock
-		result.Resolved++
-	}
-
-	if result.Resolved != 0 {
-		current, err = s.Planner.PlanWithLock(ctx, planRequest, resolved)
-		if err != nil {
-			return result, err
-		}
-
-		// The first review authorized preparation. Review the concrete native
-		// locks separately before installing tools or publishing configuration.
-		approved, err := req.Confirm(ctx, current)
-		if err != nil {
-			return result, err
-		}
-
-		if !approved {
-			return result, fmt.Errorf("apply cancelled after dependency resolution; preparation is kept, no tools installed or native configuration published")
-		}
-
-		rechecked, err := s.Planner.PlanWithLock(ctx, planRequest, resolved)
-		if err != nil {
-			return result, err
-		}
-
-		if !planning.Equal(current, rechecked) {
-			return result, fmt.Errorf("configuration changed during resolved review; run apply again")
-		}
-	}
-
 	installed := make(map[string]bool)
 	installationTotal := 0
 
@@ -247,8 +176,8 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			continue
 		}
 
-		if server.Lock == nil {
-			return result, fmt.Errorf("MCP server %s is still unresolved; no configuration published", server.ID)
+		if server.Installation == nil {
+			return result, fmt.Errorf("MCP server %s has no installation inputs; no configuration published", server.ID)
 		}
 
 		progress := ProvisioningProgress{
@@ -260,7 +189,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		req.report(progress)
 
 		installContext, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		recordPath, err := provisioner.Install(installContext, *server.Lock)
+		recordPath, err := provisioner.Install(installContext, *server.Installation)
 		cancel()
 		if err != nil {
 			req.finish(progress, err)
@@ -289,7 +218,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 	}
 
 	if result.Installed != 0 {
-		fresh, err := s.Planner.PlanWithLock(ctx, planRequest, current.MCP.NextLock)
+		fresh, err := s.Planner.Plan(ctx, planRequest)
 		if err != nil {
 			return result, err
 		}

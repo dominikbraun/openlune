@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
-	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -180,6 +179,7 @@ func TestSkillPublicationFailureRestoresExecuteIntent(t *testing.T) {
 
 func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 	root, workspace := publicationFixture(t)
+	// An obsolete lock is unrelated contributor data and remains untouched.
 	oldLock := publicationSnapshot("old lock")
 	oldConfig := publicationSnapshot("old configuration")
 	oldOwnership := publicationSnapshot("old ownership")
@@ -207,14 +207,9 @@ func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 			publicationChange("existing.md", oldConfig),
 			publicationChange("nested/new.md", state.Snapshot{}),
 		},
-		MCP: mcp.Plan{
-			LockPath:    "openlune.lock",
-			BeforeLock:  oldLock,
-			LockContent: []byte("new lock"),
-		},
 	}
 	result, err := publish(t.Context(), workspace, current, Result{Installed: 2})
-	if !errors.Is(err, failure) || result.Changed != 2 || result.OwnershipChanged || result.Installed != 2 || !strings.Contains(err.Error(), "restored or removed 3 of 3") {
+	if !errors.Is(err, failure) || result.Changed != 2 || result.OwnershipChanged || result.Installed != 2 || !strings.Contains(err.Error(), "restored or removed 2 of 2") {
 		t.Fatalf("publication failure: %+v, %v", result, err)
 	}
 
@@ -222,7 +217,7 @@ func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 	assertPublicationContent(t, workspace, "existing.md", oldConfig)
 	assertPublicationContent(t, workspace, "nested/new.md", state.Snapshot{})
 	assertPublicationContent(t, workspace, planning.OwnershipPath, oldOwnership)
-	if !reflect.DeepEqual(workspace.restored, []string{"nested/new.md", "existing.md", "openlune.lock"}) {
+	if !reflect.DeepEqual(workspace.restored, []string{"nested/new.md", "existing.md"}) {
 		t.Fatalf("rollback order: %v", workspace.restored)
 	}
 
@@ -342,86 +337,6 @@ func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 					t.Fatalf("lost special permission edit: %v, %v", info, err)
 				}
 			}
-		})
-	}
-}
-
-func TestPublicationCancellationAfterSharedLock(t *testing.T) {
-	for _, failCleanup := range []bool{false, true} {
-		t.Run(map[bool]string{false: "restored", true: "cleanup failure"}[failCleanup], func(t *testing.T) {
-			_, workspace := publicationFixture(t)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-
-			workspace.afterReplace = func(name string) {
-				if name == "openlune.lock" {
-					cancel()
-				}
-			}
-			cleanupFailure := errors.New("cannot remove lock")
-			workspace.beforeRestore = func(name string) error {
-				if failCleanup {
-					return cleanupFailure
-				}
-
-				return nil
-			}
-			current := planning.Result{
-				Changes: []planning.Change{publicationChange("config.md", state.Snapshot{})},
-				MCP: mcp.Plan{
-					LockPath:    "openlune.lock",
-					LockContent: []byte("new lock"),
-				},
-			}
-			result, err := publish(ctx, workspace, current, Result{})
-			if !errors.Is(err, context.Canceled) || result.Changed != 0 || result.OwnershipChanged || failCleanup != errors.Is(err, cleanupFailure) {
-				t.Fatalf("canceled lock publication: %+v, %v", result, err)
-			}
-
-			expected := state.Snapshot{}
-			if failCleanup {
-				expected = publicationSnapshot("new lock")
-			}
-
-			assertPublicationContent(t, workspace, "openlune.lock", expected)
-			assertPublicationContent(t, workspace, "config.md", state.Snapshot{})
-			assertPublicationContent(t, workspace, planning.OwnershipPath, state.Snapshot{})
-		})
-	}
-}
-
-func TestPublicationSharedLockWithoutOwnershipChanges(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(map[bool]string{false: "success", true: "failure"}[fail], func(t *testing.T) {
-			_, workspace := publicationFixture(t)
-			failure := errors.New("lock publication failed")
-			workspace.beforeReplace = func(name string) error {
-				if name != "openlune.lock" {
-					t.Fatalf("unexpected publication: %s", name)
-				}
-
-				if fail {
-					return failure
-				}
-
-				return nil
-			}
-			current := planning.Result{MCP: mcp.Plan{
-				LockPath:    "openlune.lock",
-				LockContent: []byte("new lock"),
-			}}
-			result, err := publish(t.Context(), workspace, current, Result{})
-			if result.Changed != 0 || result.OwnershipChanged || fail != errors.Is(err, failure) {
-				t.Fatalf("lock-only publication: %+v, %v", result, err)
-			}
-
-			expected := publicationSnapshot("new lock")
-			if fail {
-				expected = state.Snapshot{}
-			}
-
-			assertPublicationContent(t, workspace, "openlune.lock", expected)
-			assertPublicationContent(t, workspace, planning.OwnershipPath, state.Snapshot{})
 		})
 	}
 }

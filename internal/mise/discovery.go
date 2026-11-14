@@ -29,7 +29,7 @@ type Discovery struct {
 	Environment   map[string]string
 }
 
-// Query mise with the same configuration and lock files used for installation.
+// Query mise with the same configuration used for installation.
 // Passing tool versions here can select a different installation or download tools.
 func (client *Client) discover(ctx context.Context, executable, directory string, tools []ToolRequirement, commandName string) (Discovery, error) {
 	content, err := client.run(ctx, executable, directory, "ls", "--json")

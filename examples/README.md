@@ -41,7 +41,9 @@ copy to avoid retaining outputs from a previous manifest.
 
 The probe's `runtime` tool reports its Python executable and version. Apply may
 download mise and Python and execute backend code; managed installation currently
-requires macOS arm64. Plan and verify stay offline. Keep the built OpenLune binary
+requires macOS arm64. Mise resolves dependencies during normal installation;
+no shared dependency lock is created or required. Unchanged apply reuses the
+installation without writes. Plan and verify stay offline. Keep the built OpenLune binary
 available for client launches.
 
 These commands configure the project without starting an AI client. They do not

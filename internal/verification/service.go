@@ -85,7 +85,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					Kind: spec.MCPKind,
 					ID:   server.ID,
 				},
-				Path:    plan.MCP.LockPath,
+				Path:    server.RecordPath,
 				Message: "MCP server " + server.ID + ": " + string(server.Status),
 			})
 		}

@@ -109,11 +109,7 @@ func (d *progressDisplay) observe(event application.ProvisioningProgress) {
 }
 
 func operationLabel(event application.ProvisioningProgress) string {
-	verb := "Resolving"
-
-	if event.Operation == application.InstallOperation {
-		verb = "Installing"
-	}
+	verb := "Installing"
 
 	return verb + " MCP server " + terminalText(event.ServerID)
 }
@@ -158,11 +154,7 @@ func (m activityModel) View() tea.View {
 	}
 
 	label := m.spinner.View() + " " + operationLabel(m.event)
-	unit := "recipes"
-
-	if m.event.Operation == application.InstallOperation {
-		unit = "environments"
-	}
+	unit := "environments"
 
 	count := fmt.Sprintf("%d/%d %s complete", m.event.Completed, m.event.Total, unit)
 	content := ansi.Hardwrap(label, max(1, m.width), true) + "\n" + count

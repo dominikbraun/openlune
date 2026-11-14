@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 
@@ -138,8 +137,8 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		return nil, err
 	}
 
-	// Unresolved previews retain an applied binding until concrete locks exist.
-	// That placeholder cannot prove agreement between different server recipes.
+	// Clients sharing a server ID must agree on its declared recipe before
+	// installation or publication.
 	for _, selected := range dependencies.Servers {
 		server, shared := setup.MCP[selected.ID]
 		if !shared {
@@ -163,10 +162,6 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		}
 	}
 
-	if path.Join(path.Dir(manifestPath), "openlune.lock") == dependencies.LockPath {
-		overrides.Lock = &dependencies.NextLock
-	}
-
 	if dependencies.LaunchFile != nil {
 		overrides.LaunchState = &state.Snapshot{
 			Exists:  true,
@@ -174,7 +169,7 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		}
 	}
 
-	prepared, servers, err := mcp.Prepare(ctx, repositoryRoot, document.Path, s.Executable, setup.MCP, overrides)
+	prepared, servers, err := mcp.Prepare(ctx, repositoryRoot, s.Executable, setup.MCP, overrides)
 	if err != nil {
 		return nil, err
 	}

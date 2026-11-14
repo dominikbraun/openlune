@@ -77,15 +77,6 @@ type Service struct {
 }
 
 func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
-	return s.plan(ctx, req, nil)
-}
-
-// PlanWithLock previews locks resolved by this apply before publishing them.
-func (s Service) PlanWithLock(ctx context.Context, req Request, lock mcp.Lock) (Result, error) {
-	return s.plan(ctx, req, &lock)
-}
-
-func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -113,8 +104,7 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 	}
 
 	installationStatuses := make(map[string]mcp.ServerStatus)
-	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, document.Path, s.Executable, setup.MCP, mcp.Overrides{
-		Lock:                 lock,
+	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, setup.MCP, mcp.Overrides{
 		InstallationStatuses: installationStatuses,
 	})
 	if err != nil {
@@ -138,7 +128,7 @@ func (s Service) plan(ctx context.Context, req Request, lock *mcp.Lock) (Result,
 		compilation.Files = append(compilation.Files, *mcpPlan.LaunchFile)
 	}
 
-	if err := validateSkillOutputSeparation(req.RepositoryRoot, document.Path, setup, compilation, mcpPlan.LockPath); err != nil {
+	if err := validateSkillOutputSeparation(req.RepositoryRoot, document.Path, setup, compilation); err != nil {
 		return Result{}, err
 	}
 

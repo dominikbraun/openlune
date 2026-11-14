@@ -37,7 +37,7 @@ type ExternalLaunch struct {
 	Environment map[string]string `json:"env,omitempty"`
 }
 
-func decodeLaunches(content []byte, repositoryRoot string, allowPending bool) (launches, error) {
+func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	var saved launches
 
 	if err := state.DecodeJSON(content, &saved); err != nil {
@@ -49,10 +49,6 @@ func decodeLaunches(content []byte, repositoryRoot string, allowPending bool) (l
 	}
 
 	for id, launch := range saved.Servers {
-		if allowPending && id != "" && launch.RecordPath == "" && launch.External == nil {
-			continue
-		}
-
 		if id == "" || (launch.RecordPath == "") == (launch.External == nil) {
 			return launches{}, fmt.Errorf("invalid saved launch for MCP server %s", id)
 		}
@@ -124,7 +120,7 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 		return fmt.Errorf("missing saved MCP launches; run openlune apply")
 	}
 
-	saved, err := decodeLaunches(snapshot.Content, repositoryRoot, false)
+	saved, err := decodeLaunches(snapshot.Content, repositoryRoot)
 	if err != nil {
 		return err
 	}

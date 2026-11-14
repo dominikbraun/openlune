@@ -1,5 +1,8 @@
 # Increment 4c initialization qualification
 
+The later [increment 7a check](managed/README.md) adds real managed TypeScript
+initialization. The historical results below cover the external Git case.
+
 Checked on 2026-11-12 using a development build of increment 4c on macOS arm64
 (`Darwin/arm64`) and Git 2.49.0. The [captured results](evidence.json) identify
 the tested binary by SHA-256 and record every CLI command, exit status and outcome.

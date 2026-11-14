@@ -15,7 +15,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-// Service resolves and installs tools in private storage supplied by the caller.
+// Service installs tools in private storage supplied by the caller.
 // The storage path must be absolute, and its parent directories must be trusted.
 // Callers must run one operation at a time per storage directory.
 //
@@ -38,14 +38,14 @@ func NewService(storageDirectory string, client *mise.Client) (*Service, error) 
 	}, nil
 }
 
-// RecordPath returns a lock's local launch-record location without reading or
+// RecordPath returns an installation’s local launch-record location without reading or
 // writing files. Storage must use the same canonical path for install and launch.
-func RecordPath(storageDirectory string, lock Lock) (string, error) {
+func RecordPath(storageDirectory string, installation Installation) (string, error) {
 	if !filepath.IsAbs(storageDirectory) || filepath.Clean(storageDirectory) != storageDirectory {
 		return "", fmt.Errorf("launch storage must be an absolute clean path")
 	}
 
-	identity, err := lock.Identity()
+	identity, err := installation.Identity()
 	if err != nil {
 		return "", err
 	}
@@ -53,68 +53,16 @@ func RecordPath(storageDirectory string, lock Lock) (string, error) {
 	return filepath.Join(storageDirectory, "installations", identity, "launch.json"), nil
 }
 
-// Resolve asks mise to resolve the requested tools and returns its lock files
-// unchanged, including any dependency lock files. It may download mise and contact
-// registries, but does not install or run the requested tools.
-func (service *Service) Resolve(ctx context.Context, recipe Recipe) (Lock, error) {
-	if err := mise.CheckPlatform(); err != nil {
-		return Lock{}, err
-	}
-
-	if err := recipe.validate(); err != nil {
-		return Lock{}, err
-	}
-
-	if err := ctx.Err(); err != nil {
-		return Lock{}, err
-	}
-
-	if err := privateDirectories(service.storageDirectory, "resolutions"); err != nil {
-		return Lock{}, err
-	}
-
-	storageDirectory, err := filepath.EvalSymlinks(service.storageDirectory)
-	if err != nil {
-		return Lock{}, fmt.Errorf("resolve private storage path: %w", err)
-	}
-
-	directory, err := os.MkdirTemp(filepath.Join(storageDirectory, "resolutions"), "resolve-")
-	if err != nil {
-		return Lock{}, fmt.Errorf("create resolution directory: %w", err)
-	}
-	defer os.RemoveAll(directory)
-
-	resolved, err := service.client.Resolve(ctx, directory, recipe.Tools)
-	if err != nil {
-		return Lock{}, err
-	}
-
-	lock := Lock{
-		FormatVersion:  2,
-		RecipeRevision: recipeRevision,
-		MiseVersion:    resolved.MiseVersion,
-		Platform:       resolved.Platform,
-		Recipe:         recipe.clone(),
-		NativeFiles:    resolved.NativeFiles,
-	}
-
-	if err := lock.Validate(); err != nil {
-		return Lock{}, fmt.Errorf("resolved lock: %w", err)
-	}
-
-	return lock, nil
-}
-
-// Install asks mise to install the locked tools and saves a launch record.
+// Install asks mise to install declared tools and saves a launch record.
 // It returns the record's path. If the installation is already valid, it returns
-// without acquiring or running mise or writing files. If mise changes a lock file
-// during installation, Install fails without publishing a launch record.
-func (service *Service) Install(ctx context.Context, lock Lock) (string, error) {
+// without acquiring or running mise or writing files. Failed installation may
+// leave partial files and never publishes a launch record.
+func (service *Service) Install(ctx context.Context, installation Installation) (string, error) {
 	if err := mise.CheckPlatform(); err != nil {
 		return "", err
 	}
 
-	identity, err := lock.Identity()
+	identity, err := installation.Identity()
 	if err != nil {
 		return "", err
 	}
@@ -154,20 +102,20 @@ func (service *Service) Install(ctx context.Context, lock Lock) (string, error) 
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
 
-	discovered, err := service.client.Install(ctx, directory, lock.Recipe.Tools, lock.miseLock(), lock.Recipe.Launch.Command)
+	discovered, err := service.client.Install(ctx, directory, installation.Recipe.Tools, installation.Recipe.Launch.Command)
 	if err != nil {
 		return "", err
 	}
 
 	record := launchRecord{
-		FormatVersion:   4,
-		Lock:            lock,
+		FormatVersion:   5,
+		Installation:    installation,
 		Directory:       directory,
 		Installations:   discovered.Installations,
 		Requirements:    discovered.Requirements,
 		Command:         discovered.Command,
 		MiseEnvironment: discovered.Environment,
-		Arguments:       slices.Clone(lock.Recipe.Launch.Arguments),
+		Arguments:       slices.Clone(installation.Recipe.Launch.Arguments),
 	}
 	launch, err := record.appliedLaunch()
 	if err != nil {

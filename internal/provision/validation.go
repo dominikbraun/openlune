@@ -13,7 +13,7 @@ import (
 // installationRoots checks the saved installation roots without walking their
 // contents. Returned paths are absolute and remain inside private storage.
 func (record launchRecord) installationRoots() ([]string, error) {
-	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Lock.Recipe.Tools)
+	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Installation.Recipe.Tools)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func (record launchRecord) appliedLaunch() (Launch, error) {
 		return Launch{}, fmt.Errorf("applied MCP executable: %w", err)
 	}
 
-	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, record.Lock.Recipe.Launch.Environment)
+	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, record.Installation.Recipe.Launch.Environment)
 	if err != nil {
 		return Launch{}, err
 	}
@@ -66,7 +66,7 @@ func (record launchRecord) appliedLaunch() (Launch, error) {
 
 	return Launch{
 		Command:     record.Command,
-		Arguments:   slices.Clone(record.Lock.Recipe.Launch.Arguments),
+		Arguments:   slices.Clone(record.Installation.Recipe.Launch.Arguments),
 		Environment: environment,
 	}, nil
 }

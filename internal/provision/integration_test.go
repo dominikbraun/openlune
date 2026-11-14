@@ -26,7 +26,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 	t.Helper()
 
 	if os.Getenv("OPENLUNE_PROVISION_INTEGRATION") != "1" {
-		t.Skip("set OPENLUNE_PROVISION_INTEGRATION=1 for real locked tool installation and launch")
+		t.Skip("set OPENLUNE_PROVISION_INTEGRATION=1 for real tool installation and launch")
 	}
 
 	if err := mise.CheckPlatform(); err != nil {
@@ -74,7 +74,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 	return service, &acquisitions, storage
 }
 
-func TestLockedProvisionIntegration(t *testing.T) {
+func TestProvisionIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	service, acquisitions, storage := newIntegrationService(t)
@@ -89,22 +89,12 @@ func TestLockedProvisionIntegration(t *testing.T) {
 
 	// Disable Python bytecode writes for the recorded smoke recipe.
 	recipe.Launch.Environment["PYTHONDONTWRITEBYTECODE"] = "1"
-	lock, err := service.Resolve(ctx, recipe)
+	installation, err := NewInstallation(recipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	content, err := lock.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	lock, err = DecodeLock(content)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	recordPath, err := service.Install(ctx, lock)
+	recordPath, err := service.Install(ctx, installation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +126,7 @@ func TestLockedProvisionIntegration(t *testing.T) {
 	assertVersion(launch.Command, []string{"--version"}, "1.6.0")
 
 	var record launchRecord
-	content, err = os.ReadFile(recordPath)
+	content, err := os.ReadFile(recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +143,7 @@ func TestLockedProvisionIntegration(t *testing.T) {
 
 	before := treeMetadata(t, storage)
 	beforeAcquisitions := *acquisitions
-	reused, err := service.Install(ctx, lock)
+	reused, err := service.Install(ctx, installation)
 	if err != nil || reused != recordPath || *acquisitions != beforeAcquisitions {
 		t.Fatalf("unchanged reuse: %s, %v (mise acquisitions %d -> %d)", reused, err, beforeAcquisitions, *acquisitions)
 	}
@@ -162,7 +152,7 @@ func TestLockedProvisionIntegration(t *testing.T) {
 		t.Fatal("unchanged reuse changed storage")
 	}
 
-	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Lock.Recipe.Tools)
+	paths, err := mise.InstallationPaths(record.Installations, record.Requirements, record.Installation.Recipe.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +180,7 @@ func TestLockedProvisionIntegration(t *testing.T) {
 		t.Fatalf("MCP handshake changed repository: %v", err)
 	}
 
-	t.Logf("fresh locked install; %d native lock files; mise-discovered launcher/environment; initialize/tools/list and zero-write reuse with mise unavailable; missing installation roots rejected", len(lock.NativeFiles))
+	t.Log("fresh install; mise-discovered launcher/environment; initialize/tools/list and zero-write reuse with mise unavailable; missing installation roots rejected")
 }
 
 func TestNativeToolIntegration(t *testing.T) {
@@ -209,12 +199,12 @@ func TestNativeToolIntegration(t *testing.T) {
 			Arguments: []string{"--version"},
 		},
 	}
-	lock, err := service.Resolve(ctx, recipe)
+	installation, err := NewInstallation(recipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(ctx, lock)
+	recordPath, err := service.Install(ctx, installation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,11 +221,11 @@ func TestNativeToolIntegration(t *testing.T) {
 
 	before := treeMetadata(t, storage)
 	beforeAcquisitions := *acquisitions
-	if _, err := service.Install(ctx, lock); err != nil || *acquisitions != beforeAcquisitions || !reflect.DeepEqual(treeMetadata(t, storage), before) {
+	if _, err := service.Install(ctx, installation); err != nil || *acquisitions != beforeAcquisitions || !reflect.DeepEqual(treeMetadata(t, storage), before) {
 		t.Fatalf("native unchanged reuse failed or performed work: %v", err)
 	}
 
-	t.Logf("native jq 1.8.1; %d native lock file(s); direct launch and unchanged reuse with mise unavailable; no runtime declared or queried", len(lock.NativeFiles))
+	t.Log("native jq 1.8.1; direct launch and unchanged reuse with mise unavailable; no runtime declared or queried")
 }
 
 func performMCPHandshake(t *testing.T, ctx context.Context, recordPath, repository string) {

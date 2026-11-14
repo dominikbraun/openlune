@@ -14,7 +14,7 @@ import (
 // CommandPreparer discovers a command within an existing managed installation.
 // Only apply uses it. Plan and verify read saved lookup data instead.
 type CommandPreparer interface {
-	PrepareCommand(context.Context, provision.Lock, string) error
+	PrepareCommand(context.Context, provision.Installation, string) error
 }
 
 func checkInitializationDecisions(plan planning.Result, decisions map[string]initialization.Decision) error {
@@ -101,12 +101,12 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		}
 
 		preparer, ok := provisioner.(CommandPreparer)
-		if !ok || server.Lock == nil {
+		if !ok || server.Installation == nil {
 			return current, fmt.Errorf("MCP server %s requires managed initializer command preparation", server.ID)
 		}
 
-		if err := preparer.PrepareCommand(ctx, *server.Lock, initializer.Declaration.Command); err != nil {
-			return current, fmt.Errorf("prepare MCP server %s initializer: %w; installations are kept; no new locks, MCP launch bindings or native configuration published", server.ID, err)
+		if err := preparer.PrepareCommand(ctx, *server.Installation, initializer.Declaration.Command); err != nil {
+			return current, fmt.Errorf("prepare MCP server %s initializer: %w; installations are kept; no MCP launch bindings or native configuration published", server.ID, err)
 		}
 	}
 
@@ -114,7 +114,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		return current, nil
 	}
 
-	prepared, err := s.Planner.PlanWithLock(ctx, planRequest, current.MCP.NextLock)
+	prepared, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {
 		return current, err
 	}
@@ -145,7 +145,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		}
 	}
 
-	rechecked, err := s.Planner.PlanWithLock(ctx, planRequest, current.MCP.NextLock)
+	rechecked, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {
 		return current, err
 	}
@@ -180,7 +180,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 
 		action, err := initialization.Execute(ctx, *initializer.Inputs, initializer.Decision, req.InitializerOutput, req.InitializerErrorOutput)
 		if err != nil {
-			return current, fmt.Errorf("%w; %d initializer(s) completed; no new locks, MCP launch bindings or native configuration published", err, result.Initialized)
+			return current, fmt.Errorf("%w; %d initializer(s) completed; no MCP launch bindings or native configuration published", err, result.Initialized)
 		}
 
 		if action == initialization.Reuse {
@@ -217,13 +217,13 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		expected.MCP.Servers[index].Initialization = &next
 	}
 
-	fresh, err := s.Planner.PlanWithLock(ctx, planRequest, current.MCP.NextLock)
+	fresh, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {
 		return current, fmt.Errorf("recheck after initialization: %w; initializer effects are kept; no configuration published", err)
 	}
 
 	if !planning.Equal(expected, fresh) {
-		return current, fmt.Errorf("configuration changed during initialization; completed effects are kept; no new locks, MCP launch bindings or native configuration published; run apply again")
+		return current, fmt.Errorf("configuration changed during initialization; completed effects are kept; no MCP launch bindings or native configuration published; run apply again")
 	}
 
 	return fresh, nil

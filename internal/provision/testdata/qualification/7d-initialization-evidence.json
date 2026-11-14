@@ -1,0 +1,278 @@
+{
+  "checkedAtUTC": "2026-11-14T08:53:58.122002+00:00",
+  "host": "Darwin/arm64",
+  "binarySHA256": "b520f736659f2a4c6748889548c916e7cb6916165feda53fed8ed2d7a300538a",
+  "recipe": {
+    "node": "24.22.3",
+    "npm:typescript": "5.9.3"
+  },
+  "initializer": [
+    "tsc",
+    "--init"
+  ],
+  "serverPlaceholder": [
+    "node",
+    "--version"
+  ],
+  "runs": [
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "plan",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  PLAN\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: install declared dependencies\n   Initialization: will run; command discovery pending after installation;\n   review required\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       node @ 24.22.3\n  Install       npm:typescript @ 5.9.3\n  Client launch \"node\" \"--version\"\n  Init command  \"tsc\" \"--init\"\n  Working dir   repository root; concrete command review follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\nNext: openlune apply (reviews a fresh plan)\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: install declared dependencies\n   Initialization: will run; command discovery pending after installation;\n   review required\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       node @ 24.22.3\n  Install       npm:typescript @ 5.9.3\n  Client launch \"node\" \"--version\"\n  Init command  \"tsc\" \"--init\"\n  Working dir   repository root; concrete command review follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: will run\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\"\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success/.openlune/provision/installation\n                s/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde4458\n                96/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration applied.\nPrepared dependencies: 1 environment(s) installed.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "... Installing MCP server typescript \u00b7 0/1 complete\nOK  Installing MCP server typescript \u00b7 1/1 complete\n  Initializer   \n  Initializer   Created a new tsconfig.json\n  Initializer   \n  Initializer   You can learn more at https://aka.ms/tsconfig\n"
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "verify",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  VERIFY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nManaged configuration matches declared inputs.\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "openlune apply: MCP server typescript: initialization rerun required does not allow decision \"\"; changed successful inputs require --rerun-init <server>, failed or interrupted attempts require --retry-init <server>\n"
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--rerun-init",
+        "typescript",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 update\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: will rerun (explicitly requested)\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\" \"--strict\"\n  Init decision rerun\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success/.openlune/provision/installation\n                s/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde4458\n                96/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration applied.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "  Initializer   \n  Initializer   Created a new tsconfig.json\n  Initializer   \n  Initializer   You can learn more at https://aka.ms/tsconfig\n"
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "claude-code",
+        "--manifest",
+        "openlune/claude.yaml",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        claude-code\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server claude-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration applied.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "verify",
+        "--client",
+        "claude-code",
+        "--manifest",
+        "openlune/claude.yaml",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  VERIFY\n\n  Client        claude-code\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server claude-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nManaged configuration matches declared inputs.\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--manifest",
+        "openlune/manifest.yaml",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration is unchanged.\nInitialized 0 MCP server(s); reused 1 successful initialization(s).\n",
+      "stderr": ""
+    },
+    {
+      "repository": "success",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--rerun-init",
+        "typescript",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: will rerun (explicitly requested)\n\nNo configuration changes.\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\" \"--strict\"\n  Init decision rerun\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success/.openlune/provision/installation\n                s/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde4458\n                96/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/success\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration is unchanged.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "  Initializer   \n  Initializer   Created a new tsconfig.json\n  Initializer   \n  Initializer   You can learn more at https://aka.ms/tsconfig\n"
+    },
+    {
+      "repository": "failure",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: install declared dependencies\n   Initialization: will run; command discovery pending after installation;\n   review required\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Install       node @ 24.22.3\n  Install       npm:typescript @ 5.9.3\n  Client launch \"node\" \"--version\"\n  Init command  \"tsc\" \"--init\" \"--openlune-deliberate-invalid-option\"\n  Working dir   repository root; concrete command review follows installation\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n! Dependency preparation may download mise and contact registries. Installation\n  executes package/backend code; completed effects remain after failure.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: will run\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\" \"--openlune-deliberate-invalid-option\"\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/failure/.openlune/provision/installation\n                s/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde4458\n                96/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/failure\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n",
+      "stderr": "... Installing MCP server typescript \u00b7 0/1 complete\nOK  Installing MCP server typescript \u00b7 1/1 complete\n  Initializer   error TS5023: Unknown compiler option '--openlune-deliberate-inv\n                alid-option'.\nopenlune apply: MCP server typescript initialization: run initializer: exit status 1; initializer and installation effects may remain in $SANDBOX/failure; inspect the effects and saved attempt at .openlune/initialization/typescript.json, perform any manual cleanup, then explicitly retry with --retry-init typescript; 0 initializer(s) completed; no new locks, MCP launch bindings or native configuration published\n"
+    },
+    {
+      "repository": "failure",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "openlune apply: MCP server typescript: initialization retry required does not allow decision \"\"; changed successful inputs require --rerun-init <server>, failed or interrupted attempts require --retry-init <server>\n"
+    },
+    {
+      "repository": "failure",
+      "command": [
+        "$OPENLUNE",
+        "apply",
+        "--client",
+        "copilot-cli",
+        "--retry-init",
+        "typescript",
+        "--yes",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  APPLY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 add\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: will retry (explicitly requested)\n\nPrepare MCP typescript \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  Init command  \"tsc\" \"--init\"\n  Init decision retry\n  Executable    /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/failure/.openlune/provision/installation\n                s/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde4458\n                96/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc\n  Working dir   /private/var/folders/4b/m2kh3kfd7cl1gcq7st_3vzx00000gn/T/openlun\n                e-managed-init-vgn8lifz/failure\n! Initialization can change repository or external files; those effects remain\n  if apply fails.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nDeclared environment configuration applied.\nInitialized 1 MCP server(s); reused 0 successful initialization(s).\n",
+      "stderr": "  Initializer   \n  Initializer   Created a new tsconfig.json\n  Initializer   \n  Initializer   You can learn more at https://aka.ms/tsconfig\n"
+    },
+    {
+      "repository": "failure",
+      "command": [
+        "$OPENLUNE",
+        "verify",
+        "--client",
+        "copilot-cli",
+        "--plain"
+      ],
+      "exit": 0,
+      "stdout": "\nOpenLune  /  VERIFY\n\n  Client        copilot-cli\n\nDevelopment environment \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\u2514\u2500 MCP server copilot-typescript (typescript) \u00b7 unchanged\n   Server exposure: all advertised tools (inherited); separate from agent access\n   Preparation: existing installation checked; reuse\n   Initialization: reuse previous success\n\nNo configuration changes.\n\nConfiguration checked offline; client runtime behavior is not checked.\nUse --details for file diffs, native mappings and compatibility limits.\n\nManaged configuration matches declared inputs.\n",
+      "stderr": ""
+    }
+  ],
+  "assertions": [
+    "plan executes no initializer",
+    "plan acquires no mise or packages",
+    "fresh initialization creates tsconfig.json",
+    "fresh managed initialization saves success",
+    "fresh apply publishes one managed launch record",
+    "initializer uses a separately prepared managed command lookup",
+    "initializer tsc differs from saved server node command",
+    "unchanged apply preserves every file hash, mode and mtime and every link",
+    "verify preserves every file hash, mode and mtime and every link",
+    "changed successful inputs require explicit rerun and make no writes",
+    "explicit changed-input rerun creates tsconfig.json after manual cleanup",
+    "second client reuses attempt bytes, mode and mtime",
+    "second client preserves initializer output bytes, mode and mtime",
+    "reuse does not audit or recreate initializer effects",
+    "explicit unchanged-input rerun recreates removed tsconfig.json",
+    "initializer failure publishes no .mcp.json",
+    "initializer failure publishes no .openlune/mcp.json",
+    "initializer failure publishes no .openlune/ownership.json",
+    "initializer failure publishes no openlune/openlune.lock",
+    "nonzero managed initializer saves failed attempt",
+    "invalid TypeScript option creates no tsconfig.json",
+    "ordinary apply after failure makes no writes and requires explicit retry",
+    "explicit retry saves success after correcting arguments",
+    "explicit retry creates tsconfig.json"
+  ],
+  "cliEnvironment": {
+    "HOME": "$SANDBOX/home",
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"
+  },
+  "observedVersions": {
+    "node": "v24.22.3",
+    "typescript": "Version 5.9.3"
+  },
+  "miseVersion": "2026.11.6",
+  "installations": [
+    {
+      "tool": "node",
+      "version": "24.22.3",
+      "path": "data/installs/node/24.22.3"
+    },
+    {
+      "tool": "npm:typescript",
+      "version": "5.9.3",
+      "path": "data/installs/npm-typescript/5.9.3"
+    }
+  ],
+  "managedLookup": {
+    "version": 1,
+    "name": "tsc",
+    "executable": "$SANDBOX/success/.openlune/provision/installations/cf493ac6b301bb9ba80ab8dd5349af2c6374c0ea7ca4b1bc96e5338dde445896/data/installs/npm-typescript/5.9.3/node_modules/.bin/tsc"
+  },
+  "tsconfigSHA256": "7514d49faf24e84ee7c1b7a7eb3b62974a6d86a81d08f815c06c41c479112d42",
+  "cleanup": "Temporary repositories, managed installations, downloaded mise and fake home removed.",
+  "result": "PASS: fresh normal install/init, unchanged and second-client reuse, failure, explicit retry/rerun"
+}

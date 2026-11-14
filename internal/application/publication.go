@@ -19,31 +19,18 @@ type publicationWorkspace interface {
 }
 
 type publicationWrite struct {
-	path          string
-	before        state.Snapshot
-	after         state.Snapshot
-	mode          os.FileMode
-	configuration bool
+	path   string
+	before state.Snapshot
+	after  state.Snapshot
+	mode   os.FileMode
 }
 
-// publish writes the shared lock and configuration, then commits ownership.
+// publish writes configuration, then commits ownership.
 // Before ownership succeeds, returned errors undo completed writes when their
 // contents still match. Cleanup ignores cancellation and leaves directories.
 // The in-memory write list cannot recover from process termination or power loss.
 func publish(ctx context.Context, workspace publicationWorkspace, current planning.Result, result Result) (Result, error) {
 	var writes []publicationWrite
-	lock := state.Snapshot{
-		Exists:  true,
-		Content: current.MCP.LockContent,
-	}
-	if len(lock.Content) != 0 && !state.EqualSnapshot(current.MCP.BeforeLock, lock) {
-		writes = append(writes, publicationWrite{
-			path:   current.MCP.LockPath,
-			before: current.MCP.BeforeLock,
-			after:  lock,
-			mode:   0644,
-		})
-	}
 
 	for _, change := range current.Changes {
 		mode := os.FileMode(0644)
@@ -56,11 +43,10 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 		}
 
 		writes = append(writes, publicationWrite{
-			path:          change.File.Path,
-			before:        change.Before,
-			after:         change.After,
-			mode:          mode,
-			configuration: true,
+			path:   change.File.Path,
+			before: change.Before,
+			after:  change.After,
+			mode:   mode,
 		})
 	}
 
@@ -108,9 +94,7 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 		}
 
 		completed++
-		if write.configuration {
-			result.Changed++
-		}
+		result.Changed++
 	}
 
 	if commitOwnership {

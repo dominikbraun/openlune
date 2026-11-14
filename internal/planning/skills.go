@@ -14,7 +14,7 @@ import (
 // validateSkillOutputSeparation keeps generated files out of source snapshots.
 // Sources resolve symlinks. Output paths cannot contain symlinks under the
 // workspace writer's contract, so they resolve from the canonical repository.
-func validateSkillOutputSeparation(repositoryRoot, manifestPath string, setup spec.Setup, compilation adapter.Compilation, lockPath string) error {
+func validateSkillOutputSeparation(repositoryRoot, manifestPath string, setup spec.Setup, compilation adapter.Compilation) error {
 	if len(setup.Skills) == 0 {
 		return nil
 	}
@@ -31,10 +31,6 @@ func validateSkillOutputSeparation(repositoryRoot, manifestPath string, setup sp
 
 	for _, entry := range compilation.Entries {
 		outputs = append(outputs, entry.Path)
-	}
-
-	if len(setup.MCP) != 0 && lockPath != "" {
-		outputs = append(outputs, lockPath)
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Skills)) {

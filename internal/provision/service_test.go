@@ -46,7 +46,6 @@ type fakeMiseProcess struct {
 	Recipe             Recipe
 	ExtraTools         []mise.ToolRequirement
 	InstallError       string
-	EditLock           bool
 	MissingFile        bool
 	OutsidePath        bool
 	DiscoveryError     string
@@ -54,7 +53,6 @@ type fakeMiseProcess struct {
 	Environment        map[string]string
 	EmptyInstallations bool
 	MissingRequirement bool
-	NoSidecars         bool
 }
 
 func (fixture *fakeMiseProcess) acquire(context.Context) (string, error) {
@@ -137,24 +135,12 @@ func (fixture *fakeMiseProcess) run(directory string, arguments []string) ([]byt
 	root := filepath.Dir(directory)
 
 	switch arguments[0] {
-	case "lock":
-		for _, name := range fixtureNativeLockPaths(fixture.Recipe) {
-			if fixture.NoSidecars && name != "mise.lock" {
-				continue
-			}
-
-			writeTestFile(fixture.t, filepath.Join(directory, name), "native "+name, 0600)
-		}
 	case "install":
 		if fixture.InstallError != "" {
 			return nil, fmt.Errorf("%s", fixture.InstallError)
 		}
 
 		makeInstalledFixture(fixture.t, root, fixture.Recipe, fixture.ExtraTools)
-		if fixture.EditLock {
-			writeTestFile(fixture.t, filepath.Join(directory, "mise.lock"), "changed", 0600)
-		}
-
 		if fixture.MissingFile {
 			mustRemove(fixture.t, filepath.Join(root, fixtureExecutablePath(fixture.Recipe)))
 		}
@@ -231,16 +217,6 @@ func writeTestFile(t *testing.T, name, content string, mode os.FileMode) {
 	}
 }
 
-func fixtureNativeLockPaths(recipe Recipe) []string {
-	paths := []string{"mise.lock"}
-
-	for _, requirement := range recipe.Tools {
-		paths = append(paths, ".mise/locks/"+digest([]byte(requirement.Tool))+"/opaque.native")
-	}
-
-	return paths
-}
-
 func fixtureInstallPath(requirement mise.ToolRequirement) string {
 	return "data/installs/" + digest([]byte(requirement.Tool))[:16] + "/" + digest([]byte(requirement.VersionRequest))[:16]
 }
@@ -310,41 +286,31 @@ func newTestService(t *testing.T) (*Service, *fakeMiseProcess) {
 	return service, client
 }
 
-func resolveTestLock(t *testing.T, service *Service) Lock {
+func testInstallation(t *testing.T, service *Service) Installation {
 	t.Helper()
-	lock, err := service.Resolve(context.Background(), qualifiedRecipe())
+	installation, err := NewInstallation(qualifiedRecipe())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	return lock
+	return installation
 }
 
-func TestResolveInstallReuseAndLaunch(t *testing.T) {
+func TestInstallReuseAndLaunch(t *testing.T) {
 	service, client := newTestService(t)
 	t.Setenv("MISE_DATA_DIR", "/personal/mise")
 	t.Setenv("OPENLUNE_UNRELATED", "must-not-load")
 	t.Setenv("NODE_OPTIONS", "--require=/personal/code.js")
 	ctx := context.Background()
-	lock := resolveTestLock(t, service)
-	encoded, err := lock.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
+	installation := testInstallation(t, service)
 
-	decoded, err := DecodeLock(encoded)
-	if err != nil || !reflect.DeepEqual(decoded, lock) || bytes.Contains(encoded, []byte(service.storageDirectory)) {
-		t.Fatalf("portable lock round trip: %v", err)
-	}
-
-	recordPath, err := service.Install(ctx, decoded)
+	recordPath, err := service.Install(ctx, installation)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	before := treeMetadata(t, service.storageDirectory)
 	operations := client.calls
-	reused, err := service.Install(ctx, decoded)
+	reused, err := service.Install(ctx, installation)
 	if err != nil || reused != recordPath || client.calls != operations {
 		t.Fatalf("unchanged reuse ran mise or failed: %s, %v", reused, err)
 	}
@@ -478,13 +444,6 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			},
 		},
 		{
-			name: "extra native lock sidecar",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				writeTestFile(t, filepath.Join(directory, "managed/.mise/locks/new/dependency.lock"), "new resolution", 0600)
-			},
-		},
-		{
 			name: "changed controlled configuration",
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
@@ -506,8 +465,8 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, client := newTestService(t)
-			lock := resolveTestLock(t, service)
-			recordPath, err := service.Install(context.Background(), lock)
+			installation := testInstallation(t, service)
+			recordPath, err := service.Install(context.Background(), installation)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -521,7 +480,7 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 				t.Fatalf("invalid installation launch: %v", err)
 			}
 
-			if _, err := service.Install(context.Background(), lock); err == nil {
+			if _, err := service.Install(context.Background(), installation); err == nil {
 				t.Fatal("invalid installation silently reused/repaired")
 			}
 
@@ -533,21 +492,21 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 }
 
 func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
-	for _, redirect := range []string{"storage", "resolutions", "installations", "installation", "record"} {
+	for _, redirect := range []string{"storage", "installations", "installation", "record"} {
 		t.Run(redirect, func(t *testing.T) {
 			service, client := newTestService(t)
-			lock := resolveTestLock(t, service)
-			identity, err := lock.Identity()
+			installation := testInstallation(t, service)
+			identity, err := installation.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			name := service.storageDirectory
 			switch redirect {
-			case "resolutions", "installations":
+			case "installations":
 				name = filepath.Join(name, redirect)
 			case "installation", "record":
-				if _, err := service.Install(context.Background(), lock); err != nil {
+				if _, err := service.Install(context.Background(), installation); err != nil {
 					t.Fatal(err)
 				}
 
@@ -568,11 +527,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 			}
 
 			operations := client.calls
-			if redirect == "resolutions" {
-				_, err = service.Resolve(context.Background(), qualifiedRecipe())
-			} else {
-				_, err = service.Install(context.Background(), lock)
-			}
+			_, err = service.Install(context.Background(), installation)
 
 			if err == nil || client.calls != operations {
 				t.Fatalf("symlink accepted or executed mise: %v", err)
@@ -587,17 +542,17 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 
 	t.Run("partial installation", func(t *testing.T) {
 		service, client := newTestService(t)
-		lock := resolveTestLock(t, service)
+		installation := testInstallation(t, service)
 		client.InstallError = "interrupted install"
 
-		if _, err := service.Install(context.Background(), lock); err == nil {
+		if _, err := service.Install(context.Background(), installation); err == nil {
 			t.Fatal("failed installation succeeded")
 		}
 
 		operations := client.calls
 		client.InstallError = ""
 
-		if _, err := service.Install(context.Background(), lock); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		if _, err := service.Install(context.Background(), installation); err == nil || !strings.Contains(err.Error(), "incomplete") {
 			t.Fatalf("partial installation automatically retried: %v", err)
 		}
 
@@ -639,18 +594,16 @@ func editRecord(t *testing.T, directory string, edit func(*launchRecord)) {
 }
 
 func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
-	for _, failure := range []string{"install", "lock edit", "missing bin", "outside path", "canceled"} {
+	for _, failure := range []string{"install", "missing bin", "outside path", "canceled"} {
 		t.Run(failure, func(t *testing.T) {
 			service, client := newTestService(t)
-			lock := resolveTestLock(t, service)
+			installation := testInstallation(t, service)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
 			switch failure {
 			case "install":
 				client.InstallError = "broken package"
-			case "lock edit":
-				client.EditLock = true
 			case "missing bin":
 				client.MissingFile = true
 			case "outside path":
@@ -659,11 +612,11 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				cancel()
 			}
 
-			if _, err := service.Install(ctx, lock); err == nil {
+			if _, err := service.Install(ctx, installation); err == nil {
 				t.Fatal("installation unexpectedly succeeded")
 			}
 
-			identity, err := lock.Identity()
+			identity, err := installation.Identity()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -672,48 +625,5 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				t.Fatalf("failure published a launch record: %v", err)
 			}
 		})
-	}
-}
-
-func TestRejectUnsupportedAndEditedLocks(t *testing.T) {
-	service, client := newTestService(t)
-	recipe := qualifiedRecipe()
-	recipe.Tools[0].VersionRequest = ""
-
-	if _, err := service.Resolve(context.Background(), recipe); err == nil || client.calls != 0 {
-		t.Fatal("missing explicit runtime accepted or executed code")
-	}
-
-	lock := resolveTestLock(t, service)
-	for _, mutate := range []func(*Lock){
-		func(lock *Lock) { lock.FormatVersion++ },
-		func(lock *Lock) { lock.Platform = "linux-x64" },
-		func(lock *Lock) { lock.Recipe.Tools = nil },
-		func(lock *Lock) { lock.NativeFiles = nil },
-		func(lock *Lock) { lock.NativeFiles[0].Content = []byte("edited") },
-		func(lock *Lock) { lock.NativeFiles[0].Path = "../escape" },
-	} {
-		changed := lock
-		changed.NativeFiles = append([]mise.LockFile(nil), lock.NativeFiles...)
-		mutate(&changed)
-		before := client.calls
-
-		if _, err := service.Install(context.Background(), changed); err == nil || client.calls != before {
-			t.Fatal("invalid lock accepted")
-		}
-	}
-
-	encoded, err := lock.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, invalid := range [][]byte{
-		append(append([]byte(nil), encoded...), []byte(" {}")...),
-		bytes.Replace(encoded, []byte(`"version": 2`), []byte(`"unknown": true, "version": 2`), 1),
-	} {
-		if _, err := DecodeLock(invalid); err == nil {
-			t.Fatal("malformed lock decoded")
-		}
 	}
 }

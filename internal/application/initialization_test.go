@@ -201,7 +201,7 @@ func TestInitializationFailureRetryAndRerun(t *testing.T) {
 	req := request(root, client.CopilotCLI)
 
 	result, err := service.Apply(t.Context(), req)
-	if err == nil || result.Initialized != 0 || !strings.Contains(err.Error(), "no new locks") {
+	if err == nil || result.Initialized != 0 || !strings.Contains(err.Error(), "no MCP launch bindings") {
 		t.Fatalf("failed initialization apply = %#v, %v", result, err)
 	}
 
@@ -328,7 +328,7 @@ INDEXER
 	}
 
 	result, err := service.Apply(t.Context(), req)
-	if err != nil || result.Initialized != 1 || len(reviews) != 3 || reviews[0] || reviews[1] || !reviews[2] {
+	if err != nil || result.Initialized != 1 || len(reviews) != 2 || reviews[0] || !reviews[1] {
 		t.Fatalf("managed initialization = %#v, %v; concrete reviews %v", result, err, reviews)
 	}
 
@@ -349,7 +349,7 @@ INDEXER
 		t.Fatal("managed repeat wrote files")
 	}
 
-	// Changing only initialization does not change the portable installation lock.
+	// Changing only initialization does not change the installation identity.
 	manifest = strings.Replace(manifest, "MODE: selected", "MODE: changed", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(manifest))
 	req.InitializationDecisions = map[string]initialization.Decision{"managed": initialization.Rerun}

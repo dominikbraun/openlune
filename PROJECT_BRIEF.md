@@ -134,7 +134,7 @@ build approach; hosting prerequisites remain to be checked before publication.
 
 ## Current status and next slices
 
-Status as of 2026-11-13. Rendering a client's files does not prove that the client
+Status as of 2026-11-14. Rendering a client's files does not prove that the client
 will discover or execute them as intended.
 
 | Slice | Status / completion gate |
@@ -148,7 +148,7 @@ will discover or execute them as intended.
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
 | 5. Repository skills | Planned: local skill sources, native rendering and owned publication. See [5a–5c](#increment-5-repository-skills--planned). |
 | 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
-| 7. Provisioning coverage | Planned: qualify more mise recipes and a real managed initializer; add backend options only for a demonstrated need. See [7a–7c](#increment-7-provisioning-coverage--planned). |
+| 7. Provisioning coverage | Completed: 7a qualifies managed TypeScript initialization; 7b qualifies Python/HTTPie through pipx, with saved direct launch, unchanged reuse and missing-state failures. The uv graph path has a recorded resolution-time prerequisite gap. 7c is deferred because the existing identifier syntax represents the needed option. See [7a–7c](#increment-7-provisioning-coverage). |
 | 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
@@ -230,14 +230,16 @@ Apply reuses successful unchanged initialization independently of client
 selection. Changed inputs after success need an explicit per-server
 rerun; failed or interrupted attempts need an explicit retry, possibly after
 manual cleanup. Ordinary apply approval does not replace these choices. An
-explicit rerun may repeat unchanged inputs after repository changes. A real managed
-package initializer remains unqualified; the recorded smoke check uses external Git.
+explicit rerun may repeat unchanged inputs after repository changes. Increment 7a
+adds a [managed TypeScript initializer check](internal/initialization/testdata/qualification/managed/README.md)
+alongside increment 4's external Git evidence.
 
-## Broader support sequence — planned
+## Broader support sequence
 
-The former increment 5 is split into increments 5–8 below. All are unimplemented.
-Start with 5a, then complete the skills workflow before expanding agent tool
-access. Each milestone should produce a reviewable change with its own completion
+The former increment 5 is split into increments 5–8 below. Increment 7's status
+and evidence are recorded separately; increments 5, 6 and 8 remain planned.
+Start skills work with 5a, then complete the skills workflow before expanding
+agent tool access. Each milestone should produce a reviewable change with its own completion
 checks. Contract milestones settle the named decisions before dependent code is
 implemented; this plan does not itself accept new manifest fields. The
 [open technical contracts](ARCHITECTURE.md#broader-support-contracts--open)
@@ -257,10 +259,10 @@ Documented rendering may ship with an explicit runtime-unqualified disclosure;
 an unavailable smoke test does not justify rejecting otherwise faithful inputs.
 Do not mark runtime qualification complete without a successful recorded run.
 
-Prioritize closing existing evidence gaps alongside this work: Claude MCP launch,
-instruction and agent discovery/settings, and managed initialization. The managed
-initializer check belongs to 7a; none of these checks reopens increment 4's
-completed external-initializer gate or blocks unrelated work.
+Prioritize closing the remaining evidence gaps alongside this work: Claude MCP
+launch, instruction discovery, and agent discovery/settings. Increment 7a closes the
+managed-initializer gap for its recorded TypeScript recipe. None of these checks
+reopens increment 4's completed external-initializer gate or blocks unrelated work.
 
 ### Increment 5: Repository skills — planned
 
@@ -346,13 +348,13 @@ portable mappings from explicitly requested native access. Dependency-owned
 syntax is not narrowed to a list of tested examples. Unsupported settings fail
 with their concrete reason instead of silently disappearing.
 
-### Increment 7: Provisioning coverage — planned
+### Increment 7: Provisioning coverage
 
 Outcome: demonstrate more of the existing data-driven mise integration and close
 specific integration gaps. Broad tool identifiers are already accepted; adding
 qualification does not create a production backend or runtime allowlist.
 
-**7a. Real managed initialization.** Choose a small package with a documented
+**7a. Real managed initialization — qualified.** Choose a small package with a documented
 initializer and exercise the implemented managed command lookup and attempt flow.
 
 Completion: record fresh locked installation and initialization, unchanged reuse,
@@ -361,7 +363,16 @@ retry/rerun behavior. Include commands, versions, effects and cleanup. Fix any
 integration defects with focused offline regression coverage. This complements
 increment 4's external Git evidence; it does not replace it.
 
-**7b. Additional backend recipes.** Select representative recipes that add a
+Qualified on 2026-11-14: Node 24.22.3 and npm TypeScript 5.9.3 passed this gate
+on macOS arm64 with mise 2026.11.6. A distinct `tsc` initializer exercised managed
+command lookup and created `tsconfig.json`. The
+[replay harness and evidence](internal/initialization/testdata/qualification/managed/README.md)
+cover unchanged zero-write apply, second-client reuse, failure blocking publication,
+explicit retry, changed-input rerun and forced unchanged rerun. This qualifies
+initialization, not AI-client discovery or MCP protocol behavior. No production
+change was needed.
+
+**7b. Additional backend recipes — qualified.** Select representative recipes that add a
 meaningful difference from the existing mixed Node/Python/npm and native jq cases.
 Candidates include a Python package backend or a backend with dependency sidecars;
 choose from documented mise interfaces and a concrete use case.
@@ -373,13 +384,26 @@ native locks unchanged and leave runtime/dependency resolution to mise. A failed
 recipe check identifies a dependency limitation, an OpenLune boundary or a fixable
 implementation gap; it does not reject an entire backend without evidence.
 
-**7c. Backend options, if needed.** Add option declarations only when 7b or a real
-repository demonstrates a requirement the existing tool/version list cannot
-represent. First settle how supported mise options are passed through, reviewed
-and included in lock and installation identity. If no such need exists, record
-this milestone as deferred; 7a and 7b remain independently complete.
+Qualified on 2026-11-14: Python 3.13.9, pipx 1.8.0 and
+`pypi:httpie[uvx=false]` 3.2.4 passed this gate on macOS arm64 with mise 2026.11.6.
+This recipe uses mise's documented inline selector to choose pipx. Its native
+lock pins top-level versions and checksums for the Python and pipx archives;
+it does not lock HTTPie's transitive dependencies or package hashes. The
+[qualification record](internal/provision/testdata/qualification/7b-python.md)
+includes the runnable recipe, successful checks and two failed uv-default recipes.
+The uv route needs an installed resolver during resolution, which the current
+fresh-store workflow does not prepare. No backend-wide rejection was added.
 
-Completion: tests cover literal option values, unchanged reuse, changed options
+**7c. Backend option declarations — deferred.** The qualified Python recipe
+selects pipx through mise's documented `[uvx=false]` identifier syntax. The
+existing tool/version list already represents that choice and includes it in
+review, locks and installation identity. No new option field is needed. Tool
+identifiers and version requests continue to pass through to mise unchanged.
+Add a declaration only when a real recipe demonstrates a requirement the current
+model cannot represent, after settling its contract in the architecture. This
+deferral does not block 7a or 7b.
+
+Future completion gate: tests cover literal option values, unchanged reuse, changed options
 invalidating the appropriate saved state, and concrete dependency errors. Qualify
 the motivating recipe. Explicit lock refresh, credential management and sharing
 installations across changed recipes remain separate later work.

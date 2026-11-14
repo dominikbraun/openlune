@@ -992,9 +992,15 @@ explicit rerun/retry, managed discovery, declined review, failure, cancellation,
 shared-input disagreements, multiple servers and changes during initialization.
 The [4c qualification record](internal/initialization/testdata/qualification/README.md)
 records a real external Git initializer on macOS arm64, unchanged zero-write
-apply, second-client reuse and failure followed by explicit retry. It tests
-initialization, not AI-client discovery or MCP protocol behavior. A real managed
-package initializer remains unqualified.
+apply, second-client reuse and failure followed by explicit retry. The
+[7a managed qualification](internal/initialization/testdata/qualification/managed/README.md)
+adds Node 24.22.3 and npm TypeScript 5.9.3 with mise 2026.11.6 on the same host.
+It exercises fresh locked installation, separate `mise which tsc` preparation,
+`tsc --init`, unchanged zero-write apply, second-client attempt reuse, failure
+blocking publication, explicit retry and both changed-input and forced reruns.
+These checks test initialization, not AI-client discovery or MCP protocol behavior.
+Reuse does not inspect initializer outputs; removing `tsconfig.json` requires an
+explicit rerun to recreate it.
 
 ### Managed mise boundary — current
 
@@ -1053,6 +1059,26 @@ per recipe. Mise may install additional tools it needs for installation.
 Managed mise downloading is still limited to macOS arm64. Accepting broad inputs
 does not mean every combination has been tested. Real tests cover Node 24.22.3,
 Python 3.13.9 and npm CodeGraph 1.6.0 together, plus native jq 1.8.1 without a runtime.
+
+Increment 7 adds npm TypeScript 5.9.3 initialization and
+[Python/HTTPie through pipx](internal/provision/testdata/qualification/7b-python.md)
+with version-4 launch records. The latter declares Python 3.13.9, pipx 1.8.0 and
+`pypi:httpie[uvx=false]` 3.2.4. Saved direct launch, unchanged zero-write reuse and
+missing executable/installation-root failures passed with managed mise unavailable.
+Its native lock records top-level versions and the Python and pipx archive hashes;
+it does not lock HTTPie's transitive dependencies or package hashes. This is a
+tested recipe, not a backend allowlist or a universal integrity guarantee.
+
+The default uv route for `pypi:httpie` failed locked installation in two fresh
+recipes, one declaring Python and uv and one declaring Python and pipx. Mise
+2026.11.6 requires an installed uv resolver to create the dependency graph during
+`mise lock`; OpenLune's fresh resolution environment installs no requested tools.
+Installing the resolver later does not supply the missing graph. This is a
+resolution-time prerequisite gap documented in the
+[pinned backend interface](https://github.com/jdx/mise/blob/v2026.11.6/docs/dev-tools/backends/pypi.md),
+not a rejection of every Python backend recipe. Preparing resolution dependencies
+would need a separate workflow decision. The qualified pipx selector works through
+existing literal identifiers without adding a manifest option field.
 
 The MCP workflow connects these services to manifest declarations, review and
 native client launch and initialization.
@@ -1196,7 +1222,7 @@ describes the actual mixed-runtime and native-tool checks and their limits.
 
 ## Broader support contracts — open
 
-The [planned increments 5–8](PROJECT_BRIEF.md#broader-support-sequence--planned)
+The [increments 5–8](PROJECT_BRIEF.md#broader-support-sequence)
 separate skills, agent tool access, provisioning coverage and additional hosts.
 The questions below must be resolved in this document before the corresponding
 implementation. They do not extend the current manifest or guarantee native
@@ -1248,11 +1274,19 @@ and disclose client overrides, approvals and limits on effective enforcement.
 
 ### Mise options and host portability
 
-Additional recipe checks use the current generic integration first. If backend
-options are needed, settle their supported mise representation, value types,
-ownership and effect on recipe equality, portable locks, installation identity
-and initialization reuse. Do not parse backend lock contents or infer runtime
-prerequisites. Explicit lock refresh remains a separate unresolved interface.
+Backend option declarations remain deferred. Increment 7 uses the existing
+ordered tool identifiers and version requests and has not demonstrated a need
+for a new option field. Mise documents per-tool TOML tables and bracket options
+in identifiers in its [pinned tool configuration guide](https://github.com/jdx/mise/blob/v2026.11.6/docs/dev-tools/index.md).
+OpenLune continues to preserve identifier and version text without interpreting
+that syntax. The qualified `pypi:httpie[uvx=false]` recipe uses this existing route
+to select pipx; the identifier already participates in review, locks and recipe
+identity. This does not qualify arbitrary options at runtime.
+
+Before adding a declaration, settle its supported value types, ownership, review,
+recipe equality, portable locks, installation identity and initialization reuse.
+Do not parse backend lock contents or infer runtime prerequisites. Explicit lock
+refresh remains a separate unresolved interface.
 
 Current provisioning locks carry one platform and resolution requests
 `macos-arm64`. Before adding hosts, choose how shared locks retain resolutions

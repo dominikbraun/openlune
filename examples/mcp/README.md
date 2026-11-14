@@ -62,6 +62,9 @@ adoption.
 
 Optional initialization is supported; see the [initialization guide](../../README.md#initialization)
 and its [qualification evidence](../../internal/initialization/testdata/qualification/README.md).
+The separate [managed TypeScript recipe](../../internal/initialization/testdata/qualification/managed/README.md)
+provides a runnable initializer check. The [Python/HTTPie recipe](../../internal/provision/testdata/qualification/7b-python.md)
+demonstrates a Python package backend and states its lock coverage.
 This example does not declare or qualify a CodeGraph initializer. HTTP MCP,
 credentials and agent MCP references remain unimplemented.
 Package effects and partially published files may need manual repair after failure.

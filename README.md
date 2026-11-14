@@ -47,7 +47,10 @@ runtime behavior remain unqualified. See the
 [provisioning evidence](internal/provision/testdata/qualification/README.md),
 [offline example](examples/offline/README.md) and [project brief](PROJECT_BRIEF.md).
 Initialization is supported, with a separate
-[real initializer qualification](internal/initialization/testdata/qualification/README.md).
+[external Git check](internal/initialization/testdata/qualification/README.md) and
+[managed TypeScript check](internal/initialization/testdata/qualification/managed/README.md).
+The [Python/HTTPie recipe](internal/provision/testdata/qualification/7b-python.md)
+adds pipx provisioning evidence and documents the current uv resolution limitation.
 Skills, HTTP MCP and agent MCP references remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs

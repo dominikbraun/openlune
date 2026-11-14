@@ -1,5 +1,9 @@
 # Increment 3b qualification evidence
 
+The later [increment 7b check](7b-python.md) qualifies Python/HTTPie through pipx
+with current version-4 launch records and records the uv resolution limitation.
+The results below retain the original increment 3b execution context.
+
 Checked 2026-11-12 on macOS arm64 with Go 1.27.3. These checks exercise tool
 resolution, native locks, discovery and local launch records in `internal/provision`.
 OpenLune passes tool and version requests to mise without interpreting them.

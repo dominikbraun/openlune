@@ -1,7 +1,9 @@
 package mise
 
 import (
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +24,8 @@ func TestLaunchEnvironmentPreservesProcessVariableNames(t *testing.T) {
 	}
 
 	for _, entry := range []string{"service.name=caller override", "1option=numeric prefix", "feature-flag=enabled", "选项=literal value"} {
+		key, value, _ := strings.Cut(entry, "=")
+		entry = processenv.Key(key) + "=" + value
 		if !slices.Contains(environment, entry) {
 			t.Fatalf("lost literal environment entry %q: %v", entry, environment)
 		}

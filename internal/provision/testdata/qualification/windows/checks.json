@@ -1,0 +1,66 @@
+{
+  "checkedOn": "2026-11-14",
+  "baseRevision": "0da97339c8c9264f67c1df349138934056dd5173",
+  "sourceState": "Base revision plus uncommitted Windows implementation, tests and qualification artifacts; not an exact committed-tree identifier.",
+  "host": "darwin/arm64",
+  "go": "1.27.3",
+  "checks": [
+    {
+      "command": "go test ./...",
+      "host": "darwin/arm64",
+      "result": "PASS"
+    },
+    {
+      "command": "go vet ./...",
+      "host": "darwin/arm64",
+      "result": "PASS"
+    },
+    {
+      "command": "go test ./... && go vet ./...",
+      "host": "Debian 12 linux/amd64 container under Rosetta on linux/aarch64 Docker daemon",
+      "image": "golang:1.27.3-bookworm",
+      "result": "PASS"
+    },
+    {
+      "command": "GOOS=windows GOARCH=amd64 go test -exec /usr/bin/true ./...",
+      "result": "PASS",
+      "meaning": "All Windows test packages compiled; executor deliberately did not run them"
+    },
+    {
+      "command": "GOOS=windows GOARCH=amd64 go vet ./...",
+      "result": "PASS"
+    },
+    {
+      "command": "OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run ^TestNativeMCPIntegration$ -count=1 -v",
+      "host": "darwin/arm64",
+      "result": "PASS",
+      "testSeconds": 27.31,
+      "client": "Copilot CLI 1.0.83",
+      "python": "3.13.9",
+      "localModelRequests": 1,
+      "paidModelRequests": 0,
+      "mcpToolInvocations": 0
+    },
+    {
+      "command": "Python ast.parse of claude-run.py; gofmt check; git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "go test ./internal/provision ./internal/initialization ./internal/mcp; Windows provision/processcommand/externalcommand test cross-compilation",
+      "result": "PASS",
+      "meaning": "Focused checks after final Windows runtime-root and native-fixture changes"
+    }
+  ],
+  "windowsRuntime": {
+    "result": "NOT RUN",
+    "reason": "No native Windows environment available",
+    "pending": [
+      "Native publication and rollback, filesystem permissions and symlinks",
+      "Native .exe and .cmd/.bat argument/env/cwd workflows and failure cases",
+      "Fresh verified mise acquisition and real npm/Python installation",
+      "Actual Copilot and Claude MCP launch, initialization, verify and unchanged reuse",
+      "PowerShell replay execution"
+    ],
+    "fullSuite": "Historical Unix fixtures remain in the full suite. Focused native fixtures are provided; full Windows go test success is not claimed."
+  }
+}

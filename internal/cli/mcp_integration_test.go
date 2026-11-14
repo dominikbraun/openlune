@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processcommand"
 )
 
 // This opt-in check downloads a managed Python and runs the installed Copilot
@@ -41,6 +42,9 @@ func TestNativeMCPIntegration(t *testing.T) {
 	defer cancel()
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "openlune")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../cmd/openlune")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v: %s", err, output)
@@ -65,21 +69,26 @@ func TestNativeMCPIntegration(t *testing.T) {
 	}
 
 	serverPathJSON, _ := json.Marshal(serverPath)
+	pythonCommand := "python3"
+	if runtime.GOOS == "windows" {
+		pythonCommand = "python"
+	}
+
 	manifest := fmt.Sprintf(`version: "0.1"
 mcp:
   smoke:
     transport: stdio
-    command: python3
+    command: %s
     args: [%s]
     env: {PYTHONDONTWRITEBYTECODE: "1"}
     tools: [visible]
     initialize:
-      command: python3
+      command: %s
       args: ["--version"]
     install:
       tools:
         - {tool: python, version: "3.13.9"}
-`, serverPathJSON)
+`, pythonCommand, serverPathJSON, pythonCommand)
 	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +103,29 @@ mcp:
 		"COPILOT_OFFLINE=true",
 		"USE_TGREP=false",
 	}
+
+	if runtime.GOOS == "windows" {
+		baseEnvironment = append(baseEnvironment,
+			"USERPROFILE="+home,
+			"APPDATA="+filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"),
+			"TEMP="+directory,
+			"TMP="+directory,
+		)
+		for _, key := range []string{"SystemRoot", "COMSPEC", "PATHEXT"} {
+			if value, ok := os.LookupEnv(key); ok {
+				baseEnvironment = append(baseEnvironment, key+"="+value)
+			}
+		}
+	}
+
 	run := func(executable string, environment []string, arguments ...string) []byte {
 		t.Helper()
-		command := exec.CommandContext(ctx, executable, arguments...)
-		command.Dir = root
+		command, err := processcommand.CommandContext(ctx, root, executable, arguments...)
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		command.Env = environment
 		output, err := command.CombinedOutput()
 		if err != nil {
@@ -180,7 +208,7 @@ mcp:
 	}
 
 	evidence, err := os.ReadFile(filepath.Join(root, "client-evidence.jsonl"))
-	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) || !bytes.Contains(evidence, []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9")) {
+	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) || !bytes.Contains(bytes.ReplaceAll(evidence, []byte(`\\`), []byte("/")), []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9")) {
 		t.Fatalf("native client did not launch and discover MCP: %v: %s", err, evidence)
 	}
 

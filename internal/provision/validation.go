@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 )
 
 // installationRoots checks the saved installation roots without walking their
@@ -54,7 +57,62 @@ func (record launchRecord) appliedLaunch() (Launch, error) {
 		return Launch{}, fmt.Errorf("applied MCP executable: %w", err)
 	}
 
-	return record.appliedSettings()
+	launch, err := record.appliedSettings()
+	if err != nil {
+		return Launch{}, err
+	}
+
+	if err := validateRuntimeDirectories(record.Directory, launch.Environment); err != nil {
+		return Launch{}, err
+	}
+
+	return launch, nil
+}
+
+// Windows profile and default scratch directories are runtime inputs, unlike
+// mise's preparation files. Missing directories can be created by the tool;
+// existing redirects must not silently change the private execution context.
+func validateRuntimeDirectories(directory string, environment []string) error {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+
+	for _, entry := range environment {
+		key, value, _ := strings.Cut(entry, "=")
+		var name string
+
+		switch processenv.Key(key) {
+		case "APPDATA":
+			name = "config"
+		case "LOCALAPPDATA":
+			name = "data"
+		case "TEMP", "TMP":
+			name = "cache"
+		default:
+			continue
+		}
+
+		expected := filepath.Join(directory, name)
+		relative, err := filepath.Rel(expected, value)
+		if err != nil || relative != "." {
+			// Explicit scratch overrides are user choices, not private roots.
+			continue
+		}
+
+		info, err := os.Lstat(expected)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect launch %s directory %s: %w", key, expected, err)
+		}
+
+		if !info.IsDir() {
+			return fmt.Errorf("launch %s directory %s must be a directory, not a symlink", key, expected)
+		}
+	}
+
+	return nil
 }
 
 // appliedSettings checks environment requirements independently of command selection.
@@ -69,7 +127,7 @@ func (record launchRecord) appliedSettings() (Launch, error) {
 		return Launch{}, err
 	}
 
-	discoveredPath := record.MiseEnvironment["PATH"]
+	discoveredPath := processenv.Values(record.MiseEnvironment)["PATH"]
 	if err := validateLaunchPath(discoveredPath, roots); err != nil {
 		return Launch{}, err
 	}
@@ -86,17 +144,12 @@ func installedExecutable(installations []string, executable string) error {
 		return fmt.Errorf("executable must be an absolute clean path: %q", executable)
 	}
 
-	info, err := os.Stat(executable)
-	if err != nil {
-		return fmt.Errorf("inspect %s: %w", executable, err)
-	}
-
 	if !pathWithinAny(installations, executable) {
 		return fmt.Errorf("executable %s is outside selected installations", executable)
 	}
 
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0 {
-		return fmt.Errorf("executable %s must be regular and owner-executable", executable)
+	if err := externalcommand.Validate(executable); err != nil {
+		return err
 	}
 
 	return nil
@@ -106,7 +159,7 @@ func installedExecutable(installations []string, executable string) error {
 func pathWithin(directory, name string) bool {
 	relative, err := filepath.Rel(directory, name)
 
-	return err == nil && (relative == "." || safeRelative(relative))
+	return err == nil && (relative == "." || filepath.IsLocal(relative))
 }
 
 // pathWithinAny checks that the path and its resolved target each belong to a
@@ -139,7 +192,7 @@ func validateLaunchPath(value string, installations []string) error {
 	}
 
 	for _, directory := range filepath.SplitList(value) {
-		if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
+		if !filepath.IsAbs(directory) || filepath.Clean(directory) != filepath.FromSlash(directory) {
 			return fmt.Errorf("discovered PATH contains an empty, relative or unclean directory")
 		}
 
@@ -152,10 +205,21 @@ func validateLaunchPath(value string, installations []string) error {
 			return fmt.Errorf("discovered PATH entry %s must be a directory", directory)
 		}
 
-		if !slices.Contains([]string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}, directory) && !pathWithinAny(installations, directory) {
+		if !systemDirectory(directory) && !pathWithinAny(installations, directory) {
 			return fmt.Errorf("discovered PATH directory %s is outside selected installations", directory)
 		}
 	}
 
 	return nil
+}
+
+func systemDirectory(directory string) bool {
+	for _, allowed := range mise.SystemDirectories() {
+		relative, err := filepath.Rel(allowed, directory)
+		if err == nil && relative == "." {
+			return true
+		}
+	}
+
+	return false
 }

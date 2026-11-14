@@ -5,12 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 
+	"github.com/dominikbraun/openlune/internal/externalcommand"
+	"github.com/dominikbraun/openlune/internal/processcommand"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -100,22 +99,16 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 		return Reuse, nil
 	}
 
-	info, err := os.Stat(inputs.Executable)
+	if err := externalcommand.Validate(inputs.Executable); err != nil {
+		return "", fmt.Errorf("MCP server %s initializer executable: %w", inputs.ServerID, err)
+	}
+
+	command, err := processcommand.CommandContext(ctx, repositoryRoot, inputs.Executable, inputs.Declaration.Arguments...)
 	if err != nil {
-		return "", fmt.Errorf("MCP server %s inspect initializer executable: %w", inputs.ServerID, err)
+		return "", fmt.Errorf("MCP server %s prepare initializer: %w", inputs.ServerID, err)
 	}
 
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0 {
-		return "", fmt.Errorf("MCP server %s initializer %s must be a regular owner-executable file", inputs.ServerID, inputs.Executable)
-	}
-
-	command := exec.CommandContext(ctx, inputs.Executable, inputs.Declaration.Arguments...)
-	command.Dir = repositoryRoot
-	command.Env = make([]string, 0, len(inputs.Environment))
-
-	for _, name := range slices.Sorted(maps.Keys(inputs.Environment)) {
-		command.Env = append(command.Env, name+"="+inputs.Environment[name])
-	}
+	command.Env = processenv.Merge(nil, inputs.Environment)
 
 	command.Stdout = output
 	command.Stderr = errorOutput

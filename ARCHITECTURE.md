@@ -119,12 +119,14 @@ JSON publication preserves unrelated values. A native entry and its saved launch
 binding must agree, including initialization. Removed declarations currently
 retain outputs and claims; do not treat absence as permission to delete or adopt.
 
-The writer checks observed state and uses atomic per-file replacement, with
-ownership published last. Returned publication errors undo writes only while the
-published result remains unchanged. Preserve intervening edits and report any
-incomplete cleanup. Skill updates track owner-execute intent; other existing
-permissions are preserved. This is bounded rollback, not an atomic transaction
-across all files or package/initializer effects.
+The writer checks observed state and publishes complete files through the host's
+link/rename operations, with ownership published last. Unix replacements are
+atomic; Windows rename does not provide that guarantee. Returned publication
+errors undo writes only while the published result remains unchanged. Preserve intervening edits and report any
+incomplete cleanup. Skill updates track owner-execute intent where the filesystem
+exposes it; Windows rollback checks the native read-only attribute. Other existing
+permissions are preserved through host APIs. This is bounded rollback, not an
+atomic transaction across all files or package/initializer effects.
 
 Current operation assumes trusted local directories and one apply at a time.
 Native output and state paths reject symlinks to avoid redirecting writes.
@@ -142,7 +144,9 @@ There is no dependency-lock step, resolver-bootstrap phase, backend allowlist or
 OpenLune dependency graph. Fresh installations can resolve different transitive
 versions; unchanged reuse does not upgrade packages.
 
-Managed provisioning is implemented for macOS arm64 and Linux amd64. Linux
+Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
+amd64. Windows native runtime and client qualification is pending in the
+[Windows record](internal/provision/testdata/qualification/windows/README.md). Linux
 acquires the static musl mise executable; installed tools retain their own host
 requirements. The [host record](internal/provision/testdata/qualification/increment9/README.md)
 bounds Linux runtime qualification to Debian 12 under Rosetta amd64 emulation.
@@ -163,6 +167,14 @@ Use mise's reported roots, executable and environment through supported
 order. Managed execution stays within the checked private installation and system
 paths; never fall back to an unrelated contributor PATH executable. The managed
 `HOME`, `PATH` and `MISE_*` overrides are reserved to maintain that isolation.
+Windows also protects its home/configuration aliases and system-root variables.
+Saved launch rejects redirects of active private profile and default scratch
+directories; absent preparation directories and explicit scratch overrides remain
+independent of that check.
+Environment keys follow host case semantics; conflicting aliases within one
+declared layer fail, while initializer overrides still take precedence over
+server overrides. Windows scratch-directory and executable-extension choices
+remain configurable.
 If a supported package layout cannot be represented, revisit the representation
 rather than adding a backend-wide rejection.
 
@@ -175,9 +187,17 @@ package effects retain those effects and provide specific inspection guidance.
 
 Without `install`, command names use the effective inherited PATH; explicit
 relative paths resolve against the project root, and absolute paths bypass lookup.
+Windows lookup uses the effective `PATHEXT`. A drive-relative path on the project
+drive uses that root; a different drive uses Windows' per-drive current directory.
 Invalid explicit paths never fall back to another command. External commands may
 use executable symlinks and are not confined to managed storage. Arguments and
-environment values receive no implicit shell expansion.
+environment values receive no implicit shell expansion. Windows batch wrappers
+use the system command interpreter with argument encoding for ordinary forwarding
+wrappers. The wrapper owns subsequent parsing. Unsupported batch path/argument
+forms fail before execution; notably, UNC working directories require a mapped
+drive because cmd.exe otherwise changes the execution directory. Direct binaries
+continue to use Go's process APIs. Cancellation stops the direct child, without
+descendant-process supervision.
 
 Both adapters share an inherited-exposure entry in `.mcp.json`, invoking the
 stable absolute OpenLune binary through `mcp run`. Copilot supports explicit
@@ -241,6 +261,8 @@ performed, not additional product requirements or permanent input allowlists.
 - [Host compatibility](internal/provision/testdata/qualification/increment9/README.md):
   Linux implementation and bounded Debian/Rosetta runtime checks, release integrity
   and Windows assessment.
+- [Windows implementation](internal/provision/testdata/qualification/windows/README.md):
+  acquisition evidence, execution limits, regression checks and native replay.
 - [Workflow and provisioning](internal/provision/testdata/qualification/increment8/README.md):
   launch reuse, failures, compatibility transitions, Python/uv and npm checks.
 - [Shared MCP configuration](internal/adapter/testdata/mcp-shared/README.md):

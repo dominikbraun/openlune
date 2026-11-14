@@ -53,6 +53,14 @@ func pinnedRelease(goos, goarch string) (release, error) {
 			sha256:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
 			size:     160816408,
 		}, nil
+	case "windows/amd64":
+		return release{
+			version:  TestedMiseVersion,
+			platform: "windows-amd64",
+			url:      "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-windows-x64.exe",
+			sha256:   "7c47026a1eba747411ea23cab9ee60223b2dff190e000ff300d4b3c851fe211f",
+			size:     253959288,
+		}, nil
 	default:
 		return release{}, fmt.Errorf("managed mise %s is not implemented on %s/%s; no release is pinned for this platform", TestedMiseVersion, goos, goarch)
 	}
@@ -99,8 +107,16 @@ func (d *Downloader) directory() string {
 	return path.Join("mise", d.release.version, d.release.platform)
 }
 
+func (d *Downloader) executableName() string {
+	if d.release.platform == "windows-amd64" {
+		return "mise.exe"
+	}
+
+	return "mise"
+}
+
 func (d *Downloader) executablePath() string {
-	return filepath.Join(d.storageDirectory, filepath.FromSlash(d.directory()), "mise")
+	return filepath.Join(d.storageDirectory, filepath.FromSlash(d.directory()), d.executableName())
 }
 
 // Lookup verifies the stored executable without writing or downloading anything.
@@ -192,7 +208,7 @@ func (d *Downloader) Ensure(ctx context.Context) (string, error) {
 
 	// Link publishes a complete file without overwriting a destination created
 	// during the download. The deferred removal unlinks only the staging name.
-	if err := root.Link(temporaryPath, path.Join(d.directory(), "mise")); err != nil {
+	if err := root.Link(temporaryPath, path.Join(d.directory(), d.executableName())); err != nil {
 		return "", fmt.Errorf("publish mise at %s: %w", d.executablePath(), err)
 	}
 
@@ -248,7 +264,7 @@ func (d *Downloader) openStorage(create bool) (*os.Root, error) {
 }
 
 func (d *Downloader) verifyStored(ctx context.Context, root *os.Root) error {
-	name := path.Join(d.directory(), "mise")
+	name := path.Join(d.directory(), d.executableName())
 	info, err := root.Lstat(name)
 	if err != nil {
 		return fmt.Errorf("inspect managed mise %s: %w", d.executablePath(), err)
@@ -258,7 +274,9 @@ func (d *Downloader) verifyStored(ctx context.Context, root *os.Root) error {
 		return fmt.Errorf("managed mise %s must be a regular file, not a symlink", d.executablePath())
 	}
 
-	if info.Mode().Perm()&0100 == 0 || info.Mode().Perm()&0022 != 0 {
+	// Windows reports synthetic POSIX mode bits; executable access and storage
+	// permissions are controlled by the filesystem ACL. Content is verified below.
+	if runtime.GOOS != "windows" && (info.Mode().Perm()&0100 == 0 || info.Mode().Perm()&0022 != 0) {
 		return fmt.Errorf("managed mise %s must be owner-executable and not group/world-writable; remove the invalid file and retry acquisition", d.executablePath())
 	}
 
@@ -276,6 +294,7 @@ func (d *Downloader) verifyStored(ctx context.Context, root *os.Root) error {
 }
 
 func (d *Downloader) verifyContent(reader io.Reader) error {
+
 	hash := sha256.New()
 	written, err := io.Copy(hash, io.LimitReader(reader, d.release.size+1))
 	if err != nil {

@@ -1,0 +1,54 @@
+{
+  "release_api": "https://api.github.com/repos/jdx/mise/releases/tags/v2026.11.6",
+  "release_url": "https://github.com/jdx/mise/releases/tag/v2026.11.6",
+  "verified_on": "2026-11-14",
+  "assets": [
+    {
+      "name": "mise-v2026.11.6-windows-x64.exe",
+      "size": 253959288,
+      "digest": "sha256:7c47026a1eba747411ea23cab9ee60223b2dff190e000ff300d4b3c851fe211f",
+      "browser_download_url": "https://github.com/jdx/mise/releases/download/v2026.11.6/mise-v2026.11.6-windows-x64.exe"
+    },
+    {
+      "name": "mise-v2026.11.6-windows-x64.zip",
+      "size": 86056511,
+      "digest": "sha256:9955a54007f7eb1a06e97c1e38e5faf442cdb577376761375d0618d01ad982ab",
+      "browser_download_url": "https://github.com/jdx/mise/releases/download/v2026.11.6/mise-v2026.11.6-windows-x64.zip"
+    }
+  ],
+  "downloaded_archive": {
+    "size": 86056511,
+    "sha256": "9955a54007f7eb1a06e97c1e38e5faf442cdb577376761375d0618d01ad982ab"
+  },
+  "archive_members": [
+    {
+      "name": "mise/",
+      "size": 0
+    },
+    {
+      "name": "mise/bin/",
+      "size": 0
+    },
+    {
+      "name": "mise/bin/mise-shim.exe",
+      "size": 298624
+    },
+    {
+      "name": "mise/bin/mise.exe",
+      "size": 253959288
+    },
+    {
+      "name": "mise/LICENSE",
+      "size": 1089
+    },
+    {
+      "name": "mise/README.md",
+      "size": 14089
+    }
+  ],
+  "extracted_executable": {
+    "name": "mise/bin/mise.exe",
+    "size": 253959288,
+    "sha256": "7c47026a1eba747411ea23cab9ee60223b2dff190e000ff300d4b3c851fe211f"
+  }
+}

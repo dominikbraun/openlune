@@ -43,8 +43,9 @@ Copilot CLI and Claude Code support project instructions, agents, local skills
 and stdio MCP configuration. Agent settings include portable file capabilities
 and client-specific native tools, model and effort. MCP installation and direct
 initialization are implemented; managed provisioning is implemented for macOS
-arm64 and Linux amd64. Linux runtime checks passed on Debian 12 under amd64
-emulation; the host record bounds the qualified clients and context.
+arm64, Linux amd64 and Windows amd64. Windows implementation awaits native
+runtime and client qualification. Linux runtime checks passed on Debian 12 under
+amd64 emulation; the host record bounds the qualified clients and context.
 Compatible inherited-exposure MCP declarations share one native entry.
 
 OpenLune protects unmanaged configuration and local edits. Removed resources
@@ -67,18 +68,22 @@ verify, unchanged reuse and meaningful failures on Debian 12 under Rosetta amd64
 emulation. This is runtime evidence for that context, not hardware-native amd64
 or all Linux distributions. macOS arm64's runtime check also passed.
 
-The focused Windows feasibility assessment is complete; native implementation
-remains the next host milestone. WSL was unavailable and remains unqualified.
-A future WSL check must run OpenLune, installed tools and the client inside Linux;
+The focused Windows feasibility assessment is complete. WSL was unavailable and
+remains unqualified. A future WSL check must run OpenLune, installed tools and the client inside Linux;
 it would not establish native Windows or Windows-to-WSL interoperability.
 
-## Next host milestone — native Windows
+## Native Windows — implementation and qualification
 
-Native Windows amd64 support is a separate planned milestone. Resolve Windows
-executable discovery and wrappers, environment, paths, filesystem behavior and
-process handling. Qualify fresh apply, initialization, actual MCP launch through
-both supported clients, verify, unchanged reuse and meaningful failure cases on
-Windows. Report implementation and runtime qualification separately.
+Windows amd64 acquisition, executable discovery and wrappers, environment, paths
+and publication adaptations are implemented. The
+[Windows record](internal/provision/testdata/qualification/windows/README.md)
+separates cross-compilation and existing-host regression checks from native
+runtime evidence. No native Windows environment was available for this work.
+
+The milestone remains open until fresh apply, initialization, actual MCP launch
+through both supported clients, verify, unchanged reuse and meaningful failure
+cases are qualified on Windows. Replay fixtures are provided; compilation alone
+does not establish support.
 
 Further hosts, including macOS amd64 and Linux arm64, remain candidates chosen
 from contributor need using the same outcome-based checks.

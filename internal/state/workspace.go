@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"runtime"
 	"strings"
 )
 
@@ -139,8 +140,8 @@ func (w *Workspace) Check(name string, expected Snapshot) error {
 	return nil
 }
 
-// Replace checks the observed contents, then publishes one complete file
-// atomically. Mode applies to new files; existing files keep their permissions.
+// Replace checks the observed contents, then publishes one complete file.
+// Mode applies to new files; existing files keep their permissions.
 // Creating a file fails if the destination exists. Updates use rename, so an
 // editor can still change the file between the final check and replacement.
 // Replace does not delete files, roll back writes or group files into a transaction.
@@ -151,10 +152,11 @@ func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode
 	}, mode)
 }
 
-// ReplaceFile publishes a complete desired file atomically after checking its
+// ReplaceFile publishes a complete desired file after checking its
 // observed contents and optional owner-execute bit. Mode supplies permissions for
 // new files. Updates preserve current permissions except for an explicit desired
 // owner-execute bit. It does not delete files or group writes into a transaction.
+// Replacement uses the host's rename semantics; Windows does not guarantee atomicity.
 func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os.FileMode) error {
 	if !desired.Exists {
 		return fmt.Errorf("publish %s: desired file must exist", name)
@@ -246,7 +248,7 @@ func (w *Workspace) Restore(name string, published, previous Snapshot, mode os.F
 		return fmt.Errorf("read permissions for %s: %w", name, err)
 	}
 
-	if info.Mode()&permissionBits != mode&permissionBits {
+	if restorablePermissions(info.Mode()) != restorablePermissions(mode) {
 		return fmt.Errorf("%s permissions changed after publication; preserve the file", name)
 	}
 
@@ -255,6 +257,16 @@ func (w *Workspace) Restore(name string, published, previous Snapshot, mode os.F
 	}
 
 	return nil
+}
+
+// Windows Chmod represents the read-only attribute through the owner-write bit.
+// Compare what the host can preserve instead of comparing synthetic Unix bits.
+func restorablePermissions(mode os.FileMode) os.FileMode {
+	if runtime.GOOS == "windows" {
+		return mode & 0200
+	}
+
+	return mode & permissionBits
 }
 
 // DecodeJSON rejects unknown fields and trailing values in local metadata.

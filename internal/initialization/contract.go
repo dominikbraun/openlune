@@ -7,13 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 )
 
 // Declaration describes one direct command, without shell or variable expansion.
@@ -47,7 +48,7 @@ func (declaration Declaration) Validate(managed bool) error {
 		}
 	}
 
-	if err := validateEnvironment(declaration.Environment); err != nil {
+	if err := validateEnvironment(declaration.Environment, false); err != nil {
 		return fmt.Errorf("initialize.env: %w", err)
 	}
 
@@ -107,11 +108,11 @@ func (inputs Inputs) Validate() error {
 		return fmt.Errorf("MCP server %s initializer executable must be an absolute clean path", inputs.ServerID)
 	}
 
-	if err := validateEnvironment(inputs.Environment); err != nil {
+	if err := validateEnvironment(inputs.Environment, true); err != nil {
 		return fmt.Errorf("MCP server %s initializer environment: %w", inputs.ServerID, err)
 	}
 
-	if err := validateEnvironment(inputs.ServerEnvironment); err != nil {
+	if err := validateEnvironment(inputs.ServerEnvironment, false); err != nil {
 		return fmt.Errorf("MCP server %s initializer server environment: %w", inputs.ServerID, err)
 	}
 
@@ -132,13 +133,10 @@ func (inputs Inputs) Digest() (string, error) {
 		inputs.Environment = nil
 	}
 
-	overrides := maps.Clone(inputs.ServerEnvironment)
-	if overrides == nil {
-		overrides = make(map[string]string)
+	inputs.ServerEnvironment = processenv.Values(inputs.ServerEnvironment, inputs.Declaration.Environment)
+	if inputs.Environment != nil {
+		inputs.Environment = processenv.Values(inputs.Environment)
 	}
-
-	maps.Copy(overrides, inputs.Declaration.Environment)
-	inputs.ServerEnvironment = overrides
 	inputs.Declaration.Environment = nil
 
 	return inputs.digest(3)
@@ -187,9 +185,15 @@ func literal(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 }
 
-func validateEnvironment(values map[string]string) error {
+func validateEnvironment(values map[string]string, inherited bool) error {
+	if err := processenv.ValidateAliases(values); err != nil {
+		return err
+	}
+
 	for name, value := range values {
-		if name == "" || strings.ContainsRune(name, '=') || !literal(name) || !literal(value) {
+		// Windows carries per-drive working directories as inherited =C: keys.
+		driveDirectory := inherited && runtime.GOOS == "windows" && len(name) == 3 && name[0] == '=' && name[2] == ':' && ((name[1] >= 'A' && name[1] <= 'Z') || (name[1] >= 'a' && name[1] <= 'z'))
+		if name == "" || (strings.ContainsRune(name, '=') && !driveDirectory) || !literal(name) || !literal(value) {
 			return fmt.Errorf("expected nonempty variable names without = or NUL and UTF-8 values without NUL")
 		}
 	}

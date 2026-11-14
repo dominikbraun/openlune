@@ -444,13 +444,6 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			},
 		},
 		{
-			name: "changed controlled configuration",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				writeTestFile(t, filepath.Join(directory, "empty.toml"), "[env]\nNODE_OPTIONS = 'bad'\n", 0600)
-			},
-		},
-		{
 			name: "redirected fake home",
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()

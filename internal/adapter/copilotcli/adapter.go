@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	adapterVersion  = "7"
+	adapterVersion  = "8"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"

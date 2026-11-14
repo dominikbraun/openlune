@@ -177,20 +177,20 @@ func (p *presenter) technicalReview(result planning.Result) {
 		p.field("Exposure", tools)
 		p.field("Agent access", "separate from server exposure")
 
-		if server.External != nil {
-			p.field("Command", server.External.Command)
-			p.field("Arguments", jsonText(server.External.Arguments))
-			p.field("Environment", jsonText(server.External.Environment))
-		}
-
 		if server.Recipe != nil {
 			for _, tool := range server.Recipe.Tools {
 				p.field("Mise tool", tool.Tool+" @ "+tool.VersionRequest)
 			}
+		}
 
-			p.field("Command", server.Recipe.Launch.Command)
-			p.field("Arguments", jsonText(server.Recipe.Launch.Arguments))
-			p.field("Environment", jsonText(server.Recipe.Launch.Environment))
+		if server.LaunchPending {
+			p.field("Launch preparation", "command discovery in existing installation; tools are reused")
+		}
+
+		if server.Launch != nil {
+			p.field("Command", server.Launch.Command)
+			p.field("Arguments", jsonText(server.Launch.Arguments))
+			p.field("Environment", jsonText(server.Launch.Environment))
 		}
 
 		if server.Installation != nil {
@@ -202,7 +202,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 		if initializer := server.Initialization; initializer != nil {
 			status := string(initializer.Requirement)
 			if initializer.Inputs == nil {
-				status = "pending command discovery after installation; concrete review required"
+				status = "pending command discovery after installation"
 			}
 
 			p.styledField("Initialize", status, p.initializationStyle(initializer))

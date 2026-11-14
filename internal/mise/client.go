@@ -54,11 +54,15 @@ func NewClient(acquire func(context.Context) (string, error)) (*Client, error) {
 }
 
 // Install installs declared tools and discovers the command, installations and
-// environment. It does not
-// save an OpenLune launch record or audit installed file contents.
+// environment. It does not save an OpenLune launch record or audit installed
+// file contents.
 func (client *Client) Install(ctx context.Context, directory string, tools []ToolRequirement, command string) (Discovery, error) {
 	if err := CheckPlatform(); err != nil {
 		return Discovery{}, err
+	}
+
+	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
+		return Discovery{}, fmt.Errorf("mise environment directory must be absolute and clean")
 	}
 
 	if err := ValidateTools(tools); err != nil {
@@ -73,12 +77,12 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 		return Discovery{}, err
 	}
 
-	if err := prepareEnvironment(directory, tools); err != nil {
+	executable, err := client.acquire(ctx)
+	if err != nil {
 		return Discovery{}, err
 	}
 
-	executable, err := client.acquire(ctx)
-	if err != nil {
+	if err := prepareEnvironment(directory, tools); err != nil {
 		return Discovery{}, err
 	}
 
@@ -100,7 +104,8 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 
 // Which queries an already installed configuration for one command. It may
 // acquire managed mise but does not install tools or execute the chosen command.
-// Configuration is checked before and after the query.
+// Missing preparation files are restored. Existing edited files fail without
+// replacement. Configuration is checked before and after the query.
 func (client *Client) Which(ctx context.Context, directory string, tools []ToolRequirement, command string) (string, error) {
 	if err := CheckPlatform(); err != nil {
 		return "", err
@@ -114,7 +119,7 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 		return "", err
 	}
 
-	if err := CheckEnvironment(directory, tools); err != nil {
+	if err := prepareEnvironment(directory, tools); err != nil {
 		return "", err
 	}
 
@@ -125,7 +130,7 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 
 	output, err := client.run(ctx, executable, directory, "which", command)
 	if err != nil {
-		return "", fmt.Errorf("discover initializer executable: %w", err)
+		return "", fmt.Errorf("discover managed executable: %w", err)
 	}
 
 	if err := CheckEnvironment(directory, tools); err != nil {
@@ -133,4 +138,22 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 	}
 
 	return strings.TrimSpace(string(output)), nil
+}
+
+// Acquire obtains the verified package manager before creating installation state.
+// The returned client uses that executable for this operation only.
+func (client *Client) Acquire(ctx context.Context) (*Client, error) {
+	executable, err := client.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	return &Client{
+		acquire: func(context.Context) (string, error) { return executable, nil },
+		run:     client.run,
+	}, nil
 }

@@ -1,0 +1,15 @@
+{
+  "openlune-shared-check": {
+    "tools": [
+      "*"
+    ],
+    "type": "stdio",
+    "command": "/usr/bin/python3",
+    "args": [
+      "$SANDBOX/project/smoke.py"
+    ],
+    "source": "workspace",
+    "sourcePath": "$SANDBOX/project/.mcp.json",
+    "enabled": true
+  }
+}

@@ -3,6 +3,8 @@
 Historical evidence: the lock assertions and replay commands below describe the
 implementation at the recorded date. Current normal installation, local reuse and
 initialization checks are recorded in [7d installation qualification](7d-installation.md).
+The [increment 8 checks](increment8/README.md) cover launch-only reuse, compatible
+updates, acquisition retry and the simplified contributor workflow.
 
 
 The later [increment 7b check](7b-python.md) qualifies Python/HTTPie through pipx

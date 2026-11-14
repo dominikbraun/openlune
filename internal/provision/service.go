@@ -62,7 +62,7 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", err
 	}
 
-	identity, err := installation.Identity()
+	_, err := installation.Identity()
 	if err != nil {
 		return "", err
 	}
@@ -80,12 +80,16 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", fmt.Errorf("resolve private storage path: %w", err)
 	}
 
-	directory := filepath.Join(storageDirectory, "installations", identity)
-	recordPath := filepath.Join(directory, "launch.json")
+	recordPath, err := FindRecordPath(ctx, storageDirectory, installation, "")
+	if err != nil {
+		return "", err
+	}
+
+	directory := filepath.Dir(recordPath)
 	_, err = os.Lstat(directory)
 	if err == nil {
-		if _, err := LoadLaunch(ctx, recordPath); err != nil {
-			return "", fmt.Errorf("reuse installation: %w", err)
+		if _, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch); err != nil {
+			return "", fmt.Errorf("reuse installation at %s: %w; inspect and move only this installation directory aside before applying again; retain ownership and initialization attempts", directory, err)
 		}
 
 		return recordPath, nil
@@ -98,13 +102,18 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", err
 	}
 
+	preparedClient, err := service.client.Acquire(ctx)
+	if err != nil {
+		return "", fmt.Errorf("acquire mise before installing %s: %w; retry openlune apply", directory, err)
+	}
+
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
 
-	discovered, err := service.client.Install(ctx, directory, installation.Recipe.Tools, installation.Recipe.Launch.Command)
+	discovered, err := preparedClient.Install(ctx, directory, installation.Recipe.Tools, installation.Recipe.Launch.Command)
 	if err != nil {
-		return "", err
+		return "", installationRecoveryError(recordPath, err)
 	}
 
 	record := launchRecord{

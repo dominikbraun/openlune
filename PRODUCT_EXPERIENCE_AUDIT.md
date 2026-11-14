@@ -109,8 +109,8 @@ work. The obsolete locking example in `AGENTS.md` was also replaced; it was stal
 guidance, not evidence that the current installation path still uses locks.
 
 Corrections are recorded in the owning architecture sections, product principles
-and CLI plan. Current implementation limits remain explicitly labeled; increment
-8 still contains unimplemented work. Ownership, literal settings, managed
+and CLI plan. Increment 8 now implements those corrections; its qualification record
+distinguishes current tests from the historical audit observations. Ownership, literal settings, managed
 containment, review-time change detection and explicit retry after uncertain
 initializer effects remain justified boundaries. A requirement to preserve all
 internal metadata or every existing confirmation stage does not follow from them.

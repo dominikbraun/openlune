@@ -78,9 +78,9 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			want:   "command",
 		},
 		{
-			name:   "relative executable",
-			server: "transport: stdio\n    command: ./server",
-			want:   "absolute path",
+			name:   "managed relative executable",
+			server: "transport: stdio\n    command: ./server\n    install: {tools: [{tool: fixture, version: latest}]}",
+			want:   "must name an installed executable",
 		},
 		{
 			name:   "empty install",
@@ -118,9 +118,9 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			want:   "field shell",
 		},
 		{
-			name:   "relative initialization executable",
-			server: "transport: stdio\n    command: server\n    initialize: {command: ./server}",
-			want:   "absolute path",
+			name:   "managed relative initialization executable",
+			server: "transport: stdio\n    command: server\n    install: {tools: [{tool: fixture, version: latest}]}\n    initialize: {command: ./server}",
+			want:   "executable installed by mise",
 		},
 		{
 			name:   "reserved managed initializer environment",
@@ -139,6 +139,28 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), manifest.DefaultPath) {
 				t.Fatalf("error = %v, want %q with manifest path", err, test.want)
+			}
+		})
+	}
+}
+
+func TestExternalRelativeExecutableDeclarations(t *testing.T) {
+	for _, command := range []string{"./tools/server", "tools/server", "../shared/server"} {
+		t.Run(command, func(t *testing.T) {
+			root := t.TempDir()
+
+			write(t, root, manifest.DefaultPath, "version: \"0.1\"\nmcp:\n  server:\n    transport: stdio\n    command: "+command+"\n    initialize: {command: "+command+"}\n")
+
+			document := load(t, root, manifest.DefaultPath)
+			setup, err := document.Resolve(client.CopilotCLI)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			server := setup.MCP["server"]
+
+			if server.Command != command || server.Initialize.Command != command {
+				t.Fatalf("relative paths changed during declaration loading: %#v", server)
 			}
 		})
 	}

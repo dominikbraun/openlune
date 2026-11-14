@@ -180,3 +180,90 @@ func TestEnvironmentShowsOnlyConfiguredModelAndEffort(t *testing.T) {
 		})
 	}
 }
+
+func TestReusedInstallationLaunchChangesRemainVisible(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
+			ID:                  "index",
+			Status:              mcp.Reuse,
+			ConfigurationAction: "update",
+			LaunchChanged:       changed,
+			Launch: &provision.LaunchSpec{
+				Command:     "server-command",
+				Arguments:   []string{"--literal", "a b", "${value}"},
+				Environment: map[string]string{"INDEX_MODE": "", "LITERAL": "$(untouched)"},
+			},
+		}}}}
+		var output bytes.Buffer
+		view := newPresenter(&output, Terminal{Width: 120}, "never", true)
+		view.preparation(result)
+
+		if !changed {
+			if output.Len() != 0 {
+				t.Fatalf("initializer-only binding change repeated launch review: %s", &output)
+			}
+			continue
+		}
+
+		for _, want := range []string{`"server-command" "--literal" "a b" "${value}"`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`} {
+			if !strings.Contains(output.String(), want) {
+				t.Fatalf("reused installation hid launch setting %q: %s", want, &output)
+			}
+		}
+		if strings.Contains(output.String(), "download") || strings.Contains(output.String(), "Install:") {
+			t.Fatalf("launch-only review claims installation: %s", &output)
+		}
+	}
+}
+
+func TestPendingLaunchDiscoveryShowsWorkWithoutReinstallation(t *testing.T) {
+	result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
+		ID:            "index",
+		Status:        mcp.Reuse,
+		LaunchPending: true,
+		Launch:        &provision.LaunchSpec{Command: "new-command"},
+	}}}}
+	var output bytes.Buffer
+	view := newPresenter(&output, Terminal{Width: 120}, "never", true)
+	view.preparation(result)
+	for _, want := range []string{"discover launch command", "tools are reused", `"new-command"`} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("pending discovery omitted %q: %s", want, &output)
+		}
+	}
+	if strings.Contains(output.String(), "download") {
+		t.Fatalf("discovery claims package installation: %s", &output)
+	}
+}
+
+func TestManagedLaunchReversionShowsDesiredSettingsInBothViews(t *testing.T) {
+	for _, argument := range []string{"--changed", "--original"} {
+		for _, details := range []bool{false, true} {
+			result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
+				ID:            "index",
+				Status:        mcp.Reuse,
+				LaunchChanged: true,
+				Launch: &provision.LaunchSpec{
+					Command:     "index-server",
+					Arguments:   []string{argument},
+					Environment: map[string]string{"MODE": argument},
+				},
+			}}}}
+			var output bytes.Buffer
+			view := newPresenter(&output, Terminal{Width: 120}, "never", true)
+			if details {
+				view.technicalReview(result)
+			} else {
+				view.preparation(result)
+			}
+			for _, want := range []string{"index-server", argument, "MODE"} {
+				if !strings.Contains(output.String(), want) {
+					t.Fatalf("details=%v hid desired reversion setting %q: %s", details, want, &output)
+				}
+			}
+			if strings.Contains(output.String(), "Install:") || strings.Contains(output.String(), "Init command") || !details && strings.Contains(output.String(), "download") {
+				t.Fatalf("details=%v claims unnecessary preparation: %s", details, &output)
+			}
+		}
+	}
+}

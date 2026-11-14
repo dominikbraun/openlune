@@ -47,7 +47,7 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 			}
 
 			copilot := implementation.Definition().Identity.Client == client.CopilotCLI
-			if copilot && (native.Type != "local" || len(native.Tools) != 1 || native.Tools[0] != "*") || !copilot && (native.Type != "stdio" || native.Tools != nil) {
+			if native.Type != "stdio" || len(native.Tools) != 1 || native.Tools[0] != "*" {
 				t.Fatalf("omitted exposure did not inherit all tools: %#v", native)
 			}
 

@@ -24,6 +24,7 @@ type launches struct {
 }
 
 type binding struct {
+	Managed    *provision.LaunchSpec       `json:"managed,omitempty"`
 	Initialize *initialization.Declaration `json:"initialize,omitempty"`
 	RecordPath string                      `json:"recordPath,omitempty"`
 	External   *ExternalLaunch             `json:"external,omitempty"`
@@ -56,6 +57,15 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 		if launch.Initialize != nil {
 			if err := launch.Initialize.Validate(launch.RecordPath != ""); err != nil {
 				return launches{}, fmt.Errorf("MCP server %s saved initialization: %w", id, err)
+			}
+		}
+
+		if launch.Managed != nil {
+			if launch.RecordPath == "" {
+				return launches{}, fmt.Errorf("managed settings require an installation for MCP server %s", id)
+			}
+			if err := launch.Managed.Validate(); err != nil {
+				return launches{}, err
 			}
 		}
 
@@ -140,7 +150,16 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 			return err
 		}
 
-		return provision.Run(ctx, launch.RecordPath, repositoryRoot, input, output, errorOutput)
+		if launch.Managed == nil {
+			return provision.Run(ctx, launch.RecordPath, repositoryRoot, input, output, errorOutput)
+		}
+
+		selected, err := provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
+		if err != nil {
+			return err
+		}
+
+		return provision.RunLaunch(ctx, selected, repositoryRoot, input, output, errorOutput)
 	}
 
 	if err := checkExecutable(launch.External.Command); err != nil {

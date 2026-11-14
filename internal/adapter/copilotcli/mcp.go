@@ -47,7 +47,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			Args    []string `json:"args"`
 			Tools   []string `json:"tools"`
 		}{
-			Type:    "local",
+			Type:    "stdio",
 			Command: server.Launcher.Command,
 			Args:    server.Launcher.Arguments,
 			Tools:   tools,

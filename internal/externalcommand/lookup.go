@@ -5,18 +5,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Lookup selects a regular owner-executable file from the supplied PATH. Empty
-// and relative PATH directories use the repository working directory. Absolute
-// commands bypass PATH. An unset or completely empty PATH searches no directories.
+// and relative PATH directories use the repository working directory. Explicit
+// command paths bypass PATH. Relative command paths use the repository working
+// directory. Links follow normal operating system rules. An unset or completely
+// empty PATH searches no directories.
 // The returned path is absolute; no files are written.
 func Lookup(repositoryRoot, command, searchPath string) (string, error) {
 	if !filepath.IsAbs(repositoryRoot) {
 		return "", fmt.Errorf("external command lookup requires an absolute repository root")
 	}
 
-	if filepath.IsAbs(command) {
+	if filepath.IsAbs(command) || strings.ContainsRune(command, filepath.Separator) || command == "." || command == ".." {
+		if !filepath.IsAbs(command) {
+			command = filepath.Join(repositoryRoot, command)
+		}
+
 		command = filepath.Clean(command)
 		if err := executable(command); err != nil {
 			return "", err

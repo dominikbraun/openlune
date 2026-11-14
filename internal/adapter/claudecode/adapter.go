@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion           = "5"
+	adapterVersion           = "6"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"

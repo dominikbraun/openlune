@@ -50,3 +50,41 @@ func TestLookupEffectivePath(t *testing.T) {
 		t.Fatalf("missing absolute prerequisite error = %v", err)
 	}
 }
+
+func TestExplicitRelativePathsIgnorePath(t *testing.T) {
+	root := t.TempDir()
+
+	if err := os.MkdirAll(filepath.Join(root, "tools"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(root, "tools", "runner")
+	if err := os.WriteFile(target, []byte("not executed"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink("runner", filepath.Join(root, "tools", "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, command := range []string{"./tools/runner", "tools/runner", "tools/../tools/runner", "tools/link"} {
+		want := filepath.Join(root, command)
+		got, err := externalcommand.Lookup(root, command, "")
+		if err != nil || got != want {
+			t.Fatalf("Lookup(%q) = %q, %v; want %q", command, got, err, want)
+		}
+	}
+
+	// Even a PATH candidate with the requested relative suffix is unrelated.
+	if err := os.MkdirAll(filepath.Join(root, "fallback", "missing"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "fallback", "missing", "runner"), []byte("not executed"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := externalcommand.Lookup(root, "missing/runner", filepath.Join(root, "fallback")); err == nil || !strings.Contains(err.Error(), "inspect executable") {
+		t.Fatalf("missing explicit path used PATH: %v", err)
+	}
+}

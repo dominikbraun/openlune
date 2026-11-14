@@ -1,21 +1,22 @@
 # Environment-centered CLI implementation plan
 
-Status: the original presentation slice is implemented and validated; increment
-8 corrections below remain planned. Product intent lives in
+Status: the original presentation slice and increment 8 corrections are
+implemented. Product intent lives in
 [PROJECT_BRIEF.md](PROJECT_BRIEF.md#environment-centered-cli--current).
 Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-presentation--current).
 
 This records the completed presentation slice. Its original constraint to keep
 all confirmation stages unchanged did not establish their product value.
 Increment 8c corrects missing launch changes in default review; 8i replaces
-unconditional post-discovery review with a decision based on newly discovered
-material effects. Both corrections remain planned in the
-[product brief](PROJECT_BRIEF.md#increment-8-contributor-workflow-simplification--planned).
+unconditional post-discovery review with initial authorization for expected
+command discovery and rechecks for material changes. See the
+[product brief](PROJECT_BRIEF.md#increment-8-contributor-workflow-simplification--current)
+and [increment 8 evidence](internal/provision/testdata/qualification/increment8/README.md).
 
 ## Scope and sequence
 
-Items affected by 8c/8i now state the corrected direction. The historical
-validation record below does not establish completion of those changes.
+Items affected by 8c/8i state the implemented direction. The historical validation
+record below describes the original slice; increment 8 has separate evidence.
 
 1. Carry the small amount of typed resource metadata needed for presentation
    through compilation/planning and verification. Include native agent names and

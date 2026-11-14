@@ -31,6 +31,17 @@ func commandPath(name string) string {
 // matches ErrCommandLookupMissing. It never acquires mise, runs commands or writes files.
 // Overrides are layered over the managed server environment under mise's rules.
 func LoadCommand(ctx context.Context, recordPath, name string, overrides map[string]string) (Launch, error) {
+	record, err := loadRecord(ctx, recordPath)
+	if err != nil {
+		return Launch{}, err
+	}
+
+	return LoadCommandWithEnvironment(ctx, recordPath, name, record.Installation.Recipe.Launch.Environment, overrides)
+}
+
+// LoadCommandWithEnvironment selects a command with current server and initializer
+// overrides. Initializer values take precedence over server values.
+func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, serverEnvironment, overrides map[string]string) (Launch, error) {
 	if !literalValue(name) || strings.TrimSpace(name) == "" || !safeRelative(name) || strings.Contains(name, "/") {
 		return Launch{}, fmt.Errorf("managed command must name an installed executable")
 	}
@@ -80,7 +91,7 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 	}
 
 	values := make(map[string]string)
-	for key, value := range record.Installation.Recipe.Launch.Environment {
+	for key, value := range serverEnvironment {
 		values[key] = value
 	}
 
@@ -103,15 +114,14 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 // checked absolute path for offline planning. Only explicit apply calls this.
 // It does not install tools or execute the selected command. Existing records
 // are checked and reused without acquiring mise.
-func (service *Service) PrepareCommand(ctx context.Context, installation Installation, name string) error {
+func (service *Service) PrepareCommand(ctx context.Context, recordPath, name string) error {
 	storageDirectory, err := filepath.EvalSymlinks(service.storageDirectory)
 	if err != nil {
 		return err
 	}
 
-	recordPath, err := RecordPath(storageDirectory, installation)
-	if err != nil {
-		return err
+	if filepath.Dir(filepath.Dir(filepath.Dir(recordPath))) != storageDirectory {
+		return fmt.Errorf("command lookup must use this service's private installation storage")
 	}
 
 	if _, err := LoadCommand(ctx, recordPath, name, nil); err == nil {
@@ -125,7 +135,7 @@ func (service *Service) PrepareCommand(ctx context.Context, installation Install
 		return err
 	}
 
-	command, err := service.client.Which(ctx, record.Directory, installation.Recipe.Tools, name)
+	command, err := service.client.Which(ctx, record.Directory, record.Installation.Recipe.Tools, name)
 	if err != nil {
 		return err
 	}

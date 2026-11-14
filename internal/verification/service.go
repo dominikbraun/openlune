@@ -62,6 +62,17 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	}
 
 	for _, server := range plan.MCP.Servers {
+		if server.LaunchPending {
+			result.Findings = append(result.Findings, Finding{
+				Resource: spec.Resource{
+					Kind: spec.MCPKind,
+					ID:   server.ID,
+				},
+				Path:    server.RecordPath,
+				Message: "MCP server " + server.ID + " launch command preparation pending; run apply",
+			})
+		}
+
 		if initializer := server.Initialization; initializer != nil && (initializer.Inputs == nil || initializer.Requirement != initialization.Unchanged) {
 			path, _ := initialization.AttemptPath(server.ID)
 			message := string(initializer.Requirement)

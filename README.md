@@ -95,7 +95,7 @@ Use `--plain` to disable styling/animation, or `--color auto|always|never` for
 color control. Automatic color respects `NO_COLOR`; `--plain` takes precedence.
 These flags do not change execution or authorization.
 
-For a safe local walkthrough, use the [manual sandbox](testdata/manual/README.md).
+For a local walkthrough in a temporary copy, use the [examples](examples/README.md).
 For development, read [AGENTS.md](AGENTS.md), the
 [product brief](PROJECT_BRIEF.md) and relevant [architecture](ARCHITECTURE.md)
 sections. Run the offline suite with `go test ./...`; runtime replay instructions

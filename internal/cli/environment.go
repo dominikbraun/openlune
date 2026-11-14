@@ -251,10 +251,12 @@ func (p *presenter) environment(result planning.Result) {
 	p.section("Development environment")
 
 	for index, item := range nodes {
-		branch, stem := "├─ ", "│  "
+		p.treeLine("│", "")
+
+		branch, stem := "├─ ", "│    "
 
 		if index == len(nodes)-1 {
-			branch, stem = "└─ ", "   "
+			branch, stem = "└─ ", "     "
 		}
 
 		p.styledTreeLine(branch, item.title)

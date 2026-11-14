@@ -120,12 +120,12 @@ mcp:
 
 	version := run(copilot, baseEnvironment, "--version")
 	preview := run(binary, baseEnvironment, "plan", "--client", "copilot-cli")
-	if !bytes.Contains(preview, []byte("unresolved")) {
-		t.Fatal("fresh offline plan did not report unresolved dependencies")
+	if !bytes.Contains(preview, []byte("install declared dependencies")) {
+		t.Fatal("fresh offline plan did not report pending installation")
 	}
 
 	fresh := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(fresh, []byte("installed 1 locked environment")) {
+	if !bytes.Contains(fresh, []byte("Installed 1 environment")) {
 		t.Fatalf("fresh apply did not install: %s", fresh)
 	}
 
@@ -189,7 +189,7 @@ mcp:
 
 	before := integrationMetadata(t, root)
 	repeat := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(repeat, []byte("Applied 0 configuration change(s).")) || bytes.Contains(repeat, []byte("Resolved 1")) {
+	if !bytes.Contains(repeat, []byte("Applied 0 configuration change(s).")) || bytes.Contains(repeat, []byte("Installed 1")) {
 		t.Fatalf("repeat apply was not unchanged: %s", repeat)
 	}
 

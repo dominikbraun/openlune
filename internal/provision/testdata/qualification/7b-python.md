@@ -92,6 +92,10 @@ package or backend. No graph files were fabricated, interpreted or weakened, and
 no installation was silently retried without `--locked`. General graph-resolver
 preparation remains unimplemented. Existing npm sidecar evidence remains separate.
 
+Planned [milestone 7d](../../../../PROJECT_BRIEF.md#7d-remove-dependency-locking-and-simplify-installation--current)
+tracks removal of dependency locking and qualification of normal mise installation
+for this uv-backed recipe. The failures above describe the current locked workflow.
+
 The needed pipx setting is already representable in the supported inline tool
 selector. These checks establish no need for a separate backend options schema.
 

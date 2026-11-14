@@ -107,11 +107,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
 	}
 
-	_, err = directory.Lstat("openlune.lock")
-	if err != nil && !os.IsNotExist(err) {
-		return Manifest{}, fmt.Errorf("manifest %q: inspect openlune.lock: %w", manifestPath, err)
-	}
-
 	loadSource := func(source *spec.Source, field string) error {
 		if err := ctx.Err(); err != nil {
 			return err

@@ -19,12 +19,12 @@ git init -q
 "$mcp_root/openlune" apply
 ```
 
-Plan stays offline and labels the fresh recipe unresolved. The first apply reviews
-resolution effects, resolves the recipe, then reviews the concrete lock before
-installation. Use `--yes` for both reviews in noninteractive use. Installation
-downloads mise and Python and executes backend code. Native publication follows
-successful installation. Repeat apply should report zero changes and leave files
-and installations untouched.
+Plan stays offline and shows the fresh recipe as requiring installation. Apply
+reviews the declared runtime and command, then mise resolves and installs Python.
+Use `--yes` for noninteractive review. Installation downloads mise and Python and
+executes backend code. Native publication follows successful installation.
+Repeat apply should report zero changes and leave files and installations untouched.
+No shared dependency lock is created or required.
 
 The manifest works with either client when exposure is omitted. To require only
 the named tool for Copilot, add `tools: [runtime]` to the server declaration. Claude
@@ -34,7 +34,7 @@ grant agents access to the tool.
 
 To configure both clients in one checkout, use distinct native server names in
 separate manifests. Their current native entry formats conflict at the same name.
-Use distinct server IDs for independent launch settings and locks. The same ID
+Use distinct server IDs for independent launch settings. The same ID
 can be shared when both clients agree on its saved launch binding.
 
 Start your client from the copied project and follow its folder trust and MCP
@@ -52,19 +52,20 @@ paths. `PYTHONDONTWRITEBYTECODE` is an explicit fixture choice to avoid writes
 inside Python's installation. OpenLune checks saved launch metadata, installation
 roots and executable paths; it does not audit installed file contents.
 
-Commit `openlune/manifest.yaml`, the script and `openlune/openlune.lock` when using
+Commit `openlune/manifest.yaml` and the script when using
 this pattern in a real repository. Keep generated configuration and `.openlune/`
 local. Existing unmanaged server entries are preserved, but an entry with the same
 name blocks apply, even if it matches. Editing an owned configuration entry blocks
 apply. Edits to installed package files can go undetected. Removing a declaration
-retains its native entry, local binding and lock; there is no automatic cleanup or
+retains its native entry, local binding; there is no automatic cleanup or
 adoption.
 
 Optional initialization is supported; see the [initialization guide](../../README.md#initialization)
 and its [qualification evidence](../../internal/initialization/testdata/qualification/README.md).
 The separate [managed TypeScript recipe](../../internal/initialization/testdata/qualification/managed/README.md)
 provides a runnable initializer check. The [Python/HTTPie recipe](../../internal/provision/testdata/qualification/7b-python.md)
-demonstrates a Python package backend and states its lock coverage.
+records the earlier Python package check. The [normal-installation checks](../../internal/provision/testdata/qualification/7d-installation.md)
+cover the current provisioning workflow.
 This example does not declare or qualify a CodeGraph initializer. HTTP MCP,
 credentials and agent MCP references remain unimplemented.
 Package effects and partially published files may need manual repair after failure.

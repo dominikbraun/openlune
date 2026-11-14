@@ -24,7 +24,7 @@ func prepareInitialization(ctx context.Context, repositoryRoot, id string, serve
 	} else if operation.Status == Reuse {
 		launch, err := provision.LoadCommand(ctx, operation.RecordPath, server.Initialize.Command, server.Initialize.Environment)
 		if err == nil {
-			identity, err := operation.Lock.Identity()
+			identity, err := operation.Installation.Identity()
 			if err != nil {
 				return initialization.Plan{}, err
 			}

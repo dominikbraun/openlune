@@ -1,59 +1,16 @@
 package provision
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/mise"
 )
-
-func TestNativeLockFilesAreOpaqueAndOptional(t *testing.T) {
-	service, client := newTestService(t)
-	client.NoSidecars = true
-	lock := resolveTestLock(t, service)
-
-	if len(lock.NativeFiles) != 1 || lock.NativeFiles[0].Path != "mise.lock" {
-		t.Fatal("runtime-free tools should not require backend sidecars")
-	}
-
-	for _, name := range []string{
-		".mise/locks/python-tool/uv.lock",
-		".mise/locks/other-tool/new-native-format.bin",
-	} {
-		content := []byte{0, 0xff, 0x80, '\n'}
-		lock.NativeFiles = append(lock.NativeFiles, mise.LockFile{
-			Path:    name,
-			Content: content,
-			SHA256:  digest(content),
-		})
-	}
-
-	slices.SortFunc(lock.NativeFiles, func(left, right mise.LockFile) int {
-		return strings.Compare(left.Path, right.Path)
-	})
-	encoded, err := lock.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	decoded, err := DecodeLock(encoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for index, file := range lock.NativeFiles {
-		if !bytes.Equal(decoded.NativeFiles[index].Content, file.Content) {
-			t.Fatalf("native bytes changed for %s", file.Path)
-		}
-	}
-}
 
 func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 	service, client := newTestService(t)
@@ -62,8 +19,8 @@ func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 		VersionRequest: "upstream-selected",
 	}
 	client.ExtraTools = []mise.ToolRequirement{helper}
-	lock := resolveTestLock(t, service)
-	recordPath, err := service.Install(context.Background(), lock)
+	installation := testInstallation(t, service)
+	recordPath, err := service.Install(context.Background(), installation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +35,7 @@ func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(record.Installations) != len(lock.Recipe.Tools)+1 {
+	if len(record.Installations) != len(installation.Recipe.Tools)+1 {
 		t.Fatal("mise's additional installation was omitted")
 	}
 
@@ -104,12 +61,12 @@ func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
 	}
 
 	client.Recipe = recipe
-	lock, err := service.Resolve(context.Background(), recipe)
+	installation, err := NewInstallation(recipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(context.Background(), lock)
+	recordPath, err := service.Install(context.Background(), installation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,12 +119,12 @@ func TestRuntimeEnvironmentIsData(t *testing.T) {
 	recipe.Launch.Environment["NODE_OPTIONS"] = "--some-user-option"
 	recipe.Launch.Environment["JAVA_TOOL_OPTIONS"] = "literal user setting"
 	client.Recipe = recipe
-	lock, err := service.Resolve(context.Background(), recipe)
+	installation, err := NewInstallation(recipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	identity, err := lock.Identity()
+	identity, err := installation.Identity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +141,7 @@ func TestRuntimeEnvironmentIsData(t *testing.T) {
 		"NODE_PATH":   "mise-provided value",
 	}
 
-	recordPath, err := service.Install(context.Background(), lock)
+	recordPath, err := service.Install(context.Background(), installation)
 	if err != nil {
 		t.Fatal(err)
 	}

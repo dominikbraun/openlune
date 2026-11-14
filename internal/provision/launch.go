@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -18,7 +19,7 @@ import (
 // the record, installed tools and private storage.
 type launchRecord struct {
 	FormatVersion   int                     `json:"version"`
-	Lock            Lock                    `json:"lock"`
+	Installation    Installation            `json:"installation"`
 	Directory       string                  `json:"directory"`
 	Installations   []mise.ToolInstallation `json:"installations"`
 	Requirements    map[string]string       `json:"requirements"`
@@ -37,7 +38,7 @@ type Launch struct {
 	Environment []string
 }
 
-// LoadLaunch checks the saved lock, environment, installation roots and executable.
+// LoadLaunch checks the saved installation, environment, installation roots and executable.
 // It reads no installed file contents and does not detect dependency edits or
 // missing files within an existing installation. It writes nothing and never
 // acquires or runs mise. Callers must prevent changes to storage while it runs.
@@ -110,22 +111,26 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("missing launch record (installation may be incomplete)")
 	}
 
+	if err := CheckRecordCompatibility(observed.Content, recordPath); err != nil {
+		return launchRecord{}, err
+	}
+
 	var record launchRecord
 
 	if err := state.DecodeJSON(observed.Content, &record); err != nil {
 		return launchRecord{}, fmt.Errorf("decode launch record: %w", err)
 	}
 
-	identity, err := record.Lock.Identity()
+	identity, err := record.Installation.Identity()
 	if err != nil {
 		return launchRecord{}, err
 	}
 
-	if record.FormatVersion != 4 || record.Directory != directory || filepath.Base(directory) != identity {
-		return launchRecord{}, fmt.Errorf("launch record version, location or lock identity mismatch")
+	if record.Directory != directory || filepath.Base(directory) != identity {
+		return launchRecord{}, fmt.Errorf("launch record location or installation identity mismatch")
 	}
 
-	if err := mise.CheckEnvironment(directory, record.Lock.Recipe.Tools, record.Lock.miseLock()); err != nil {
+	if err := mise.CheckEnvironment(directory, record.Installation.Recipe.Tools); err != nil {
 		return launchRecord{}, err
 	}
 
@@ -135,10 +140,29 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	}
 
 	if !slices.Equal(record.Arguments, launch.Arguments) || !slices.Equal(record.Environment, launch.Environment) {
-		return launchRecord{}, fmt.Errorf("applied command or environment does not match the locked recipe")
+		return launchRecord{}, fmt.Errorf("applied command or environment does not match the declared recipe")
 	}
 
 	return record, nil
+}
+
+// CheckRecordCompatibility identifies unsupported local launch formats without
+// reading files. Callers use it on a previously applied binding before preparing
+// its replacement, so legacy environments require explicit inspection and repair.
+func CheckRecordCompatibility(content []byte, recordPath string) error {
+	var header struct {
+		Version int `json:"version"`
+	}
+
+	if err := json.Unmarshal(content, &header); err != nil {
+		return fmt.Errorf("decode launch record: %w", err)
+	}
+
+	if header.Version != 5 {
+		return fmt.Errorf("legacy or unsupported launch record at %s; inspect and move that installation directory aside before applying again; retain ownership and initialization attempts, then use explicit --rerun-init or --retry-init if requested", recordPath)
+	}
+
+	return nil
 }
 
 // Run launches the saved server in the supplied repository root with the supplied

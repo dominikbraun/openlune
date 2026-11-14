@@ -39,7 +39,7 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 		MCP: mcp.Plan{Servers: []mcp.ServerPlan{
 			{
 				ID:             "pending",
-				Status:         mcp.Unresolved,
+				Status:         mcp.Install,
 				Recipe:         &provision.Recipe{},
 				Initialization: &initialization.Plan{Requirement: initialization.RetryRequired},
 			},

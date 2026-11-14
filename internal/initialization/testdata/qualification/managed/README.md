@@ -1,5 +1,9 @@
 # Increment 7a managed initialization qualification
 
+Historical evidence: the lock assertions and replay commands below describe the
+implementation at the recorded date. Current normal installation, local reuse and
+initialization checks are recorded in [7d installation and initialization qualification](../../../../provision/testdata/qualification/7d-installation.md).
+
 Checked on 2026-11-14 with a development OpenLune build, Go 1.27.3 and macOS
 arm64 (`Darwin/arm64`). The [captured results](evidence.json) identify the binary
 by SHA-256 and record CLI commands, stdout, stderr, exit statuses, installation

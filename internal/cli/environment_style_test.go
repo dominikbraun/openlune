@@ -56,7 +56,7 @@ func TestEnvironmentSemanticStylesPreservePlainText(t *testing.T) {
 			{
 				ID:                  "pending",
 				ConfigurationAction: "update",
-				Status:              mcp.Unresolved,
+				Status:              mcp.Install,
 				Recipe:              &provision.Recipe{},
 			},
 			{
@@ -108,7 +108,7 @@ func TestEnvironmentSemanticStylesPreservePlainText(t *testing.T) {
 					coloredView.styled(coloredView.accent, terminalText("Review café\x1b[2J\u202e (reviewer)")),
 					coloredView.styled(coloredView.success, "existing installation checked; reuse"),
 					coloredView.styled(coloredView.success, "reuse previous success"),
-					coloredView.styled(coloredView.warning, "install locked dependencies"),
+					coloredView.styled(coloredView.warning, "install declared dependencies"),
 				} {
 					if !strings.Contains(actual, styled) {
 						t.Fatalf("missing semantic span %q: %q", styled, actual)

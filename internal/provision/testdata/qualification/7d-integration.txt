@@ -1,0 +1,19 @@
+=== RUN   TestPythonPackageIntegration
+    additional_recipes_integration_test.go:67: installation: {Tool:pypi:httpie ResolvedVersion:3.2.4 Path:data/installs/pypi-httpie/3.2.4}
+    additional_recipes_integration_test.go:67: installation: {Tool:python ResolvedVersion:3.13.9 Path:data/installs/python/3.13.9}
+    additional_recipes_integration_test.go:67: installation: {Tool:uv ResolvedVersion:0.12.10 Path:data/installs/uv/0.12.10}
+    additional_recipes_integration_test.go:123: Python HTTPie 3.2.4 through uv; saved direct launch, zero-write reuse and missing executable/all installation-root failures with mise unavailable
+--- PASS: TestPythonPackageIntegration (36.50s)
+=== RUN   TestProvisionIntegration
+    integration_test.go:126: observed 1.6.0
+    integration_test.go:138: observed v24.22.3
+    integration_test.go:139: observed Python 3.13.9
+    integration_test.go:140: observed imports succeeded
+    integration_test.go:141: observed v24.16.0
+    integration_test.go:183: fresh install; mise-discovered launcher/environment; initialize/tools/list and zero-write reuse with mise unavailable; missing installation roots rejected
+--- PASS: TestProvisionIntegration (48.98s)
+=== RUN   TestNativeToolIntegration
+    integration_test.go:228: native jq 1.8.1; direct launch and unchanged reuse with mise unavailable; no runtime declared or queried
+--- PASS: TestNativeToolIntegration (31.43s)
+PASS
+ok  	github.com/dominikbraun/openlune/internal/provision	118.436s

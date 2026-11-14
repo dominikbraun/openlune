@@ -2,6 +2,7 @@ package mise
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -60,15 +61,11 @@ type fakeCommands struct {
 	extraTools        []ToolRequirement
 	calls             [][]string
 	installErr        error
-	editLock          bool
-	addSidecar        bool
 	editConfiguration bool
 	outsidePath       bool
 	discoveryErr      error
 	environmentOutput []byte
 	listingOutput     []byte
-	noSidecars        bool
-	nativeFiles       map[string][]byte
 }
 
 func (runner *fakeCommands) Run(_ context.Context, executable, directory string, arguments ...string) ([]byte, error) {
@@ -87,19 +84,8 @@ func (runner *fakeCommands) Run(_ context.Context, executable, directory string,
 	}
 
 	switch arguments[0] {
-	case "lock":
-		for _, name := range fixtureNativeLockPaths(runner.recipe) {
-			if runner.noSidecars && name != "mise.lock" {
-				continue
-			}
-
-			writeTestFile(runner.t, filepath.Join(directory, name), "native "+name, 0600)
-		}
-		for name, content := range runner.nativeFiles {
-			writeTestFile(runner.t, filepath.Join(directory, name), string(content), 0600)
-		}
 	case "install":
-		if !reflect.DeepEqual(arguments, []string{"install", "--locked"}) {
+		if !reflect.DeepEqual(arguments, []string{"install"}) {
 			runner.t.Fatal(arguments)
 		}
 
@@ -108,14 +94,6 @@ func (runner *fakeCommands) Run(_ context.Context, executable, directory string,
 		}
 
 		makeInstalledFixture(runner.t, root, runner.recipe, runner.extraTools)
-
-		if runner.editLock {
-			writeTestFile(runner.t, filepath.Join(directory, "mise.lock"), "changed", 0600)
-		}
-
-		if runner.addSidecar {
-			writeTestFile(runner.t, filepath.Join(directory, ".mise/locks/new/dependency.lock"), "new resolution", 0600)
-		}
 
 	case "ls":
 		if runner.listingOutput != nil {
@@ -192,16 +170,6 @@ func writeTestFile(t *testing.T, name, content string, mode os.FileMode) {
 	}
 }
 
-func fixtureNativeLockPaths(recipe recipeFixture) []string {
-	paths := []string{"mise.lock"}
-
-	for _, requirement := range recipe.Tools {
-		paths = append(paths, ".mise/locks/"+digest([]byte(requirement.Tool))+"/opaque.native")
-	}
-
-	return paths
-}
-
 func fixtureInstallPath(requirement ToolRequirement) string {
 	return "data/installs/" + digest([]byte(requirement.Tool))[:16] + "/" + digest([]byte(requirement.VersionRequest))[:16]
 }
@@ -257,37 +225,32 @@ func newTestClient(t *testing.T) (*Client, *fakeAcquirer, *fakeCommands, string)
 	return client, acquirer, runner, directory
 }
 
-func TestClientResolveAndInstall(t *testing.T) {
-	client, acquirer, runner, directory := newTestClient(t)
+func TestClientInstallAndDiscover(t *testing.T) {
+	client, acquirer, runner, _ := newTestClient(t)
 	t.Setenv("MISE_DATA_DIR", "/personal/mise")
 	t.Setenv("NODE_OPTIONS", "--require=/personal/code.js")
 	ctx := context.Background()
-	lock, err := client.Resolve(ctx, directory, runner.recipe.Tools)
-	if err != nil {
-		t.Fatal(err)
-	}
 
-	// Install into fresh storage, as provisioning does for a resolved lock.
+	// Install into fresh private storage.
 	installation, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	discovered, err := client.Install(ctx, installation, runner.recipe.Tools, lock, runner.recipe.Launch.Command)
+	discovered, err := client.Install(ctx, installation, runner.recipe.Tools, runner.recipe.Launch.Command)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	expected := [][]string{
-		{"lock", "--platform", "macos-arm64"},
-		{"install", "--locked"},
+		{"install"},
 		{"ls", "--json"},
 		{"where", "node"},
 		{"where", "npm:@colbymchenry/codegraph"},
 		{"which", "codegraph"},
 		{"env", "--json"},
 	}
-	if !reflect.DeepEqual(runner.calls, expected) || acquirer.calls != 2 {
+	if !reflect.DeepEqual(runner.calls, expected) || acquirer.calls != 1 {
 		t.Fatalf("unexpected mise operations: %v (acquisitions %d)", runner.calls, acquirer.calls)
 	}
 
@@ -296,7 +259,7 @@ func TestClientResolveAndInstall(t *testing.T) {
 	}
 
 	calls, acquisitions := len(runner.calls), acquirer.calls
-	if err := CheckEnvironment(installation, runner.recipe.Tools, lock); err != nil {
+	if err := CheckEnvironment(installation, runner.recipe.Tools); err != nil {
 		t.Fatal(err)
 	}
 
@@ -311,15 +274,11 @@ func TestClientResolveAndInstall(t *testing.T) {
 }
 
 func TestClientInstallFailures(t *testing.T) {
-	for _, failure := range []string{"acquisition", "install", "lock edit", "added sidecar", "configuration edit", "outside path", "discovery", "malformed listing", "uninstalled tool", "empty listing", "malformed environment", "missing PATH", "managed HOME", "canceled"} {
+	for _, failure := range []string{"acquisition", "install", "configuration edit", "outside path", "discovery", "malformed listing", "uninstalled tool", "empty listing", "malformed environment", "missing PATH", "managed HOME", "canceled"} {
 		t.Run(failure, func(t *testing.T) {
-			client, acquirer, runner, directory := newTestClient(t)
+			client, acquirer, runner, _ := newTestClient(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			lock, err := client.Resolve(ctx, directory, runner.recipe.Tools)
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			installation, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -331,10 +290,6 @@ func TestClientInstallFailures(t *testing.T) {
 				acquirer.err = fmt.Errorf("unavailable mise")
 			case "install":
 				runner.installErr = fmt.Errorf("failed package")
-			case "lock edit":
-				runner.editLock = true
-			case "added sidecar":
-				runner.addSidecar = true
 			case "configuration edit":
 				runner.editConfiguration = true
 			case "outside path":
@@ -357,7 +312,7 @@ func TestClientInstallFailures(t *testing.T) {
 				cancel()
 			}
 
-			if _, err := client.Install(ctx, installation, runner.recipe.Tools, lock, runner.recipe.Launch.Command); err == nil {
+			if _, err := client.Install(ctx, installation, runner.recipe.Tools, runner.recipe.Launch.Command); err == nil {
 				t.Fatal("invalid mise operation succeeded")
 			}
 
@@ -375,12 +330,12 @@ func TestClientRejectsInvalidRequestsBeforeEffects(t *testing.T) {
 	}
 
 	for _, tools := range [][]ToolRequirement{nil, {{Tool: "node"}}, {{Tool: "node", VersionRequest: "1"}, {Tool: "node", VersionRequest: "2"}}} {
-		if _, err := client.Resolve(context.Background(), directory, tools); err == nil {
+		if _, err := client.Install(context.Background(), directory, tools, "server"); err == nil {
 			t.Fatal("invalid tools accepted")
 		}
 	}
 
-	if _, err := client.Resolve(context.Background(), "relative", runner.recipe.Tools); err == nil {
+	if _, err := client.Install(context.Background(), "relative", runner.recipe.Tools, "server"); err == nil {
 		t.Fatal("relative environment accepted")
 	}
 
@@ -455,23 +410,19 @@ func TestClientForwardsDynamicTools(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			client, _, runner, directory := newTestClient(t)
+			client, _, runner, _ := newTestClient(t)
 			runner.recipe = recipeFixture{
 				Tools:  test.tools,
 				Launch: launchFixture{Command: "server"},
 			}
 			runner.extraTools = []ToolRequirement{{Tool: "installer-helper", VersionRequest: "upstream-selected"}}
-			lock, err := client.Resolve(context.Background(), directory, test.tools)
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			installation, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			discovered, err := client.Install(context.Background(), installation, test.tools, lock, "server")
+			discovered, err := client.Install(context.Background(), installation, test.tools, "server")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -497,29 +448,4 @@ func TestClientForwardsDynamicTools(t *testing.T) {
 	}
 }
 
-func TestClientCollectsOpaqueOptionalLocks(t *testing.T) {
-	for _, withSidecars := range []bool{false, true} {
-		t.Run(fmt.Sprint(withSidecars), func(t *testing.T) {
-			client, _, runner, directory := newTestClient(t)
-			runner.noSidecars = true
-			content := []byte{0, 0xff, 0x80, '\n'}
-
-			if withSidecars {
-				runner.nativeFiles = map[string][]byte{".mise/locks/future-tool/native.bin": content}
-			}
-
-			lock, err := client.Resolve(context.Background(), directory, runner.recipe.Tools)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if withSidecars {
-				if len(lock.NativeFiles) != 2 || !slices.Equal(lock.NativeFiles[0].Content, content) {
-					t.Fatal("binary sidecar bytes changed")
-				}
-			} else if len(lock.NativeFiles) != 1 || lock.NativeFiles[0].Path != "mise.lock" {
-				t.Fatal("tools without sidecars require only mise.lock")
-			}
-		})
-	}
-}
+func digest(content []byte) string { return fmt.Sprintf("%x", sha256.Sum256(content)) }

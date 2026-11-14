@@ -37,7 +37,7 @@ Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-prese
   native name and description appear correctly; stable IDs remain available
   where needed to identify commands or distinguish resources.
 - Added, changed and unchanged resources are distinguishable. Internal launch
-  state and lock changes do not masquerade as extra user resources.
+  state changes do not masquerade as extra user resources.
 - Tool inheritance, explicit empty lists, model/effort and server exposure are
   accurate. The display never implies agent MCP access that is unimplemented.
 - Retained resources and discovery overlaps remain visible, while routine
@@ -61,10 +61,9 @@ features and changes to provisioning/approval semantics are outside this slice.
 The default presentation is implemented in `internal/cli/environment.go`.
 Compilation carries agent names and descriptions. Reconciliation records actions
 per resource and per JSON entry; MCP planning compares each saved launch binding.
-Unresolved replacement recipes report an update while retaining the applied
-binding until concrete resolution. Verification returns the offline plan it
-already computed. Discovery notices and retained resource metadata are supplied
-by planning, rather than inferred from generated files or disclosure text.
+Managed replacement recipes show their final recipe-derived launch target before
+installation. Increment 7d removed unresolved/lock-review presentation; apply
+reviews declared runtimes, packages and commands and reports installation progress.
 
 `--details` preserves full review for plan/apply and adds technical inspection to
 verify. Presentation flags do not change requests, approvals, rechecks or side

@@ -13,13 +13,13 @@ The shared setup works across supported AI clients, so your team can collaborate
 The CLI renders project instructions, agents and stdio MCP entries for Copilot CLI
 and Claude Code. It supports offline plan/verify, reviewed apply, whole-file and
 JSON entry ownership, and atomic publication of each file. Returned publication
-errors undo completed configuration and shared-lock writes when they remain
+errors undo completed configuration writes when they remain
 unchanged. Failed cleanup or abrupt termination may need manual repair. Saved
 executable plans and crash recovery remain deferred.
 
 Apply can resolve and install declared MCP tools through managed mise on macOS
 arm64. Declare every package/runtime requirement as data; mise interprets tool
-identifiers and versions. OpenLune saves shared locks and local launch state, and
+identifiers and versions. OpenLune saves local installation and launch state, and
 the AI client starts the server through OpenLune without resolving or downloading.
 Unchanged valid apply installs and writes nothing. Launch and reuse check saved
 metadata, installation roots and executable paths. They do not audit installed
@@ -50,7 +50,9 @@ Initialization is supported, with a separate
 [external Git check](internal/initialization/testdata/qualification/README.md) and
 [managed TypeScript check](internal/initialization/testdata/qualification/managed/README.md).
 The [Python/HTTPie recipe](internal/provision/testdata/qualification/7b-python.md)
-adds pipx provisioning evidence and documents the current uv resolution limitation.
+records historical pipx evidence and the former locked-workflow limitation.
+The [normal-installation checks](internal/provision/testdata/qualification/7d-installation.md)
+cover the workflow introduced in 7d.
 Skills, HTTP MCP and agent MCP references remain unimplemented.
 
 Apply can target different clients in the same checkout. Their private outputs
@@ -89,7 +91,7 @@ To try the built CLI in a temporary directory, follow the
 Plan and apply show the development environment: project instructions, named
 agents, tool access and MCP preparation. Verify checks the declared configuration
 and prerequisites offline. Add `--details` to any of these commands for full file
-diffs, native mappings, lock metadata and compatibility disclosures. Configuration
+diffs, native mappings, installation metadata and compatibility disclosures. Configuration
 checks do not establish actual client discovery or runtime behavior.
 
 Apply reports dependency preparation progress on stderr; bars count completed
@@ -163,7 +165,7 @@ access, and MCP preparation. Resources are marked add, update or unchanged. Use
 compatibility limits. `--details` also works with apply and verify; `--plain`
 controls styling and animation independently.
 
-Apply installs the locked tools and generates the selected client’s configuration.
+Apply installs the declared tools and generates the selected client’s configuration.
 Use a durably installed or built OpenLune executable because native MCP entries
 refer to its absolute path:
 
@@ -183,18 +185,24 @@ What this example does:
 
 - All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.
 
-Commit the manifest, sources and `openlune/openlune.lock`. Keep `.openlune/` and
-generated outputs local: a fresh checkout cannot adopt existing native entries.
-The first apply reviews unresolved requirements, resolves them, then reviews the
-concrete locks before installing. `--yes` approves both reviews. Package and backend
-effects are kept on failure. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
+Commit the manifest and sources. Keep `.openlune/` and generated outputs local:
+a fresh checkout cannot adopt existing native entries. Apply reviews the declared
+runtimes, package versions and commands, then lets mise resolve and install them.
+There is no dependency lock or lock-review step. Unchanged valid installations
+are reused; fresh checkouts may resolve different transitive dependencies.
+Package and backend effects are kept on failure. See [ARCHITECTURE.md](ARCHITECTURE.md#mcp-workflow--current)
 for storage, ownership, launch and repair limits.
+
+Older `openlune.lock` files are ignored and left untouched. Existing installations
+from the locked workflow require explicit repair before reuse; follow the
+[legacy installation guidance](ARCHITECTURE.md#legacy-installation-repair). Keep
+ownership and initializer attempts when repairing local state.
 
 ## Initialization
 
 Declare `mcp.<id>.initialize` with a required `command` and optional `args` and
 literal `env`. Initialization runs directly from the repository root after
-installation and before new locks, MCP launch bindings or native configuration
+installation and before MCP launch bindings or native configuration
 are published. It receives EOF input. The initializer can use a different command
 from the server, within the same managed installation or external environment.
 Plan and verify remain offline; client launch never initializes.

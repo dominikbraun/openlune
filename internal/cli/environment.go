@@ -81,7 +81,7 @@ func (p *presenter) preparationStyle(status mcp.ServerStatus) lipgloss.Style {
 	switch status {
 	case mcp.Reuse, mcp.External:
 		return p.success
-	case mcp.Unresolved, mcp.Install:
+	case mcp.Install:
 		return p.warning
 	default:
 		return p.muted
@@ -179,10 +179,8 @@ func (p *presenter) environment(result planning.Result) {
 
 		status := "external prerequisite checked; user managed"
 		switch server.Status {
-		case mcp.Unresolved:
-			status = "resolve and review dependencies before installation"
 		case mcp.Install:
-			status = "install locked dependencies"
+			status = "install declared dependencies"
 		case mcp.Reuse:
 			status = "existing installation checked; reuse"
 		}
@@ -289,7 +287,7 @@ func (p *presenter) preparation(result planning.Result) {
 
 	for _, server := range result.MCP.Servers {
 		initializer := server.Initialization
-		install := server.Status == mcp.Unresolved || server.Status == mcp.Install
+		install := server.Status == mcp.Install
 		launchChanged := server.External != nil && (server.ConfigurationAction != "" || result.ResourceActions[spec.Resource{
 			Kind: spec.MCPKind,
 			ID:   server.ID,

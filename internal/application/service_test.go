@@ -440,16 +440,19 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 
 				write(t, root, "config/openlune.lock", []byte("unsupported lock"))
 
-				if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "dependency lock") {
-					t.Fatalf("lock beside aliased manifest was ignored: %v", err)
+				before := fileMetadata(t, root)
+
+				if _, err := service.Apply(ctx, req); err != nil {
+					t.Fatalf("obsolete lock affected apply: %v", err)
 				}
+				assertMetadata(t, before, fileMetadata(t, root))
 			})
 		}
 	}
 }
 
 func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
-	for _, mutation := range []string{"source", "target", "ownership", "lock", "attempt", "overlap"} {
+	for _, mutation := range []string{"source", "target", "ownership", "attempt", "overlap"} {
 		t.Run(mutation, func(t *testing.T) {
 			root := fixture(t)
 			req := request(root, client.ClaudeCode)
@@ -458,7 +461,6 @@ func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
 					"source":    "openlune/agents/reviewer.md",
 					"target":    ".claude/agents/reviewer.md",
 					"ownership": planning.OwnershipPath,
-					"lock":      "openlune/openlune.lock",
 					"attempt":   ".openlune/initialization.json",
 					"overlap":   ".github/copilot-instructions.md",
 				}[mutation]

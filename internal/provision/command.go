@@ -29,7 +29,7 @@ func commandPath(name string) string {
 // LoadCommand checks a saved command lookup in an installed environment. The
 // server's original command needs no extra lookup record. Missing lookup data
 // matches ErrCommandLookupMissing. It never acquires mise, runs commands or writes files.
-// Overrides are layered over the locked server environment under mise's rules.
+// Overrides are layered over the managed server environment under mise's rules.
 func LoadCommand(ctx context.Context, recordPath, name string, overrides map[string]string) (Launch, error) {
 	if !literalValue(name) || strings.TrimSpace(name) == "" || !safeRelative(name) || strings.Contains(name, "/") {
 		return Launch{}, fmt.Errorf("managed command must name an installed executable")
@@ -41,7 +41,7 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 	}
 
 	command := record.Command
-	if name != record.Lock.Recipe.Launch.Command {
+	if name != record.Installation.Recipe.Launch.Command {
 		workspace, err := state.OpenWorkspace(record.Directory)
 		if err != nil {
 			return Launch{}, err
@@ -80,7 +80,7 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 	}
 
 	values := make(map[string]string)
-	for key, value := range record.Lock.Recipe.Launch.Environment {
+	for key, value := range record.Installation.Recipe.Launch.Environment {
 		values[key] = value
 	}
 
@@ -103,13 +103,13 @@ func LoadCommand(ctx context.Context, recordPath, name string, overrides map[str
 // checked absolute path for offline planning. Only explicit apply calls this.
 // It does not install tools or execute the selected command. Existing records
 // are checked and reused without acquiring mise.
-func (service *Service) PrepareCommand(ctx context.Context, lock Lock, name string) error {
+func (service *Service) PrepareCommand(ctx context.Context, installation Installation, name string) error {
 	storageDirectory, err := filepath.EvalSymlinks(service.storageDirectory)
 	if err != nil {
 		return err
 	}
 
-	recordPath, err := RecordPath(storageDirectory, lock)
+	recordPath, err := RecordPath(storageDirectory, installation)
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func (service *Service) PrepareCommand(ctx context.Context, lock Lock, name stri
 		return err
 	}
 
-	command, err := service.client.Which(ctx, record.Directory, lock.Recipe.Tools, lock.miseLock(), name)
+	command, err := service.client.Which(ctx, record.Directory, installation.Recipe.Tools, name)
 	if err != nil {
 		return err
 	}

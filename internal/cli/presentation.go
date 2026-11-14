@@ -15,7 +15,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
-	"github.com/dominikbraun/openlune/internal/state"
 )
 
 // Terminal describes one output stream. The executable detects these values;
@@ -191,14 +190,10 @@ func (p *presenter) technicalReview(result planning.Result) {
 			p.field("Environment", jsonText(server.Recipe.Launch.Environment))
 		}
 
-		if server.Lock != nil {
-			p.field("Platform", server.Lock.Platform)
-			p.field("Mise version", server.Lock.MiseVersion)
-
-			for _, file := range server.Lock.NativeFiles {
-				p.field("Native lock", file.Path)
-				p.field("Integrity", fmt.Sprintf("%d bytes; sha256=%s", len(file.Content), file.SHA256))
-			}
+		if server.Installation != nil {
+			p.field("Host", server.Installation.Platform)
+			p.field("Mise version", server.Installation.MiseVersion)
+			p.note("Mise resolves requested versions during installation. Existing valid local installations are reused without upgrading.")
 		}
 
 		if initializer := server.Initialization; initializer != nil {
@@ -221,7 +216,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 				p.field("Init root", initializer.Inputs.RepositoryRoot)
 				p.field("Init inputs", digest)
 				if initializer.Inputs.InstallationID != "" {
-					p.field("Init lock", initializer.Inputs.InstallationID)
+					p.field("Init installation", initializer.Inputs.InstallationID)
 					p.field("Init context", jsonText(initializer.Inputs.Environment))
 				} else {
 					p.field("Init context", "apply process environment, then server env, then init env; reuse tracks declared overrides and selected executable")
@@ -300,17 +295,6 @@ func (p *presenter) technicalReview(result planning.Result) {
 		p.diff(change.File.Path, change.Before.Content, change.After.Content)
 	}
 
-	lockChanged := len(result.MCP.LockContent) != 0 && !state.EqualSnapshot(result.MCP.BeforeLock, state.Snapshot{
-		Exists:  true,
-		Content: result.MCP.LockContent,
-	})
-
-	if lockChanged {
-		fmt.Fprintln(p.output)
-		fmt.Fprintln(p.output, p.styled(p.accent, "~ LOCK")+"    "+terminalText(result.MCP.LockPath))
-		p.diff(result.MCP.LockPath, result.MCP.BeforeLock.Content, result.MCP.LockContent)
-	}
-
 	for _, name := range result.Retained {
 		fmt.Fprintln(p.output, "= RETAIN  "+terminalText(name)+" (resource removed; ownership preserved)")
 	}
@@ -321,10 +305,6 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 	fmt.Fprintln(p.output)
 	fmt.Fprintf(p.output, "%d to create · %d to update · %d retained\n", created, updated, len(result.Retained))
-
-	if lockChanged {
-		fmt.Fprintln(p.output, "Dependency lock will be published.")
-	}
 
 	if result.OwnershipChanged {
 		fmt.Fprintln(p.output, "Client ownership will be updated.")

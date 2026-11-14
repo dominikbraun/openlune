@@ -63,7 +63,7 @@ func (declaration Declaration) Validate(managed bool) error {
 // Inputs contains the complete reviewed execution context. Executable is the
 // selected absolute path. Environment includes all effective values, including
 // inherited external values. ServerEnvironment preserves declared overrides.
-// InstallationID is provision.Lock.Identity for managed tools and empty for
+// InstallationID is provision.Installation.Identity for managed tools and empty for
 // external commands. RepositoryRoot is the canonical execution directory.
 //
 // Digest uses declared external configuration rather than inherited values for

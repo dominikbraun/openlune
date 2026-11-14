@@ -42,9 +42,6 @@ set -eu
 root="${PWD%/managed}"
 toolroot="$root/data/installs/fixture/1"
 case "$1" in
-lock)
-  printf 'opaque native lock\n' > mise.lock
-  ;;
 install)
   mkdir -p "$toolroot/bin"
   cat > "$toolroot/bin/server" <<'SERVER'
@@ -112,7 +109,7 @@ func workflowProvisioner(t *testing.T, root, script string) (application.Provisi
 	return service, &calls
 }
 
-func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
+func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -129,35 +126,19 @@ func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
 	reviews := 0
 	request.Confirm = func(_ context.Context, plan planning.Result) (bool, error) {
 		reviews++
-		if reviews == 1 && (*calls != 0 || plan.MCP.Servers[0].Status != mcp.Unresolved) {
-			t.Fatal("unresolved review ran preparation or omitted it")
-		}
-
-		if reviews == 2 && (*calls != 1 || plan.MCP.Servers[0].Status != mcp.Install || len(plan.MCP.Servers[0].Lock.NativeFiles) == 0) {
-			t.Fatal("resolved review did not show concrete locks before install")
+		if reviews == 1 && (*calls != 0 || plan.MCP.Servers[0].Status != mcp.Install) {
+			t.Fatal("declaration review ran installation or omitted it")
 		}
 
 		return true, nil
 	}
 
 	initial, err := service.Apply(ctx, request)
-	if err != nil || initial.Changed != 2 || initial.Resolved != 1 || initial.Installed != 1 || reviews != 2 || *calls != 2 {
+	if err != nil || initial.Changed != 2 || initial.Installed != 1 || reviews != 1 || *calls != 1 {
 		t.Fatalf("fresh MCP apply: %#v; reviews=%d calls=%d: %v", initial, reviews, *calls, err)
 	}
 
 	wantProgress := []application.ProvisioningProgress{
-		{
-			Operation: application.ResolveOperation,
-			ServerID:  "managed",
-			Total:     1,
-		},
-		{
-			Operation: application.ResolveOperation,
-			ServerID:  "managed",
-			Completed: 1,
-			Total:     1,
-			Done:      true,
-		},
 		{
 			Operation: application.InstallOperation,
 			ServerID:  "managed",
@@ -191,7 +172,7 @@ func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if output.String() != "${UNCHANGED}; $(literal)\n"+root+"\nprotocol bytes\n" || errorOutput.Len() != 0 || *calls != 2 {
+	if output.String() != "${UNCHANGED}; $(literal)\n"+root+"\nprotocol bytes\n" || errorOutput.Len() != 0 || *calls != 1 {
 		t.Fatalf("saved launch changed literal settings or ran mise: %q / %s", &output, &errorOutput)
 	}
 
@@ -200,7 +181,7 @@ func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
 	request.Confirm = approved
 	progress = nil
 	repeat, err := service.Apply(ctx, request)
-	if err != nil || repeat != (application.Result{}) || *calls != 2 {
+	if err != nil || repeat != (application.Result{}) || *calls != 1 {
 		t.Fatalf("repeat apply: %#v; calls=%d: %v", repeat, *calls, err)
 	}
 
@@ -217,15 +198,7 @@ func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
 		t.Fatalf("managed verify: %#v %v", verified, err)
 	}
 
-	lock, err := mcp.DecodeLock(read(t, root, "openlune/openlune.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	recordPath, err := provision.RecordPath(mcp.Storage(root), lock.Servers["managed"])
-	if err != nil {
-		t.Fatal(err)
-	}
+	recordPath := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
 
 	command := filepath.Join(filepath.Dir(recordPath), "data/installs/fixture/1/bin/server")
 	if err := os.Remove(command); err != nil {
@@ -233,11 +206,11 @@ func TestManagedMCPResolveReviewInstallLaunchAndRepeat(t *testing.T) {
 	}
 
 	output.Reset()
-	if err := mcp.Run(ctx, root, "managed", nil, &output, &errorOutput); err == nil || output.Len() != 0 || *calls != 2 {
+	if err := mcp.Run(ctx, root, "managed", nil, &output, &errorOutput); err == nil || output.Len() != 0 || *calls != 1 {
 		t.Fatalf("missing executable launched or acquired mise: %v", err)
 	}
 
-	if _, err := service.Apply(ctx, request); err == nil || *calls != 2 {
+	if _, err := service.Apply(ctx, request); err == nil || *calls != 1 {
 		t.Fatalf("apply repaired a missing executable implicitly: %v", err)
 	}
 }
@@ -276,14 +249,10 @@ func assertMetadata(t *testing.T, before, after map[string]string) {
 }
 
 func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
-	for _, scenario := range []string{"initial-refusal", "resolved-refusal", "resolve-error", "install-error", "collision", "edit-during-resolved-review", "edit-during-install"} {
+	for _, scenario := range []string{"initial-refusal", "install-error", "collision", "edit-during-review", "edit-during-install"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, planner := mcpFixture(t, managedManifest)
 			script := workflowMise
-			if scenario == "resolve-error" {
-				script = strings.Replace(script, "lock)\n", "lock)\nexit 33\n", 1)
-			}
-
 			if scenario == "install-error" {
 				script = strings.Replace(script, "install)\n", "install)\nexit 34\n", 1)
 			}
@@ -316,17 +285,17 @@ func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
 			}
 			req.Confirm = func(_ context.Context, _ planning.Result) (bool, error) {
 				reviews++
-				if scenario == "edit-during-resolved-review" && reviews == 2 {
+				if scenario == "edit-during-review" && reviews == 1 {
 					write(t, root, "openlune/manifest.yaml", []byte(strings.ReplaceAll(managedManifest, "--stdio", "--changed")))
 				}
 
-				return !(scenario == "initial-refusal" && reviews == 1 || scenario == "resolved-refusal" && reviews == 2), nil
+				return !(scenario == "initial-refusal" && reviews == 1), nil
 			}
 			if _, err := service.Apply(ctx, req); err == nil {
 				t.Fatal("expected failure")
 			}
 
-			if scenario == "resolve-error" || scenario == "install-error" {
+			if scenario == "install-error" {
 				last := progress[len(progress)-1]
 				if !last.Done || last.Err == nil || last.Completed != 0 {
 					t.Fatal("failed operation reported completion", progress)
@@ -353,7 +322,7 @@ type mutatingProvisioner struct {
 	mutate func()
 }
 
-func (service mutatingProvisioner) Install(ctx context.Context, lock provision.Lock) (string, error) {
+func (service mutatingProvisioner) Install(ctx context.Context, lock provision.Installation) (string, error) {
 	result, err := service.Provisioner.Install(ctx, lock)
 	service.mutate()
 
@@ -401,7 +370,7 @@ func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
 	}
 }
 
-func TestMultipleMCPServersShareIdenticalLocksAndRetainRemovedResources(t *testing.T) {
+func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testing.T) {
 	second := strings.Replace(strings.SplitN(managedManifest, "mcp:\n", 2)[1], "  managed:", "  other:", 1)
 	root, planner := mcpFixture(t, managedManifest+second)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
@@ -417,18 +386,12 @@ func TestMultipleMCPServersShareIdenticalLocksAndRetainRemovedResources(t *testi
 		progress = append(progress, event)
 	}
 	result, err := service.Apply(ctx, req)
-	if err != nil || result.Resolved != 2 || result.Installed != 1 || *calls != 3 {
+	if err != nil || result.Installed != 1 || *calls != 1 {
 		t.Fatalf("multiple server workflow: %#v calls=%d %v", result, *calls, err)
 	}
 
-	if len(progress) != 6 || progress[0].Total != 2 || progress[3].Completed != 2 || progress[4].Total != 1 || progress[5].Completed != 1 {
+	if len(progress) != 2 || progress[0].Total != 1 || progress[1].Completed != 1 {
 		t.Fatal("progress did not count recipes and distinct environments separately", progress)
-	}
-
-	lockBytes := read(t, root, "openlune/openlune.lock")
-	lock, err := mcp.DecodeLock(lockBytes)
-	if err != nil || len(lock.Servers) != 2 {
-		t.Fatalf("combined lock: %#v %v", lock, err)
 	}
 
 	shared := plan(t, planner, root, client.CopilotCLI)
@@ -462,18 +425,18 @@ func TestMultipleMCPServersShareIdenticalLocksAndRetainRemovedResources(t *testi
 	write(t, root, "openlune/manifest.yaml", []byte(managedManifest))
 	before := fileMetadata(t, root)
 	removed, err := service.Apply(ctx, request(root, client.CopilotCLI))
-	if err != nil || removed != (application.Result{}) || *calls != 3 {
+	if err != nil || removed != (application.Result{}) || *calls != 1 {
 		t.Fatalf("removal caused writes or installs: %#v %v", removed, err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
 	after := plan(t, planner, root, client.CopilotCLI)
-	if len(after.Retained) != 1 || after.Retained[0] != ".mcp.json#/mcpServers/other" || !bytes.Equal(lockBytes, read(t, root, "openlune/openlune.lock")) {
-		t.Fatalf("removed native entry or lock was discarded: %#v", after.Retained)
+	if len(after.Retained) != 1 || after.Retained[0] != ".mcp.json#/mcpServers/other" {
+		t.Fatalf("removed native entry was discarded: %#v", after.Retained)
 	}
 }
 
-func TestMCPUsesContainedManifestAliasAndResolvesChangedRecipe(t *testing.T) {
+func TestMCPUsesContainedManifestAliasAndInstallsChangedRecipe(t *testing.T) {
 	root, planner := mcpFixture(t, managedManifest)
 	if err := os.Rename(filepath.Join(root, "openlune"), filepath.Join(root, "config")); err != nil {
 		t.Fatal(err)
@@ -494,17 +457,17 @@ func TestMCPUsesContainedManifestAliasAndResolvesChangedRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before := read(t, root, "config/openlune.lock")
+	before := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
 	changed := strings.ReplaceAll(managedManifest, "candidate-channel", "another-channel")
 	write(t, root, "config/manifest.yaml", []byte(changed))
 	preview := plan(t, planner, root, client.CopilotCLI)
-	if preview.MCP.LockPath != "config/openlune.lock" || preview.MCP.Servers[0].Status != mcp.Unresolved || *calls != 2 {
-		t.Fatalf("changed recipe was not unresolved offline: %#v; calls=%d", preview.MCP, *calls)
+	if preview.MCP.Servers[0].Status != mcp.Install || *calls != 1 {
+		t.Fatalf("changed recipe did not report installation offline: %#v; calls=%d", preview.MCP, *calls)
 	}
 
 	result, err := service.Apply(ctx, request(root, client.CopilotCLI))
-	if err != nil || result.Resolved != 1 || result.Installed != 1 || result.Changed != 1 || *calls != 4 || bytes.Equal(before, read(t, root, "config/openlune.lock")) {
-		t.Fatalf("changed recipe did not get an independent lock and binding: %#v %v", result, err)
+	if err != nil || result.Installed != 1 || result.Changed != 1 || *calls != 2 || before == preview.MCP.Servers[0].RecordPath {
+		t.Fatalf("changed recipe did not get an independent installation and binding: %#v %v", result, err)
 	}
 }
 

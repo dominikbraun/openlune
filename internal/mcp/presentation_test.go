@@ -12,7 +12,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func TestUnresolvedBindingActionsPreserveSavedLaunch(t *testing.T) {
+func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestUnresolvedBindingActionsPreserveSavedLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, _, err := Prepare(context.Background(), root, "openlune/manifest.yaml", "/bin/cat", servers, Overrides{})
+	result, _, err := Prepare(context.Background(), root, "/bin/cat", servers, Overrides{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,18 +69,18 @@ func TestUnresolvedBindingActionsPreserveSavedLaunch(t *testing.T) {
 			want = "update"
 		}
 
-		if server.Status != Unresolved || server.ConfigurationAction != want {
+		if server.Status != Install || server.ConfigurationAction != want {
 			t.Fatalf("incorrect pending action: %#v", server)
 		}
 	}
 
-	proposed, err := decodeLaunches(result.LaunchFile.Content, root, true)
+	proposed, err := decodeLaunches(result.LaunchFile.Content, root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if proposed.Servers["existing"].External == nil || proposed.Servers["existing"].External.Command != "/bin/cat" {
-		t.Fatal("pending replacement discarded saved binding")
+	if proposed.Servers["existing"].External != nil || proposed.Servers["existing"].RecordPath != result.Servers[0].RecordPath {
+		t.Fatal("pending replacement did not select declared installation")
 	}
 }
 
@@ -165,7 +165,7 @@ func TestBindingActionsMatchPersistedLaunch(t *testing.T) {
 			prepare := func() Plan {
 				t.Helper()
 
-				result, _, err := Prepare(context.Background(), root, "openlune/manifest.yaml", "/bin/cat", map[string]spec.MCPServer{"external": server}, Overrides{})
+				result, _, err := Prepare(context.Background(), root, "/bin/cat", map[string]spec.MCPServer{"external": server}, Overrides{})
 				if err != nil {
 					t.Fatal(err)
 				}

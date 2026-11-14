@@ -13,8 +13,8 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 	for _, change := range []string{"executable edit", "dependency edit", "missing dependency", "cache file"} {
 		t.Run(change, func(t *testing.T) {
 			service, client := newTestService(t)
-			lock := resolveTestLock(t, service)
-			recordPath, err := service.Install(context.Background(), lock)
+			installation := testInstallation(t, service)
+			recordPath, err := service.Install(context.Background(), installation)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -23,7 +23,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 			dependency := filepath.Join(directory, fixturePackage, fixtureBundle, "lib/dist/bin/codegraph.js")
 			switch change {
 			case "executable edit":
-				writeTestFile(t, filepath.Join(directory, fixtureExecutablePath(lock.Recipe)), "edited executable", 0700)
+				writeTestFile(t, filepath.Join(directory, fixtureExecutablePath(installation.Recipe)), "edited executable", 0700)
 			case "dependency edit":
 				writeTestFile(t, dependency, "edited dependency", 0600)
 			case "missing dependency":
@@ -38,7 +38,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 				t.Fatalf("installed-file change triggered an audit: %v", err)
 			}
 
-			if reused, err := service.Install(context.Background(), lock); err != nil || reused != recordPath {
+			if reused, err := service.Install(context.Background(), installation); err != nil || reused != recordPath {
 				t.Fatalf("reuse after installed-file change: %s, %v", reused, err)
 			}
 
@@ -56,7 +56,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, found := record["files"]; found || record["version"] != float64(4) {
+			if _, found := record["files"]; found || record["version"] != float64(5) {
 				t.Fatal("launch record retained the installed-file inventory")
 			}
 		})

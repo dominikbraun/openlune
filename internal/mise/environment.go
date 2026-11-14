@@ -28,7 +28,7 @@ func configuration(tools []ToolRequirement) string {
 	return configuration.String()
 }
 
-func prepareEnvironment(directory string, tools []ToolRequirement, files []LockFile) error {
+func prepareEnvironment(directory string, tools []ToolRequirement) error {
 	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
 		return fmt.Errorf("mise environment directory must be absolute and clean")
 	}
@@ -49,12 +49,6 @@ func prepareEnvironment(directory string, tools []ToolRequirement, files []LockF
 
 	if err := workspace.Replace("managed/openlune.mise.toml", state.Snapshot{}, []byte(configuration(tools)), 0600); err != nil {
 		return err
-	}
-
-	for _, file := range files {
-		if err := workspace.Replace("managed/"+file.Path, state.Snapshot{}, file.Content, 0600); err != nil {
-			return err
-		}
 	}
 
 	return nil
@@ -128,14 +122,10 @@ func privateDirectories(directory string, names ...string) error {
 	return nil
 }
 
-// CheckEnvironment checks mise's saved configuration, directories and lock bytes.
+// CheckEnvironment checks mise's saved configuration, and directories.
 // It only reads files and never acquires or runs mise.
-func CheckEnvironment(directory string, tools []ToolRequirement, lock Lock) error {
+func CheckEnvironment(directory string, tools []ToolRequirement) error {
 	if err := ValidateTools(tools); err != nil {
-		return err
-	}
-
-	if err := lock.Validate(); err != nil {
 		return err
 	}
 
@@ -168,7 +158,7 @@ func CheckEnvironment(directory string, tools []ToolRequirement, lock Lock) erro
 		}
 	}
 
-	return checkNativeLocks(directory, lock)
+	return nil
 }
 
 // validEnvironmentKey checks direct process environment entries, not shell names.

@@ -280,7 +280,7 @@ func TestProgressStopsRendererBeforeReturning(t *testing.T) {
 	display := newProgressDisplay(context.Background(), view)
 	defer display.close()
 	event := application.ProvisioningProgress{
-		Operation: application.ResolveOperation,
+		Operation: application.InstallOperation,
 		ServerID:  "reviewer",
 		Total:     2,
 	}
@@ -298,7 +298,7 @@ func TestProgressStopsRendererBeforeReturning(t *testing.T) {
 	display.close()
 	fmtOutput := ansi.Strip(output.String())
 
-	if !strings.Contains(fmtOutput, "Resolving MCP server reviewer") || !strings.HasSuffix(fmtOutput, "1/2 complete\n") {
+	if !strings.Contains(fmtOutput, "Installing MCP server reviewer") || !strings.HasSuffix(fmtOutput, "1/2 complete\n") {
 		t.Fatalf("renderer cleanup lost final status: %q", output.String())
 	}
 
@@ -319,7 +319,7 @@ type renderingOutput struct {
 func (w *renderingOutput) Write(content []byte) (int, error) {
 	written, err := w.Buffer.Write(content)
 
-	if bytes.Contains(content, []byte("recipes complete")) {
+	if bytes.Contains(content, []byte("environments complete")) {
 		w.once.Do(func() { close(w.rendered) })
 	}
 

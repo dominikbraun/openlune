@@ -23,9 +23,21 @@ instructions. Record each decision in the document responsible for it.
   environment. Default interactions explain the instructions, agents and tools
   contributors will have, and the actions needed to prepare them. Generated files
   and OpenLune bookkeeping are implementation details available on request.
+- **Provision the user's intent.** Contributors care about the runtime they need,
+  any runtime version requirement, the package and its version, and the commands
+  to initialize and run it. OpenLune should turn those declarations into a working
+  environment with little setup burden. Preserve explicit version requests and
+  command semantics, and let mise handle package management. Reproducing every
+  transitive dependency or installation detail is not a product goal.
+- **Complexity must earn its place.** Add checks, state and review steps when they
+  protect a concrete user outcome: honoring declarations, avoiding unintended
+  changes, reusing working installations or explaining failures. Technical
+  completeness alone does not justify a restriction or extra contributor work.
+  Judge provisioning changes by whether declared tools can be installed and run,
+  not by how much internal state OpenLune can reproduce or audit.
 - **Visible variation.** Show how requirements map to client tools, which settings
-  are inherited, what will run, and where compatibility is limited. Reproduce
-  declared configuration and locked dependencies. Do not promise identical AI
+  are inherited, what will run, and where compatibility is limited. Honor
+  declared configuration, requested versions and commands. Do not promise identical AI
   output or the same permission enforcement across clients.
 - **Evidence without unnecessary restrictions.** Allow faithfully represented,
   documented client settings without requiring runtime qualification of every
@@ -36,7 +48,7 @@ instructions. Record each decision in the document responsible for it.
   feature. Delegate package management to mise and keep contributor environments isolated.
 - **Proportionate safeguards.** Protect unmanaged configuration and local edits.
   Preview changes and publish each file atomically. Returned publication errors
-  undo completed configuration and shared-lock writes when they remain unchanged.
+  undo completed configuration writes when they remain unchanged.
   Failed cleanup or abrupt termination may need manual repair. General transaction
   and crash recovery systems are outside current scope.
 
@@ -47,8 +59,8 @@ directories beside it. Preview with `openlune plan --client <client>`, then run
 `openlune apply`. Plan and apply remember the selected client and manifest path
 as one local pair for the checkout. Later commands reuse those choices unless
 overridden with `--client` or `--manifest`; verify reads them without saving
-changes. Selection and ownership state live in local `.openlune/`; shared
-dependency resolution lives beside the manifest in `openlune.lock`.
+changes. Selection, ownership and installation state live in local `.openlune/`. The
+manifest is the shared declaration; OpenLune manages no shared dependency lock.
 
 Run `openlune plan --directory <project> --client <client>` to target another
 project from the current directory. Plan, apply and verify accept `--directory`
@@ -89,7 +101,7 @@ managed configuration and prerequisites match local state. These commands do not
 claim that an AI client discovered the resources or that a server is running.
 
 Use `--details` for full technical review: generated file diffs, internal JSON,
-native mappings, dependency lock information, ownership changes and exhaustive
+native mappings, installation information, ownership changes and exhaustive
 compatibility disclosures. The default view consolidates routine caveats and
 keeps concise, relevant notices. Always surface actionable failures, retained
 resources that may still affect the environment, and work requiring approval.
@@ -107,9 +119,8 @@ information.
 This presentation is implemented. The
 [CLI implementation plan](CLI_EXPERIENCE_PLAN.md) records its scope and validation.
 
-Apply shows delayed spinners while resolving recipes and installing environments.
-For multiple operations, progress bars count completed recipes or distinct
-environments; they do not estimate download bytes or elapsed time. Completed and
+Apply shows delayed spinners while installing environments.
+For multiple operations, progress bars count completed distinct environments; they do not estimate download bytes or elapsed time. Completed and
 failed operations leave permanent status lines. Redirected output stays plain and
 unanimated. Configuration commands accept `--color auto|always|never` and `--plain`;
 automatic color respects nonempty `NO_COLOR`. MCP launch output remains reserved
@@ -142,14 +153,14 @@ will discover or execute them as intended.
 | 1. Manifest and fixtures | Implemented: strict instructions/agents subset, source loading, local selection, offline examples and version-attributed native references. |
 | 2. Configuration workflow | Implemented: Copilot CLI and Claude Code rendering, plan/apply/verify, ownership and per-file atomic writes. Actual client discovery and effective tools/settings remain runtime-unqualified. |
 | 3a. Managed mise acquisition | Implemented for mise 2026.11.6 on macOS arm64; explicit apply can acquire it. Initial npm/CodeGraph checks are recorded in the [qualification evidence](internal/mise/testdata/qualification/README.md). |
-| 3b. Locked installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Portable locks and local records cover every discovered installation. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
-| 3c. Native MCP workflow | Implemented: stdio declarations, independent shared locks, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
+| 3b. Installation and launch | Implemented and connected to the MCP workflow. Callers declare tools and launch settings; mise manages runtimes and packages. Local records cover every discovered installation; 7d replaces the original locked workflow. Tests on macOS arm64 cover fresh installation and unchanged reuse for Node/Python/CodeGraph together and for native jq. Missing installation roots or the saved executable fail before launch without downloading. Installed file contents are not audited. [Qualification evidence](internal/provision/testdata/qualification/README.md). |
+| 3c. Native MCP workflow | Implemented: stdio declarations, reviewed installation, saved launch and JSON entry ownership. Copilot CLI 1.0.83 on macOS arm64 passed native launch, explicit exposure and unchanged repeat apply using a local model stub. Claude rendering has offline coverage only. [Qualification evidence](internal/cli/testdata/qualification/README.md). |
 | 4. Initialization | Implemented: [4a–4c](#increment-4-milestones) contracts, attempts, reviewed execution and apply integration. A real external Git initializer on macOS arm64 passed fresh execution, unchanged zero-write apply, second-client reuse and failure with explicit retry. Managed lookup has offline coverage. [Qualification evidence](internal/initialization/testdata/qualification/README.md). |
 | Follow-up between 4 and 5 | Implemented: Copilot agent model/effort, empty Copilot tool lists, other-client instruction disclosures, literal prompts, process environment names and client-specific native names have offline coverage. Agent filenames use resource IDs. Client runtime behavior remains unqualified. See the [restriction review](ARCHITECTURE.md#restriction-review--current). |
 | 5. Repository skills | Planned: local skill sources, native rendering and owned publication. See [5a–5c](#increment-5-repository-skills--planned). |
 | 6. Agent tool access | Planned: additional capability families, explicit MCP-tool references and client-native tool additions as separate milestones. See [6a–6c](#increment-6-agent-tool-access--planned). |
-| 7. Provisioning coverage | Completed: 7a qualifies managed TypeScript initialization; 7b qualifies Python/HTTPie through pipx, with saved direct launch, unchanged reuse and missing-state failures. The uv graph path has a recorded resolution-time prerequisite gap. 7c is deferred because the existing identifier syntax represents the needed option. See [7a–7c](#increment-7-provisioning-coverage). |
-| 8. Additional hosts | Planned: platform and lock contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
+| 7. Provisioning coverage | 7a and 7b qualified the original workflow. 7c is deferred because existing identifier syntax represents the needed option. 7d implements normal installation without dependency locking, with current Python/uv, npm and native-tool qualification. See [7a–7d](#increment-7-provisioning-coverage). |
+| 8. Additional hosts | Planned: platform and local installation contracts, then one additional host at a time. See [8a–8c](#increment-8-additional-hosts--planned). |
 
 Increment 3 passed fresh apply → actual client launch → unchanged repeat apply
 for the recorded Copilot/Python smoke case. This does not qualify every package,
@@ -177,8 +188,8 @@ The current Copilot and Claude MCP entry formats conflict at the same native
 server name; distinct names in separate manifests can coexist. Removed client
 claims remain protected. Explicit client removal and claim release are deferred.
 
-Installation storage is local to each checkout. Commit the combined dependency
-lock beside the manifest. JSON entry ownership preserves unrelated client settings
+Installation storage is local to each checkout. Commit the manifest and sources;
+keep installation state local. JSON entry ownership preserves unrelated client settings
 and keeps removed resources. Copilot supports explicit server exposure; Claude
 rejects it rather than broadening the request. These are distinct from agent
 permissions. See the architecture for the settled schema and workflow contracts.
@@ -391,13 +402,14 @@ lock pins top-level versions and checksums for the Python and pipx archives;
 it does not lock HTTPie's transitive dependencies or package hashes. The
 [qualification record](internal/provision/testdata/qualification/7b-python.md)
 includes the runnable recipe, successful checks and two failed uv-default recipes.
-The uv route needs an installed resolver during resolution, which the current
-fresh-store workflow does not prepare. No backend-wide rejection was added.
+That historical locked workflow needed an installed resolver before resolution.
+Milestone 7d replaces it with normal mise installation; the old evidence remains
+a record of the behavior at that time. No backend-wide rejection was added.
 
 **7c. Backend option declarations — deferred.** The qualified Python recipe
 selects pipx through mise's documented `[uvx=false]` identifier syntax. The
 existing tool/version list already represents that choice and includes it in
-review, locks and installation identity. No new option field is needed. Tool
+review and installation identity. No new option field is needed. Tool
 identifiers and version requests continue to pass through to mise unchanged.
 Add a declaration only when a real recipe demonstrates a requirement the current
 model cannot represent, after settling its contract in the architecture. This
@@ -405,8 +417,66 @@ deferral does not block 7a or 7b.
 
 Future completion gate: tests cover literal option values, unchanged reuse, changed options
 invalidating the appropriate saved state, and concrete dependency errors. Qualify
-the motivating recipe. Explicit lock refresh, credential management and sharing
+the motivating recipe. Credential management and sharing
 installations across changed recipes remain separate later work.
+
+#### 7d. Remove dependency locking and simplify installation — current
+
+OpenLune's dependency-locking workflow is removed. Apply installs declared MCP
+tools through mise without a separate lock-resolution
+phase, concrete-lock review or locked-install requirement. This replaces the
+previous resolver-preparation proposal. Apply now uses normal mise installation.
+
+The user-facing contract is runtimes, requested versions, packages and commands.
+Review should answer what will be installed, what will execute and what needs
+attention. Contributors should not need to understand dependency graphs, native
+lock formats or resolver bootstrapping to set up an MCP server. Evaluate each
+replacement abstraction and check against this intent; removing lock machinery
+must reduce workflow complexity as well as change the installation command.
+
+The manifest remains the shared declaration of requested tools and versions.
+Mise resolves and installs them during approved apply. Local records retain the
+observed installations and launch environment for unchanged reuse and direct
+launch. Fresh installations may resolve different dependency versions; OpenLune
+will no longer promise reproduction of a shared dependency graph.
+
+Implemented scope:
+
+1. Define the [installation contract](ARCHITECTURE.md#installation-and-launch--current),
+   including recipe identity, local reuse and migration of existing state.
+2. Remove explicit `mise lock`, `--locked`, shared `openlune.lock` management,
+   portable dependency-lock records, sidecar preservation/checks and lock-review
+   UI. Use mise's supported normal installation workflow; do not replace its
+   resolution rules with OpenLune logic or introduce a resolver bootstrap phase.
+3. Preserve review of declared packages, commands and effects, initialization
+   before configuration publication, offline plan/verify, saved direct launch,
+   and unchanged reuse without installation or writes. Keep private storage,
+   executable checks and pinned mise acquisition integrity checks.
+4. Update tests, examples and documentation. Provide explicit migration or repair
+   guidance for old shared locks and lock-derived local records without silently
+   deleting contributor files, adopting outputs or rerunning initializers.
+
+Completion gate: offline tests cover fresh installation, unchanged reuse, changed
+recipes, missing/invalid state, review-time changes, cancellation and failures.
+Failed installation or initialization prevents new configuration publication and
+reports retained effects. Verify and launch never install or download tools.
+The real gate covers the previously failing uv-backed Python recipe plus existing
+npm and native-tool recipes: fresh apply, saved launch, verify and unchanged
+zero-write apply. Record resolved versions and host-specific limits without
+claiming dependency locking. Preserve historical qualification evidence as such.
+The walkthrough must show that a contributor can declare the required runtime,
+package versions and initialization/launch commands, apply once, and use the
+saved launch without managing dependency-resolution artifacts. Version requests
+and literal command arguments must retain their declared meaning.
+
+Qualified on 2026-11-14 on macOS arm64: the default uv-backed HTTPie recipe,
+Node/TypeScript initialization and native jq passed fresh apply, saved launch,
+verify and unchanged zero-write apply. Managed initialization also passed
+second-client reuse, failure, explicit retry and rerun. The
+[qualification record](internal/provision/testdata/qualification/7d-installation.md)
+records versions, commands and limits. No new backend-options schema was needed.
+Credentials, additional
+hosts, HTTP transport and explicit upgrade/reinstall UX remain separate work.
 
 ### Increment 8: Additional hosts — planned
 
@@ -414,17 +484,17 @@ Outcome: run the configuration and managed MCP workflow on additional operating
 system/architecture pairs. Add one host at a time; do not equate cross-compilation
 or a downloadable mise binary with a working provisioning workflow.
 
-**8a. Platform and shared-lock contract.** Identify host assumptions in acquisition,
-mise lock requests, environment construction, executable/path checks and process
-handling. Settle how contributors on different hosts share one manifest and lock
-without discarding each other's resolutions. Record compatibility with existing
-macOS arm64 locks and local state before changing their formats.
+**8a. Platform and local installation contract.** After 7d, identify host
+assumptions in acquisition, environment construction, executable/path checks and
+process handling. Settle how one shared manifest installs independently on each
+host and how local records identify a compatible installation. Preserve existing
+macOS arm64 behavior and define migration or repair guidance for local state.
 
 Completion: architecture decisions and offline fixtures cover host selection,
-missing host resolutions, mismatched saved state, preservation of existing lock
-data and migration or explicit repair guidance. Keep offline plan/verify and
+missing installations and mismatched saved state. Keep offline plan/verify and
 saved launch free of downloads. Platform differences stay in focused integration
-points rather than package-specific rules.
+points rather than package-specific rules. Multi-host shared locks are no longer
+part of this milestone.
 
 **8b. First additional host.** Linux amd64 is the proposed first target, subject
 to documented mise support and access to a test host. Add pinned acquisition data
@@ -451,11 +521,11 @@ or treat these candidates as a permanent closed list.
 
 Settle each contract when its feature is implemented; examples are not schema commitments.
 
-- Provisioning: backend options, explicit lock refresh and more tested
-  combinations. Increments 7–8 sequence recipe and host work; explicit refresh
-  remains unsequenced. Exhaustive installed-file drift detection is deferred. Current
-  checks cover saved launch metadata and paths; tools may change their installed
-  files without triggering an audit.
+- Provisioning: backend options, explicit
+  upgrade/reinstall behavior and more tested combinations. Increments 7–8 sequence
+  installation and host work. Lock refresh is superseded by 7d. Exhaustive
+  installed-file drift detection remains deferred; current checks cover saved
+  launch metadata and paths.
 - Portability: skill metadata, scoped instructions, agent MCP-tool references,
   native-tool additions, and additional capability families. Increments 5–6
   sequence skills and agent access; scoped instructions remain separate later work.

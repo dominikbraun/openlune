@@ -181,7 +181,7 @@ func TestClientsCannotChangeEachOthersMCPBinding(t *testing.T) {
 	assertMetadata(t, before, fileMetadata(t, root))
 }
 
-func TestManagedMCPClientsResolveIndependentRecipes(t *testing.T) {
+func TestManagedMCPClientsInstallIndependentRecipes(t *testing.T) {
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -200,12 +200,12 @@ func TestManagedMCPClientsResolveIndependentRecipes(t *testing.T) {
 	claude := request(root, client.ClaudeCode)
 	claude.ManifestPath = "claude/manifest.yaml"
 	result, err := service.Apply(ctx, claude)
-	if err != nil || result.Resolved != 1 || result.Installed != 1 || *calls != 4 {
+	if err != nil || result.Installed != 1 || *calls != 2 {
 		t.Fatalf("second client's managed recipe: %#v, %v, calls=%d", result, err, *calls)
 	}
 
 	for _, req := range []application.Request{request(root, client.CopilotCLI), claude} {
-		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) || *calls != 4 {
+		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) || *calls != 2 {
 			t.Fatalf("managed client reuse: %#v, %v, calls=%d", result, err, *calls)
 		}
 	}
@@ -336,7 +336,7 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 	assertMetadata(t, before, fileMetadata(t, root))
 }
 
-func TestClientsUpdateSharedManagedRecipeAfterResolution(t *testing.T) {
+func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
 	firstManifest := strings.Replace(managedManifest, "  managed:\n", "  managed:\n    name: copilot-managed\n", 1)
 	secondManifest := strings.Replace(firstManifest, "copilot-managed", "claude-managed", 1)
 	root, planner := mcpFixture(t, firstManifest)
@@ -354,17 +354,17 @@ func TestClientsUpdateSharedManagedRecipeAfterResolution(t *testing.T) {
 	write(t, root, "openlune/claude.yaml", []byte(secondManifest))
 	claude := request(root, client.ClaudeCode)
 	claude.ManifestPath = "openlune/claude.yaml"
-	if result, err := service.Apply(ctx, claude); err != nil || result.Installed != 0 || result.Resolved != 0 || *calls != 2 {
+	if result, err := service.Apply(ctx, claude); err != nil || result.Installed != 0 || *calls != 1 {
 		t.Fatalf("second client did not reuse the shared recipe: %#v, %v", result, err)
 	}
 
-	// Both manifests use the same server ID and lock path. Their new recipe
-	// agrees, but needs resolution before its replacement binding is known.
+	// Both manifests use the same server ID. Shared users must agree on the
+	// changed recipe before a replacement environment can be installed.
 	write(t, root, "openlune/manifest.yaml", []byte(strings.ReplaceAll(firstManifest, "candidate-channel", "another-channel")))
 	write(t, root, "openlune/claude.yaml", []byte(strings.ReplaceAll(secondManifest, "candidate-channel", "incompatible-channel")))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "shared output conflict") || *calls != 2 {
-		t.Fatalf("unresolved recipes used the old binding as agreement: %v, calls=%d", err, *calls)
+	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "shared output conflict") || *calls != 1 {
+		t.Fatalf("different recipes agreed on a shared binding: %v, calls=%d", err, *calls)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
@@ -376,11 +376,11 @@ func TestClientsUpdateSharedManagedRecipeAfterResolution(t *testing.T) {
 		return true, nil
 	}
 	result, err := service.Apply(ctx, updated)
-	if err != nil || result.Resolved != 1 || result.Installed != 1 || reviews != 2 || *calls != 4 {
+	if err != nil || result.Installed != 1 || reviews != 1 || *calls != 2 {
 		t.Fatalf("shared recipe update: %#v, reviews=%d, calls=%d, error=%v", result, reviews, *calls, err)
 	}
 
-	if result, err := service.Apply(ctx, claude); err != nil || result != (application.Result{}) || *calls != 4 {
+	if result, err := service.Apply(ctx, claude); err != nil || result != (application.Result{}) || *calls != 2 {
 		t.Fatalf("other client did not converge after shared update: %#v, %v", result, err)
 	}
 }

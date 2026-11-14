@@ -31,9 +31,9 @@ Distinguish settled decisions from proposals and open questions, and report unim
 For example:
 
 ```go
-// Resolve asks mise to resolve the requested tools and returns its lock files
-// unchanged, including any dependency lock files. It may download mise and contact
-// registries, but does not install or run the requested tools.
+// Install asks mise to install the requested tools and reports the discovered
+// executables and environment. It may download mise, contact registries and run
+// package installation code. It does not initialize or launch an MCP server.
 ```
 
 ## Go code style

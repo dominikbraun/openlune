@@ -78,3 +78,39 @@ Produce a concise report ordered by user impact. For each finding, give:
 Include important areas that align with the intent, checks performed and remaining
 coverage gaps. Do not invent findings to meet a quota. Leave implementation for a
 separate request.
+
+## Design-source follow-up — 2026-11-14
+
+The increment 8 findings were traced against committed design text and its
+implementation at `ba05b5c0`. Several restrictions were explicitly prescribed in
+the architecture despite the brief's instruction that complexity serve user
+outcomes. Other passages recorded implementation choices as if they were lasting
+product boundaries. This is evidence of guidance that could reinforce the
+implementation, not proof of an implementing agent's reasoning or whether prose
+preceded code in the same commit.
+
+| Finding | Design evidence before correction | Correction |
+| --- | --- | --- |
+| 8a: Launch edits reinstall tools | Installation and launch explicitly included the full recipe, including launch arguments and environment, in installation identity. | Separate installation requirements from launch settings and preserve successful initialization. |
+| 8b: Acquisition failure needs manual repair | Installation and launch directed contributors to move every incomplete installation aside, without distinguishing whether package code had run. | Make failures before package execution retryable; retain inspection for uncertain effects and invalid existing state. |
+| 8c: Reused launch changes hidden | No document explicitly authorized hiding these changes. The CLI plan focused on presentation while preserving the existing workflow; the brief already required review of what would run. | Require changed launch details independently of installation readiness. This closes a specification gap rather than reversing an intentional product rule. |
+| 8d: Identical MCP declarations conflict | MCP workflow presented the adapters' different type values as a coexistence limit and directed users to separate manifests. | Label this an adapter limitation and temporary workaround; require supported native-format investigation before choosing the replacement. |
+| 8e: Relative commands rejected | MCP workflow explicitly said relative executable paths fail; initialization accepted only names or absolute paths. | Classify the restriction as an implementation gap and specify repository-root resolution for explicit relative paths. |
+| 8f: Pin changes invalidate launches | Installation and matching placed the mise pin and integration revision in storage and initialization identities. The docs did not explicitly require the exact-version rejection implemented in `Installation.Validate`. | Separate provenance from saved-state compatibility; require an identified incompatibility before invalidation. |
+| 8g: Missing preparation files block launch | Installation and launch required checking integration configuration during saved launch and reuse. This could encourage the shared environment validator's broader directory checks. | Separate mise preparation checks from direct-launch prerequisites. |
+| 8h: Shadowed values force rerun | Identity and matching explicitly instructed preserving server overrides shadowed by initializer values in the digest. | Match the effective contribution of declarations; retain full declarations for review. |
+| 8i: Discovery forces another approval | Apply integration required concrete review whenever an initializer was pending; the CLI plan said to keep existing confirmation stages. | Reassess after discovery and ask again only for material work outside the original approval. |
+
+Git history places the shadowed-override and unconditional-review wording in
+`eeb3dd2f6`, the CLI stage-preservation instruction in `4a43a6bf0`, and the normal
+installation identity and broad repair/check wording in `ba05b5c02`. Removing
+locking in the latter change did not remove these other sources of contributor
+work. The obsolete locking example in `AGENTS.md` was also replaced; it was stale
+guidance, not evidence that the current installation path still uses locks.
+
+Corrections are recorded in the owning architecture sections, product principles
+and CLI plan. Current implementation limits remain explicitly labeled; increment
+8 still contains unimplemented work. Ownership, literal settings, managed
+containment, review-time change detection and explicit retry after uncertain
+initializer effects remain justified boundaries. A requirement to preserve all
+internal metadata or every existing confirmation stage does not follow from them.

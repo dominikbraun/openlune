@@ -6,6 +6,11 @@ not settled. Product priorities and slice status live in
 [PROJECT_BRIEF.md](PROJECT_BRIEF.md). A product example does not make an
 unimplemented declaration valid.
 
+Current behavior is not automatically a design requirement. The increment 8
+corrections below supersede the affected design choices; their implementation is
+still planned. Descriptions marked **Current limitation** document the behavior
+contributors encounter, not restrictions to preserve in new work.
+
 ## Boundaries and dependencies
 
 The root module is `github.com/dominikbraun/openlune` (Go 1.27.3). Implementation
@@ -74,6 +79,15 @@ literal prompt text and user choices unless a concrete constraint requires
 otherwise. Unrelated configuration may require a discovery disclosure without
 constituting a write collision.
 
+Apply the same test to internal bookkeeping. A stored field, missing cache or
+changed format is not itself evidence that an installation is unusable or an
+initializer must run again. Before invalidating state, identify which declared
+behavior or execution boundary can no longer be honored. Check prerequisites for
+the operation being performed; installation preparation, direct launch and reuse
+of successful initialization need not depend on the same files or identities.
+Do not replace dependency locking with a requirement to reproduce all local
+metadata. The increment 8 sections below define the planned corrections.
+
 ### Restriction review — current
 
 The follow-up between increments 4 and 5 is implemented. Copilot agent model and
@@ -117,6 +131,12 @@ Initializer approval must still show the command and literal arguments, declared
 environment overrides, working directory, reuse/retry/rerun requirement and
 material effects. Hashes, installation IDs and internal records belong in details.
 Never dump inherited external environment values.
+
+**Planned correction (8c):** Default review must show changes to the launched
+command, literal arguments and declared overrides even when the installation is
+reused. Installation readiness does not determine whether a launch change is
+visible. Current managed preparation output omits these details for reused
+installations; the presentation contract does not justify that omission.
 
 Tests must cover both detail levels, multiple resources, omitted versus empty
 tools, pending work, retained resources, meaningful verification failures,
@@ -862,7 +882,12 @@ client interpolation cannot change their literal meaning.
 
 Without `install`, planning resolves the external command from the apply process
 environment overlaid with the server's literal `env`, using its effective PATH
-or a declared absolute path. Relative executable paths fail. Empty or relative
+or a declared absolute path. **Current limitation (8e):** Explicit relative
+executable paths fail. This is an implementation gap, not an isolation boundary;
+the same executable can already be selected through a relative PATH entry.
+The planned contract resolves explicit relative paths against the canonical
+repository root, checks the selected executable and saves its absolute path.
+Invalid explicit paths must not fall back to PATH lookup. Empty or relative
 components in a nonempty PATH use the canonical repository working directory.
 An unset or completely empty PATH searches no directories. Absolute commands
 bypass PATH. Server and initializer lookup share `internal/externalcommand`;
@@ -895,8 +920,9 @@ Apply proceeds as follows:
    share one environment. Valid existing environments require no mise acquisition,
    installation or writes. There is no separate resolution or lock-review phase.
 3. Recompute after installation. Only readiness and newly available initializer
-   inputs may have changed. Prepare pending managed initializer commands and
-   review their concrete inputs. Run initialization with explicit retry/rerun
+   inputs may have changed. Prepare pending managed initializer commands. The
+   current extra review is subject to the planned 8i approval correction below.
+   Run initialization with explicit retry/rerun
    decisions, then recheck reviewed inputs and successful attempts.
 4. Publish local launch state and native configuration, then ownership. Each file
    is atomic; these writes are not one transaction.
@@ -937,10 +963,15 @@ cannot change a binding for another client's retained server merely because that
 server is absent from its current manifest. Restore the declaration and align
 requirements before changing a retained shared binding.
 
-Current Copilot and Claude entries use different native `type` values. The same
-`.mcp.json#/mcpServers/<name>` entry therefore conflicts between these adapters.
-Use distinct server names in separate manifests for coexistence. Different native
-formats are never silently substituted or broadened to make sharing succeed.
+**Current limitation (8d):** The adapters emit different native `type` values,
+so sharing `.mcp.json#/mcpServers/<name>` conflicts. Distinct native names in
+separate manifests are a current workaround, not the intended coexistence model.
+This rendering difference does not prove that the clients lack a compatible
+representation. Increment 8d must check their supported formats and discovery
+rules before choosing a shared representation or another native output strategy.
+Changing only `type` is not an established solution. Preserve explicit exposure
+semantics and ownership; diagnose adapter incompatibility without asking users
+to align declarations that already agree.
 
 
 `mcp run` reads only saved local state, validates paths and starts the selected
@@ -1017,8 +1048,10 @@ initializer's command independently from the server's launch command:
   Start with the checked managed environment from mise, overlay the server's
   `env`, then `initialize.env`. Both override maps follow mise's existing reserved
   `HOME`, `PATH` and `MISE_*` rules. Do not inherit the apply process environment.
-- Without `install`, accept an executable name or absolute path, as for external
-  MCP launch. Start with the apply process environment, overlay the server's `env`,
+- Without `install`, the implementation currently accepts an executable name or
+  absolute path. The planned 8e correction also accepts explicit relative paths
+  against the canonical repository root, as for external MCP launch.
+  Start with the apply process environment, overlay the server's `env`,
   then `initialize.env`. Look up the command in this effective PATH. Resolve empty
   or relative components in a nonempty PATH against the repository working
   directory. An unset or completely empty PATH searches no directories. Save the
@@ -1046,21 +1079,34 @@ environment overrides and managed installation identity. Approval and publicatio
 rechecks compare the complete inputs, so effective environment changes during an
 apply stop the workflow even when they do not change persisted reuse identity.
 
-`initialization.Inputs.Digest` computes lowercase SHA-256 over compact Go JSON
-encoding of `{version: 2, inputs: ...}`. For external commands, omit the effective
-`environment` map from this encoding. Preserve the separate `serverEnvironment`
-overrides and initialization declaration, including overrides shadowed by
-`initialize.env`. For managed commands, include the complete checked environment.
+**Current limitation (8h):** `initialization.Inputs.Digest` computes lowercase
+SHA-256 over compact Go JSON encoding of `{version: 2, inputs: ...}`. For external
+commands it omits the effective `environment` map, but includes the separate
+`serverEnvironment` overrides and initialization declaration, even server values
+shadowed by `initialize.env`. Managed digests include the complete checked
+environment. Retaining shadowed values is an implementation defect in reuse
+matching, not a requirement to preserve declared distinctions that have no effect.
 JSON field names and order follow the `Inputs` and `Declaration` structs; map keys
 are sorted by the JSON encoder. Empty argument/environment collections normalize
 through `omitempty`. Argument order and empty argument values remain significant.
 An omitted declared variable differs from a declared variable set to an empty string.
 
+The planned matching contract uses the effective contribution of declared
+overrides after initializer values take precedence. It excludes shadowed server
+values and incidental inherited environment changes. Keep full declarations for
+review and recheck the effective execution context during apply. Preserve command
+selection, meaningful empty values and explicit retry after failed or interrupted
+execution. Define compatibility with existing digests before changing the format;
+changing bookkeeping alone must not repeat successful initializer effects.
+
 For managed tools, installation identity is `provision.Installation.Identity()`,
 the SHA-256 of the local installation inputs used for storage. It includes the
 recipe, host, integration revision and pinned mise version, not resolved versions
 or dependency graphs. Initializer-only changes do not change that identity.
-An empty installation identity means an external command.
+An empty installation identity means an external command. **Current limitation
+(8a/8f):** This storage identity also invalidates initialization after launch-only
+or integration-version changes. Planned matching must reflect inputs that affect
+initialization, without inheriting those incidental storage changes.
 
 External reuse tracks declared server environment overrides, initializer configuration and the
 selected executable rather than incidental inherited values. Changing only an
@@ -1230,12 +1276,18 @@ lookup is pending preparation. An invalid record or missing saved executable
 fails and requires inspection; apply does not silently replace it. Lookup records
 are local preparation metadata and may remain after failed apply.
 
-Apply installs first and rechecks reviewed inputs. If an initializer was pending,
-it prepares the command, recomputes the plan and requests a concrete review.
-Changes outside installation readiness and newly discovered initializer inputs
-stop the workflow. `--yes` approves this additional review but never supplies a
-retry/rerun decision. Refusing concrete review leaves installations and lookup
-metadata, with no initializer execution or configuration publication.
+Apply installs first and rechecks reviewed inputs. **Current limitation (8i):**
+An initializer that was pending causes another review after command preparation,
+even when discovery confirms that a successful attempt can be reused.
+The planned contract reassesses authorization after discovery. Ask again only
+when newly known execution information requires a decision beyond the original
+approval. A newly known internal path or restored lookup record alone is not such
+a decision. Show the material change when another review is necessary. Keep
+declaration, executable, effective-environment and attempt rechecks. `--yes` never
+supplies an explicit retry/rerun decision. Refusing a necessary review leaves
+installations and lookup metadata, with no initializer execution or configuration
+publication. Lookup must not become a dependency-resolution or stored-approval
+workflow.
 
 Before executing, apply recomputes the plan and checks the reviewed attempt
 snapshot. Initializers run once per server ID in sorted order, even when several
@@ -1339,14 +1391,26 @@ Only macOS arm64 is implemented for managed provisioning. Historical qualificati
 records distinguish the former locked workflow from normal installation. Accepting
 broad inputs does not establish runtime qualification for every recipe or client.
 
-`provision.NewInstallation` copies the recipe into local installation inputs:
-format version 1, revision `mise-install-v2`, pinned mise version and host
+**Current limitation (8a/8f):** `provision.NewInstallation` copies the recipe into
+local installation inputs: format version 1, revision `mise-install-v2`, pinned mise version and host
 `darwin/arm64`. `Identity` hashes their compact JSON encoding. Each identity uses
 `installations/<id>/` beneath repository-private storage, with private home,
 configuration, system, data, cache, state and managed directories. The full recipe,
 including launch arguments and environment, participates in identity. Changing
 only initialization settings does not reinstall tools. Sharing selected packages
 across different recipes and explicit upgrade/reinstall commands remain deferred.
+
+The planned contract separates tool installation requirements from saved launch
+settings. Launch-only changes reuse a compatible installation. Command discovery
+may still be needed, but must not reinstall unchanged tools. Store acquisition
+provenance separately from compatibility decisions: the mise pin selects the
+verified binary for future mise operations, not which saved packages may run.
+Current validation requires the saved mise version and integration revision to
+equal current constants; that restriction is not the intended compatibility
+policy. Reject a prior record only for an identified unsupported format, host or
+execution boundary. Preserve working installations and successful attempts through
+the 8a/8f record transition. The record layout and supported reader versions remain
+to be settled before implementation.
 
 `mise.Client.Install` writes literal tool/version strings as TOML in declaration
 order and runs `mise install`. OpenLune does not call `mise lock` or use `--locked`,
@@ -1378,18 +1442,37 @@ PATH entries must be directories inside those roots or the fixed system PATH
 (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`). Keep mise's PATH order and runtime
 variables. These are launch checks, not a filesystem or network sandbox.
 
+These restrictions protect private managed execution and prevent selection of an
+unrelated executable. They do not authorize additional package-layout or
+environment restrictions just to simplify OpenLune's representation. For each
+check, identify the escape, unintended selection or missing runtime prerequisite
+it prevents. If a supported mise layout cannot be represented, revisit that
+representation rather than treating the layout as invalid by default.
+
 A version-5 `launch.json`, atomically published with mode 0600, saves installation
 inputs, the canonical private directory, every reported tool/version/root,
 requirement mappings, the command and mise's environment changes. It also saves
 literal arguments and the final environment. The latter combines the controlled
 base, checked mise changes and caller overrides in sorted key order.
 
-Launch and reuse read saved records, check integration configuration, roots,
-command and environment, and never acquire or query mise. They read no installed
-file contents or inventories. Package-managed caches and edits can go undetected;
-missing roots or the saved executable fail without implicit repair or downloads.
-Failed installs can leave partial files without a launch record. Inspect and move
-an incomplete or invalid installation aside before explicitly applying again.
+Launch and reuse never acquire or query mise. **Current limitation (8g):** They
+also require the installation-time configuration and all private directories,
+including cache and state, through the same validator used for mise preparation.
+The planned contract checks the saved launch, required runtime paths, executable
+and containment independently of disposable preparation files. Check mise's
+configuration when invoking mise. Missing rebuildable preparation metadata must
+not invalidate a working launch; restore it safely when needed without overwriting
+edits. Package-specific runtime requirements still matter. These checks read no
+installed file inventories and do not establish package-content integrity.
+
+**Current limitation (8b):** Even acquisition failure before package execution can
+leave a directory without a launch record and block the next apply. The planned
+contract makes this case retryable without manual repair, by avoiding premature
+state or cleaning up only known unchanged preparation files on returned errors.
+A missing launch record alone cannot establish whether package code ran. Preserve
+uncertain package effects and existing invalid installations for inspection;
+report the affected path and an actionable recovery step. General crash recovery
+and rollback of package effects remain outside scope.
 
 `Run` starts the saved absolute executable in the supplied repository root with
 supplied streams. The client invokes it through `openlune mcp run`; launch does
@@ -1417,10 +1500,17 @@ attempt still requires `--retry-init`. Initializer effects may need manual clean
 Saved launch rejects legacy formats too. This is explicit repair guidance, not
 an automatic migration or promise to reuse old package contents.
 
+This describes the implemented transition from the former locked workflow, not
+a policy for future format or integration changes. Increment 8a/8f must preserve
+compatible installations and attempts; bookkeeping changes alone do not justify
+reinstallation or rerunning successful initialization. Where compatibility cannot
+be established, explain the specific missing evidence or unsupported contract.
+
 ## Broader support contracts — open
 
-The [increments 5–8](PROJECT_BRIEF.md#broader-support-sequence)
-separate skills, agent tool access, provisioning coverage and additional hosts.
+The [increments 5–9](PROJECT_BRIEF.md#broader-support-sequence)
+separate skills, agent tool access, provisioning coverage, contributor workflow
+simplification and additional hosts.
 The questions below must be resolved in this document before the corresponding
 implementation. They do not extend the current manifest or guarantee native
 client support. Check current official dependency interfaces when settling each
@@ -1428,6 +1518,80 @@ contract and record the sources and versions used.
 
 Skill decisions and implementation are recorded in the [repository skills contract](#repository-skills--current).
 The questions below concern later increments.
+
+### Contributor workflow simplification — increment 8 open
+
+[Increment 8](PROJECT_BRIEF.md#increment-8-contributor-workflow-simplification--planned)
+defines the planned product outcomes from the experience audit. The corrections
+in the owning sections above supersede the affected design choices, but are not
+implemented guarantees. Resolve these remaining technical questions in the
+relevant contract before implementing each milestone.
+
+- **8a — Installation and launch identity.** Identify which inputs mise actually
+  consumes for installation and which belong to a server's saved launch. Decide
+  where command discovery and launch overrides live when an environment is reused.
+  Derive initialization matching from inputs that affect initialization, rather
+  than incidental record layout or server arguments. Specify how existing valid
+  records and successful attempts survive the transition, including multiple
+  clients and multiple server IDs. Preserve private storage, literal requirements,
+  saved direct launch and checks against unintended executable selection. Do not
+  introduce dependency-graph completeness or general cache sharing as a substitute
+  for the removed lock workflow.
+- **8b — Acquisition failure boundary.** Distinguish failure before package code
+  runs from failure with possible package effects. Decide whether to defer
+  installation-directory creation or remove only known unchanged scaffolding on
+  returned acquisition errors. Define cancellation and cleanup-failure behavior.
+  Existing invalid installations must not be treated as fresh work merely because
+  a launch record is absent. Diagnostics must identify the affected path and a
+  recovery action that the next apply can actually use.
+- **8c — Launch change presentation.** Use typed launch changes independently of
+  installation readiness to decide what default review shows. Keep commands,
+  literal arguments and declared overrides available when reusing an environment.
+  Preserve default/details behavioral equivalence and meaningful input rechecks;
+  coordinate approval changes with 8i. Avoid reconstructing intent from generated
+  JSON or diagnostic text.
+- **8d — Shared MCP native outputs.** Check supported configuration formats,
+  exposure semantics, discovery locations and precedence for both clients. Choose
+  a faithful shared representation or another documented output strategy; do not
+  assume that changing the type field alone resolves the collision. Define
+  ownership, agreement checks and the transition from existing entries, including
+  retained names. Preserve explicit exposure requirements and distinguish an
+  actual incompatibility from missing runtime qualification. Record unresolved
+  limitations instead of recommending that identical manifests be aligned.
+- **8e — Relative external executable paths.** Distinguish executable names from
+  explicit relative and absolute paths. Set the canonical project root as the
+  relative base, including under `-C`, and define normalization and link handling.
+  Save the checked absolute path and retain direct execution with literal args.
+  Missing explicit paths must fail without PATH fallback. Keep managed executable
+  discovery separate and justify any additional path restrictions individually.
+- **8f — Record compatibility across integration updates.** Separate the mise
+  version and integration revision that created an installation from the reader's
+  ability to use it. Define supported record formats, stable identity checks and
+  any concrete incompatibilities. Specify reuse during an OpenLune update and
+  creation of new installations with the current integration. Coordinate with
+  8a so changes in representation alone do not require tool replacement or
+  initializer execution. Keep acquisition integrity separate from launch checks.
+- **8g — Checks by operation.** Identify which saved fields and filesystem paths
+  are necessary for direct launch, offline reuse/verification and mise operations.
+  Do not require disposable cache or configuration scaffolding solely because it
+  existed at installation time. Define safe handling when a later preparation
+  operation needs it again, preserving edits and required runtime dependencies.
+  Keep executable selection and containment checks; do not invent backend-wide
+  assumptions about files that packages might use.
+- **8h — Effective initialization overrides.** Separate review inputs from
+  persisted reuse inputs. Define how initializer overrides shadow server values,
+  including omission and empty values, without hashing incidental inherited
+  environment changes. Preserve command selection and meaningful environment
+  changes. Specify compatibility with prior attempt digests and coordinate with
+  8a/8f. Do not introduce an attempt-history system to compensate for overly broad
+  matching.
+- **8i — Approval after discovery.** Reassess authorization once pending command
+  lookup has resolved. Define which discoveries add material execution information
+  beyond the original review. Reuse of a successful attempt must not trigger an
+  extra execution approval merely because lookup metadata was missing. Preserve
+  declaration, executable, environment and attempt rechecks, plus explicit
+  retry/rerun decisions. Clarify fresh initialization and cancellation behavior
+  without storing approval state or turning lookup into a resolution phase.
 
 ### Agent access composition
 

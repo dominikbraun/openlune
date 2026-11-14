@@ -1,10 +1,21 @@
 # Environment-centered CLI implementation plan
 
-Status: implemented and validated. Product intent lives in
+Status: the original presentation slice is implemented and validated; increment
+8 corrections below remain planned. Product intent lives in
 [PROJECT_BRIEF.md](PROJECT_BRIEF.md#environment-centered-cli--current).
 Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-presentation--current).
 
+This records the completed presentation slice. Its original constraint to keep
+all confirmation stages unchanged did not establish their product value.
+Increment 8c corrects missing launch changes in default review; 8i replaces
+unconditional post-discovery review with a decision based on newly discovered
+material effects. Both corrections remain planned in the
+[product brief](PROJECT_BRIEF.md#increment-8-contributor-workflow-simplification--planned).
+
 ## Scope and sequence
+
+Items affected by 8c/8i now state the corrected direction. The historical
+validation record below does not establish completion of those changes.
 
 1. Carry the small amount of typed resource metadata needed for presentation
    through compilation/planning and verification. Include native agent names and
@@ -16,8 +27,10 @@ Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-prese
    servers. Use existing terminal styles, wrapping and escaping. Keep complete
    diffs and technical review accessible with details. Plain output changes
    styling only. Include a short hint showing how to request details.
-3. Present apply preparation and results in environment terms. Keep existing
-   confirmation stages and initializer review data; do not add approval steps.
+3. Present apply preparation and results in environment terms. Keep the information
+   needed to approve commands and effects. Show launch changes even when tools
+   are already installed. Additional approval requires a material decision;
+   discovery or reconstruction of internal metadata alone does not justify it.
    Distinguish planned configuration, prepared prerequisites and actual runtime
    execution. Make unchanged apply concise. Keep failure and repair guidance.
 4. Present verification using the same resource vocabulary and existing offline
@@ -36,8 +49,9 @@ Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-prese
 - Multiple resources remain data, not a fixed example-specific layout. A custom
   native name and description appear correctly; stable IDs remain available
   where needed to identify commands or distinguish resources.
-- Added, changed and unchanged resources are distinguishable. Internal launch
-  state changes do not masquerade as extra user resources.
+- Added, changed and unchanged resources are distinguishable. Changed launch
+  commands, arguments and declared overrides remain visible when installations
+  are reused. Internal records do not masquerade as extra user resources.
 - Tool inheritance, explicit empty lists, model/effort and server exposure are
   accurate. The display never implies agent MCP access that is unimplemented.
 - Retained resources and discovery overlaps remain visible, while routine
@@ -55,6 +69,7 @@ Technical boundaries live in [ARCHITECTURE.md](ARCHITECTURE.md#environment-prese
 Interactive tree navigation, a new status command, machine-readable JSON output,
 persisted presentation preferences, resource deletion/adoption, new manifest
 features and changes to provisioning/approval semantics are outside this slice.
+That historical scope does not constrain increment 8's workflow corrections.
 
 ## Implementation and validation — 2026-11-13
 

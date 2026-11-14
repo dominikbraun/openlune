@@ -44,8 +44,7 @@ and stdio MCP configuration. Agent settings include portable file capabilities
 and client-specific native tools, model and effort. MCP installation and direct
 initialization are implemented; managed provisioning is implemented for macOS
 arm64, Linux amd64 and Windows amd64. Windows implementation awaits native
-runtime and client qualification. Linux runtime checks passed on Debian 12 under
-amd64 emulation; the host record bounds the qualified clients and context.
+runtime and client qualification.
 Compatible inherited-exposure MCP declarations share one native entry.
 
 OpenLune protects unmanaged configuration and local edits. Removed resources
@@ -53,37 +52,13 @@ currently remain retained and may still be discovered; removal and adoption
 workflows are not implemented. Package and initializer effects can remain after
 failure. These limits describe current support, not permanent product choices.
 
-Increment 8's workflow corrections are implemented. The
-[qualification record](internal/provision/testdata/qualification/increment8/README.md)
-describes their coverage. Evidence qualifies only the recorded versions,
-recipes, host and context; historical checks are not guarantees for current code.
+## Next milestone: native Windows qualification
 
-## Increment 9 — Linux support and host compatibility
-
-Linux amd64 implements the same contributor journey and shared manifest as
-macOS arm64, without lock management or forced replacement of compatible local
-state. The [qualification record](internal/provision/testdata/qualification/linux/README.md)
-records fresh apply, initialization, actual MCP connections through both clients,
-verify, unchanged reuse and meaningful failures on Debian 12 under Rosetta amd64
-emulation. This is runtime evidence for that context, not hardware-native amd64
-or all Linux distributions. macOS arm64's runtime check also passed.
-
-The focused Windows feasibility assessment is complete. WSL was unavailable and
-remains unqualified. A future WSL check must run OpenLune, installed tools and the client inside Linux;
-it would not establish native Windows or Windows-to-WSL interoperability.
-
-## Native Windows — implementation and qualification
-
-Windows amd64 acquisition, executable discovery and wrappers, environment, paths
-and publication adaptations are implemented. The
-[Windows record](internal/provision/testdata/qualification/windows/README.md)
-separates cross-compilation and existing-host regression checks from native
-runtime evidence. No native Windows environment was available for this work.
-
-The milestone remains open until fresh apply, initialization, actual MCP launch
-through both supported clients, verify, unchanged reuse and meaningful failure
-cases are qualified on Windows. Replay fixtures are provided; compilation alone
-does not establish support.
+Complete the Windows contributor journey on a native machine: fresh apply,
+initialization, MCP launch through both supported clients, verify, unchanged
+reuse and meaningful failure cases. Implementation is present, but no Windows
+runtime was available to validate it. The [qualification guide](internal/provision/testdata/qualification/README.md)
+owns results and replay instructions.
 
 Further hosts, including macOS amd64 and Linux arm64, remain candidates chosen
 from contributor need using the same outcome-based checks.

@@ -7,7 +7,7 @@ repeat apply completed end to end. This evidence covers that specific MCP contex
 It does not qualify instructions, custom agents, model/effort settings or Claude.
 
 This run used the earlier inventory-based launch validation; it does not qualify
-later record formats. See the [increment 8 checks](../../../provision/testdata/qualification/increment8/README.md)
+later record formats. See the [increment 8 checks](../../../provision/testdata/qualification/README.md)
 and [shared MCP evidence](../../../adapter/testdata/mcp-shared/README.md) for later
 workflow and native-client checks. Their scopes differ from this smoke test.
 

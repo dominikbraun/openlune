@@ -169,7 +169,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			return Plan{}, nil, fmt.Errorf("MCP needs an absolute OpenLune executable and paths without native ${...} interpolation syntax")
 		}
 
-		if err := checkExecutable(executable); err != nil {
+		if err := externalcommand.Validate(executable); err != nil {
 			return Plan{}, nil, fmt.Errorf("OpenLune launcher: %w", err)
 		}
 	}

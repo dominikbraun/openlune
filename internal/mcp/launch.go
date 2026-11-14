@@ -94,10 +94,6 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	return saved, nil
 }
 
-func checkExecutable(command string) error {
-	return externalcommand.Validate(command)
-}
-
 // Run launches only saved local state. It does not read a manifest, acquire mise,
 // resolve, install or initialize. Stdout belongs entirely to the MCP protocol.
 // External commands remain user managed and inherit the client's environment.
@@ -153,7 +149,7 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 		return provision.RunLaunch(ctx, selected, repositoryRoot, input, output, errorOutput)
 	}
 
-	if err := checkExecutable(launch.External.Command); err != nil {
+	if err := externalcommand.Validate(launch.External.Command); err != nil {
 		return fmt.Errorf("external MCP server %s: %w; restore the prerequisite and run openlune apply", id, err)
 	}
 

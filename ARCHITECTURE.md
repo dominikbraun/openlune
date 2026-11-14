@@ -122,10 +122,11 @@ retain outputs and claims; do not treat absence as permission to delete or adopt
 The writer checks observed state and publishes complete files through the host's
 link/rename operations, with ownership published last. Unix replacements are
 atomic; Windows rename does not provide that guarantee. Returned publication
-errors undo writes only while the published result remains unchanged. Preserve intervening edits and report any
-incomplete cleanup. Skill updates track owner-execute intent where the filesystem
-exposes it; Windows rollback checks the native read-only attribute. Other existing
-permissions are preserved through host APIs. This is bounded rollback, not an
+errors undo writes only while the published result remains unchanged. Preserve
+intervening edits and report any incomplete cleanup. Skill updates track
+owner-execute intent where the filesystem exposes it; Windows rollback checks
+the native read-only attribute. Other existing permissions are preserved through
+host APIs. This is bounded rollback, not an
 atomic transaction across all files or package/initializer effects.
 
 Current operation assumes trusted local directories and one apply at a time.
@@ -145,11 +146,9 @@ OpenLune dependency graph. Fresh installations can resolve different transitive
 versions; unchanged reuse does not upgrade packages.
 
 Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
-amd64. Windows native runtime and client qualification is pending in the
-[Windows record](internal/provision/testdata/qualification/windows/README.md). Linux
-acquires the static musl mise executable; installed tools retain their own host
-requirements. The [host record](internal/provision/testdata/qualification/linux/README.md)
-bounds Linux runtime qualification to Debian 12 under Rosetta amd64 emulation.
+amd64; the [qualification guide](internal/provision/testdata/qualification/README.md)
+records tested hosts and outstanding Windows validation. Linux uses static musl
+mise; installed tools retain their own host requirements.
 Acquisition verifies its pinned mise binary; that pin is provenance, not the
 compatibility policy for already installed packages. Storage is private to the
 checkout, isolated from personal mise configuration and inherited contributor
@@ -258,21 +257,15 @@ search and usable mobile/desktop navigation before claiming completion.
 Read only the evidence relevant to the change. These records describe checks
 performed, not additional product requirements or permanent input allowlists.
 
-- [Host compatibility](internal/provision/testdata/qualification/linux/README.md):
-  Linux implementation and bounded Debian/Rosetta runtime checks, release integrity
-  and Windows assessment.
-- [Windows implementation](internal/provision/testdata/qualification/windows/README.md):
-  acquisition evidence, execution limits, regression checks and native replay.
-- [Workflow and provisioning](internal/provision/testdata/qualification/increment8/README.md):
-  launch reuse, failures, compatibility transitions, Python/uv and npm checks.
+- [Provisioning and host qualification](internal/provision/testdata/qualification/README.md):
+  tested environments, workflow results and replay instructions.
 - [Shared MCP configuration](internal/adapter/testdata/mcp-shared/README.md):
   client acceptance and fixture connection, with explicit runtime limits.
 - [Agent rendering](internal/adapter/testdata/compatibility/README.md) and
   [skills](internal/adapter/testdata/skills/qualification/README.md):
   native references and bounded discovery evidence.
 - [External initialization](internal/initialization/testdata/qualification/README.md)
-  and [normal installation](internal/provision/testdata/qualification/7d-installation.md):
-  focused replay procedures and historical results.
+  covers focused replay procedures and historical results.
 
 Ordinary tests use temporary repositories and fake homes without network or paid
 model calls. Runtime claims need actual recorded execution with versions and

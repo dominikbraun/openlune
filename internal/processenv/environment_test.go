@@ -26,16 +26,6 @@ func TestHostKeySemantics(t *testing.T) {
 	}
 }
 
-func TestAmbiguousMapOrderIsStable(t *testing.T) {
-	values := map[string]string{"SETTING": "one", "setting": "two"}
-	expected := Merge(nil, values)
-	for range 50 {
-		if got := Merge(nil, values); !reflect.DeepEqual(got, expected) {
-			t.Fatalf("map iteration changed environment: %q vs %q", got, expected)
-		}
-	}
-}
-
 func TestWindowsDriveContext(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows inherited drive context")

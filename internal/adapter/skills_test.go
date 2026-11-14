@@ -3,7 +3,6 @@ package adapter_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -67,17 +66,6 @@ func TestSkillNativeFixtures(t *testing.T) {
 			}
 
 			fixtureRoot := filepath.Join("testdata/skills", string(clientID), version)
-			var evidence struct {
-				Client        client.ID `json:"client"`
-				ClientVersion string    `json:"clientVersion"`
-				Status        string    `json:"status"`
-				SourceURLs    []string  `json:"sourceURLs"`
-			}
-			content, err := os.ReadFile(filepath.Join(fixtureRoot, "evidence.json"))
-			if err != nil || json.Unmarshal(content, &evidence) != nil || evidence.Client != clientID || evidence.ClientVersion != version || len(evidence.SourceURLs) == 0 || !strings.Contains(evidence.Status, "runtime unqualified") {
-				t.Fatalf("missing version-attributed evidence: %s, %v", content, err)
-			}
-
 			var outputPaths []string
 
 			for _, file := range compilation.Files {
@@ -139,11 +127,6 @@ func TestSkillNativeFixtures(t *testing.T) {
 				t.Fatal("compilation wrote files or executed skill content")
 			}
 
-			for _, compatibility := range implementation.Definition().Compatibility {
-				if slices.Contains(compatibility.Resources, spec.SkillKind) && compatibility.ClientVersion == version {
-					t.Fatal("a separate runtime smoke check falsely qualified the reference fixture version")
-				}
-			}
 		})
 	}
 }

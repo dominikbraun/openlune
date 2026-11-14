@@ -261,11 +261,9 @@ performed, not additional product requirements or permanent input allowlists.
   tested environments, workflow results and replay instructions.
 - [Shared MCP configuration](internal/adapter/testdata/mcp-shared/README.md):
   client acceptance and fixture connection, with explicit runtime limits.
-- [Agent rendering](internal/adapter/testdata/compatibility/README.md) and
+- [Agent interface references](internal/adapter/testdata/compatibility/README.md) and
   [skills](internal/adapter/testdata/skills/qualification/README.md):
   native references and bounded discovery evidence.
-- [External initialization](internal/initialization/testdata/qualification/README.md)
-  covers focused replay procedures and historical results.
 
 Ordinary tests use temporary repositories and fake homes without network or paid
 model calls. Runtime claims need actual recorded execution with versions and

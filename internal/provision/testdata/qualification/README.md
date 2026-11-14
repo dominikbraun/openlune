@@ -44,28 +44,21 @@ argument roundtrip test; Developer Mode or symlink privilege enables link tests.
 From PowerShell at the repository root:
 
 ```powershell
-& .\internal\provision\testdata\qualification\windows\replay.ps1
-# Also install real packages and connect through both installed clients:
-& .\internal\provision\testdata\qualification\windows\replay.ps1 -Managed -Copilot -Claude
+go test ./internal/processcommand ./internal/externalcommand ./internal/processenv -count=1 -v
+go test ./internal/cli ./internal/state ./internal/manifest ./internal/initialization ./internal/provision ./internal/mise -run '^TestWindows' -count=1 -v
+$env:OPENLUNE_MISE_INTEGRATION = '1'
+$env:OPENLUNE_PROVISION_INTEGRATION = '1'
+$env:OPENLUNE_MCP_INTEGRATION = '1'
+$env:OPENLUNE_CLAUDE_MCP_INTEGRATION = '1'
+go test ./internal/mise ./internal/provision ./internal/cli -run 'Integration$' -count=1 -v
 ```
 
-Both client checks use the same Go fixture and install their own managed Python.
-The runner writes results and logs to a temporary directory, or
-`-EvidenceDirectory`. Inspect failures and skipped tests before recording qualification. The runner itself has not been executed on Windows.
-`-FullSuite` includes historical Unix fixtures that are not yet portable.
+Both client checks install their own managed Python. Inspect failures and skipped
+tests before recording qualification. The full Windows suite still includes
+Unix-only fixtures; the commands above target native behavior and integration.
 
-## Focused workflow replays
-
-These macOS-tested scripts use temporary projects and download real packages.
-Each script documents its arguments:
-
-- [Installation and reuse](7d-run.py): Python, npm and native tools.
-- [Managed initialization](7d-initialization-run.py): reuse across clients,
-  explicit rerun and failed-attempt retry.
-- [Workflow compatibility](increment8/run.py): launch-only changes, acquisition
-  retry and reuse across CLI versions. The prior binary used was revision
-  `14689920ae11`; an optional simulated upgrade varies acquisition constants.
-
-Keep replay code and a concise outcome here. Generated logs stay local and are
-ignored by Git. Acquisition pins and record formats belong in code and tests;
-completed implementation history is available in Git.
+The provisioning integration tests cover real Python, npm and native tools,
+including `tsc --init` creating a TypeScript configuration. Ordinary Go tests
+cover initializer retry/rerun, reuse across clients and compatible saved state.
+Keep only concise runtime outcomes here; acquisition pins and record formats
+belong in code and tests.

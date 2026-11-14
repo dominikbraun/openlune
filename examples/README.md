@@ -51,5 +51,5 @@ available for client launches.
 
 These commands configure the project without starting an AI client. They do not
 prove client discovery or tool enforcement. See the [main README](../README.md)
-for workflow details and [MCP runtime evidence](../internal/cli/testdata/qualification/README.md)
+for workflow details and [runtime qualification](../internal/provision/testdata/qualification/README.md)
 for tested behavior.

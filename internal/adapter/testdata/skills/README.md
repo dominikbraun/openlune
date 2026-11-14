@@ -2,8 +2,8 @@
 
 These fixtures attribute skill rendering to the Copilot CLI 1.0.107 and Claude
 Code 2.1.318 release references. Sources were reviewed on 2026-11-13; live
-documentation may describe newer releases. Each version directory contains native
-files and an `evidence.json` with sources and limits. No client was executed.
+documentation may describe newer releases. Each version directory contains the
+expected native files for renderer tests. No client was executed for these fixtures.
 
 `source/` is a loader fixture with two skills, independent resource IDs and native
 names, folded YAML, source comments, CRLF metadata, an executable script, a binary

@@ -96,37 +96,13 @@ mise executable for the current host, never installed packages or caches.
 On WSL, all components must run inside Linux; the same procedure does not qualify
 native Windows interoperability.
 
-## Native Windows assessment
+## Windows follow-up
 
-Mise itself is not an inherent blocker. The pinned release supplies Windows x64
-and arm64 archives, and its [installation documentation](https://github.com/jdx/mise/blob/v2026.11.6/docs/installing-mise.md#windows)
-documents native installation. Availability of mise does not establish every
-backend or package works on Windows. Qualify concrete npm and Python recipes
-rather than rejecting entire backends from missing evidence.
+The Windows assessment from this increment has been implemented for Windows
+amd64: verified `mise.exe` acquisition, executable discovery and batch wrappers,
+native environment/path handling and publication adaptations are present.
 
-Current OpenLune gaps identified in code:
-
-- Acquisition pins Unix raw executables named `mise`. Windows needs an official
-  archive/executable pin and `.exe` publication with the same integrity boundary.
-- `externalcommand.Lookup`, saved external launch and managed validation require
-  owner-execute bits. Windows needs native executable selection, PATHEXT behavior
-  and a deliberate way to handle `.cmd`/`.bat` wrappers without losing literal
-  arguments. The current exact-name lookup cannot select ordinary npm wrappers.
-- `mise.controlledEnvironment` and `provision.validatePath` use Unix system paths.
-  Windows needs explicit system directories, private home equivalents and
-  case-insensitive environment-key handling. Environment assembly currently uses
-  case-sensitive maps; `Path`/`PATH` must not bypass managed isolation.
-- `safeRelative` and saved paths assume Unix path shapes in several boundaries.
-  Audit drive letters, UNC paths, both separators and case-insensitive filesystem
-  aliases before changing acceptance. Keep manifest-contained sources confined.
-- Publication uses chmod, hard links, rename and symlink checks. Verify Windows
-  permissions, link privileges, open-file replacement and rollback behavior on a
-  real filesystem. Unix shell fixtures need native equivalents.
-- Child processes already use Go's direct process APIs, with context cancellation
-  and inherited stdio. There is no Unix syscall dependency in production launch
-  code. Windows quoting, wrapper execution, cancellation and child cleanup still
-  need runtime tests, especially when launched by each native AI client.
-
-This is a focused implementation assessment, not native Windows qualification.
-It supports a separate milestone with real host/client access; the remaining
-execution and filesystem work is too broad to call complete from a build alone.
+Native Windows qualification remains pending, including real package installation,
+both clients' MCP workflows, filesystem behavior and process failure cases. The
+[Windows qualification record](../windows/README.md) owns the current replay
+procedure and execution limits. These Linux results do not qualify Windows.

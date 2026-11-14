@@ -122,6 +122,6 @@ Offline tests additionally cover changed recipes, moving-selector reuse, literal
 selectors/arguments/environment, publication rollback, refusal and cancellation,
 review-time changes, installation/initialization failure, retained shared-client
 claims, old lock paths, and explicit repair of legacy lock-derived state. The
-[repair contract](../../../../ARCHITECTURE.md#legacy-installation-repair) requires
+[recovery boundary](../../../../ARCHITECTURE.md#review-and-publication) requires
 inspection and preserves ownership and initializer attempts; no initializer is
 silently rerun as a side effect of replacing an old local installation.

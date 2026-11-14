@@ -51,7 +51,7 @@ The [Claude subagent reference](https://code.claude.com/docs/en/sub-agents) desc
 refusing subagents whose tool lists resolve to nothing. The empty fixture shows
 syntax only; it does not guarantee a working launch. Existing `evidence.json`
 statuses remain unchanged. The
-[architecture contract](../../../../ARCHITECTURE.md#selection-rendering-and-capability-mapping--current)
+[architecture contract](../../../../ARCHITECTURE.md#agents-and-tool-choices)
 describes current rendering behavior and the runtime checks still needed.
 
 Native agent names are separate from output filenames, which use OpenLune resource

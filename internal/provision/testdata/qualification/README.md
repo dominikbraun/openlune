@@ -8,7 +8,7 @@ updates, acquisition retry and the simplified contributor workflow.
 
 
 The later [increment 7b check](7b-python.md) qualifies Python/HTTPie through pipx
-with current version-4 launch records and records the uv resolution limitation.
+with the then-current version-4 launch records and records the uv resolution limitation.
 The results below retain the original increment 3b execution context.
 
 Checked 2026-11-12 on macOS arm64 with Go 1.27.3. These checks exercise tool
@@ -77,7 +77,7 @@ values. Parent `openlune.mise.toml`, `.miserc.toml` and `.tool-versions` files a
 request conflicting tools. The supplied environment excludes inherited values,
 and configuration search stops at the resolved environment directory. None of
 the conflicting settings are loaded. See the
-[storage and environment contract](../../../../ARCHITECTURE.md#installation-and-launch--current).
+[storage and environment contract](../../../../ARCHITECTURE.md#installation-and-launch).
 The overall timeouts are six minutes for mixed/MCP and four minutes for native jq.
 
 The process interface is identical for both recipes:

@@ -1,5 +1,10 @@
 # Increment 7b: Python package provisioning
 
+Historical evidence for the removed locked workflow. The
+[normal-installation checks](7d-installation.md) supersede its resolver limitation;
+the [increment 8 checks](increment8/README.md) cover the later contributor workflow.
+The commands below reproduce the recorded implementation, not current requirements.
+
 Checked 2026-11-14 on macOS arm64 with Go 1.27.3 and digest-verified mise
 2026.11.6. This adds a Python application installed with pipx to the earlier
 mixed Node/Python/npm and native jq checks. HTTPie is a command-line HTTP client
@@ -85,16 +90,13 @@ declaring it in an empty private store does not prepare it during `mise lock`.
 The plain selector retains the backend's default uv behavior even when only pipx
 is declared. Explicit `uvx=false` selects the tested version-only pipx route.
 
-OpenLune's current resolution operation installs no requested tools and removes
-its temporary environment. Preparing graph resolvers before that operation is an
-implementation gap for this recipe. It is not evidence against every Python
+At the time, OpenLune's resolution operation installed no requested tools and removed
+its temporary environment. Preparing graph resolvers before that operation was an
+implementation gap for this recipe. It was not evidence against every Python
 package or backend. No graph files were fabricated, interpreted or weakened, and
 no installation was silently retried without `--locked`. General graph-resolver
-preparation remains unimplemented. Existing npm sidecar evidence remains separate.
-
-Planned [milestone 7d](../../../../PROJECT_BRIEF.md#7d-remove-dependency-locking-and-simplify-installation--current)
-tracks removal of dependency locking and qualification of normal mise installation
-for this uv-backed recipe. The failures above describe the current locked workflow.
+preparation was not implemented. Existing npm sidecar evidence remains separate.
+OpenLune subsequently removed locking instead of adding resolver preparation.
 
 The needed pipx setting is already representable in the supported inline tool
 selector. These checks establish no need for a separate backend options schema.

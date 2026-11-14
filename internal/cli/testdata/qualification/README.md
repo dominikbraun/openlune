@@ -6,10 +6,10 @@ mise **2026.11.6**. A fresh CLI apply, actual client discovery/launch and unchan
 repeat apply completed end to end. This evidence covers that specific MCP context.
 It does not qualify instructions, custom agents, model/effort settings or Claude.
 
-This run used the earlier inventory-based launch validation. Current launch
-records use version 4 and check saved metadata, installation roots and executable
-paths without auditing installed file contents. Offline tests cover that change;
-the native smoke check has not been rerun for it.
+This run used the earlier inventory-based launch validation; it does not qualify
+later record formats. See the [increment 8 checks](../../../provision/testdata/qualification/increment8/README.md)
+and [shared MCP evidence](../../../adapter/testdata/mcp-shared/README.md) for later
+workflow and native-client checks. Their scopes differ from this smoke test.
 
 ## Reproduce
 

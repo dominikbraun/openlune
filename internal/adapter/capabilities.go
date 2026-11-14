@@ -2,58 +2,52 @@ package adapter
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// MapTools maps requested capabilities to tools using the adapter's table.
-// Each tool must list every capability it grants. Tools that grant unrequested
-// capabilities are rejected. Shared tools appear once, in toolOrder order.
+// MapTools selects tools in catalog order. Each tool lists its full capability
+// footprint, so a tool that grants an unrequested capability is rejected.
 // Inputs stay unchanged; returned capability slices are independent copies.
-func MapTools(requested []spec.Capability, capabilityTools map[spec.Capability][]Tool, toolOrder []string) ([]Tool, error) {
-	mappedTools := make(map[string]Tool)
-
+func MapTools(requested []spec.Capability, catalog []Tool) ([]Tool, error) {
 	for _, capability := range requested {
-		tools, supported := capabilityTools[capability]
+		supported := false
 
-		if !supported || len(tools) == 0 {
-			return nil, fmt.Errorf("unsupported capability %q", capability)
+		for _, tool := range catalog {
+			if slices.Contains(tool.Capabilities, capability) {
+				supported = true
+				break
+			}
 		}
 
-		for _, tool := range tools {
-			for _, grantedCapability := range tool.Capabilities {
-				if !slices.Contains(requested, grantedCapability) {
-					return nil, fmt.Errorf("native tool %q grants unrequested capability %q. Request its full capability set %v or choose another client", tool.Name, grantedCapability, tool.Capabilities)
-				}
-			}
-
-			if previous, selected := mappedTools[tool.Name]; selected && !slices.Equal(previous.Capabilities, tool.Capabilities) {
-				return nil, fmt.Errorf("inconsistent capability footprints for native tool %q", tool.Name)
-			}
-
-			mappedTools[tool.Name] = tool
+		if !supported {
+			return nil, fmt.Errorf("unsupported capability %q", capability)
 		}
 	}
 
-	grantedTools := make([]Tool, 0, len(mappedTools))
+	tools := make([]Tool, 0, len(catalog))
 
-	for _, name := range toolOrder {
-		tool, selected := mappedTools[name]
+	for _, tool := range catalog {
+		selected := false
+
+		for _, capability := range tool.Capabilities {
+			selected = selected || slices.Contains(requested, capability)
+		}
 
 		if !selected {
 			continue
 		}
 
+		for _, capability := range tool.Capabilities {
+			if !slices.Contains(requested, capability) {
+				return nil, fmt.Errorf("native tool %q grants unrequested capability %q. Request its full capability set %v or choose another client", tool.Name, capability, tool.Capabilities)
+			}
+		}
+
 		tool.Capabilities = slices.Clone(tool.Capabilities)
-		grantedTools = append(grantedTools, tool)
-		delete(mappedTools, name)
+		tools = append(tools, tool)
 	}
 
-	if len(mappedTools) != 0 {
-		return nil, fmt.Errorf("mapped native tools %v are missing from the declared output order", slices.Sorted(maps.Keys(mappedTools)))
-	}
-
-	return grantedTools, nil
+	return tools, nil
 }

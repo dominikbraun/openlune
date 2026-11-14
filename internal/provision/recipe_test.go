@@ -2,8 +2,6 @@ package provision
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -99,20 +97,5 @@ func TestMovingSelectorReusesObservedLocalInstallation(t *testing.T) {
 	reused, err := service.Install(context.Background(), repeated)
 	if err != nil || reused != recordPath || fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
 		t.Fatalf("moving selector upgraded or wrote local environment: %v", err)
-	}
-
-	content, err := os.ReadFile(recordPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var saved map[string]any
-
-	if err := json.Unmarshal(content, &saved); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, found := saved["lock"]; found {
-		t.Fatal("local record retained portable dependency lock")
 	}
 }

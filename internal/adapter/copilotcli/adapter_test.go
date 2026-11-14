@@ -81,12 +81,6 @@ func TestModelAndEffortRendering(t *testing.T) {
 				t.Fatal("configured settings were reported as inherited or changed")
 			}
 
-			if test.model != nil || test.effort != nil {
-				if !strings.Contains(strings.Join(compilation.Disclosures, "\n"), "unsupported requests can fall back to session settings") {
-					t.Fatal("missing native fallback disclosure")
-				}
-			}
-
 			if test.model != nil {
 				*test.model = "changed"
 			}

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
@@ -124,14 +123,11 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		Requirements:    discovered.Requirements,
 		Command:         discovered.Command,
 		MiseEnvironment: discovered.Environment,
-		Arguments:       slices.Clone(installation.Recipe.Launch.Arguments),
 	}
-	launch, err := record.appliedLaunch()
-	if err != nil {
+	if _, err := record.appliedLaunch(); err != nil {
 		return "", fmt.Errorf("validate installed launch: %w", err)
 	}
 
-	record.Environment = launch.Environment
 	content, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return "", err

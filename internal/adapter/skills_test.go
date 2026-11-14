@@ -21,7 +21,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func TestSkillNativeFixtures(t *testing.T) {
+func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
 		clientID := implementation.Definition().Identity.Client
 		t.Run(string(clientID), func(t *testing.T) {
@@ -60,25 +60,30 @@ func TestSkillNativeFixtures(t *testing.T) {
 				t.Fatalf("incomplete skill compilation: %#v", compilation)
 			}
 
-			version := "1.0.107"
+			directory := ".github/skills"
 			if clientID == client.ClaudeCode {
-				version = "2.1.318"
+				directory = ".claude/skills"
 			}
 
-			fixtureRoot := filepath.Join("testdata/skills", string(clientID), version)
-			var outputPaths []string
+			expectedFiles := make(map[string]spec.SkillFile)
+			for id, skill := range original.Skills {
+				for _, source := range skill.Source.Files {
+					expectedFiles[directory+"/"+id+"/"+source.Path] = source
+				}
+			}
 
+			var outputPaths []string
 			for _, file := range compilation.Files {
 				outputPaths = append(outputPaths, file.Path)
-				expected, err := os.ReadFile(filepath.Join(fixtureRoot, file.Path))
-				if err != nil || !bytes.Equal(expected, file.Content) || !implementation.AllowsNativePath(file.Path) || file.Resource.Kind != spec.SkillKind || file.Executable == nil {
-					t.Fatalf("native file differs from fixture: %#v, %v", file, err)
+				expected, found := expectedFiles[file.Path]
+				if !found || !bytes.Equal(expected.Content, file.Content) || !implementation.AllowsNativePath(file.Path) || file.Resource.Kind != spec.SkillKind || file.Executable == nil || *file.Executable != expected.Executable {
+					t.Fatalf("skill file or execute intent changed: %#v", file)
 				}
+				delete(expectedFiles, file.Path)
+			}
 
-				info, err := os.Stat(filepath.Join(fixtureRoot, file.Path))
-				if err != nil || *file.Executable != (info.Mode()&0100 != 0) {
-					t.Fatalf("executable requirement changed for %s: %v", file.Path, err)
-				}
+			if len(expectedFiles) != 0 {
+				t.Fatalf("skill files missing from output: %v", expectedFiles)
 			}
 
 			if !slices.IsSorted(outputPaths) || !reflect.DeepEqual(setup, original) {

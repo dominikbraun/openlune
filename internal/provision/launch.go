@@ -25,8 +25,11 @@ type launchRecord struct {
 	Requirements    map[string]string       `json:"requirements"`
 	Command         string                  `json:"command"`
 	MiseEnvironment map[string]string       `json:"miseEnvironment"`
-	Arguments       []string                `json:"arguments"`
-	Environment     []string                `json:"environment"`
+
+	// Earlier records duplicated settings derived from Installation and
+	// MiseEnvironment. Read and check them when present, without requiring them.
+	Arguments   []string `json:"arguments,omitempty"`
+	Environment []string `json:"environment,omitempty"`
 }
 
 // Launch describes a checked command and its arguments. Callers own the returned
@@ -142,7 +145,7 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, err
 	}
 
-	if !slices.Equal(record.Arguments, launch.Arguments) || !slices.Equal(record.Environment, launch.Environment) {
+	if (record.Arguments != nil && !slices.Equal(record.Arguments, launch.Arguments)) || (record.Environment != nil && !slices.Equal(record.Environment, launch.Environment)) {
 		return launchRecord{}, fmt.Errorf("applied command or environment does not match the declared recipe")
 	}
 

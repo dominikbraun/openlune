@@ -16,21 +16,8 @@ type Identity struct {
 	AdapterVersion string
 }
 
-// Compatibility records the client and execution context checked in runtime tests.
-// A client's name or output paths alone do not prove compatibility.
-type Compatibility struct {
-	// Resources bounds this evidence. Testing MCP launch does not qualify agents.
-	Resources        []spec.ResourceKind
-	ClientVersion    string
-	OS               string
-	Arch             string
-	ExecutionContext string
-	Limitations      []string
-}
-
 type Definition struct {
-	Identity      Identity
-	Compatibility []Compatibility
+	Identity Identity
 	// InstructionPaths lists repository-wide instruction discovery locations,
 	// including supported aliases. Several adapters may share a path. Planning
 	// discloses other-client instruction overlaps independently of ownership.
@@ -38,8 +25,7 @@ type Definition struct {
 }
 
 // Tool lists every capability a native tool grants in a portable mapping.
-// Mapping must check the full
-// request and reject tools that grant capabilities the user did not request.
+// Mapping rejects tools that grant capabilities the user did not request.
 type Tool struct {
 	Name         string
 	Capabilities []spec.Capability
@@ -94,7 +80,7 @@ type SkillFileMapping struct {
 
 // MCPCompilation describes server exposure separately from agent access.
 // Inherited exposure includes all tools the server advertises, including future
-// additions. An explicit Tools list names only the declared tools.
+// additions. Tools preserves an explicit selection, including ["*"] for all.
 type MCPCompilation struct {
 	NativeName string
 	Tools      []string

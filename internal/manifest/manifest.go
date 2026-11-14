@@ -90,15 +90,6 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	defer directory.Close()
 
 	manifestName := path.Base(manifestPath)
-	info, err := directory.Lstat(manifestName)
-	if err != nil {
-		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
-	}
-
-	if info.Mode()&os.ModeSymlink != 0 {
-		return Manifest{}, fmt.Errorf("manifest %q: manifest file must not be a symlink", manifestPath)
-	}
-
 	content, err := readRegular(directory, manifestName)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
@@ -189,7 +180,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)
 	}
 
-	if m.Path == "" || (m.setup.Instructions == nil && len(m.setup.Agents) == 0 && len(m.setup.Skills) == 0 && len(m.setup.MCP) == 0) {
+	if m.Path == "" {
 		return spec.Setup{}, fmt.Errorf("resolve manifest: manifest has not been loaded")
 	}
 

@@ -34,7 +34,7 @@ copy to avoid retaining outputs from a previous manifest.
 | `manifest.yaml` | Instructions, reviewer and managed MCP |
 | `instructions-and-agents.yaml` | Instructions and reviewer, without downloads |
 | `instructions-only.yaml` | Project instructions alone |
-| `client-settings.yaml` | Client overrides and inherited versus empty tool lists; Claude rejects the empty lists |
+| `client-settings.yaml` | Client overrides and inherited versus empty tool lists |
 | `file-changes.yaml` | An agent with file-editing access |
 | `native-tools.yaml` | Client-native web tools |
 

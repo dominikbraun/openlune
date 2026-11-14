@@ -1,9 +1,8 @@
 /bin/
 /.openlune/
 /examples/**/.openlune/
-/examples/mcp/.mcp.json
 
-# Generated qualification output; keep replay code and Markdown summaries.
+# Generated qualification output.
 /internal/**/qualification/**/*.json
 /internal/**/qualification/**/*.jsonl
 /internal/**/qualification/**/*.txt

@@ -27,8 +27,8 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			return nil, fmt.Errorf("MCP server %s requires stdio and a prepared launcher", id)
 		}
 
-		if server.Tools != nil {
-			return nil, fmt.Errorf("MCP server %s: Claude Code has no supported per-server exposure allowlist; omit tools to expose all server tools", id)
+		if server.Tools != nil && !slices.Equal(server.Tools, []string{"*"}) {
+			return nil, fmt.Errorf("MCP server %s: Claude Code has no supported per-server exposure allowlist; omit tools or use [\"*\"] to expose all server tools", id)
 		}
 
 		content, err := json.Marshal(struct {

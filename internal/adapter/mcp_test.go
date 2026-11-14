@@ -52,6 +52,17 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 			}
 
 			server := setup.MCP["stable-id"]
+			server.Tools = []string{"*"}
+			setup.MCP["stable-id"] = server
+			all, err := implementation.Compile(setup)
+			if err != nil || !bytes.Equal(all.Entries[0].Content, entry.Content) {
+				t.Fatalf("explicit all-tool exposure differs from inherited exposure: %#v %v", all, err)
+			}
+
+			if exposure := all.MCP["stable-id"]; exposure.Inherited || len(exposure.Tools) != 1 || exposure.Tools[0] != "*" {
+				t.Fatalf("explicit all-tool intent was lost: %#v", exposure)
+			}
+
 			server.Tools = []string{"one"}
 			setup.MCP["stable-id"] = server
 			explicit, err := implementation.Compile(setup)
@@ -75,13 +86,25 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 				if exposure.Inherited || exposure.Tools == nil || len(exposure.Tools) != 0 {
 					t.Fatalf("empty exposure inherited tools: %#v", exposure)
 				}
-
-				if !strings.Contains(strings.Join(empty.Disclosures, "\n"), "empty MCP exposure renders tools: []; its runtime behavior remains unqualified") {
-					t.Fatal("empty exposure omitted its runtime limit")
-				}
 			} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
 				t.Fatalf("Claude silently broadened empty exposure: %v", err)
 			}
 		})
+	}
+}
+
+func TestClaudeRejectsExposureListsThatAreNotExactlyAllTools(t *testing.T) {
+	for _, tools := range [][]string{{}, {"one"}, {" * "}, {"one", "*"}, {"*", "*"}} {
+		result, err := (claudecode.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
+			"server": {
+				Name:      "server",
+				Transport: "stdio",
+				Launcher:  spec.MCPLauncher{Command: "/openlune"},
+				Tools:     tools,
+			},
+		}})
+		if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") || len(result.Entries) != 0 {
+			t.Fatalf("unsupported exposure %v returned native entries: %#v %v", tools, result, err)
+		}
 	}
 }

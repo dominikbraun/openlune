@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
@@ -140,12 +142,10 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 
 	wantProgress := []application.ProvisioningProgress{
 		{
-			Operation: application.InstallOperation,
-			ServerID:  "managed",
-			Total:     1,
+			ServerID: "managed",
+			Total:    1,
 		},
 		{
-			Operation: application.InstallOperation,
 			ServerID:  "managed",
 			Completed: 1,
 			Total:     1,
@@ -317,13 +317,65 @@ func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
 	}
 }
 
+type installFunc func(context.Context, provision.Installation) (string, error)
+
+func (install installFunc) Install(ctx context.Context, installation provision.Installation) (string, error) {
+	return install(ctx, installation)
+}
+
+func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
+	for _, withDeadline := range []bool{false, true} {
+		t.Run(fmt.Sprintf("deadline=%t", withDeadline), func(t *testing.T) {
+			root, planner := mcpFixture(t, managedManifest)
+			applyContext := t.Context()
+			if withDeadline {
+				var stop context.CancelFunc
+				applyContext, stop = context.WithTimeout(applyContext, time.Hour)
+				defer stop()
+			}
+
+			applyContext, cancel := context.WithCancel(applyContext)
+			defer cancel()
+			called := false
+			service := application.Service{
+				Planner: planner,
+				ProvisionerFor: func(string) (application.Provisioner, error) {
+					return installFunc(func(installContext context.Context, _ provision.Installation) (string, error) {
+						called = true
+						deadline, limited := installContext.Deadline()
+						want, wantLimited := applyContext.Deadline()
+						if limited != wantLimited || !deadline.Equal(want) {
+							t.Fatal("installation imposed a deadline different from the caller's")
+						}
+
+						cancel()
+
+						return "", installContext.Err()
+					}), nil
+				},
+			}
+
+			result, err := service.Apply(applyContext, request(root, client.CopilotCLI))
+			if !called || !errors.Is(err, context.Canceled) || result.Installed != 0 || result.Changed != 0 {
+				t.Fatalf("cancelled installation: %#v, %v", result, err)
+			}
+
+			for _, name := range []string{mcp.LaunchPath, planning.OwnershipPath, ".mcp.json"} {
+				if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+					t.Fatalf("published %s after cancelled installation: %v", name, err)
+				}
+			}
+		})
+	}
+}
+
 type mutatingProvisioner struct {
 	application.Provisioner
 	mutate func()
 }
 
-func (service mutatingProvisioner) Install(ctx context.Context, lock provision.Installation) (string, error) {
-	result, err := service.Provisioner.Install(ctx, lock)
+func (service mutatingProvisioner) Install(ctx context.Context, installation provision.Installation) (string, error) {
+	result, err := service.Provisioner.Install(ctx, installation)
 	service.mutate()
 
 	return result, err
@@ -501,8 +553,9 @@ func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
 
 func TestSameManifestMCPClientsShareNativeEntryInEitherOrder(t *testing.T) {
 	for _, first := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
-		t.Run(string(first), func(t *testing.T) {
-			manifest := `version: "0.1"
+		for _, exposure := range []string{"", "    tools: [\"*\"]\n"} {
+			t.Run(fmt.Sprintf("%s/explicit=%t", first, exposure != ""), func(t *testing.T) {
+				manifest := `version: "0.1"
 mcp:
   echo:
     transport: stdio
@@ -511,41 +564,43 @@ mcp:
       command: /bin/sh
       args: [-c, 'printf x >> init-count']
 `
-			root, planner := mcpFixture(t, manifest)
-			service := application.Service{Planner: planner}
-			second := client.ClaudeCode
-			if first == second {
-				second = client.CopilotCLI
-			}
-
-			if _, err := service.Apply(ctx, request(root, first)); err != nil {
-				t.Fatal(err)
-			}
-			nativeBefore := read(t, root, ".mcp.json")
-			if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Initialized != 0 || result.InitializationReused != 1 {
-				t.Fatalf("second client could not reuse identical declaration and initialization: %#v %v", result, err)
-			}
-			if !bytes.Equal(nativeBefore, read(t, root, ".mcp.json")) {
-				t.Fatal("second client rewrote identical native entry")
-			}
-
-			for _, id := range []client.ID{first, second} {
-				if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 0 {
-					t.Fatalf("repeat %s: %#v %v", id, result, err)
+				manifest += exposure
+				root, planner := mcpFixture(t, manifest)
+				service := application.Service{Planner: planner}
+				second := client.ClaudeCode
+				if first == second {
+					second = client.CopilotCLI
 				}
-			}
 
-			write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "    command: /bin/cat", "    command: /bin/cat\n    args: [--changed]", 1)))
-			if _, err := service.Apply(ctx, request(root, first)); err != nil {
-				t.Fatalf("shared launch update failed: %v", err)
-			}
-			if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Changed != 0 {
-				t.Fatalf("second client failed shared update convergence: %#v %v", result, err)
-			}
-			if count := string(read(t, root, "init-count")); count != "x" {
-				t.Fatalf("switching clients or changing launch args reran initialization: %q", count)
-			}
-		})
+				if _, err := service.Apply(ctx, request(root, first)); err != nil {
+					t.Fatal(err)
+				}
+				nativeBefore := read(t, root, ".mcp.json")
+				if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Initialized != 0 || result.InitializationReused != 1 {
+					t.Fatalf("second client could not reuse identical declaration and initialization: %#v %v", result, err)
+				}
+				if !bytes.Equal(nativeBefore, read(t, root, ".mcp.json")) {
+					t.Fatal("second client rewrote identical native entry")
+				}
+
+				for _, id := range []client.ID{first, second} {
+					if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 0 {
+						t.Fatalf("repeat %s: %#v %v", id, result, err)
+					}
+				}
+
+				write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "    command: /bin/cat", "    command: /bin/cat\n    args: [--changed]", 1)))
+				if _, err := service.Apply(ctx, request(root, first)); err != nil {
+					t.Fatalf("shared launch update failed: %v", err)
+				}
+				if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Changed != 0 {
+					t.Fatalf("second client failed shared update convergence: %#v %v", result, err)
+				}
+				if count := string(read(t, root, "init-count")); count != "x" {
+					t.Fatalf("switching clients or changing launch args reran initialization: %q", count)
+				}
+			})
+		}
 	}
 }
 

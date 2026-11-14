@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/initialization"
@@ -31,20 +30,12 @@ type Request struct {
 	InitializerErrorOutput  io.Writer
 }
 
-type ProvisioningOperation string
-
-const (
-	InstallOperation ProvisioningOperation = "install"
-)
-
-// ProvisioningProgress reports a provisioning operation before it starts and
-// after it ends.
+// ProvisioningProgress reports a tool installation before and after it runs.
 // Callbacks run synchronously, outside confirmation. They must not change inputs
 // or perform workflow operations. Completed counts successful operations in this
 // stage. Total counts unique environments to install.
 // Done marks the end of one operation. Err is set only on a failed completion.
 type ProvisioningProgress struct {
-	Operation ProvisioningOperation
 	ServerID  string
 	Completed int
 	Total     int
@@ -182,16 +173,13 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 
 		progress := ProvisioningProgress{
-			Operation: InstallOperation,
 			ServerID:  server.ID,
 			Completed: result.Installed,
 			Total:     installationTotal,
 		}
 		req.report(progress)
 
-		installContext, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		recordPath, err := provisioner.Install(installContext, *server.Installation)
-		cancel()
+		recordPath, err := provisioner.Install(ctx, *server.Installation)
 		if err != nil {
 			req.finish(progress, err)
 

@@ -93,7 +93,7 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				t.Fatal("plan failed", &stderr)
 			}
 
-			for _, disclosure := range []string{"Native tool", "Model         inherited", "Effort        inherited", "unqualified"} {
+			for _, disclosure := range []string{"Native tool", "Model         inherited", "Effort        inherited"} {
 				if !strings.Contains(stdout.String(), disclosure) {
 					t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
 				}

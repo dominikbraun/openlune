@@ -3,8 +3,8 @@
 Checked 2026-11-13 on macOS arm64 with Go 1.27.3. Copilot CLI 1.0.83 discovered
 and invoked the `repository-notes` example. Fresh apply and verify passed; repeat
 apply and verify made no writes. Claude native discovery and invocation remain
-unqualified. The documentation-backed rendering fixtures cover different client
-versions and are separate from this runtime check.
+unqualified. Offline rendering checks preserve source content and do not establish
+native discovery or invocation.
 
 From the repository root, with Python 3, Go and Copilot installed:
 

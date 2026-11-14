@@ -78,7 +78,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 			"The native name and directory resource ID can both invoke the skill. Other skill locations and client settings can shadow or disable it.",
 			"Claude Code can expand argument/environment placeholders and execute dynamic-context commands in the body when invoked. OpenLune preserves that content and never executes it.",
 			"License, compatibility and metadata remain descriptive source data; OpenLune does not enforce prerequisites.",
-			"Skill rendering follows the Claude Code 2.1.318 documentation reference; discovery and invocation remain runtime-unqualified.",
 		}
 
 		if utf8.RuneCountInString(skill.Metadata.Description) > 1536 {

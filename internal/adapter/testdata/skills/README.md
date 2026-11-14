@@ -1,14 +1,9 @@
-# Native skill reference fixtures
-
-These fixtures attribute skill rendering to the Copilot CLI 1.0.107 and Claude
-Code 2.1.318 release references. Sources were reviewed on 2026-11-13; live
-documentation may describe newer releases. Each version directory contains the
-expected native files for renderer tests. No client was executed for these fixtures.
+# Skill rendering checks
 
 `source/` is a loader fixture with two skills, independent resource IDs and native
 names, folded YAML, source comments, CRLF metadata, an executable script, a binary
 asset and supporting Markdown. Native directories use resource IDs. Tests compare
-every rendered byte and owner-execute requirement with these native files.
+every rendered byte and owner-execute requirement with the loaded source.
 Compiling never writes files or runs the script or dynamic-context command.
 
 The [Copilot skills reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference)
@@ -22,10 +17,10 @@ supporting files and client content expansion.
 Tests cover client limits and exact path/command collisions separately from
 invalid loader declarations. They preserve valid broader names, long Claude
 descriptions, native content and binary files. They do not infer client name
-normalization or prove discovery isolation. Milestone 5c adds offline publication,
-permission-aware ownership, retention and rollback coverage for both clients.
+normalization or prove discovery isolation. Application and CLI tests cover
+publication, permission-aware ownership, retention and rollback for both clients.
 The separate [qualification record](qualification/README.md) covers the actual
-Copilot CLI 1.0.83 smoke run; it does not qualify these newer reference versions.
+Copilot CLI smoke run and its runtime limits.
 
 To inspect the CLI preview from the repository root, build the executable and copy
 the source fixture to a temporary directory:

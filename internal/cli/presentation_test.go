@@ -252,7 +252,6 @@ func TestProgressLeavesHonestPermanentStatus(t *testing.T) {
 	view := newPresenter(&output, Terminal{}, "auto", false)
 	display := newProgressDisplay(context.Background(), view)
 	event := application.ProvisioningProgress{
-		Operation: application.InstallOperation,
 		ServerID:  "server\x1b[2J",
 		Completed: 1,
 		Total:     3,
@@ -280,9 +279,8 @@ func TestProgressStopsRendererBeforeReturning(t *testing.T) {
 	display := newProgressDisplay(context.Background(), view)
 	defer display.close()
 	event := application.ProvisioningProgress{
-		Operation: application.InstallOperation,
-		ServerID:  "reviewer",
-		Total:     2,
+		ServerID: "reviewer",
+		Total:    2,
 	}
 	display.observe(event)
 

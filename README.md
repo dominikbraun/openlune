@@ -2,51 +2,28 @@
 
 **Your AI development environment, managed as code.**
 
-OpenLune brings your project's instructions, agents, skills, and MCP servers together in one setup. Define what your project needs in a shared manifest, and OpenLune configures your AI client, installs MCP servers and runtimes, and runs initialization steps.
-
-Developers get a working AI setup without piecing it together by hand. Maintainers have one place to manage it and review changes.
-
-The shared setup works across supported AI clients, so your team can collaborate without everyone using the same one. OpenLune preserves native features and makes compatibility limits clear.
+Declare project instructions, agents, skills and MCP servers once. Contributors
+choose Copilot CLI or Claude Code, review the setup and apply it. OpenLune writes
+native configuration, installs declared tools and runs initialization; your AI
+client owns discovery, permissions and server lifecycle.
 
 Managed provisioning supports macOS arm64 and Linux amd64. Windows amd64 is
 implemented but awaits native runtime and client qualification. See the
 [qualification guide](internal/provision/testdata/qualification/README.md) for
 tested environments and limits.
 
-## Terminal output
+## Get started
 
-Plan and apply show the development environment: project instructions, named
-agents, skills, tool access and MCP preparation. Verify checks the declared configuration
-and prerequisites offline. Add `--details` to any of these commands for full file
-diffs, native mappings, installation metadata and compatibility disclosures. Configuration
-checks do not establish actual client discovery or runtime behavior.
+Build from this checkout using the Go version declared in [go.mod](go.mod):
 
-Apply reports dependency preparation progress on stderr; bars count completed
-recipes or environments, not download percentages. Redirected output uses the same
-environment overview in plain text without animation.
+```sh
+go build -o bin/openlune ./cmd/openlune
+```
 
-Use `--plain` to disable styling and animation, or `--color auto|always|never` to
-control color for `plan`, `apply` and `verify`. Automatic color respects any nonempty
-`NO_COLOR` value. Explicit `--color always` overrides it; `--plain` takes precedence.
-Resource names are emphasized, with restrained colors for changes and preparation
-status. Every status keeps an explicit label in plain output. MCP launch stdout
-remains unchanged for protocol traffic.
+Put the binary on your PATH at a stable location. Generated MCP entries refer to
+its absolute path, so keep it available after applying.
 
-## Features
-
-- **One shared environment definition:** Define project instructions, agents, skills, and MCP servers in one shared, version-controlled manifest.
-
-- **Reproducible onboarding and updates:** Repeat the declared setup across machines, preview changes before applying them, and detect configuration drift.
-
-- **Dependencies included:** Automatically install MCP servers and their runtimes, run initialization steps, and configure your AI client to launch the servers.
-
-- **Client choice with native features:** Apply the manifest to your preferred AI client, preserve native capabilities, and see where compatibility limits apply.
-
-- **Explicit execution settings:** Declare models, reasoning effort, and tool permissions where needed. Make execution policies and cost choices visible.
-
-## Example
-
-Define your AI development environment in `openlune/manifest.yaml`. Contributors apply the manifest to their preferred AI client.
+In your project, create `openlune/manifest.yaml`:
 
 ```yaml
 version: "0.1"
@@ -58,73 +35,68 @@ agents:
   reviewer:
     description: Review changes for correctness and maintainability.
     instructions: agents/reviewer.md
-    capabilities:
-      - files.read
-      - files.find
-      - files.search
-
-mcp:
-  codegraph:
-    install:
-      tools:
-        - tool: node
-          version: "24.22.3"
-        - tool: npm:@colbymchenry/codegraph
-          version: "1.6.0"
-    env:
-      CODEGRAPH_NO_DOWNLOAD: "1"
-    transport: stdio
-    command: codegraph
-    args: [serve, --mcp]
-    tools:
-      - codegraph_explore
+    capabilities: [files.read, files.find, files.search]
 ```
 
-Choose your AI client and preview the development environment:
+Add your guidance to `openlune/instructions.md` and the agent prompt to
+`openlune/agents/reviewer.md`. Source paths are relative to the manifest directory;
+OpenLune preserves their content literally.
 
 ```sh
 openlune plan --client copilot-cli
-```
-
-The default view shows project instructions, named agents, their settings and tool
-access, and MCP preparation. Resources are marked add, update or unchanged. Use
-`openlune plan --details` to inspect generated file diffs, native mappings and
-compatibility limits. `--details` also works with apply and verify; `--plain`
-controls styling and animation independently.
-
-Apply installs the declared tools and generates the selected client’s configuration.
-Use a durably installed or built OpenLune executable because native MCP entries
-refer to its absolute path:
-
-```sh
 openlune apply
+openlune verify
 ```
 
-What this example does:
+Choose `claude-code` instead for Claude Code. Client and manifest choices are saved
+locally; `--manifest` selects another manifest and `-C` targets another project.
+Use `apply --yes` for noninteractive approval. Plan executes no packages; apply
+reviews and prepares the setup; verify checks local configuration and prerequisites
+without running the AI client.
 
-- The `instructions` section provides project-wide context and conventions. OpenLune generates the selected client's instruction file, such as `CLAUDE.md` or `.github/copilot-instructions.md`.
+Commit the manifest and sources. Keep `.openlune/` and generated client outputs
+local and ignored: a fresh checkout cannot adopt existing native files. Apply
+protects unmanaged files and local edits. Removed declarations currently retain
+outputs, which may remain discoverable.
 
-- The `reviewer` agent uses a single Markdown prompt across supported clients. Its capabilities allow reading and searching files, which OpenLune maps to client-specific tools. OpenLune rejects unsupported capability requirements before changing the setup.
+## Tools, skills and MCP
 
-- The `codegraph` entry declares Node and an npm package independently. Mise resolves and installs them. Your AI client launches the server through saved OpenLune state. Use optional `initialize` settings for indexing or other setup needed before tool queries, using the command documented by the server.
+Portable capabilities map to native tools without granting unrequested
+capabilities. Omission inherits defaults; an empty list requests no portable
+tools. Client-specific settings can declare native tools, model and effort.
+Native availability and permission checks remain with the client.
 
-- The explicit `tools` list targets Copilot. Omit it for Claude to expose all server tools. OpenLune rejects an explicit list for Claude rather than silently exposing more tools. Client trust and approval settings still apply.
+Local skills copy `SKILL.md` and supporting files into client discovery paths.
+See the [skills example](examples/skills/README.md).
 
-- All source paths are relative to the manifest: project guidance lives in `openlune/instructions.md`, and the reviewer's instructions live in `openlune/agents/reviewer.md`.
+MCP servers declare a command, literal arguments/environment and optional
+`install.tools` requirements. Mise resolves and installs those requirements;
+OpenLune saves how the client should launch them. Optional `initialize` runs
+setup before publishing configuration. See the complete
+[examples](examples/README.md) for runnable manifests and the MCP probe.
 
-Commit the manifest and sources. Keep `.openlune/` and generated outputs local:
-a fresh checkout cannot adopt existing native entries. Apply reviews the declared
-runtimes, package versions and commands, then lets mise resolve and install them.
-There is no dependency lock or lock-review step. Unchanged valid installations
-are reused; fresh checkouts may resolve different transitive dependencies.
-Changing only a server command, arguments or environment does not reinstall
-unchanged tools. Default review shows changed launch settings even when tools are
-already installed. Failed mise acquisition can be retried with ordinary apply.
-Failures after package execution begins keep possible effects and name the
-installation directory for inspection. See [ARCHITECTURE.md](ARCHITECTURE.md#installation-and-launch)
-for storage, ownership, launch and repair limits.
+Unchanged apply reuses valid installations without upgrading. Launch-only edits
+do not reinstall tools. Fresh installations may resolve different transitive
+dependencies; there is no dependency lock. Copilot supports explicit server tool
+exposure lists. Claude supports all-tool exposure (omission or `["*"]`), but cannot
+honor restricted lists. Server exposure and agent MCP access are separate.
 
-Older `openlune.lock` files are ignored and left untouched. Existing installations
-from the locked workflow require explicit repair before reuse; follow the
-[legacy installation guidance](ARCHITECTURE.md#review-and-publication). Keep
-ownership and initializer attempts when repairing local state.
+Successful initialization is reused across clients. Use `--rerun-init <id>` for
+intentional repetition or changed inputs, and `--retry-init <id>` after failure
+or interruption. `--yes` alone never repeats those effects. Failed installation
+or initialization can leave effects; follow the resource-specific diagnostic
+and preserve ownership and attempt state during repair.
+
+## Inspect and troubleshoot
+
+Default output shows the environment and meaningful changes. Add `--details` to
+plan, apply or verify for file diffs, native mappings and diagnostic metadata.
+Use `--plain` to disable styling/animation, or `--color auto|always|never` for
+color control. Automatic color respects `NO_COLOR`; `--plain` takes precedence.
+These flags do not change execution or authorization.
+
+For a safe local walkthrough, use the [manual sandbox](testdata/manual/README.md).
+For development, read [AGENTS.md](AGENTS.md), the
+[product brief](PROJECT_BRIEF.md) and relevant [architecture](ARCHITECTURE.md)
+sections. Run the offline suite with `go test ./...`; runtime replay instructions
+live in the qualification guides linked from the architecture.

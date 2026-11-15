@@ -14,8 +14,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -177,6 +179,10 @@ func (p *presenter) technicalReview(result planning.Result) {
 		p.field("Exposure", tools)
 		p.field("Agent access", "separate from server exposure")
 
+		if server.URL != "" {
+			p.field("URL", server.URL)
+		}
+
 		if server.Recipe != nil {
 			for _, tool := range server.Recipe.Tools {
 				p.field("Mise tool", tool.Tool+" @ "+tool.VersionRequest)
@@ -238,7 +244,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 		}
 	}
 
-	if len(result.MCP.Servers) != 0 {
+	if slices.ContainsFunc(result.MCP.Servers, func(server mcp.ServerPlan) bool { return server.Status == mcp.Install }) {
 		p.note("MCP preparation may download mise and contact registries. Installation can run third-party code. Changes made during installation are not undone if apply fails. Configuration is published afterward.")
 	}
 
@@ -342,6 +348,18 @@ func (p *presenter) technicalReview(result planning.Result) {
 	if result.OwnershipChanged {
 		fmt.Fprintln(p.output, "Client ownership will be updated.")
 	}
+}
+
+func (p *presenter) mcpHandoff(id client.ID) {
+	name := "Copilot CLI"
+	if id == client.ClaudeCode {
+		name = "Claude Code"
+	}
+
+	p.field("MCP handoff", "OpenLune has not started MCP servers.")
+	p.field("", "The client starts local servers and connects to HTTP servers.")
+	p.field("Next", "Use /mcp in "+name+" to check connections.")
+	p.field("", "Complete project trust and sign-in there when prompted.")
 }
 
 func (p *presenter) next(directory, manifestPath string) {

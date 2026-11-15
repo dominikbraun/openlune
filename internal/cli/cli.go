@@ -59,7 +59,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.field("plan", "Preview configuration and declared MCP work offline")
 		view.field("apply", "Review and apply; may install MCP tools and run initialization")
 		view.field("verify", "Check managed configuration and installations offline")
-		view.field("mcp run", "Launch saved MCP state without downloads")
+		view.field("mcp run", "Launch a saved local stdio server without downloads")
 		view.section("Configuration options")
 		view.field("--directory, -C", "Target project directory (default: current directory)")
 		view.field("--client", "Client integration; no automatic default")
@@ -196,6 +196,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 	case "apply":
 		initializerLogs := &initializerOutput{view: diagnostics}
+		mcpServers := 0
 		result, err := app.Apply(ctx, application.Request{
 			RepositoryRoot:          repositoryRoot,
 			ManifestPath:            chosen.ManifestPath,
@@ -205,6 +206,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			InitializerOutput:       initializerLogs,
 			InitializerErrorOutput:  initializerLogs,
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
+				mcpServers = len(result.MCP.Servers)
 				display.close()
 				view.plan(command, directory, chosen.ManifestPath, result)
 
@@ -261,6 +263,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		if result.Initialized != 0 || result.InitializationReused != 0 {
 			fmt.Fprintf(view.output, "Initialized %d MCP server(s); reused %d successful initialization(s).\n", result.Initialized, result.InitializationReused)
 		}
+
+		if mcpServers != 0 {
+			view.mcpHandoff(chosen.Client)
+		}
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{
 			RepositoryRoot: repositoryRoot,
@@ -315,6 +321,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		}
 
 		view.outcome("Managed configuration matches declared inputs.")
+		if len(result.Environment.MCP.Servers) != 0 {
+			view.field("MCP status", "Apply writes configuration; the AI client starts local servers,")
+			view.field("", "connects to HTTP servers and handles authentication.")
+		}
 	}
 
 	return 0

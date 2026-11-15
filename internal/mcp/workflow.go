@@ -34,6 +34,7 @@ const (
 	Install  ServerStatus = "install declared tools"
 	Reuse    ServerStatus = "reuse verified installation"
 	External ServerStatus = "external (user managed; inherited environment plus literal env)"
+	HTTP     ServerStatus = "HTTP (client connection and authentication)"
 )
 
 type ServerPlan struct {
@@ -43,6 +44,7 @@ type ServerPlan struct {
 	LaunchChanged       bool
 	LaunchPending       bool
 	ID                  string
+	URL                 string
 	Recipe              *provision.Recipe
 	Installation        *provision.Installation
 	RecordPath          string
@@ -77,10 +79,25 @@ func Recipe(server spec.MCPServer) provision.Recipe {
 	return recipe
 }
 
-// Validate checks literal launch settings without resolving commands or versions.
+// Validate checks declarations without resolving commands, URLs or credentials.
 func Validate(server spec.MCPServer) error {
-	if server.Transport != "stdio" {
-		return fmt.Errorf("transport must be stdio; HTTP and credentials are not implemented")
+	switch server.Transport {
+	case "http":
+		if !literal(server.URL) || strings.TrimSpace(server.URL) == "" {
+			return fmt.Errorf("url must be nonblank UTF-8 without NUL")
+		}
+
+		if server.Command != "" || len(server.Arguments) != 0 || len(server.Environment) != 0 || server.Install != nil || server.Initialize != nil {
+			return fmt.Errorf("HTTP servers use url; command, args, env, install and initialize apply only to stdio servers")
+		}
+		// The client owns URL syntax and any native variable interpolation.
+		return nil
+	case "stdio":
+		if server.URL != "" {
+			return fmt.Errorf("url applies only to HTTP servers")
+		}
+	default:
+		return fmt.Errorf("transport must be stdio or http")
 	}
 
 	if !literal(server.Command) || strings.TrimSpace(server.Command) == "" {
@@ -160,7 +177,12 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		return Plan{}, nil, err
 	}
 
-	if len(servers) != 0 {
+	hasStdio := false
+	for _, server := range servers {
+		hasStdio = hasStdio || server.Transport == "stdio"
+	}
+
+	if hasStdio {
 		if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
 			return Plan{}, nil, err
 		}
@@ -208,6 +230,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 	}
 
 	resolved := maps.Clone(servers)
+	writeLaunches := hasStdio || overrides.LaunchState != nil
 	ids := slices.Sorted(maps.Keys(servers))
 	// Several server IDs may use the same private environment. Recheck it on
 	// every plan, but inspect it only once within this plan.
@@ -218,6 +241,22 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 
 	for _, id := range ids {
 		server := servers[id]
+		if server.Transport == "http" {
+			// A transport change must stop the old saved command from launching.
+			if _, exists := launches.Servers[id]; exists {
+				delete(launches.Servers, id)
+				writeLaunches = true
+			}
+
+			result.Servers = append(result.Servers, ServerPlan{
+				ID:     id,
+				URL:    server.URL,
+				Status: HTTP,
+			})
+
+			continue
+		}
+
 		operation := ServerPlan{ID: id}
 		launch := binding{}
 
@@ -372,6 +411,10 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		}
 		resolved[id] = server
 		result.Servers = append(result.Servers, operation)
+	}
+
+	if !writeLaunches {
+		return result, resolved, nil
 	}
 
 	content, err := json.MarshalIndent(launches, "", "  ")

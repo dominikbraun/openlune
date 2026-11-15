@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,6 +111,10 @@ mcp:
 				t.Fatal(&stdout, &stderr)
 			}
 
+			if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "OpenLune has not started MCP servers") {
+				t.Fatal("stdio apply omitted the client handoff", &stdout)
+			}
+
 			if run("verify") != 0 || !strings.Contains(stdout.String(), "matches declared inputs") {
 				t.Fatal(&stdout, &stderr)
 			}
@@ -164,5 +169,63 @@ mcp:
 				}
 			}
 		})
+	}
+}
+
+func TestHTTPMCPClientHandoff(t *testing.T) {
+	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+		for _, details := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/details=%t", clientID, details), func(t *testing.T) {
+				root, app := workflow(t)
+				manifest := "version: '0.1'\nmcp:\n  atlassian:\n    transport: http\n    url: https://mcp.atlassian.com/v2/mcp\n"
+				if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+
+				for _, command := range []string{"plan", "apply", "verify", "apply"} {
+					var stdout, stderr bytes.Buffer
+					args := []string{command, "--client", clientID, "--plain"}
+					if command == "apply" {
+						args = append(args, "--yes")
+					}
+
+					if details {
+						args = append(args, "--details")
+					}
+
+					code := cli.Run(context.Background(), args, root, app, cli.Options{
+						Output:      &stdout,
+						ErrorOutput: &stderr,
+					})
+					if code != 0 {
+						t.Fatalf("%s failed: %s %s", command, &stdout, &stderr)
+					}
+
+					output := strings.Join(strings.Fields(stdout.String()), " ")
+					for _, want := range []string{"https://mcp.atlassian.com/v2/mcp", "authentication"} {
+						if !strings.Contains(output, want) {
+							t.Fatalf("%s omitted %q: %s", command, want, output)
+						}
+					}
+
+					if command == "apply" {
+						name := "Copilot CLI"
+						if clientID == "claude-code" {
+							name = "Claude Code"
+						}
+
+						for _, want := range []string{"OpenLune has not started MCP servers", "Use /mcp in " + name, "project trust and sign-in"} {
+							if !strings.Contains(output, want) {
+								t.Fatalf("apply omitted handoff %q: %s", want, output)
+							}
+						}
+					}
+
+					if command == "verify" && !strings.Contains(output, "Apply writes configuration; the AI client starts local servers, connects to HTTP servers and handles authentication.") {
+						t.Fatalf("verify implied a live HTTP check: %s", output)
+					}
+				}
+			})
+		}
 	}
 }

@@ -13,9 +13,9 @@ Contributors choose an AI client, review the setup and apply it.
   configuration and prerequisites without claiming actual client discovery.
 - Reuse working state. Unchanged apply writes nothing, launch-only edits do not
   reinstall tools, and switching clients does not repeat successful initialization.
-- Keep package resolution with mise and discovery, permissions and server
-  lifecycle with the AI client. Contributors should not need to repair internal
-  records or learn package-resolution internals for ordinary use.
+- Keep package resolution with mise and discovery, permissions, authentication
+  and server lifecycle with the AI client. Contributors should not need to repair
+  internal records or learn package-resolution internals for ordinary use.
 - Review meaningful changes, commands, declared overrides and effects. Ask again
   only when approved work changes materially. Keep internal details behind
   `--details`, while retaining actionable failures and resource-removal notices.
@@ -26,10 +26,11 @@ Contributors choose an AI client, review the setup and apply it.
 ## Current scope and limits
 
 Copilot CLI and Claude Code support project instructions, agents, local skills
-and stdio MCP servers. Agents can request portable file capabilities and
+and stdio or HTTP MCP servers. Agents can request portable file capabilities and
 client-specific native tools, models and effort. MCP installation and direct
 initialization are implemented. Compatible MCP declarations can share a native
-entry across clients.
+entry across clients. HTTP connections and browser sign-in belong to the client;
+successful apply does not depend on authentication or start MCP servers.
 
 Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
 amd64. Windows still needs native runtime and client qualification; the
@@ -53,7 +54,7 @@ here for an identified release or development revision. The
 
 Later possibilities include removal/adoption, explicit package upgrades,
 additional clients and capabilities, scoped instructions, agent MCP access,
-HTTP MCP, credentials and automations. These are not schema commitments. Add
+credential sourcing and automations. These are not schema commitments. Add
 migration frameworks, supervision or crash recovery only for a concrete use case.
 
 [README.md](README.md) owns user instructions;

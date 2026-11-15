@@ -5,7 +5,7 @@
 Declare project instructions, agents, skills and MCP servers once. Contributors
 choose Copilot CLI or Claude Code, review the setup and apply it. OpenLune writes
 native configuration, installs declared tools and runs initialization; your AI
-client owns discovery, permissions and server lifecycle.
+client owns discovery, permissions, authentication and server lifecycle.
 
 Managed provisioning supports macOS arm64 and Linux amd64. Windows amd64 is
 implemented but awaits native runtime and client qualification. See the
@@ -20,8 +20,8 @@ Build from this checkout using the Go version declared in [go.mod](go.mod):
 go build -o bin/openlune ./cmd/openlune
 ```
 
-Put the binary on your PATH at a stable location. Generated MCP entries refer to
-its absolute path, so keep it available after applying.
+Put the binary on your PATH at a stable location. Generated stdio MCP entries
+refer to its absolute path, so keep it available after applying.
 
 In your project, create `openlune/manifest.yaml`:
 
@@ -69,11 +69,29 @@ Native availability and permission checks remain with the client.
 Local skills copy `SKILL.md` and supporting files into client discovery paths.
 See [local skills in the example project](example/README.md#local-skills).
 
-MCP servers declare a command, literal arguments/environment and optional
+Stdio MCP servers declare a command, literal arguments/environment and optional
 `install.tools` requirements. Mise resolves and installs those requirements;
 OpenLune saves how the client should launch them. Optional `initialize` runs
 setup before publishing configuration. See the complete
 [example project](example/README.md) for runnable manifests and the MCP probe.
+
+HTTP MCP servers connect directly from the AI client:
+
+```yaml
+version: "0.1"
+mcp:
+  atlassian:
+    transport: http
+    url: https://mcp.atlassian.com/v2/mcp
+```
+
+Apply writes the native `.mcp.json` entry without connecting or signing in. Open
+Copilot CLI or Claude Code in the project and use `/mcp` to check connections;
+complete project trust and browser sign-in when prompted. The client keeps its
+credentials and manages reconnection. Successful apply does not start MCP servers,
+and verify checks local configuration, not remote connectivity or authentication.
+`mcp run`, installation and initialization apply only to local stdio processes.
+HTTP headers and secret sourcing are not implemented yet.
 
 Unchanged apply reuses valid installations without upgrading. Launch-only edits
 do not reinstall tools. Fresh installations may resolve different transitive

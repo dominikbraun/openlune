@@ -223,11 +223,17 @@ func (p *presenter) environment(result planning.Result) {
 			status = "install declared dependencies"
 		case mcp.Reuse:
 			status = "existing installation checked; reuse"
+		case mcp.HTTP:
+			status = "HTTP connection and authentication handled by client"
 		}
 
 		children := []string{
 			p.treeField("Server exposure", tools),
 			p.styled(p.muted, "Preparation: ") + p.styled(p.preparationStyle(server.Status), terminalText(status)),
+		}
+
+		if server.URL != "" {
+			children = append(children, p.treeField("URL", server.URL))
 		}
 
 		if server.LaunchPending {

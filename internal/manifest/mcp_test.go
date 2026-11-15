@@ -2,6 +2,7 @@ package manifest_test
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -109,8 +110,28 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 	}{
 		{
 			name:   "transport",
-			server: "transport: http\n    command: server",
-			want:   "transport must be stdio",
+			server: "transport: unknown\n    command: server",
+			want:   "transport must be stdio or http",
+		},
+		{
+			name:   "missing HTTP URL",
+			server: "transport: http",
+			want:   "url must be nonblank",
+		},
+		{
+			name:   "blank HTTP URL",
+			server: "transport: http\n    url: ' '",
+			want:   "url must be nonblank",
+		},
+		{
+			name:   "NUL in HTTP URL",
+			server: "transport: http\n    url: \"https://example.com/\\0\"",
+			want:   "without NUL",
+		},
+		{
+			name:   "stdio with URL",
+			server: "transport: stdio\n    command: server\n    url: https://example.com/mcp",
+			want:   "url applies only to HTTP",
 		},
 		{
 			name:   "missing command",
@@ -174,6 +195,41 @@ func TestInvalidMCPDeclarations(t *testing.T) {
 			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), manifest.DefaultPath) {
 				t.Fatalf("error = %v, want %q with manifest path", err, test.want)
+			}
+		})
+	}
+}
+
+func TestHTTPDeclarationsPreserveClientURLs(t *testing.T) {
+	for _, url := range []string{"https://mcp.atlassian.com/v2/mcp", "http://127.0.0.1:3000/mcp", "http://[::1]:3000/mcp?mode=read", "${MCP_ORIGIN}/mcp"} {
+		t.Run(url, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, fmt.Sprintf("version: '0.1'\nmcp:\n  server:\n    transport: http\n    url: %q\n    tools: []\n", url))
+			document := load(t, root, "")
+
+			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+				setup, err := document.Resolve(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				server := setup.MCP["server"]
+				if server.Transport != "http" || server.URL != url || server.Tools == nil || len(server.Tools) != 0 {
+					t.Fatalf("HTTP declaration changed: %#v", server)
+				}
+			}
+		})
+	}
+}
+
+func TestHTTPRejectsLocalProcessSettings(t *testing.T) {
+	for _, field := range []string{"command: server", "args: [--stdio]", "env: {TOKEN: value}", "install: {tools: [{tool: node, version: latest}]}", "initialize: {command: setup}"} {
+		t.Run(field, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: http\n    url: https://example.com/mcp\n    "+field+"\n")
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil || !strings.Contains(err.Error(), "mcp.server") || !strings.Contains(err.Error(), "apply only to stdio") {
+				t.Fatalf("HTTP local process setting error = %v", err)
 			}
 		})
 	}

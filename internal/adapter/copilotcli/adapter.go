@@ -188,7 +188,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	if len(entries) != 0 {
 		result.Disclosures = append(result.Disclosures,
 			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
-			"MCP servers launch through saved local OpenLune state; launch never resolves, downloads or initializes.",
+			"The client handles MCP startup, connections and authentication.",
 		)
 	}
 

@@ -23,25 +23,32 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			return nil, fmt.Errorf("MCP server %s name: %w", id, err)
 		}
 
-		if server.Transport != "stdio" || server.Launcher.Command == "" {
-			return nil, fmt.Errorf("MCP server %s requires stdio and a prepared launcher", id)
-		}
-
 		if server.Tools != nil && !slices.Equal(server.Tools, []string{"*"}) {
 			return nil, fmt.Errorf("MCP server %s: Claude Code has no supported per-server exposure allowlist; omit tools or use [\"*\"] to expose all server tools", id)
 		}
 
-		content, err := json.Marshal(struct {
-			Type    string   `json:"type"`
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-			Tools   []string `json:"tools"`
-		}{
-			Type:    "stdio",
-			Command: server.Launcher.Command,
-			Args:    server.Launcher.Arguments,
-			Tools:   []string{"*"},
-		})
+		native := map[string]any{
+			"type":  server.Transport,
+			"tools": []string{"*"},
+		}
+
+		switch server.Transport {
+		case "stdio":
+			if server.Launcher.Command == "" {
+				return nil, fmt.Errorf("MCP server %s requires a prepared stdio launcher", id)
+			}
+			native["command"] = server.Launcher.Command
+			native["args"] = server.Launcher.Arguments
+		case "http":
+			if server.URL == "" {
+				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)
+			}
+			native["url"] = server.URL
+		default:
+			return nil, fmt.Errorf("MCP server %s: unsupported transport %q", id, server.Transport)
+		}
+
+		content, err := json.Marshal(native)
 		if err != nil {
 			return nil, fmt.Errorf("MCP server %s: %w", id, err)
 		}

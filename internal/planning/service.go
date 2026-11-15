@@ -72,7 +72,7 @@ type Service struct {
 	Loader   manifest.Loader
 	Registry *adapter.Registry
 	// Executable is the absolute installed OpenLune binary used by MCP clients.
-	// It is required only when the manifest declares MCP servers.
+	// It is required only when the manifest declares stdio MCP servers.
 	Executable string
 }
 

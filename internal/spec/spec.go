@@ -70,11 +70,12 @@ type Setup struct {
 	MCP          map[string]MCPServer
 }
 
-// MCPServer declares a stdio server. Tools preserves omitted versus explicitly
+// MCPServer declares a stdio or HTTP server. Tools preserves omitted versus explicitly
 // empty exposure. Exposure does not grant an agent access to those tools.
 type MCPServer struct {
 	Name        string
 	Transport   string
+	URL         string
 	Command     string
 	Arguments   []string
 	Environment map[string]string

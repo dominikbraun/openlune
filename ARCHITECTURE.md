@@ -109,7 +109,7 @@ records; deleting bookkeeping is not a repair strategy.
 
 ## Installation and launch
 
-MCP declares a stdio command, literal arguments/environment and optional ordered
+Stdio MCP declares a command, literal arguments/environment and optional ordered
 `install.tools` requirements. Pass tool/version text unchanged to normal
 `mise install`. Do not add a backend allowlist, dependency lock or resolver graph.
 Fresh installations can resolve different transitive versions; unchanged reuse
@@ -144,15 +144,23 @@ unsupported forms fail before execution. Cancellation stops the direct child,
 without descendant supervision. [Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
-Both clients can share an all-tool exposure entry in `.mcp.json`, invoking the
-stable absolute OpenLune binary through `mcp run`. Copilot supports explicit server
-tool exposure; Claude accepts omission or `["*"]` and rejects restricted lists
-because it cannot preserve that restriction.
+Both clients can share an all-tool exposure entry in `.mcp.json`. Stdio entries
+invoke the stable absolute OpenLune binary through `mcp run`. Copilot supports
+explicit server tool exposure; Claude accepts omission or `["*"]` and rejects
+restricted lists because it cannot preserve that restriction.
 Server exposure does not grant agent MCP access.
 
-`mcp run` uses saved absolute state from the repository root. It never reads the
-manifest, initializes, resolves or downloads. Clients own server lifecycle;
-OpenLune is not a supervisor. Relocation currently requires inspection and reapply.
+HTTP MCP declares a URL, emitted unchanged into native client configuration.
+Clients own URL interpretation, connections, authentication and credential storage.
+Plan, apply and verify do not contact HTTP servers. HTTP entries have no installation,
+initializer or launch binding and do not require an OpenLune launcher. Changing a
+stdio declaration to HTTP removes its saved launch binding while retaining any
+installed files. This prevents an obsolete local process from being launched.
+
+`mcp run` launches only local stdio processes using saved absolute state from the
+repository root. It never reads the manifest, initializes, resolves or downloads.
+Clients own server lifecycle; OpenLune is not a supervisor. Relocation currently
+requires inspection and reapply.
 
 ## Initialization
 

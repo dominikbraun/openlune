@@ -5,6 +5,9 @@ and relevant [ARCHITECTURE.md](ARCHITECTURE.md) sections. Reuse unchanged contex
 do not reread it each turn. Consult examples and qualification guides only for a
 task-specific question. Links are not a reading checklist.
 
+Do not modify [README.md](README.md); only humans maintain it. It is a loose
+project introduction and marketing document, not product documentation.
+
 ## Complexity must earn its place
 
 - Justify complexity in the changed area: what contributor outcome it protects,
@@ -38,8 +41,8 @@ task-specific question. Links are not a reading checklist.
 ## Documentation
 
 Keep product decisions in the brief, technical boundaries in the architecture,
-user instructions in README, and working rules here. Update the owner; do not
-repeat contracts. Keep format details with code/tests. Distinguish implemented
+and working rules here. Update the owner; do not repeat contracts. Keep format
+details with code/tests. Distinguish implemented
 behavior, future work and proposals; temporary limits are not product rules.
 
 Record routine verification in the change summary. Update an existing qualification

@@ -73,15 +73,16 @@ type Setup struct {
 // MCPServer declares a stdio or HTTP server. Tools preserves omitted versus explicitly
 // empty exposure. Exposure does not grant an agent access to those tools.
 type MCPServer struct {
-	Name        string
-	Transport   string
-	URL         string
-	Command     string
-	Arguments   []string
-	Environment map[string]string
-	Initialize  *initialization.Declaration
-	Install     *MCPInstallation
-	Tools       []string
+	Name            string
+	Transport       string
+	URL             string
+	Command         string
+	Arguments       []string
+	Environment     map[string]string
+	EnvironmentFrom map[string]string
+	Initialize      *initialization.Declaration
+	Install         *MCPInstallation
+	Tools           []string
 	// Launcher is supplied by planning. Adapters render only this saved launch
 	// command, keeping literal server settings out of native interpolation rules.
 	Launcher MCPLauncher

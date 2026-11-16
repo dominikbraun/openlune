@@ -30,7 +30,12 @@ and stdio or HTTP MCP servers. Agents can request portable file capabilities and
 client-specific native tools, models and effort. MCP installation and direct
 initialization are implemented. Compatible MCP declarations can share a native
 entry across clients. HTTP connections and browser sign-in belong to the client;
-successful apply does not depend on authentication or start MCP servers.
+successful apply does not depend on authentication or start MCP servers. Local
+stdio servers can source named credentials from the contributor's OS credential
+store or the launching client's environment without storing their values in
+generated configuration or OpenLune state. Contributors set and delete named
+credentials independently of repository setup; both clients and all checkouts
+reuse the same per-user names.
 
 Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
 amd64. Windows still needs native runtime and client qualification; the
@@ -54,8 +59,8 @@ here for an identified release or development revision. The
 
 Later possibilities include removal/adoption, explicit package upgrades,
 additional clients and capabilities, scoped instructions, agent MCP access,
-credential sourcing and automations. These are not schema commitments. Add
-migration frameworks, supervision or crash recovery only for a concrete use case.
+additional credential providers and automations. These are not schema commitments.
+Add migration frameworks, supervision or crash recovery only for a concrete use case.
 
 [README.md](README.md) owns user instructions;
 [ARCHITECTURE.md](ARCHITECTURE.md) owns technical boundaries;

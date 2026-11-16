@@ -367,6 +367,7 @@ func (p *presenter) preparation(result planning.Result) {
 		if (install || launchChanged) && server.Launch != nil {
 			p.field("Command", commandText(server.Launch.Command, server.Launch.Arguments))
 			p.declaredEnvironment("Launch env", server.Launch.Environment)
+			p.declaredEnvironmentSources(server.EnvironmentFrom)
 		}
 
 		if initializer == nil || initializer.Requirement == initialization.Unchanged && initializer.Decision == "" {
@@ -428,5 +429,11 @@ func (p *presenter) environmentNotices(result planning.Result) {
 		} else {
 			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
 		}
+	}
+}
+
+func (p *presenter) declaredEnvironmentSources(sources map[string]string) {
+	for _, target := range slices.Sorted(maps.Keys(sources)) {
+		p.field("Launch envFrom", target+" ← "+sources[target])
 	}
 }

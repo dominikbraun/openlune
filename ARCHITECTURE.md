@@ -109,9 +109,10 @@ records; deleting bookkeeping is not a repair strategy.
 
 ## Installation and launch
 
-Stdio MCP declares a command, literal arguments/environment and optional ordered
-`install.tools` requirements. Pass tool/version text unchanged to normal
-`mise install`. Do not add a backend allowlist, dependency lock or resolver graph.
+Stdio MCP declares a command, literal arguments/environment, optional inherited
+environment or OS credential-store references and optional ordered `install.tools` requirements. Pass
+tool/version text unchanged to normal `mise install`. Do not add a backend
+allowlist, dependency lock or resolver graph.
 Fresh installations can resolve different transitive versions; unchanged reuse
 never upgrades packages.
 
@@ -158,9 +159,31 @@ stdio declaration to HTTP removes its saved launch binding while retaining any
 installed files. This prevents an obsolete local process from being launched.
 
 `mcp run` launches only local stdio processes using saved absolute state from the
-repository root. It never reads the manifest, initializes, resolves or downloads.
+repository root. It never reads the manifest, initializes, resolves packages or
+downloads.
+Launch bindings save environment references separately from installation inputs.
+Only `mcp run` resolves `env:` references from its inherited environment and
+`secret:` references through the injectable `credentialstore.Store` boundary,
+after checking the saved executable and immediately before starting the child. Unset sources fail;
+explicitly empty values are preserved. Resolved values stay in memory in the child
+environment; they never enter recipes, saved state or review output. Reference
+edits are launch-only and obey the same host aliases and managed isolation rules
+as literal targets. They do not affect executable discovery or initializer inputs.
 Clients own server lifecycle; OpenLune is not a supervisor. Relocation currently
 requires inspection and reapply.
+
+The credential-store boundary also serves `secret set/delete`. Its fixed per-user
+OS namespace is independent of clients, repositories and executable paths.
+`secret set` takes hidden terminal input; MCP launch never takes credential input
+from stdin or writes diagnostics to stdout. The OS may show its own unlock/access
+UI. The OS adapter uses Keychain, Windows Credential Manager or Linux Secret
+Service without disk fallback. Provider errors are reduced to safe categories
+before presentation; arbitrary provider text must not expose credential data.
+Hidden input reuses the CLI's terminal framework and refuses its process-wide
+trace/debug switches so input diagnostics cannot persist credential keystrokes.
+Values travel in memory or private IPC, never subprocess arguments. The macOS
+adapter guards its dependency's interactive command limit before starting the
+storage subprocess. OS size limits and access prerequisites remain native limits.
 
 ## Initialization
 

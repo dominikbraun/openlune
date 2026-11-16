@@ -15,6 +15,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
@@ -43,6 +44,9 @@ type Options struct {
 	Interactive    bool
 	OutputTerminal Terminal
 	ErrorTerminal  Terminal
+	Secrets        credentialstore.Store
+	// ReadSecret, when supplied, must read hidden terminal input without echo.
+	ReadSecret func() ([]byte, error)
 }
 
 // Run handles a command relative to the supplied invocation directory. A
@@ -60,6 +64,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.field("apply", "Review and apply; may install MCP tools and run initialization")
 		view.field("verify", "Check managed configuration and installations offline")
 		view.field("mcp run", "Launch a saved local stdio server without downloads")
+		view.field("secret set/delete", "Store or delete a named credential in your OS credential store")
 		view.section("Configuration options")
 		view.field("--directory, -C", "Target project directory (default: current directory)")
 		view.field("--client", "Client integration; no automatic default")
@@ -76,6 +81,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	command := args[0]
+
+	if command == "secret" {
+		return runSecret(ctx, args[1:], options)
+	}
 
 	if command == "mcp" {
 		return runMCP(ctx, args[1:], invocationDirectory, options)
@@ -417,7 +426,7 @@ func runMCP(ctx context.Context, args []string, invocationDirectory string, opti
 		*root = resolvedRoot
 	}
 
-	if err := mcp.Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {
+	if err := (mcp.Runner{Secrets: options.Secrets}).Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {
 		fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
 		return 1
 	}

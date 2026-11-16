@@ -59,7 +59,8 @@ mcp:
     transport: stdio
     command: future-command
     args: ["", '${literal}', --stdio]
-    env: {LITERAL: '${not-expanded}'}
+    env: {LITERAL: '${not-expanded}', SOURCE_LIKE: 'env:foo'}
+    envFrom: {TOKEN: "env:OPENLUNE_SOURCE"}
     tools: []
     initialize:
       command: future-initializer
@@ -89,11 +90,12 @@ mcp:
 	managed.Install.Tools[0].Version = "changed"
 	managed.Arguments[1] = "changed"
 	managed.Environment["LITERAL"] = "changed"
+	managed.EnvironmentFrom["TOKEN"] = "env:CHANGED"
 	managed.Initialize.Arguments[0] = "changed"
 	managed.Initialize.Environment["MODE"] = "changed"
 	setup.MCP["external"] = managed
 	fresh, err := document.Resolve(client.ClaudeCode)
-	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["external"].Install != nil {
+	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["managed"].Environment["SOURCE_LIKE"] != "env:foo" || fresh.MCP["external"].Install != nil || fresh.MCP["managed"].EnvironmentFrom["TOKEN"] != "env:OPENLUNE_SOURCE" {
 		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
 	}
 
@@ -223,7 +225,7 @@ func TestHTTPDeclarationsPreserveClientURLs(t *testing.T) {
 }
 
 func TestHTTPRejectsLocalProcessSettings(t *testing.T) {
-	for _, field := range []string{"command: server", "args: [--stdio]", "env: {TOKEN: value}", "install: {tools: [{tool: node, version: latest}]}", "initialize: {command: setup}"} {
+	for _, field := range []string{"command: server", "args: [--stdio]", "env: {TOKEN: value}", "envFrom: {TOKEN: env:SOURCE}", "envFrom: {}", "install: {tools: [{tool: node, version: latest}]}", "initialize: {command: setup}"} {
 		t.Run(field, func(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: http\n    url: https://example.com/mcp\n    "+field+"\n")
@@ -254,5 +256,109 @@ func TestExternalRelativeExecutableDeclarations(t *testing.T) {
 				t.Fatalf("relative paths changed during declaration loading: %#v", server)
 			}
 		})
+	}
+}
+
+func TestInvalidMCPEnvironmentSources(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		field string
+		want  string
+	}{
+		{
+			name:  "overlap",
+			field: "env: {TOKEN: literal}\n    envFrom: {TOKEN: env:SOURCE}",
+			want:  "both env and envFrom",
+		},
+		{
+			name:  "missing provider",
+			field: "envFrom: {TOKEN: SOURCE}",
+			want:  "env:SOURCE reference",
+		},
+		{
+			name:  "unknown provider",
+			field: "envFrom: {TOKEN: command:vault}",
+			want:  "env:SOURCE reference",
+		},
+		{
+			name:  "nested source",
+			field: "envFrom: {TOKEN: {env: SOURCE}}",
+			want:  "cannot unmarshal",
+		},
+		{
+			name:  "blank source",
+			field: "envFrom: {TOKEN: 'env:'}",
+			want:  "source name",
+		},
+		{
+			name:  "blank secret",
+			field: "envFrom: {TOKEN: 'secret:'}",
+			want:  "secret name",
+		},
+		{
+			name:  "secret line break",
+			field: "envFrom: {TOKEN: \"secret:bad\\nname\"}",
+			want:  "control characters",
+		},
+		{
+			name:  "secret overlap",
+			field: "env: {TOKEN: literal}\n    envFrom: {TOKEN: secret:github-token}",
+			want:  "both env and envFrom",
+		},
+		{
+			name:  "managed secret boundary",
+			field: "envFrom: {HOME: secret:github-token}\n    install: {tools: [{tool: fixture, version: latest}]}",
+			want:  "reserved",
+		},
+		{
+			name:  "invalid source",
+			field: "envFrom: {TOKEN: 'env:NOT=NAME'}",
+			want:  "source name",
+		},
+		{
+			name:  "invalid target",
+			field: "envFrom: {'NOT=NAME': env:SOURCE}",
+			want:  "source name",
+		},
+		{
+			name:  "managed boundary",
+			field: "envFrom: {HOME: env:SOURCE}\n    install: {tools: [{tool: fixture, version: latest}]}",
+			want:  "reserved",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: stdio\n    command: server\n    "+test.field+"\n")
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "mcp.server") && test.want != "cannot unmarshal" {
+				t.Fatalf("error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestSecretReferencesPreserveNamesWithoutResolving(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, manifest.DefaultPath, `version: '0.1'
+mcp:
+  server:
+    transport: stdio
+    command: server
+    envFrom:
+      TOKEN: 'secret:team/token with spaces=日本語'
+      OTHER: 'env:SOURCE'
+`)
+	loaded, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	setup, err := loaded.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if setup.MCP["server"].EnvironmentFrom["TOKEN"] != "secret:team/token with spaces=日本語" || setup.MCP["server"].EnvironmentFrom["OTHER"] != "env:SOURCE" {
+		t.Fatal("credential reference was changed")
 	}
 }

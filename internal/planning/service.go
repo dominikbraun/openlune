@@ -216,8 +216,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	for _, entry := range compilation.Entries {
-		if !allowsEntry(implementation, entry.Path, entry.Object, entry.Key) {
-			return Result{}, fmt.Errorf("adapter returned unsupported JSON entry %s#/%s/%s", entry.Path, entry.Object, entry.Key)
+		if !allowsEntry(implementation, entry.Path, entry.Format, entry.Object, entry.Key) {
+			return Result{}, fmt.Errorf("adapter returned unsupported shared entry %s#/%s/%s", entry.Path, entry.Object, entry.Key)
 		}
 
 		observed[entry.Path] = state.Snapshot{}
@@ -445,7 +445,17 @@ func allowsFile(implementation adapter.Adapter, name string, resource spec.Resou
 	return implementation.AllowsNativePath(name)
 }
 
-func allowsEntry(implementation adapter.Adapter, name, object, key string) bool {
+func allowsEntry(implementation adapter.Adapter, name, format, object, key string) bool {
+	if format == "toml" {
+		tomlAdapter, ok := implementation.(adapter.TOMLAdapter)
+
+		return ok && tomlAdapter.AllowsTOMLEntry(name, object, key)
+	}
+
+	if format != "" {
+		return false
+	}
+
 	jsonAdapter, ok := implementation.(adapter.JSONAdapter)
 
 	return ok && jsonAdapter.AllowsJSONEntry(name, object, key)

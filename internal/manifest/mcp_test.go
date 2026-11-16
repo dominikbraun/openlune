@@ -38,7 +38,7 @@ func TestMCPToolExposurePreservesNativeChoices(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: stdio\n    command: server\n"+test.field)
 			document := load(t, root, "")
-			setup, err := document.Resolve(client.CopilotCLI)
+			setup, err := document.Resolve(client.Copilot)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +77,7 @@ mcp:
     initialize: null
 `)
 	document := load(t, root, manifest.DefaultPath)
-	setup, err := document.Resolve(client.CopilotCLI)
+	setup, err := document.Resolve(client.Copilot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestHTTPDeclarationsPreserveClientURLs(t *testing.T) {
 			write(t, root, manifest.DefaultPath, fmt.Sprintf("version: '0.1'\nmcp:\n  server:\n    transport: http\n    url: %q\n    tools: []\n", url))
 			document := load(t, root, "")
 
-			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+			for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 				setup, err := document.Resolve(id)
 				if err != nil {
 					t.Fatal(err)
@@ -245,7 +245,7 @@ func TestExternalRelativeExecutableDeclarations(t *testing.T) {
 			write(t, root, manifest.DefaultPath, "version: \"0.1\"\nmcp:\n  server:\n    transport: stdio\n    command: "+command+"\n    initialize: {command: "+command+"}\n")
 
 			document := load(t, root, manifest.DefaultPath)
-			setup, err := document.Resolve(client.CopilotCLI)
+			setup, err := document.Resolve(client.Copilot)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -383,7 +383,7 @@ mcp:
 		t.Fatal(err)
 	}
 
-	setup, err := loaded.Resolve(client.CopilotCLI)
+	setup, err := loaded.Resolve(client.Copilot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ mcp:
       OTHER: [*source, 'secret:backup']
 `)
 	document := load(t, root, manifest.DefaultPath)
-	setup, err := document.Resolve(client.CopilotCLI)
+	setup, err := document.Resolve(client.Copilot)
 	if err != nil {
 		t.Fatal(err)
 	}

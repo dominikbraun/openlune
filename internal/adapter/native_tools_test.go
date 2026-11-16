@@ -9,13 +9,13 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestNativeToolComposition(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		t.Run(string(id), func(t *testing.T) {
 			read := "read"
@@ -170,7 +170,7 @@ func TestNativeToolComposition(t *testing.T) {
 }
 
 func TestNativeAdditionsDoNotWeakenPortableRequirements(t *testing.T) {
-	_, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
+	_, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
 		"worker": {
 			Name:         "worker",
 			Description:  "Find files.",

@@ -6,7 +6,7 @@ agents:
     instructions: agents/researcher.md
     capabilities: []
     clients:
-      copilot-cli:
+      copilot:
         nativeTools: [web]
       claude-code:
         nativeTools: [WebFetch, WebSearch]

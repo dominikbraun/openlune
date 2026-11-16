@@ -49,7 +49,7 @@ func TestWindowsCLIExternalWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, executable := range []string{helper, wrapper} {
 			t.Run(clientID+"/"+filepath.Ext(executable), func(t *testing.T) {
 				root := filepath.Join(t.TempDir(), "repository with spaces")

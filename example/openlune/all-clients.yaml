@@ -1,0 +1,17 @@
+version: "0.1"
+instructions:
+  source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    clients:
+      copilot:
+        capabilities: [files.read, files.find, files.search]
+      claude-code:
+        capabilities: [files.read, files.find, files.search]
+      gemini-cli:
+        capabilities: [files.read, files.find, files.search]
+skills:
+  repository-notes:
+    source: skills/repository-notes

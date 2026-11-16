@@ -92,7 +92,7 @@ type MCPCompilation struct {
 type Compilation struct {
 	Identity    Identity
 	Files       []artifact.File
-	Entries     []artifact.JSONEntry
+	Entries     []artifact.Entry
 	Agents      map[string]AgentCompilation
 	Skills      map[string]SkillCompilation
 	MCP         map[string]MCPCompilation
@@ -103,6 +103,11 @@ type Compilation struct {
 // Whole-file permission never grants permission to edit a JSON entry.
 type JSONAdapter interface {
 	AllowsJSONEntry(path, object, key string) bool
+}
+
+// TOMLAdapter declares shared TOML table entries the adapter may render.
+type TOMLAdapter interface {
+	AllowsTOMLEntry(path, object, key string) bool
 }
 
 // SkillAdapter checks a skill file's path against its resource identity. File

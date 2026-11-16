@@ -45,7 +45,7 @@ func sharedWorkflow(t *testing.T, decoration string) (string, *openlune.OpenLune
 
 	return workflow(t,
 		sharedInstructionsAdapter{nativeTestAdapter: nativeTestAdapter{
-			id:   client.CopilotCLI,
+			id:   client.Copilot,
 			file: "AGENTS.md",
 		}},
 		sharedInstructionsAdapter{
@@ -72,7 +72,7 @@ func clientApply(root string, id client.ID, manifestPath string) application.Req
 func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 	root, app := sharedWorkflow(t, "")
 	manifestPath := "openlune/instructions-only.yaml"
-	if _, err := app.Apply(context.Background(), clientApply(root, client.CopilotCLI, manifestPath)); err != nil {
+	if _, err := app.Apply(context.Background(), clientApply(root, client.Copilot, manifestPath)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,11 +125,11 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result, err := app.Apply(context.Background(), clientApply(root, client.CopilotCLI, manifestPath)); err != nil || result.Changed != 1 {
+	if result, err := app.Apply(context.Background(), clientApply(root, client.Copilot, manifestPath)); err != nil || result.Changed != 1 {
 		t.Fatalf("agreed shared update: %#v, %v", result, err)
 	}
 
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		verified, err := app.Verify(context.Background(), verification.Request{
 			RepositoryRoot: root,
 			Client:         id,
@@ -148,7 +148,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		if _, err := app.Apply(context.Background(), clientApply(root, id, manifestPath)); err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
 			t.Fatalf("shared local edit was not protected for %s: %v", id, err)
 		}
@@ -157,7 +157,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 
 func TestSharedInstructionsRejectIncompatibleNativeContents(t *testing.T) {
 	root, app := sharedWorkflow(t, "Client-specific header.\n")
-	if _, err := app.Apply(context.Background(), clientApply(root, client.CopilotCLI, "openlune/instructions-only.yaml")); err != nil {
+	if _, err := app.Apply(context.Background(), clientApply(root, client.Copilot, "openlune/instructions-only.yaml")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +173,7 @@ func TestSharedInstructionsRejectIncompatibleNativeContents(t *testing.T) {
 
 func TestSharedUpdatesCheckOtherManifestsAndRetainedClaims(t *testing.T) {
 	root, app := sharedWorkflow(t, "")
-	first := clientApply(root, client.CopilotCLI, "openlune/instructions-only.yaml")
+	first := clientApply(root, client.Copilot, "openlune/instructions-only.yaml")
 	second := clientApply(root, client.ClaudeCode, "other/manifest.yaml")
 	if err := os.Mkdir(filepath.Join(root, "other"), 0700); err != nil {
 		t.Fatal(err)

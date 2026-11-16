@@ -25,17 +25,28 @@ Contributors choose an AI client, review the setup and apply it.
 
 ## Current scope and limits
 
-Copilot CLI and Claude Code support project instructions, agents, local skills
-and stdio or HTTP MCP servers. Agents can request portable file capabilities and
-client-specific native tools, models and effort. MCP installation and direct
-initialization are implemented. Compatible MCP declarations can share a native
-entry across clients. HTTP connections and browser sign-in belong to the client;
-successful apply does not depend on authentication or start MCP servers. Local
-stdio servers can source named credentials from the contributor's OS credential
-store or the launching client's environment without storing their values in
-generated configuration or OpenLune state. Contributors set and delete named
-credentials independently of repository setup; both clients and all checkouts
-reuse the same per-user names.
+The `copilot`, `claude-code`, `codex`, `gemini-cli` and `cursor` targets support
+project instructions, custom agents, local skills and stdio or HTTP MCP through
+native repository configuration. Codex shares one target across CLI and Desktop.
+Copilot shares one target across CLI, Desktop, the native Copilot harness in
+VS Code, and Copilot CLI sessions in JetBrains; other IDE execution modes are
+outside that claim. Cursor targets the desktop editor; Gemini targets Gemini CLI.
+Native interfaces and runtime qualification are distinct: see the existing
+[agent references](internal/adapter/testdata/compatibility/README.md) and
+[MCP qualification guide](internal/adapter/testdata/mcp-shared/README.md).
+
+Agents preserve native model and effort requests where representable. Codex and
+Cursor agents inherit their parent tool surface and reject explicit tool
+restrictions; Gemini agents support tool selection but have no effort setting.
+Other concrete capability limits fail before preparation or publication.
+Compatible MCP declarations share native entries where clients use the same path.
+MCP installation and direct initialization are reused across all clients. HTTP
+connections and sign-in belong to the client; successful apply does not depend on
+authentication or start MCP servers. Local stdio servers can source named
+credentials from the contributor's OS credential store or the launching client's
+environment without storing their values in generated configuration or OpenLune
+state. Contributors set and delete credentials independently of repository setup;
+all clients and checkouts reuse the same per-user names.
 
 Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
 amd64. Windows still needs native runtime and client qualification; the
@@ -50,7 +61,7 @@ are current limits, not permanent product rules.
 ## Priorities
 
 Next: qualify the Windows contributor journey on a native host, including fresh
-apply, initialization, both clients' MCP launch, verify, unchanged reuse and
+apply, initialization, client MCP launch, verify, unchanged reuse and
 meaningful failures. Choose further hosts from contributor need.
 
 Planned: a homepage at `openlune.io/` and documentation at `/docs/`, maintained
@@ -58,7 +69,7 @@ here for an identified release or development revision. The
 [architecture](ARCHITECTURE.md#website) owns the agreed build direction and proposed hosting.
 
 Later possibilities include removal/adoption, explicit package upgrades,
-additional clients and capabilities, scoped instructions, agent MCP access,
+additional capabilities, scoped instructions, agent MCP access,
 additional credential providers and automations. These are not schema commitments.
 Add migration frameworks, supervision or crash recovery only for a concrete use case.
 

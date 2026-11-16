@@ -64,7 +64,7 @@ def main():
     evidence = {
         "checkedOn": str(datetime.now(ZoneInfo("Europe/Berlin")).date()),
         "host": {"os": platform.system(), "arch": platform.machine()},
-        "client": "copilot-cli",
+        "client": "copilot",
         "status": "failed",
         "executionContext": "temporary Git repository and fake home; local OpenAI-compatible model stub; no credentials or paid model call",
         "checks": {},
@@ -99,7 +99,7 @@ def main():
         config = home / ".copilot"
         config.mkdir(exist_ok=True)
         (config / "config.json").write_text(json.dumps({"trustedFolders": [str(project)]}))
-        run(binary, ["plan", "--client", "copilot-cli", "--manifest", "openlune/skills-only.yaml"])
+        run(binary, ["plan", "--client", "copilot", "--manifest", "openlune/skills-only.yaml"])
         run(binary, ["apply", "--yes"])
         run(binary, ["verify"])
         evidence["checks"]["freshApplyAndVerify"] = True

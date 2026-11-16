@@ -80,14 +80,14 @@ mcp:
 				ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 			}
 
-			request := request(root, client.CopilotCLI)
+			request := request(root, client.Copilot)
 			request.Confirm = approved
 			first, err := service.Apply(ctx, request)
 			if err != nil || first.Initialized != 1 {
 				t.Fatalf("apply without source = %#v, %v", first, err)
 			}
 
-			recordPath := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+			recordPath := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 			root, err = filepath.EvalSymlinks(root)
 			if err != nil {
 				t.Fatal(err)
@@ -150,7 +150,7 @@ mcp:
 			assertMetadata(t, before, fileMetadata(t, root))
 			verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
 				RepositoryRoot: root,
-				Client:         client.CopilotCLI,
+				Client:         client.Copilot,
 			})
 			if err != nil || len(verified.Findings) != 0 {
 				t.Fatalf("verify without source = %#v / %v", verified, err)
@@ -204,7 +204,7 @@ mcp:
 					t.Fatalf("reference edit %s = %#v / %v", change.name, changed, err)
 				}
 
-				current := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0]
+				current := plan(t, planner, root, client.Copilot).MCP.Servers[0]
 				if current.LaunchChanged || current.RecordPath != recordPath {
 					t.Fatalf("reference edit did not converge or reused wrong install: %#v", current)
 				}
@@ -240,7 +240,7 @@ func TestEnvironmentSourcesPreserveLegacyManagedLaunchReuse(t *testing.T) {
 		Planner:        planner,
 		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 	}
-	request := request(root, client.CopilotCLI)
+	request := request(root, client.Copilot)
 	if _, err := service.Apply(ctx, request); err != nil {
 		t.Fatal(err)
 	}

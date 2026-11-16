@@ -14,8 +14,8 @@ func (Adapter) AllowsJSONEntry(path, object, key string) bool {
 	return path == ".mcp.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
 }
 
-func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error) {
-	var entries []artifact.JSONEntry
+func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
+	var entries []artifact.Entry
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
@@ -23,7 +23,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			return nil, fmt.Errorf("MCP server %s name: %w", id, err)
 		}
 
-		if server.Tools != nil && !slices.Equal(server.Tools, []string{"*"}) {
+		if server.Tools != nil && !slices.Contains(server.Tools, "*") {
 			return nil, fmt.Errorf("MCP server %s: Claude Code has no supported per-server exposure allowlist; omit tools or use [\"*\"] to expose all server tools", id)
 		}
 
@@ -53,7 +53,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			return nil, fmt.Errorf("MCP server %s: %w", id, err)
 		}
 
-		entries = append(entries, artifact.JSONEntry{
+		entries = append(entries, artifact.Entry{
 			Resource: spec.Resource{
 				Kind: spec.MCPKind,
 				ID:   id,

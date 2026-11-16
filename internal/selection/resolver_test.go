@@ -24,9 +24,9 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 	}{
 		{
 			name:           "fresh explicit client",
-			explicitClient: client.CopilotCLI,
+			explicitClient: client.Copilot,
 			want: state.Selection{
-				Client:       client.CopilotCLI,
+				Client:       client.Copilot,
 				ManifestPath: manifest.DefaultPath,
 			},
 			wantSave: true,
@@ -48,9 +48,9 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 				Client:       client.ClaudeCode,
 				ManifestPath: "config/team.yaml",
 			},
-			explicitClient: client.CopilotCLI,
+			explicitClient: client.Copilot,
 			want: state.Selection{
-				Client:       client.CopilotCLI,
+				Client:       client.Copilot,
 				ManifestPath: "config/team.yaml",
 			},
 			wantSave: true,
@@ -83,9 +83,9 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 		},
 		{
 			name:  "legacy selection uses default without upgrade",
-			saved: state.Selection{Client: client.CopilotCLI},
+			saved: state.Selection{Client: client.Copilot},
 			want: state.Selection{
-				Client:       client.CopilotCLI,
+				Client:       client.Copilot,
 				ManifestPath: manifest.DefaultPath,
 			},
 		},
@@ -95,11 +95,11 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 				Client:       client.ClaudeCode,
 				ManifestPath: "old.yaml",
 			},
-			explicitClient:   client.CopilotCLI,
+			explicitClient:   client.Copilot,
 			explicitManifest: "other.yaml",
 			readOnly:         true,
 			want: state.Selection{
-				Client:       client.CopilotCLI,
+				Client:       client.Copilot,
 				ManifestPath: "other.yaml",
 			},
 		},
@@ -165,7 +165,7 @@ func TestInteractiveSelectionRemembersManifest(t *testing.T) {
 	resolver := selection.Resolver{
 		Store: store,
 		Prompt: func(ctx context.Context, choices []client.ID) (client.ID, error) {
-			if !reflect.DeepEqual(choices, []client.ID{client.CopilotCLI, client.ClaudeCode}) {
+			if !reflect.DeepEqual(choices, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.GeminiCLI, client.Cursor}) {
 				t.Fatalf("choices = %v", choices)
 			}
 
@@ -202,6 +202,11 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			explicit: "unknown",
 		},
 		{
+			name:     "unknown old client identifier",
+			store:    &recordingStore{},
+			explicit: "copilot-cli",
+		},
+		{
 			name:  "corrupt saved state",
 			store: &recordingStore{loadError: failure},
 			cause: failure,
@@ -219,13 +224,13 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 		{
 			name:     "unsafe explicit manifest",
 			store:    &recordingStore{},
-			explicit: client.CopilotCLI,
+			explicit: client.Copilot,
 			manifest: "../escape.yaml",
 		},
 		{
 			name: "unsafe saved manifest",
 			store: &recordingStore{saved: state.Selection{
-				Client:       client.CopilotCLI,
+				Client:       client.Copilot,
 				ManifestPath: "../escape.yaml",
 			}},
 		},
@@ -247,7 +252,7 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			prompt: func(context.Context, []client.ID) (client.ID, error) {
 				t.Fatal("read-only resolution prompted")
 
-				return client.CopilotCLI, nil
+				return client.Copilot, nil
 			},
 		},
 	}
@@ -273,7 +278,7 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 	store := &recordingStore{saveError: failure}
 	chosen, err := (selection.Resolver{Store: store}).Resolve(context.Background(), selection.Request{
 		RepositoryRoot: t.TempDir(),
-		ExplicitClient: client.CopilotCLI,
+		ExplicitClient: client.Copilot,
 	})
 	if !errors.Is(err, failure) || chosen != (state.Selection{}) {
 		t.Fatalf("persistence failure was hidden: %#v, %v", chosen, err)
@@ -285,7 +290,7 @@ func TestResolverWithRealStore(t *testing.T) {
 	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 	request := selection.Request{
 		RepositoryRoot:   root,
-		ExplicitClient:   client.CopilotCLI,
+		ExplicitClient:   client.Copilot,
 		ExplicitManifest: "custom/manifest.yaml",
 	}
 	if _, err := resolver.Resolve(context.Background(), request); err != nil {
@@ -295,7 +300,7 @@ func TestResolverWithRealStore(t *testing.T) {
 	request.ExplicitClient = ""
 	request.ExplicitManifest = ""
 	chosen, err := resolver.Resolve(context.Background(), request)
-	if err != nil || chosen.Client != client.CopilotCLI || chosen.ManifestPath != "custom/manifest.yaml" {
+	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != "custom/manifest.yaml" {
 		t.Fatalf("saved selection round trip: %#v, %v", chosen, err)
 	}
 

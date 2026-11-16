@@ -22,7 +22,7 @@ func TestClaudeMCPIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fixture := newNativeMCPFixture(t, nil)
+	fixture := newNativeMCPFixture(t, nil, true)
 	config := filepath.Join(fixture.home, ".claude")
 	if err := os.MkdirAll(config, 0700); err != nil {
 		t.Fatal(err)

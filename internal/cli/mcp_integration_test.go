@@ -34,7 +34,8 @@ func TestNativeMCPIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fixture := newNativeMCPFixture(t, []string{"visible"})
+	managed := os.Getenv("OPENLUNE_MCP_EXTERNAL") != "1"
+	fixture := newNativeMCPFixture(t, []string{"visible"}, managed)
 	root, home, binary, directory := fixture.root, fixture.home, fixture.binary, fixture.directory
 	run := fixture.run
 	baseEnvironment := append(fixture.environment,
@@ -65,19 +66,49 @@ func TestNativeMCPIntegration(t *testing.T) {
 	}
 
 	version := run(copilot, baseEnvironment, "--version")
-	preview := run(binary, baseEnvironment, "plan", "--client", "copilot-cli")
-	if !bytes.Contains(preview, []byte("install declared dependencies")) {
+	preview := run(binary, baseEnvironment, "plan", "--client", "copilot")
+	if managed && !bytes.Contains(preview, []byte("install declared dependencies")) {
 		t.Fatal("fresh offline plan did not report pending installation")
 	}
 
 	fresh := run(binary, baseEnvironment, "apply", "--yes")
-	if !bytes.Contains(fresh, []byte("Prepared dependencies: 1 environment(s) installed.")) || !bytes.Contains(fresh, []byte("Initialized 1 MCP server(s)")) {
+	if managed && !bytes.Contains(fresh, []byte("Prepared dependencies: 1 environment(s) installed.")) || !bytes.Contains(fresh, []byte("Initialized 1 MCP server(s)")) {
 		t.Fatalf("fresh apply did not install and initialize: %s", fresh)
 	}
 
-	// Native launch and unchanged reuse must work without managed mise.
-	if err := os.Rename(filepath.Join(root, ".openlune/provision/mise"), filepath.Join(directory, "mise-hidden")); err != nil {
+	checkDiscovery := func(destination string) {
+		t.Helper()
+		discovered := run(copilot, baseEnvironment, "mcp", "get", "smoke", "--json")
+		var servers map[string]struct {
+			SourcePath string `json:"sourcePath"`
+			Enabled    bool   `json:"enabled"`
+		}
+		if err := json.Unmarshal(discovered, &servers); err != nil || len(servers) != 1 || !servers["smoke"].Enabled || servers["smoke"].SourcePath != filepath.Join(root, destination) {
+			t.Fatalf("native Copilot discovery from %s: %s, %v", destination, discovered, err)
+		}
+	}
+
+	checkDiscovery(".mcp.json")
+	rootConfig := filepath.Join(root, ".mcp.json")
+	hiddenConfig := filepath.Join(directory, "root-mcp-hidden.json")
+	if err := os.Rename(rootConfig, hiddenConfig); err != nil {
 		t.Fatal(err)
+	}
+
+	func() {
+		defer func() {
+			if err := os.Rename(hiddenConfig, rootConfig); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		checkDiscovery(".github/mcp.json")
+	}()
+
+	// Native launch and unchanged reuse must work without managed mise.
+	if managed {
+		if err := os.Rename(filepath.Join(root, ".openlune/provision/mise"), filepath.Join(directory, "mise-hidden")); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	var mutex sync.Mutex
@@ -99,9 +130,63 @@ func TestNativeMCPIntegration(t *testing.T) {
 			return
 		}
 
+		var completion struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content any    `json:"content"`
+			} `json:"messages"`
+			Tools []struct {
+				Function struct {
+					Name string `json:"name"`
+				} `json:"function"`
+			} `json:"tools"`
+		}
+
+		if err := json.Unmarshal(content, &completion); err != nil {
+			http.Error(writer, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		finished := false
+		for _, message := range completion.Messages {
+			if message.Role == "tool" && strings.Contains(fmt.Sprint(message.Content), "OpenLune inherited smoke value") {
+				finished = true
+			}
+		}
+
+		delta := map[string]any{"role": "assistant", "content": "OpenLune MCP smoke complete."}
+		reason := "stop"
+
+		if !finished {
+			name := ""
+			for _, tool := range completion.Tools {
+				if strings.Contains(tool.Function.Name, "visible") && !strings.Contains(tool.Function.Name, "hidden_probe_tool") {
+					name = tool.Function.Name
+					break
+				}
+			}
+
+			if name == "" {
+				http.Error(writer, "visible MCP tool missing", http.StatusBadRequest)
+				return
+			}
+
+			delta = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{
+				"index": 0, "id": "smoke-call", "type": "function", "function": map[string]any{"name": name, "arguments": "{}"},
+			}}}
+			reason = "tool_calls"
+		}
+
 		writer.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(writer, "data: {\"id\":\"smoke\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"OpenLune MCP smoke complete.\"},\"finish_reason\":null}]}\n\n")
-		fmt.Fprint(writer, "data: {\"id\":\"smoke\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		for _, choice := range []any{
+			map[string]any{"index": 0, "delta": delta, "finish_reason": nil},
+			map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": reason},
+		} {
+			chunk, _ := json.Marshal(map[string]any{"id": "smoke", "object": "chat.completion.chunk", "model": "gpt-4o", "choices": []any{choice}})
+			fmt.Fprintf(writer, "data: %s\n\n", chunk)
+		}
+
+		fmt.Fprint(writer, "data: [DONE]\n\n")
 	}))
 	defer provider.Close()
 
@@ -114,13 +199,18 @@ func TestNativeMCPIntegration(t *testing.T) {
 	clientOutput := run(copilot, clientEnvironment,
 		"--no-auto-update", "--disable-builtin-mcps",
 		"--no-custom-instructions", "--no-ask-user",
-		"-p", "Reply with the smoke result without calling tools.",
+		"--allow-tool", "smoke(visible)",
+		"-p", "Call the visible smoke MCP tool, then report the smoke result.",
 	)
 	if !bytes.Contains(clientOutput, []byte("OpenLune MCP smoke complete.")) {
 		t.Fatalf("client did not complete against local provider: %s", clientOutput)
 	}
 
 	fixture.checkConnection()
+	evidence, err := os.ReadFile(filepath.Join(root, "client-evidence.jsonl"))
+	if err != nil || !bytes.Contains(evidence, []byte(`"method": "tools/call"`)) {
+		t.Fatalf("native MCP tool call missing: %v: %s", err, evidence)
+	}
 
 	mutex.Lock()
 	requestBytes := bytes.Join(requests, []byte("\n"))
@@ -131,7 +221,7 @@ func TestNativeMCPIntegration(t *testing.T) {
 	}
 
 	fixture.checkReuse()
-	t.Logf("Client: %s; host: %s/%s; native discovery and initialize/tools/list succeeded with managed mise unavailable; the server reported managed Python 3.13.9; explicit exposure retained visible and excluded hidden_probe_tool; repeat apply made no writes. Local provider requests: %d. No paid model call or MCP tool invocation.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH, requestCount)
+	t.Logf("Client: %s; host: %s/%s; native discovery, initialize/tools/list and tools/call succeeded using an inherited envFrom value; managed installation=%t; explicit exposure retained visible and excluded hidden_probe_tool; repeat apply made no writes. Local provider requests: %d. No paid model call.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH, managed, requestCount)
 }
 
 type nativeMCPFixture struct {
@@ -142,9 +232,10 @@ type nativeMCPFixture struct {
 	root        string
 	home        string
 	environment []string
+	managed     bool
 }
 
-func newNativeMCPFixture(t *testing.T, tools []string) *nativeMCPFixture {
+func newNativeMCPFixture(t *testing.T, tools []string, managed bool) *nativeMCPFixture {
 	t.Helper()
 	if err := mise.CheckPlatform(); err != nil {
 		t.Skip(err)
@@ -192,6 +283,10 @@ func newNativeMCPFixture(t *testing.T, tools []string) *nativeMCPFixture {
 		exposure = "    tools: " + string(encoded) + "\n"
 	}
 
+	installation := ""
+	if managed {
+		installation = "    install:\n      tools:\n        - {tool: python, version: \"3.13.9\"}\n"
+	}
 	manifest := fmt.Sprintf(`version: "0.1"
 mcp:
   smoke:
@@ -199,13 +294,11 @@ mcp:
     command: %s
     args: [%s]
     env: {PYTHONDONTWRITEBYTECODE: "1"}
+    envFrom: {SMOKE_VALUE: "env:OPENLUNE_SMOKE_INPUT"}
 %s    initialize:
       command: %s
       args: ["--version"]
-    install:
-      tools:
-        - {tool: python, version: "3.13.9"}
-`, pythonCommand, serverPathJSON, exposure, pythonCommand)
+%s`, pythonCommand, serverPathJSON, exposure, pythonCommand, installation)
 	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +307,7 @@ mcp:
 		"HOME=" + home,
 		"PATH=" + os.Getenv("PATH"),
 		"TMPDIR=" + directory,
+		"OPENLUNE_SMOKE_INPUT=OpenLune inherited smoke value",
 	}
 
 	if runtime.GOOS == "windows" {
@@ -239,6 +333,7 @@ mcp:
 		root:        root,
 		home:        home,
 		environment: baseEnvironment,
+		managed:     managed,
 	}
 }
 
@@ -261,12 +356,12 @@ func (f *nativeMCPFixture) run(executable string, environment []string, argument
 func (f *nativeMCPFixture) checkConnection() {
 	f.t.Helper()
 	evidence, err := os.ReadFile(filepath.Join(f.root, "client-evidence.jsonl"))
-	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) || !bytes.Contains(bytes.ReplaceAll(evidence, []byte(`\\`), []byte("/")), []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9")) {
+	if err != nil || !bytes.Contains(evidence, []byte(`"method": "initialize"`)) || !bytes.Contains(evidence, []byte(`"method": "tools/list"`)) {
 		f.t.Fatalf("native client did not launch and discover MCP: %v: %s", err, evidence)
 	}
 
-	if bytes.Contains(evidence, []byte(`"method": "tools/call"`)) {
-		f.t.Fatal("native client invoked an MCP tool")
+	if f.managed && (!bytes.Contains(bytes.ReplaceAll(evidence, []byte(`\\`), []byte("/")), []byte("/.openlune/provision/installations/")) || !bytes.Contains(evidence, []byte("3.13.9"))) {
+		f.t.Fatalf("native server did not use the managed Python: %s", evidence)
 	}
 }
 
@@ -309,7 +404,7 @@ func integrationMetadata(t *testing.T, root string) []byte {
 	return content
 }
 
-const smokeMCPServer = `import json, sys
+const smokeMCPServer = `import json, sys, os
 with open("client-evidence.jsonl", "a") as evidence:
     evidence.write(json.dumps({"event": "launch", "executable": sys.executable, "version": sys.version}) + "\n")
 for line in sys.stdin:
@@ -323,6 +418,8 @@ for line in sys.stdin:
         result = {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "openlune-smoke", "version": "1"}}
     elif method == "tools/list":
         result = {"tools": [{"name": name, "description": "OpenLune smoke probe", "inputSchema": {"type": "object", "properties": {}}} for name in ["visible", "hidden_probe_tool"]]}
+    elif method == "tools/call":
+        result = {"content": [{"type": "text", "text": os.environ.get("SMOKE_VALUE", "missing inherited smoke value")}]}
     else:
         print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": {"code": -32601, "message": "not implemented by smoke fixture"}}), flush=True)
         continue

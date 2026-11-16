@@ -1,4 +1,4 @@
-package copilotcli_test
+package copilot_test
 
 import (
 	"reflect"
@@ -8,7 +8,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -45,12 +45,12 @@ func TestModelAndEffortRendering(t *testing.T) {
 				Model:        test.model,
 				Effort:       test.effort,
 			}}}
-			compilation, err := (copilotcli.Adapter{}).Compile(setup)
+			compilation, err := (copilot.Adapter{}).Compile(setup)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			repeated, err := (copilotcli.Adapter{}).Compile(setup)
+			repeated, err := (copilot.Adapter{}).Compile(setup)
 			if err != nil || !reflect.DeepEqual(compilation, repeated) {
 				t.Fatal("settings rendering is nondeterministic", err)
 			}
@@ -96,8 +96,8 @@ func TestModelAndEffortRendering(t *testing.T) {
 }
 
 func TestEffortValues(t *testing.T) {
-	for _, effort := range []string{"low", "medium", "high", "xhigh", "max"} {
-		compilation, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
+	for _, effort := range []string{"low", "medium", "high", "xhigh", "max", "minimal", "none", "future-effort"} {
+		compilation, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
 			Name:   "reviewer",
 			Effort: &effort,
 		}}})
@@ -110,7 +110,7 @@ func TestEffortValues(t *testing.T) {
 func TestInvalidSettings(t *testing.T) {
 	for field, values := range map[string][]string{
 		"model":  {"", " \t", "bad\x00model", "\xff"},
-		"effort": {"", " high", "high ", "High", "auto", "unknown", "high\n"},
+		"effort": {"", " \t", "bad\x00effort", "\xff"},
 	} {
 		for _, value := range values {
 			agent := spec.Agent{Name: "reviewer"}
@@ -120,7 +120,7 @@ func TestInvalidSettings(t *testing.T) {
 				agent.Effort = &value
 			}
 
-			compilation, err := (copilotcli.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}})
+			compilation, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}})
 			if err == nil || !strings.Contains(err.Error(), "agent \"reviewer\" "+field) || len(compilation.Files) != 0 {
 				t.Fatalf("invalid %s %q: compilation=%#v error=%v", field, value, compilation, err)
 			}

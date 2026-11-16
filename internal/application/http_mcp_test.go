@@ -22,7 +22,7 @@ mcp:
 `
 
 func TestHTTPMCPApplyShareUpdateAndVerifyWithoutLauncherOrConnection(t *testing.T) {
-	for _, first := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(first), func(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, "openlune/manifest.yaml", []byte(httpManifest))
@@ -37,7 +37,7 @@ func TestHTTPMCPApplyShareUpdateAndVerifyWithoutLauncherOrConnection(t *testing.
 			}
 			second := client.ClaudeCode
 			if first == second {
-				second = client.CopilotCLI
+				second = client.Copilot
 			}
 
 			before := fileMetadata(t, root)
@@ -47,7 +47,11 @@ func TestHTTPMCPApplyShareUpdateAndVerifyWithoutLauncherOrConnection(t *testing.
 			}
 
 			assertMetadata(t, before, fileMetadata(t, root))
-			if result, err := service.Apply(ctx, request(root, first)); err != nil || result.Changed != 1 || result.Installed != 0 || result.Initialized != 0 {
+			firstWrites, secondWrites := 1, 1
+			if first == client.Copilot {
+				firstWrites, secondWrites = 2, 0
+			}
+			if result, err := service.Apply(ctx, request(root, first)); err != nil || result.Changed != firstWrites || result.Installed != 0 || result.Initialized != 0 {
 				t.Fatalf("HTTP apply: %#v %v", result, err)
 			}
 
@@ -62,13 +66,17 @@ func TestHTTPMCPApplyShareUpdateAndVerifyWithoutLauncherOrConnection(t *testing.
 				t.Fatalf("HTTP native configuration lost content: %s", native)
 			}
 
-			if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Changed != 0 || !bytes.Equal(native, read(t, root, ".mcp.json")) {
+			if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Changed != secondWrites || !bytes.Equal(native, read(t, root, ".mcp.json")) {
 				t.Fatalf("second client failed to share HTTP entry: %#v %v", result, err)
 			}
 
 			write(t, root, "openlune/manifest.yaml", []byte(strings.ReplaceAll(httpManifest, ".invalid/mcp", ".invalid/updated")))
-			if result, err := service.Apply(ctx, request(root, first)); err != nil || result.Changed != 1 {
+			if result, err := service.Apply(ctx, request(root, first)); err != nil || result.Changed != firstWrites {
 				t.Fatalf("shared HTTP URL update: %#v %v", result, err)
+			}
+
+			if result, err := service.Apply(ctx, request(root, second)); err != nil || result.Changed != secondWrites {
+				t.Fatalf("client-specific HTTP update: %#v %v", result, err)
 			}
 
 			before = fileMetadata(t, root)
@@ -107,7 +115,7 @@ func TestHTTPMCPRejectsUnownedEntriesAndConflictingClients(t *testing.T) {
 			if conflict == "unowned" {
 				write(t, root, ".mcp.json", []byte(`{"mcpServers":{"remote":{"type":"http","url":"https://mcp.example.invalid/mcp","tools":["*"]}}}`))
 			} else {
-				if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+				if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 					t.Fatal(err)
 				}
 
@@ -154,7 +162,7 @@ func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 					service.Planner.Executable = "" // HTTP transition needs no launcher.
 				}
 
-				for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+				for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 					if _, err := service.Apply(ctx, request(root, id)); err != nil {
 						t.Fatalf("transport change for %s: %v", id, err)
 					}
@@ -173,7 +181,7 @@ func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 				}
 
 				before := fileMetadata(t, root)
-				if result, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil || result.Changed != 0 || result.OwnershipChanged {
+				if result, err := service.Apply(ctx, request(root, client.Copilot)); err != nil || result.Changed != 0 || result.OwnershipChanged {
 					t.Fatalf("transport change did not converge: %#v %v", result, err)
 				}
 

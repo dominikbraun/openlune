@@ -47,7 +47,7 @@ mcp:
 		})
 	}
 
-	if run("plan", "--client", "copilot-cli", "--plain") != 0 {
+	if run("plan", "--client", "copilot", "--plain") != 0 {
 		t.Fatal(stderr.String())
 	}
 

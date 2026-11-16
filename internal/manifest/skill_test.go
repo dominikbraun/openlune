@@ -75,7 +75,7 @@ agents:
 	beforeRoot, beforeHome := snapshot(t, root), snapshot(t, home)
 	document := load(t, root, "")
 
-	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		setup, err := document.Resolve(clientID)
 		if err != nil {
 			t.Fatal(err)
@@ -137,7 +137,7 @@ agents:
 func TestSkillOnlyManifestAndSnapshotChanges(t *testing.T) {
 	root := skillRepository(t)
 	document := load(t, root, "")
-	original, err := document.Resolve(client.CopilotCLI)
+	original, err := document.Resolve(client.Copilot)
 	if err != nil || len(original.Skills) != 1 || len(original.Agents) != 0 || len(original.MCP) != 0 || original.Instructions != nil {
 		t.Fatalf("skill-only setup = %#v, error = %v", original, err)
 	}
@@ -145,7 +145,7 @@ func TestSkillOnlyManifestAndSnapshotChanges(t *testing.T) {
 	write(t, root, "openlune/skills/review/new.bin", "\x00new")
 	write(t, root, "openlune/skills/review/SKILL.md", strings.ReplaceAll(skillDocument, "# Review changes", "# Changed"))
 	fresh := load(t, root, "")
-	changed, err := fresh.Resolve(client.CopilotCLI)
+	changed, err := fresh.Resolve(client.Copilot)
 	if err != nil || reflect.DeepEqual(original.Skills, changed.Skills) || len(changed.Skills["review-workflow"].Source.Files) != 2 {
 		t.Fatalf("source changes were lost: %#v, %v", changed, err)
 	}
@@ -155,7 +155,7 @@ func TestSkillOnlyManifestAndSnapshotChanges(t *testing.T) {
 	}
 
 	fresh = load(t, root, "")
-	executable, err := fresh.Resolve(client.CopilotCLI)
+	executable, err := fresh.Resolve(client.Copilot)
 	if err != nil || !executable.Skills["review-workflow"].Source.Files[1].Executable || reflect.DeepEqual(changed.Skills, executable.Skills) {
 		t.Fatalf("execute-bit change was lost: %#v, %v", executable, err)
 	}
@@ -174,7 +174,7 @@ func TestSkillSourceCanSelectManifestDirectory(t *testing.T) {
 			write(t, root, "openlune/SKILL.md", skillDocument)
 			write(t, root, "openlune/data.bin", "\x00\xff")
 			document := load(t, root, "")
-			setup, err := document.Resolve(client.CopilotCLI)
+			setup, err := document.Resolve(client.Copilot)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -344,7 +344,7 @@ func TestSkillTreeContainment(t *testing.T) {
 				return
 			}
 
-			setup, err := document.Resolve(client.CopilotCLI)
+			setup, err := document.Resolve(client.Copilot)
 			if err != nil {
 				t.Fatal(err)
 			}

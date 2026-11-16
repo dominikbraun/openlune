@@ -22,7 +22,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 	}
 
 	second := compilation()
-	second.Identity.Client = client.CopilotCLI
+	second.Identity.Client = client.Copilot
 	second.Entries = second.Entries[:1]
 	second.Entries[0].Resource.ID = "copilot-first"
 	observed := map[string]state.Snapshot{".mcp.json": initial.Changes[0].After}
@@ -73,7 +73,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 func compilation() adapter.Compilation {
 	return adapter.Compilation{
 		Identity: adapter.Identity{Client: client.ClaudeCode},
-		Entries: []artifact.JSONEntry{
+		Entries: []artifact.Entry{
 			{
 				Resource: spec.Resource{
 					Kind: spec.MCPKind,

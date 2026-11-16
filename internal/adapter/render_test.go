@@ -11,7 +11,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -26,7 +26,7 @@ func TestOfflineRenderers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		t.Run(string(id), func(t *testing.T) {
 			setup, err := document.Resolve(id)
@@ -116,7 +116,7 @@ func TestAgentTemplatePreservesNativeBytes(t *testing.T) {
 	const header = "---\nname: \"reviewer\"\n" +
 		`description: "Review \"quotes\".\n---\ntools: [execute]\t\u003c\u0026\u003e\u2028{{.Name}}"` + "\n"
 
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
 			tools := "tools: [\"read\",\"search\"]\n"
 
@@ -174,7 +174,7 @@ func TestAgentTemplatePreservesNativeBytes(t *testing.T) {
 }
 
 func TestAdapterCapabilityOrderAndDeduplication(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
 			agent := spec.Agent{
 				Name:         "reviewer",
@@ -213,7 +213,7 @@ func TestAdapterCapabilityOrderAndDeduplication(t *testing.T) {
 }
 
 func TestAgentEmptyAndInheritedTools(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		for _, test := range []struct {
 			name         string
 			capabilities []spec.Capability
@@ -266,7 +266,7 @@ func TestAgentEmptyAndInheritedTools(t *testing.T) {
 }
 
 func TestAdapterNativePathBoundaries(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		t.Run(string(id), func(t *testing.T) {
 			directory, suffix, instructions := ".github/agents/", ".agent.md", ".github/copilot-instructions.md"
@@ -299,7 +299,7 @@ func TestAdapterNativePathBoundaries(t *testing.T) {
 }
 
 func TestMappingFailuresAndInheritance(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		for _, capabilities := range [][]spec.Capability{nil, {}, {"files.read"}, {"files.find"}, {"files.search"}, {"files.find", "files.search"}, {"shell.execute"}} {
 			agent := spec.Agent{
 				Name:         "reviewer",
@@ -311,7 +311,7 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 			compilation, err := implementation.Compile(setup)
 			bad := len(capabilities) == 1 && capabilities[0] == "shell.execute"
 
-			if implementation.Definition().Identity.Client == client.CopilotCLI && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
+			if implementation.Definition().Identity.Client == client.Copilot && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
 				bad = true
 			}
 

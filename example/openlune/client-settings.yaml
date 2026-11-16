@@ -11,7 +11,7 @@ agents:
         model: sonnet
         effort: high
         capabilities: []
-      copilot-cli:
+      copilot:
         capabilities: [files.read]
   inherited:
     description: Explain a proposed change using client defaults.

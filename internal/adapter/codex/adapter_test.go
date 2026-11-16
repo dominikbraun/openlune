@@ -1,0 +1,237 @@
+package codex_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/adapter/codex"
+	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/pelletier/go-toml/v2"
+)
+
+func TestInstructionsAgentsAndSkillsPreserveLiteralContent(t *testing.T) {
+	instructions := []byte("---\r\nnot: metadata\r\n---\r\n$(keep) {{literal}}\r\n")
+	model := "custom/model-name"
+	effort := "ultra"
+	setup := spec.Setup{
+		Instructions: &spec.Instructions{Source: spec.Source{Content: instructions}},
+		Agents: map[string]spec.Agent{
+			"reviewer": {
+				Name:         "Custom reviewer",
+				Description:  "Review \"quoted\" changes",
+				Instructions: spec.Source{Content: instructions},
+				Model:        &model,
+				Effort:       &effort,
+			},
+		},
+		Skills: map[string]spec.Skill{
+			"review": {
+				Metadata: spec.SkillMetadata{
+					Name:        "review-code",
+					Description: "Review code",
+				},
+				Source: spec.SkillSource{
+					Path: "skills/review",
+					Files: []spec.SkillFile{
+						{
+							Path:    "SKILL.md",
+							Content: instructions,
+						},
+						{
+							Path:       "run.sh",
+							Content:    []byte("#!/bin/sh\nexit 1\n"),
+							Executable: true,
+						},
+					},
+				},
+			},
+		},
+	}
+	compiled, err := (codex.Adapter{}).Compile(setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(compiled.Files) != 4 || !bytes.Equal(compiled.Files[0].Content, instructions) || compiled.Files[0].Path != "AGENTS.md" {
+		t.Fatalf("instruction output: %#v", compiled.Files)
+	}
+
+	var native map[string]any
+	if err := toml.Unmarshal(compiled.Files[1].Content, &native); err != nil {
+		t.Fatal(err)
+	}
+
+	if native["developer_instructions"] != string(instructions) || native["model"] != model || native["model_reasoning_effort"] != effort || native["name"] != "Custom reviewer" {
+		t.Fatalf("agent lost native values or instruction bytes: %#v", native)
+	}
+
+	if compiled.Files[1].Path != ".codex/agents/reviewer.toml" || !compiled.Agents["reviewer"].Capabilities.Inherited || compiled.Agents["reviewer"].Tools != nil {
+		t.Fatalf("agent discovery/settings: %#v", compiled.Agents)
+	}
+
+	if compiled.Skills["review"].Directory != ".agents/skills/review" || !bytes.Equal(compiled.Files[2].Content, instructions) || !*compiled.Files[3].Executable {
+		t.Fatalf("skill bytes, directory or execute intent changed: %#v", compiled.Skills)
+	}
+
+	compiled.Files[0].Content[0] = '!'
+	if instructions[0] != '-' {
+		t.Fatal("compile aliased source bytes")
+	}
+}
+
+func TestAgentToolChoicesFailInsteadOfBroadening(t *testing.T) {
+	for _, capabilities := range [][]spec.Capability{{}, {"files.read"}, {"files.find", "files.search"}, {"files.write"}} {
+		_, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
+			"reviewer": {
+				Name:         "reviewer",
+				Capabilities: capabilities,
+			},
+		}})
+		if err == nil || !strings.Contains(err.Error(), "Codex agent \"reviewer\"") || !strings.Contains(err.Error(), "cannot be represented") {
+			t.Fatalf("explicit tools %v accepted or missing resource context: %v", capabilities, err)
+		}
+	}
+
+	_, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
+		"native": {
+			Name:        "native",
+			NativeTools: []string{"shell"},
+		},
+	}})
+	if err == nil || !strings.Contains(err.Error(), "nativeTools") {
+		t.Fatalf("native tool addition silently ignored: %v", err)
+	}
+
+	compiled, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"inherited": {Name: "inherited"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var native map[string]any
+	if err := toml.Unmarshal(compiled.Files[0].Content, &native); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"model", "model_reasoning_effort", "tools"} {
+		if _, found := native[key]; found {
+			t.Fatalf("inherited setting %s became explicit", key)
+		}
+	}
+}
+
+func TestMCPTransportsExposureAndSavedLaunch(t *testing.T) {
+	for _, transport := range []string{"stdio", "http"} {
+		for _, tools := range [][]string{nil, {}, {"lookup"}, {"*"}, {"*", "lookup"}} {
+			server := spec.MCPServer{
+				Name:            "native.with / punctuation",
+				Transport:       transport,
+				URL:             "https://example.invalid/mcp?literal=${TOKEN}&q={{keep}}",
+				Command:         "do-not-export",
+				Arguments:       []string{"$(literal)"},
+				Environment:     map[string]string{"TOKEN": "do-not-export"},
+				EnvironmentFrom: map[string]spec.EnvironmentSources{"TOKEN": {"secret:key", "env:TOKEN"}},
+				Tools:           tools,
+				Launcher: spec.MCPLauncher{
+					Command:   "/stable path/openlune",
+					Arguments: []string{"mcp", "run", "--root", "/project path", "--server", "probe"},
+				},
+			}
+			compiled, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"probe": server}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			entry := compiled.Entries[0]
+			var native map[string]json.RawMessage
+			if err := json.Unmarshal(entry.Content, &native); err != nil {
+				t.Fatal(err)
+			}
+
+			if entry.Path != ".codex/config.toml" || entry.Format != "toml" || entry.Object != "mcp_servers" || entry.Key != server.Name || bytes.Contains(entry.Content, []byte("do-not-export")) || bytes.Contains(entry.Content, []byte("secret:")) {
+				t.Fatalf("MCP native destination or secret boundary: %#v", entry)
+			}
+
+			if transport == "stdio" {
+				var command string
+				var args []string
+				if err := json.Unmarshal(native["command"], &command); err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(native["args"], &args); err != nil {
+					t.Fatal(err)
+				}
+				if command != server.Launcher.Command || !reflect.DeepEqual(args, server.Launcher.Arguments) || native["url"] != nil {
+					t.Fatalf("stdio launcher changed: %s", entry.Content)
+				}
+			} else {
+				var url string
+				if err := json.Unmarshal(native["url"], &url); err != nil {
+					t.Fatal(err)
+				}
+				if url != server.URL || native["command"] != nil || native["args"] != nil {
+					t.Fatalf("HTTP URL changed or local launcher emitted: %s", entry.Content)
+				}
+			}
+
+			all := tools == nil || len(tools) != 0 && tools[0] == "*"
+			if all != (native["enabled_tools"] == nil) {
+				t.Fatalf("exposure omitted/empty/wildcard intent changed: tools=%#v native=%s", tools, entry.Content)
+			}
+
+			if !all {
+				var enabled []string
+				if err := json.Unmarshal(native["enabled_tools"], &enabled); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(enabled, tools) {
+					t.Fatalf("explicit exposure changed: %#v != %#v", enabled, tools)
+				}
+			}
+		}
+	}
+}
+
+func TestNativeOutputBoundaries(t *testing.T) {
+	implementation := codex.Adapter{}
+	for _, path := range []string{"AGENTS.md", ".codex/agents/review.toml", ".agents/skills/review/SKILL.md"} {
+		if !implementation.AllowsNativePath(path) {
+			t.Fatalf("valid output rejected: %s", path)
+		}
+	}
+
+	for _, path := range []string{"AGENTS.override.md", ".codex/config.toml", ".codex/agents/../escape.toml", ".agents/skills/review/../escape"} {
+		if implementation.AllowsNativePath(path) {
+			t.Fatalf("unsupported whole-file output accepted: %s", path)
+		}
+	}
+
+	if !implementation.AllowsTOMLEntry(".codex/config.toml", "mcp_servers", "server name") || implementation.AllowsTOMLEntry(".codex/config.toml", "agents", "server") {
+		t.Fatal("TOML entry authorization changed")
+	}
+}
+
+func TestMCPRequiresPreparedLauncherOrHTTPURL(t *testing.T) {
+	for _, server := range []spec.MCPServer{
+		{
+			Name:      "probe",
+			Transport: "stdio",
+			Command:   "unprepared-command",
+		},
+		{
+			Name:      "probe",
+			Transport: "http",
+		},
+		{
+			Name:      "probe",
+			Transport: "unsupported",
+		},
+	} {
+		_, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"probe": server}})
+		if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"probe\"") {
+			t.Fatalf("invalid launch boundary lacked resource context: %v", err)
+		}
+	}
+}

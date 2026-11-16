@@ -38,7 +38,8 @@ state; do not require metadata completeness for convenience.
 
 The default is `openlune/manifest.yaml`, format `"0.1"`. Explicit client/manifest
 choices override saved checkout-local choices. Plan/apply can save them; verify
-never prompts or saves. No client is selected silently. `-C`/`--directory`
+never prompts or saves. Public targets are `copilot`, `claude-code`, `codex`,
+`gemini-cli` and `cursor`. No client is selected silently. `-C`/`--directory`
 selects the project root for one invocation.
 
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
@@ -58,7 +59,9 @@ Tool selection is not a sandbox: editing can reveal content or require prior rea
 
 Client-specific `nativeTools` add to an explicit capability selection (`[]` allows
 native-only use). Inherit-plus-additions cannot currently be represented. Let the
-client resolve native selectors. Agent MCP grants and all-tool additions remain
+client resolve native selectors. Codex and Cursor custom agents inherit parent
+tools; explicit capabilities or native additions cannot be represented faithfully
+and fail before preparation. Gemini CLI custom agents have no effort field. Agent MCP grants and all-tool additions remain
 outside the current scope. Preserve empty selections and disclose client launch
 limits instead of substituting inherited tools.
 
@@ -90,9 +93,9 @@ Presentation flags never alter authorization. Escape terminal controls without
 changing source content; never print inherited environment values. MCP stdout is
 reserved for protocol traffic.
 
-Protect unmanaged destinations and local edits. Shared files/JSON entries require
+Protect unmanaged destinations and local edits. Shared files and native configuration entries require
 agreement among participating clients; private outputs stay independent. Preserve
-unrelated JSON values. Native entries and saved launch bindings must agree.
+unrelated JSON and TOML values. Native entries and saved launch bindings must agree.
 Removed declarations retain outputs and ownership until removal/adoption exists.
 
 Publish complete files with ownership last. On a returned publication error,
@@ -146,11 +149,21 @@ unsupported forms fail before execution. Cancellation stops the direct child,
 without descendant supervision. [Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
-Both clients can share an all-tool exposure entry in `.mcp.json`. Stdio entries
-invoke the stable absolute OpenLune binary through `mcp run`. Copilot supports
-explicit server tool exposure; Claude accepts omission or `["*"]` and rejects
-restricted lists because it cannot preserve that restriction.
-Server exposure does not grant agent MCP access.
+Copilot and Claude can share an all-tool exposure entry in `.mcp.json`. Copilot
+also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
+Copilot's same-name root-file precedence avoids duplicate registration. VS Code
+coverage targets its native Copilot harness, not deprecated editor-managed Local
+sessions. Desktop/IDE discovery and feature parity need independent qualification.
+Codex uses project TOML configuration; Gemini CLI and Cursor use their native
+project JSON settings. Merge and protect separately owned entries while preserving
+unrelated native settings.
+
+Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
+Copilot, Codex and Gemini CLI support explicit server tool exposure. Claude and
+Cursor accept omission or a list containing `"*"` and reject restricted lists because their native
+configuration cannot preserve that restriction. Server exposure does not grant
+agent MCP access. Verify checks files and declared executable prerequisites offline;
+it does not require an installed AI CLI to check desktop configuration.
 
 HTTP MCP declares a URL, emitted unchanged into native client configuration.
 Clients own URL interpretation, connections, authentication and credential storage.

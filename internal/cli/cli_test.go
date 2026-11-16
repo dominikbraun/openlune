@@ -100,7 +100,7 @@ func TestUnwiredServicesFailWithoutNativeWrites(t *testing.T) {
 	for _, command := range []string{"verify"} {
 		var stdout, stderr bytes.Buffer
 
-		code := cli.Run(context.Background(), []string{command, "--client", "copilot-cli"}, root, app, cli.Options{
+		code := cli.Run(context.Background(), []string{command, "--client", "copilot"}, root, app, cli.Options{
 			Output:      &stdout,
 			ErrorOutput: &stderr,
 		})

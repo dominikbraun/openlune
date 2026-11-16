@@ -112,7 +112,7 @@ mcp:
 func TestInitializationApplyReuseAndSecondClient(t *testing.T) {
 	root, planner := externalInitializer(t)
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	var reviews int
 
 	req.Confirm = func(ctx context.Context, plan planning.Result) (bool, error) {
@@ -168,7 +168,7 @@ func TestInitializationApplyReuseAndSecondClient(t *testing.T) {
 	verifier := verification.Service{Planner: planner}
 	verified, err := verifier.Verify(t.Context(), verification.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	})
 	if err != nil || len(verified.Findings) != 0 {
 		t.Fatalf("verify successful initialization = %#v, %v", verified, err)
@@ -198,7 +198,7 @@ func TestInitializationFailureRetryAndRerun(t *testing.T) {
 	root, planner := externalInitializer(t)
 	setInitializerManifest(t, root, "openlune/manifest.yaml", "copilot-index", "fail")
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 
 	result, err := service.Apply(t.Context(), req)
 	if err == nil || result.Initialized != 0 || !strings.Contains(err.Error(), "no MCP launch bindings") {
@@ -266,7 +266,7 @@ func TestInitializationCancellationAndInputRecheck(t *testing.T) {
 			setInitializerManifest(t, root, "openlune/manifest.yaml", "copilot-index", mode)
 			write(t, root, "openlune/changed.md", []byte("Changed by initializer.\n"))
 			service := application.Service{Planner: planner}
-			req := request(root, client.CopilotCLI)
+			req := request(root, client.Copilot)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
@@ -314,7 +314,7 @@ INDEXER
 			return provisioner, nil
 		},
 	}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	var reviews []bool
 
 	req.Confirm = func(ctx context.Context, plan planning.Result) (bool, error) {
@@ -410,7 +410,7 @@ INDEXER
 					return provisioner, nil
 				},
 			}
-			req := request(root, client.CopilotCLI)
+			req := request(root, client.Copilot)
 			req.Confirm = func(ctx context.Context, plan planning.Result) (bool, error) {
 				if mode == "decline" {
 					return false, nil
@@ -472,7 +472,7 @@ func TestInitializationKeepsCompletedSuccessBeforeLaterFailure(t *testing.T) {
 `, filepath.Join(root, "initializer"))
 	write(t, root, "openlune/manifest.yaml", []byte(manifest))
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	result, err := service.Apply(t.Context(), req)
 	if err == nil || result.Initialized != 1 || !strings.Contains(err.Error(), "1 initializer(s) completed") {
 		t.Fatalf("multiple initializer failure = %#v, %v", result, err)
@@ -491,7 +491,7 @@ func TestInitializationKeepsCompletedSuccessBeforeLaterFailure(t *testing.T) {
 func TestExternalInitializationInheritedEnvironmentReuseAndReview(t *testing.T) {
 	root, planner := externalInitializer(t)
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	t.Setenv("TERM_SESSION_ID", "first-session")
 	if _, err := service.Apply(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -532,14 +532,14 @@ func TestLegacyInitializationReuseUpgradesWithoutExecution(t *testing.T) {
 	t.Setenv("TERM_SESSION_ID", "legacy-session")
 	root, planner := externalInitializer(t)
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	if _, err := service.Apply(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 
 	plan, err := planner.Plan(t.Context(), planning.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -583,12 +583,12 @@ func TestLegacyInitializationReuseUpgradesWithoutExecution(t *testing.T) {
 	}
 
 	t.Setenv("TERM_SESSION_ID", "legacy-session")
-	if _, err := planner.Plan(t.Context(), planning.Request{RepositoryRoot: root, Client: client.CopilotCLI}); err != nil {
+	if _, err := planner.Plan(t.Context(), planning.Request{RepositoryRoot: root, Client: client.Copilot}); err != nil {
 		t.Fatal(err)
 	}
 
 	verifier := verification.Service{Planner: planner}
-	if verified, err := verifier.Verify(t.Context(), verification.Request{RepositoryRoot: root, Client: client.CopilotCLI}); err != nil || len(verified.Findings) != 0 {
+	if verified, err := verifier.Verify(t.Context(), verification.Request{RepositoryRoot: root, Client: client.Copilot}); err != nil || len(verified.Findings) != 0 {
 		t.Fatalf("legacy verify: %#v, %v", verified, err)
 	}
 
@@ -659,7 +659,7 @@ mcp:
 			before := treeSnapshot(t, root)
 			plan, err := planner.Plan(t.Context(), planning.Request{
 				RepositoryRoot: root,
-				Client:         client.CopilotCLI,
+				Client:         client.Copilot,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -671,7 +671,7 @@ mcp:
 			}
 
 			verifier := verification.Service{Planner: planner}
-			if _, err := verifier.Verify(t.Context(), verification.Request{RepositoryRoot: root, Client: client.CopilotCLI}); err != nil {
+			if _, err := verifier.Verify(t.Context(), verification.Request{RepositoryRoot: root, Client: client.Copilot}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -680,7 +680,7 @@ mcp:
 			}
 
 			service := application.Service{Planner: planner}
-			if result, err := service.Apply(t.Context(), request(root, client.CopilotCLI)); err != nil || result.Initialized != 1 {
+			if result, err := service.Apply(t.Context(), request(root, client.Copilot)); err != nil || result.Initialized != 1 {
 				t.Fatalf("effective PATH apply: %#v, %v", result, err)
 			}
 
@@ -711,7 +711,7 @@ func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte(manifest))
 
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	req.Confirm = func(_ context.Context, plan planning.Result) (bool, error) {
 		server := plan.MCP.Servers[0]
 		want := filepath.Join(root, "initializer")
@@ -732,7 +732,7 @@ func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
 func TestLegacyVersionTwoShadowedOverridesReuse(t *testing.T) {
 	root, planner := externalInitializer(t)
 	service := application.Service{Planner: planner}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 
 	if _, err := service.Apply(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -740,7 +740,7 @@ func TestLegacyVersionTwoShadowedOverridesReuse(t *testing.T) {
 
 	plan, err := planner.Plan(t.Context(), planning.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	})
 	if err != nil {
 		t.Fatal(err)

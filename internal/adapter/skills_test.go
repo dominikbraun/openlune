@@ -15,14 +15,14 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		clientID := implementation.Definition().Identity.Client
 		t.Run(string(clientID), func(t *testing.T) {
 			root, home := t.TempDir(), t.TempDir()
@@ -180,7 +180,7 @@ func TestSkillNativeNamesFollowClientInterfaces(t *testing.T) {
 			copilot: true,
 		},
 	} {
-		for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 			id := implementation.Definition().Identity.Client
 			t.Run(string(id)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
@@ -253,7 +253,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 			copilot: true,
 		},
 	} {
-		for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 			clientID := implementation.Definition().Identity.Client
 			t.Run(string(clientID)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
@@ -289,7 +289,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 }
 
 func TestSkillOutputAndInvocationCollisions(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
 			for _, paths := range [][]string{
 				{"SKILL.md", "SKILL.md"},
@@ -352,7 +352,7 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 }
 
 func TestSkillNativePaths(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		directory := ".github/skills/"
 		if implementation.Definition().Identity.Client == client.ClaudeCode {
 			directory = ".claude/skills/"
@@ -436,12 +436,12 @@ func TestSkillLoaderErrorsRemainSeparateFromAdapterLimits(t *testing.T) {
 				return
 			}
 
-			setup, err := document.Resolve(client.CopilotCLI)
+			setup, err := document.Resolve(client.Copilot)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if _, err := (copilotcli.Adapter{}).Compile(setup); err == nil || !strings.Contains(err.Error(), "Copilot CLI") {
+			if _, err := (copilot.Adapter{}).Compile(setup); err == nil || !strings.Contains(err.Error(), "Copilot") {
 				t.Fatalf("missing adapter-specific limitation: %v", err)
 			}
 

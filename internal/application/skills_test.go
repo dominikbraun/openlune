@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -42,7 +42,7 @@ func skillDirectory(id client.ID) string {
 }
 
 func TestSkillWorkflowPublicationUpdatesAndRetention(t *testing.T) {
-	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(clientID), func(t *testing.T) {
 			root := skillFixture(t)
 			planner := planner(t)
@@ -183,13 +183,13 @@ func TestSkillSecondClientKeepsIndependentOutputs(t *testing.T) {
 	planner := planner(t)
 	service := application.Service{Planner: planner}
 
-	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		if result, err := service.Apply(ctx, request(root, clientID)); err != nil || result.Changed != 5 {
 			t.Fatalf("apply %s: %#v, %v", clientID, result, err)
 		}
 	}
 
-	if len(plan(t, planner, root, client.CopilotCLI).NextOwnership.Records) != 10 {
+	if len(plan(t, planner, root, client.Copilot).NextOwnership.Records) != 10 {
 		t.Fatal("second client replaced the first client's ownership")
 	}
 
@@ -199,7 +199,7 @@ func TestSkillSecondClientKeepsIndependentOutputs(t *testing.T) {
 	}
 
 	before := treeSnapshot(t, root)
-	if result, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil || result.Changed != 0 || !sameSnapshot(before, treeSnapshot(t, root)) {
+	if result, err := service.Apply(ctx, request(root, client.Copilot)); err != nil || result.Changed != 0 || !sameSnapshot(before, treeSnapshot(t, root)) {
 		t.Fatalf("private edits for another client blocked or changed Copilot: %#v, %v", result, err)
 	}
 
@@ -215,7 +215,7 @@ func TestSkillReviewChangesStopPublication(t *testing.T) {
 			planner := planner(t)
 			service := application.Service{Planner: planner}
 
-			if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+			if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 				t.Fatal(err)
 			}
 
@@ -223,7 +223,7 @@ func TestSkillReviewChangesStopPublication(t *testing.T) {
 			before := skillOutputSnapshot(t, root)
 			operationContext, cancel := context.WithCancel(ctx)
 			defer cancel()
-			req := request(root, client.CopilotCLI)
+			req := request(root, client.Copilot)
 			req.Confirm = func(context.Context, planning.Result) (bool, error) {
 				switch change {
 				case "source bytes":
@@ -293,7 +293,7 @@ func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 					t.Fatal(err)
 				}
 			default:
-				if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+				if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 					t.Fatal(err)
 				}
 
@@ -312,7 +312,7 @@ func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 			}
 
 			// The symlink case is checked by the rooted writer before any read.
-			if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil {
+			if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil {
 				t.Fatal("unsafe skill destination was published")
 			}
 		})
@@ -334,7 +334,7 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 	}
 
 	registry, err := adapter.NewRegistry(
-		sharedSkillAdapter{clientID: client.CopilotCLI},
+		sharedSkillAdapter{clientID: client.Copilot},
 		sharedSkillAdapter{clientID: client.ClaudeCode},
 	)
 	if err != nil {
@@ -344,7 +344,7 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 	planner := planner(t)
 	planner.Registry = registry
 	service := application.Service{Planner: planner}
-	first := request(root, client.CopilotCLI)
+	first := request(root, client.Copilot)
 	second := request(root, client.ClaudeCode)
 	second.ManifestPath = "openlune/other.yaml"
 
@@ -393,7 +393,7 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 		t.Fatalf("aligned execute intent did not update shared output: %#v, %v", result, err)
 	}
 
-	shared := plan(t, planner, root, client.CopilotCLI)
+	shared := plan(t, planner, root, client.Copilot)
 	for _, record := range shared.NextOwnership.Records {
 		if len(record.Claims) != 2 || record.Executable == nil {
 			t.Fatalf("shared skill claim lost its executable requirement: %#v", record)
@@ -436,7 +436,7 @@ func skillOutputSnapshot(t *testing.T, root string) map[string]initializationFil
 // This test adapter uses a shared native directory to exercise agreement without
 // changing the production clients' distinct output locations.
 type sharedSkillAdapter struct {
-	copilotcli.Adapter
+	copilot.Adapter
 	clientID client.ID
 }
 
@@ -455,7 +455,7 @@ func (a sharedSkillAdapter) Compile(setup spec.Setup) (adapter.Compilation, erro
 }
 
 func TestSkillSourceOutputSeparation(t *testing.T) {
-	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		for _, layout := range []string{"repository root", "separate directory", "root manifest separate source"} {
 			t.Run(string(clientID)+"/"+layout, func(t *testing.T) {
 				root := t.TempDir()
@@ -517,7 +517,7 @@ func TestSkillSourceOutputSeparation(t *testing.T) {
 }
 
 func TestSkillOutputSeparationResolvesManifestDirectoryAlias(t *testing.T) {
-	for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		for _, isolated := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/isolated=%t", clientID, isolated), func(t *testing.T) {
 				root := t.TempDir()

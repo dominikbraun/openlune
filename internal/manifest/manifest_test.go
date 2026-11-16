@@ -35,7 +35,7 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 	for _, name := range []string{"manifest.yaml", "instructions-only.yaml", "client-settings.yaml"} {
 		t.Run(name, func(t *testing.T) {
 			document := load(t, root, "openlune/"+name)
-			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+			for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 				setup, err := document.Resolve(id)
 				if err != nil {
 					t.Fatal(err)
@@ -133,7 +133,7 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 		t.Fatalf("custom discovery: %#v, %v", document, err)
 	}
 
-	for _, id := range []client.ID{"", "unknown"} {
+	for _, id := range []client.ID{"", "unknown", "copilot-cli"} {
 		if _, err := document.Resolve(id); err == nil {
 			t.Fatalf("resolved invalid client %q", id)
 		}
@@ -169,7 +169,7 @@ func TestEmptyManifestResolvesForEachClient(t *testing.T) {
 			write(t, root, manifest.DefaultPath, "version: '0.1'\n"+fields)
 			document := load(t, root, "")
 
-			for _, clientID := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+			for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 				setup, err := document.Resolve(clientID)
 				if err != nil {
 					t.Fatal(err)
@@ -337,6 +337,10 @@ func TestStrictSchema(t *testing.T) {
 			want:    "unknown client",
 		},
 		{
+			content: reviewer + "    clients:\n      copilot-cli: {}\n",
+			want:    "unknown client",
+		},
+		{
 			content: reviewer + "    clients:\n      claude-code:\n        native_tools: [LSP]\n",
 			want:    "field native_tools not found",
 		},
@@ -388,12 +392,12 @@ func TestClientSettingsResolvePerField(t *testing.T) {
     clients:
       claude-code:
         model: " sonnet "
-      copilot-cli:
+      copilot:
         effort: high
 `)
 	document := load(t, root, "")
 
-	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		setup, err := document.Resolve(id)
 		if err != nil {
 			t.Fatal(err)
@@ -597,7 +601,7 @@ func TestManifestAliasSourcesUseSelectedDirectory(t *testing.T) {
 	write(t, root, "openlune/configs/instructions.md", "Instructions beside the link target.\n")
 	link(t, "configs/setup.yaml", filepath.Join(root, "openlune/manifest.yaml"))
 	document := load(t, root, "")
-	setup, err := document.Resolve(client.CopilotCLI)
+	setup, err := document.Resolve(client.Copilot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +762,7 @@ agents:
 		t.Fatal("empty client capabilities did not replace the shared list")
 	}
 
-	copilot, err := document.Resolve(client.CopilotCLI)
+	copilot, err := document.Resolve(client.Copilot)
 	if err != nil {
 		t.Fatal(err)
 	}

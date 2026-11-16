@@ -97,12 +97,12 @@ func TestBindingActionsMatchPersistedLaunch(t *testing.T) {
 		},
 		{
 			name:   "empty environment sources",
-			change: func(server *spec.MCPServer) { server.EnvironmentFrom = map[string]string{} },
+			change: func(server *spec.MCPServer) { server.EnvironmentFrom = map[string]spec.EnvironmentSources{} },
 		},
 		{
 			name: "new environment source",
 			change: func(server *spec.MCPServer) {
-				server.EnvironmentFrom = map[string]string{"TOKEN": "env:SOURCE"}
+				server.EnvironmentFrom = map[string]spec.EnvironmentSources{"TOKEN": {"env:SOURCE"}}
 			},
 			wantAction: "update",
 		},

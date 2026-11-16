@@ -26,7 +26,7 @@ type launchSecrets struct {
 func (store *launchSecrets) Get(name string) (string, error) {
 	store.reads++
 	if name != "github-token" {
-		return "", errors.New("unexpected name")
+		return "", credentialstore.ErrNotFound
 	}
 
 	return store.value, store.err
@@ -43,12 +43,20 @@ if [ "${1-}" = init ]; then
   exit 0
 fi
 test "${TOKEN+x}" = x || exit 32
+if [ "$TOKEN" = rejected-credential ]; then
+  printf '%s\n' 'server-rejected' >&2
+  exit 33
+fi
 printf '%s\n' "$TOKEN" "$LITERAL"
 exec /bin/cat
 `
 
 	for _, managed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("managed=%t", managed), func(t *testing.T) {
+			t.Setenv("OPENLUNE_MISSING_BEFORE_SECRET", "")
+			if err := os.Unsetenv("OPENLUNE_MISSING_BEFORE_SECRET"); err != nil {
+				t.Fatal(err)
+			}
 			t.Setenv("TOKEN", "")
 			if err := os.Unsetenv("TOKEN"); err != nil {
 				t.Fatal(err)
@@ -73,7 +81,7 @@ mcp:
     transport: stdio
     command: %s
     env: {LITERAL: 'secret:literal'}
-    envFrom: {TOKEN: "secret:github-token"}
+    envFrom: {TOKEN: ["env:OPENLUNE_MISSING_BEFORE_SECRET", "secret:github-token", "secret:never-read"]}
     initialize:
       command: %s
       args: [init]
@@ -120,10 +128,28 @@ mcp:
 			store := &launchSecrets{err: credentialstore.ErrNotFound}
 			runner := mcp.Runner{Secrets: store}
 			var output, diagnostics bytes.Buffer
+			for _, value := range []string{"inherited credential", ""} {
+				t.Setenv("OPENLUNE_MISSING_BEFORE_SECRET", value)
+				output.Reset()
+				if err := runner.Run(ctx, root, "server", strings.NewReader("protocol\n"), &output, &diagnostics); err != nil {
+					t.Fatal(err)
+				}
+
+				if store.reads != 0 || output.String() != value+"\nsecret:literal\nprotocol\n" || diagnostics.Len() != 0 {
+					t.Fatalf("env-first launch queried store or changed protocol: reads=%d, %q / %q", store.reads, &output, &diagnostics)
+				}
+			}
+
+			if err := os.Unsetenv("OPENLUNE_MISSING_BEFORE_SECRET"); err != nil {
+				t.Fatal(err)
+			}
+
+			output.Reset()
+
 			for _, failure := range []error{credentialstore.ErrNotFound, errors.New(sentinel), credentialstore.ErrUnavailable} {
 				store.err = failure
 				err := runner.Run(ctx, root, "server", nil, &output, &diagnostics)
-				if err == nil || !strings.Contains(err.Error(), "read secret") || !strings.Contains(err.Error(), "server") || !strings.Contains(err.Error(), "TOKEN") || !strings.Contains(err.Error(), "github-token") || strings.Contains(err.Error(), sentinel) || output.Len() != 0 || diagnostics.Len() != 0 {
+				if err == nil || !strings.Contains(err.Error(), "server") || !strings.Contains(err.Error(), "TOKEN") || !strings.Contains(err.Error(), "github-token") || strings.Contains(err.Error(), sentinel) || output.Len() != 0 || diagnostics.Len() != 0 {
 					t.Fatalf("credential failure = %v / %q / %q", err, &output, &diagnostics)
 				}
 			}
@@ -132,10 +158,14 @@ mcp:
 			for _, value := range []string{sentinel, "", "rotated-" + sentinel} {
 				store.value = value
 				output.Reset()
+				reads := store.reads
 				if err := runner.Run(ctx, root, "server", strings.NewReader("protocol\n"), &output, &diagnostics); err != nil {
 					t.Fatal(err)
 				}
 
+				if store.reads != reads+1 {
+					t.Fatal("looked up a later source after success")
+				}
 				if output.String() != value+"\nsecret:literal\nprotocol\n" || diagnostics.Len() != 0 {
 					t.Fatalf("secret injection changed protocol: %q / %q", &output, &diagnostics)
 				}
@@ -144,6 +174,16 @@ mcp:
 					t.Fatal("secret set process-wide environment")
 				}
 			}
+
+			store.value = "rejected-credential"
+			output.Reset()
+			readsBeforeRejection := store.reads
+			err = runner.Run(ctx, root, "server", nil, &output, &diagnostics)
+			if err == nil || !strings.Contains(err.Error(), "MCP server") || strings.Contains(err.Error(), store.value) || store.reads != readsBeforeRejection+1 || output.Len() != 0 || diagnostics.String() != "server-rejected\n" {
+				t.Fatalf("rejected credential retried or leaked: reads=%d, err=%v, %q / %q", store.reads-readsBeforeRejection, err, &output, &diagnostics)
+			}
+
+			diagnostics.Reset()
 
 			store.value = sentinel + "\x00"
 			output.Reset()

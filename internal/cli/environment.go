@@ -432,8 +432,8 @@ func (p *presenter) environmentNotices(result planning.Result) {
 	}
 }
 
-func (p *presenter) declaredEnvironmentSources(sources map[string]string) {
+func (p *presenter) declaredEnvironmentSources(sources map[string]spec.EnvironmentSources) {
 	for _, target := range slices.Sorted(maps.Keys(sources)) {
-		p.field("Launch envFrom", target+" ← "+sources[target])
+		p.field("Launch envFrom", target+" ← "+strings.Join(sources[target], " → "))
 	}
 }

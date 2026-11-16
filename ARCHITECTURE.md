@@ -110,7 +110,8 @@ records; deleting bookkeeping is not a repair strategy.
 ## Installation and launch
 
 Stdio MCP declares a command, literal arguments/environment, optional inherited
-environment or OS credential-store references and optional ordered `install.tools` requirements. Pass
+environment or OS credential-store references (one reference or an ordered list
+per target) and optional ordered `install.tools` requirements. Pass
 tool/version text unchanged to normal `mise install`. Do not add a backend
 allowlist, dependency lock or resolver graph.
 Fresh installations can resolve different transitive versions; unchanged reuse
@@ -164,11 +165,16 @@ downloads.
 Launch bindings save environment references separately from installation inputs.
 Only `mcp run` resolves `env:` references from its inherited environment and
 `secret:` references through the injectable `credentialstore.Store` boundary,
-after checking the saved executable and immediately before starting the child. Unset sources fail;
-explicitly empty values are preserved. Resolved values stay in memory in the child
-environment; they never enter recipes, saved state or review output. Reference
-edits are launch-only and obey the same host aliases and managed isolation rules
-as literal targets. They do not affect executable discovery or initializer inputs.
+after checking the saved executable and immediately before starting the child.
+Resolve each target in order to its first present value, including an empty value;
+only unset environment variables and credential not-found fall through. Other store
+errors and invalid values abort; all-missing errors identify the attempted
+references and applicable setup commands. Scalar and singleton declarations are
+equivalent; saved scalar records remain readable and unchanged on reuse. Resolved
+values stay in memory in the child environment; they never enter recipes, saved
+state or review output. Reference edits are launch-only and obey the same host
+aliases and managed isolation rules as literal targets. They do not affect
+executable discovery or initializer inputs.
 Clients own server lifecycle; OpenLune is not a supervisor. Relocation currently
 requires inspection and reapply.
 

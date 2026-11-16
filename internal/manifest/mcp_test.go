@@ -90,12 +90,12 @@ mcp:
 	managed.Install.Tools[0].Version = "changed"
 	managed.Arguments[1] = "changed"
 	managed.Environment["LITERAL"] = "changed"
-	managed.EnvironmentFrom["TOKEN"] = "env:CHANGED"
+	managed.EnvironmentFrom["TOKEN"][0] = "env:CHANGED"
 	managed.Initialize.Arguments[0] = "changed"
 	managed.Initialize.Environment["MODE"] = "changed"
 	setup.MCP["external"] = managed
 	fresh, err := document.Resolve(client.ClaudeCode)
-	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["managed"].Environment["SOURCE_LIKE"] != "env:foo" || fresh.MCP["external"].Install != nil || fresh.MCP["managed"].EnvironmentFrom["TOKEN"] != "env:OPENLUNE_SOURCE" {
+	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["managed"].Environment["SOURCE_LIKE"] != "env:foo" || fresh.MCP["external"].Install != nil || fresh.MCP["managed"].EnvironmentFrom["TOKEN"][0] != "env:OPENLUNE_SOURCE" {
 		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
 	}
 
@@ -266,6 +266,36 @@ func TestInvalidMCPEnvironmentSources(t *testing.T) {
 		want  string
 	}{
 		{
+			name:  "empty list",
+			field: "envFrom: {TOKEN: []}",
+			want:  "nonempty list",
+		},
+		{
+			name:  "null target",
+			field: "envFrom: {TOKEN: null}",
+			want:  "nonempty list",
+		},
+		{
+			name:  "null entry",
+			field: "envFrom: {TOKEN: [env:SOURCE, null]}",
+			want:  "cannot unmarshal",
+		},
+		{
+			name:  "nested list",
+			field: "envFrom: {TOKEN: [[env:SOURCE]]}",
+			want:  "cannot unmarshal",
+		},
+		{
+			name:  "list map",
+			field: "envFrom: {TOKEN: [{env: SOURCE}]}",
+			want:  "cannot unmarshal",
+		},
+		{
+			name:  "malformed later reference",
+			field: "envFrom: {TOKEN: [env:SOURCE, missing]}",
+			want:  "env:SOURCE reference",
+		},
+		{
 			name:  "overlap",
 			field: "env: {TOKEN: literal}\n    envFrom: {TOKEN: env:SOURCE}",
 			want:  "both env and envFrom",
@@ -345,7 +375,7 @@ mcp:
     transport: stdio
     command: server
     envFrom:
-      TOKEN: 'secret:team/token with spaces=日本語'
+      TOKEN: ['secret:team/token with spaces=日本語', 'env:SOURCE:with spaces', 'secret:secret:literal']
       OTHER: 'env:SOURCE'
 `)
 	loaded, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
@@ -358,7 +388,29 @@ mcp:
 		t.Fatal(err)
 	}
 
-	if setup.MCP["server"].EnvironmentFrom["TOKEN"] != "secret:team/token with spaces=日本語" || setup.MCP["server"].EnvironmentFrom["OTHER"] != "env:SOURCE" {
+	if len(setup.MCP["server"].EnvironmentFrom["TOKEN"]) != 3 || setup.MCP["server"].EnvironmentFrom["TOKEN"][1] != "env:SOURCE:with spaces" || setup.MCP["server"].EnvironmentFrom["TOKEN"][2] != "secret:secret:literal" || setup.MCP["server"].EnvironmentFrom["TOKEN"][0] != "secret:team/token with spaces=日本語" || setup.MCP["server"].EnvironmentFrom["OTHER"][0] != "env:SOURCE" {
 		t.Fatal("credential reference was changed")
+	}
+}
+
+func TestEnvironmentSourceListsAcceptYAMLAliases(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, manifest.DefaultPath, `version: '0.1'
+mcp:
+  server:
+    transport: stdio
+    command: server
+    envFrom:
+      TOKEN: &source 'env:SOURCE'
+      OTHER: [*source, 'secret:backup']
+`)
+	document := load(t, root, manifest.DefaultPath)
+	setup, err := document.Resolve(client.CopilotCLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := setup.MCP["server"].EnvironmentFrom
+	if sources["TOKEN"][0] != "env:SOURCE" || len(sources["OTHER"]) != 2 || sources["OTHER"][0] != "env:SOURCE" || sources["OTHER"][1] != "secret:backup" {
+		t.Fatalf("YAML alias changed references: %#v", sources)
 	}
 }

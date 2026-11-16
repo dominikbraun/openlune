@@ -40,7 +40,7 @@ const (
 type ServerPlan struct {
 	// ConfigurationAction is "create", "update", or empty for unchanged.
 	ConfigurationAction string
-	EnvironmentFrom     map[string]string
+	EnvironmentFrom     map[string]spec.EnvironmentSources
 	Launch              *provision.LaunchSpec
 	LaunchChanged       bool
 	LaunchPending       bool
@@ -264,9 +264,9 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 
 		operation := ServerPlan{
 			ID:              id,
-			EnvironmentFrom: maps.Clone(server.EnvironmentFrom),
+			EnvironmentFrom: spec.CloneEnvironmentFrom(server.EnvironmentFrom),
 		}
-		launch := binding{EnvironmentFrom: maps.Clone(server.EnvironmentFrom)}
+		launch := binding{EnvironmentFrom: spec.CloneEnvironmentFrom(server.EnvironmentFrom)}
 
 		if server.Install == nil {
 			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Environment)
@@ -366,7 +366,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			desiredJSON, _ := json.Marshal(recipe.Launch)
 			previousJSON, _ := json.Marshal(previousSpec)
 			operation.LaunchChanged = !bytes.Equal(desiredJSON, previousJSON)
-			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath && maps.Equal(previous.EnvironmentFrom, launch.EnvironmentFrom) {
+			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath && maps.EqualFunc(previous.EnvironmentFrom, launch.EnvironmentFrom, slices.Equal[spec.EnvironmentSources]) {
 				launch.Managed = nil
 			}
 			if operation.Status == Reuse {
@@ -380,7 +380,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			launch.RecordPath = operation.RecordPath
 		}
 
-		operation.LaunchChanged = operation.LaunchChanged || !maps.Equal(launches.Servers[id].EnvironmentFrom, launch.EnvironmentFrom)
+		operation.LaunchChanged = operation.LaunchChanged || !maps.EqualFunc(launches.Servers[id].EnvironmentFrom, launch.EnvironmentFrom, slices.Equal[spec.EnvironmentSources])
 
 		if server.Initialize != nil {
 			initializer, err := prepareInitialization(ctx, root, id, server, operation, launches.Servers[id])

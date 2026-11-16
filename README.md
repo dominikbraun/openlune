@@ -90,11 +90,22 @@ mcp:
     command: github-mcp-server
     args: [stdio]
     envFrom:
-      GITHUB_PERSONAL_ACCESS_TOKEN: "secret:github-token"
+      GITHUB_PERSONAL_ACCESS_TOKEN:
+        - "env:OPENLUNE_GITHUB_TOKEN"
+        - "secret:github-token"
 ```
 
-Store the value with `openlune secret set github-token`. Enter one line at the
-hidden terminal prompt; pressing Enter alone stores an empty value. Repeat the
+Onboard with the OS store:
+
+```sh
+openlune secret set github-token
+openlune plan
+openlune apply
+openlune verify
+```
+
+For `secret set`, enter one line at the hidden terminal prompt; pressing Enter
+alone stores an empty value. Repeat the
 command to replace it, or use `openlune secret delete github-token` to remove it.
 Do not pass values as arguments or pipe them into the command. Names are literal,
 nonempty UTF-8 without control characters. The per-user `io.openlune.secrets`
@@ -111,13 +122,21 @@ OpenLune never falls back to a file store and never reads a credential prompt
 from MCP stdin. Platform storage size limits apply. Offline checks and platform
 builds do not prove native store access or desktop client behavior.
 
-Alternatively, use `env:OPENLUNE_GITHUB_TOKEN` and set that variable in the
+Alternatively, set `OPENLUNE_GITHUB_TOKEN` in the
 environment that starts Copilot CLI or Claude Code; a shell export may not reach
 a client started from a desktop app. Restart the client with an updated inherited
 source value to rotate it.
 OpenLune saves the reference, then reads it when `mcp run` starts the server.
-An unset or missing source fails with the server, target and source names; an explicitly empty
-source passes an empty value. Plan, apply and verify do not need the credential.
+Each target accepts one reference or a nonempty ordered list. A scalar and a
+singleton list behave identically. Lists can contain multiple references of either
+kind, with `secret:` or `env:` first. References are tried in order: the first present
+value wins, including an explicitly empty value. Only an unset environment variable
+or a credential reported as not found falls through. Credential store errors
+(including unavailable or denied access) and invalid values abort launch immediately.
+If every source is missing, the error names the server, target and attempted
+references and explains how to set an inherited variable or use `openlune secret set`.
+Changing references or their order requires apply but does not reinstall tools or
+repeat initialization. Plan, apply and verify do not need the credential.
 Resolved values are never written to generated configuration or OpenLune state.
 A target cannot appear in both `env` and `envFrom`; managed environment restrictions
 also apply to referenced targets. References affect only the server's child

@@ -32,16 +32,16 @@ type skillDeclaration struct {
 }
 
 type mcpDeclaration struct {
-	Name            *string                     `yaml:"name"`
-	Transport       string                      `yaml:"transport"`
-	URL             string                      `yaml:"url"`
-	Command         string                      `yaml:"command"`
-	Arguments       []string                    `yaml:"args"`
-	Environment     map[string]string           `yaml:"env"`
-	EnvironmentFrom map[string]string           `yaml:"envFrom"`
-	Initialize      *initialization.Declaration `yaml:"initialize"`
-	Install         *spec.MCPInstallation       `yaml:"install"`
-	Tools           []string                    `yaml:"tools"`
+	Name            *string                            `yaml:"name"`
+	Transport       string                             `yaml:"transport"`
+	URL             string                             `yaml:"url"`
+	Command         string                             `yaml:"command"`
+	Arguments       []string                           `yaml:"args"`
+	Environment     map[string]string                  `yaml:"env"`
+	EnvironmentFrom map[string]spec.EnvironmentSources `yaml:"envFrom"`
+	Initialize      *initialization.Declaration        `yaml:"initialize"`
+	Install         *spec.MCPInstallation              `yaml:"install"`
+	Tools           []string                           `yaml:"tools"`
 }
 
 type instructionDeclaration struct {

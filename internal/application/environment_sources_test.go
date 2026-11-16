@@ -98,6 +98,17 @@ mcp:
 				t.Fatal("reference was not saved privately")
 			}
 
+			// Singleton declarations reuse existing scalar saved records byte for byte.
+			singletonManifest := strings.Replace(manifestContent, `TOKEN: "env:`+source+`"`, `TOKEN: ["env:`+source+`"]`, 1)
+			write(t, root, "openlune/manifest.yaml", []byte(singletonManifest))
+			beforeSingleton := fileMetadata(t, root)
+			singleton, err := service.Apply(ctx, request)
+			if err != nil || singleton != (application.Result{InitializationReused: 1}) {
+				t.Fatalf("scalar to singleton apply = %#v / %v", singleton, err)
+			}
+			assertMetadata(t, beforeSingleton, fileMetadata(t, root))
+			write(t, root, "openlune/manifest.yaml", []byte(manifestContent))
+
 			beforeLaunch := fileMetadata(t, root)
 			var output, errorOutput bytes.Buffer
 			err = mcp.Run(ctx, root, "server", nil, &output, &errorOutput)
@@ -151,17 +162,46 @@ mcp:
 				t.Fatal(err)
 			}
 
-			for _, change := range []string{secondSource, "remove"} {
-				changedManifest := strings.Replace(manifestContent, source, change, 1)
+			t.Setenv(source, "first source")
+			t.Setenv(secondSource, "second source")
 
-				if change == "remove" {
-					changedManifest = strings.Replace(manifestContent, "    envFrom: {TOKEN: \"env:"+source+"\"}\n", "", 1)
-				}
+			for _, change := range []struct {
+				name        string
+				declaration string
+				expected    string
+			}{
+				{
+					name:        "replace scalar",
+					declaration: "    envFrom: {TOKEN: 'env:" + secondSource + "'}\n",
+					expected:    "second source\nenv:foo\n",
+				},
+				{
+					name:        "ordered list",
+					declaration: "    envFrom: {TOKEN: ['env:" + source + "', 'env:" + secondSource + "']}\n",
+					expected:    "first source\nenv:foo\n",
+				},
+				{
+					name:        "reversed list",
+					declaration: "    envFrom: {TOKEN: ['env:" + secondSource + "', 'env:" + source + "']}\n",
+					expected:    "second source\nenv:foo\n",
+				},
+				{
+					name:     "remove",
+					expected: "unset\nenv:foo\n",
+				},
+			} {
+				changedManifest := strings.Replace(manifestContent, "    envFrom: {TOKEN: \"env:"+source+"\"}\n", change.declaration, 1)
 
 				write(t, root, "openlune/manifest.yaml", []byte(changedManifest))
+
+				proposed := plan(t, planner, root, request.Client).MCP.Servers[0]
+				if !proposed.LaunchChanged || proposed.Recipe != nil && proposed.Status == mcp.Install {
+					t.Fatalf("reference change was not launch-only: %#v", proposed)
+				}
+
 				changed, err := service.Apply(ctx, request)
 				if err != nil || changed.Installed != 0 || changed.Initialized != 0 {
-					t.Fatalf("reference edit %s = %#v / %v", change, changed, err)
+					t.Fatalf("reference edit %s = %#v / %v", change.name, changed, err)
 				}
 
 				current := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0]
@@ -181,14 +221,8 @@ mcp:
 					t.Fatal(err)
 				}
 
-				expected := "\nenv:foo\n"
-
-				if change == "remove" {
-					expected = "unset\nenv:foo\n"
-				}
-
-				if output.String() != expected {
-					t.Fatalf("reference edit %s launch = %q", change, &output)
+				if output.String() != change.expected {
+					t.Fatalf("reference edit %s launch = %q", change.name, &output)
 				}
 			}
 

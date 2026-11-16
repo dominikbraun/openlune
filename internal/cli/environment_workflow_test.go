@@ -249,7 +249,7 @@ mcp:
     transport: stdio
     command: /bin/cat
     envFrom:
-      GITHUB_PERSONAL_ACCESS_TOKEN: "env:OPENLUNE_REVIEW_TOKEN"
+      GITHUB_PERSONAL_ACCESS_TOKEN: ["env:OPENLUNE_REVIEW_TOKEN", "secret:github-token", "env:LAST_REVIEW_TOKEN"]
       OS_TOKEN: "secret:github-token"
 `
 	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
@@ -274,7 +274,7 @@ mcp:
 			t.Fatal(&errorOutput)
 		}
 
-		if store.calls != 0 || !strings.Contains(output.String(), "secret:github-token") || !strings.Contains(output.String(), "GITHUB_PERSONAL_ACCESS_TOKEN") || !strings.Contains(output.String(), "OPENLUNE_REVIEW_TOKEN") || strings.Contains(output.String()+errorOutput.String(), secret) {
+		if store.calls != 0 || !strings.Contains(output.String(), "secret:github-token") || !strings.Contains(output.String(), "GITHUB_PERSONAL_ACCESS_TOKEN") || !strings.Contains(strings.Join(strings.Fields(output.String()), ""), "env:OPENLUNE_REVIEW_TOKEN→secret:github-token→env:LAST_REVIEW_TOKEN") || strings.Contains(output.String()+errorOutput.String(), secret) {
 			t.Fatalf("credential reference review changed/leaked: %q / %q", &output, &errorOutput)
 		}
 	}

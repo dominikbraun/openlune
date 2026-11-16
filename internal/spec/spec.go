@@ -79,7 +79,7 @@ type MCPServer struct {
 	Command         string
 	Arguments       []string
 	Environment     map[string]string
-	EnvironmentFrom map[string]string
+	EnvironmentFrom map[string]EnvironmentSources
 	Initialize      *initialization.Declaration
 	Install         *MCPInstallation
 	Tools           []string

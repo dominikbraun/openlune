@@ -25,11 +25,11 @@ type launches struct {
 }
 
 type binding struct {
-	EnvironmentFrom map[string]string           `json:"envFrom,omitempty"`
-	Managed         *provision.LaunchSpec       `json:"managed,omitempty"`
-	Initialize      *initialization.Declaration `json:"initialize,omitempty"`
-	RecordPath      string                      `json:"recordPath,omitempty"`
-	External        *ExternalLaunch             `json:"external,omitempty"`
+	EnvironmentFrom map[string]spec.EnvironmentSources `json:"envFrom,omitempty"`
+	Managed         *provision.LaunchSpec              `json:"managed,omitempty"`
+	Initialize      *initialization.Declaration        `json:"initialize,omitempty"`
+	RecordPath      string                             `json:"recordPath,omitempty"`
+	External        *ExternalLaunch                    `json:"external,omitempty"`
 }
 
 // ExternalLaunch saves a user-managed executable and literal settings. Its

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/processenv"
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func environmentName(name string) bool {
@@ -18,32 +20,44 @@ func environmentName(name string) bool {
 
 // Validate references without consulting the launcher's environment. Placeholder
 // values let managed targets follow the same isolation rules as literal env.
-func validateEnvironmentFrom(environment, sources map[string]string, managed bool) error {
+func validateEnvironmentFrom(environment map[string]string, sources map[string]spec.EnvironmentSources, managed bool) error {
 	targets := make(map[string]string, len(sources))
 	literalNames := processenv.Values(environment)
 
-	for target, reference := range sources {
-		kind, source, supported := strings.Cut(reference, ":")
-		if !supported || kind != "env" && kind != "secret" {
-			return fmt.Errorf("envFrom variable %q requires an env:SOURCE reference or secret:NAME reference", target)
+	for target, references := range sources {
+		if len(references) == 0 {
+			return fmt.Errorf("envFrom variable %q requires a reference or nonempty list of references", target)
 		}
 
-		if !environmentName(target) || kind == "env" && !environmentName(source) {
-			return fmt.Errorf("envFrom variable %q requires a nonempty env source name; names must be UTF-8 without = or NUL", target)
-		}
+		canonical := make([]string, 0, len(references))
 
-		if kind == "secret" && !credentialstore.ValidName(source) {
-			return fmt.Errorf("envFrom variable %q requires a nonempty secret name containing UTF-8 without control characters", target)
+		for _, reference := range references {
+			kind, source, supported := strings.Cut(reference, ":")
+			if !supported || kind != "env" && kind != "secret" {
+				return fmt.Errorf("envFrom variable %q requires an env:SOURCE reference or secret:NAME reference", target)
+			}
+
+			if !environmentName(target) || kind == "env" && !environmentName(source) {
+				return fmt.Errorf("envFrom variable %q requires a nonempty env source name; names must be UTF-8 without = or NUL", target)
+			}
+
+			if kind == "secret" && !credentialstore.ValidName(source) {
+				return fmt.Errorf("envFrom variable %q requires a nonempty secret name containing UTF-8 without control characters", target)
+			}
+
+			if kind == "env" {
+				reference = "env:" + processenv.Key(source)
+			}
+
+			canonical = append(canonical, reference)
 		}
 
 		if _, exists := literalNames[processenv.Key(target)]; exists {
 			return fmt.Errorf("environment variable %q is declared in both env and envFrom", target)
 		}
 
-		targets[target] = reference
-		if kind == "env" {
-			targets[target] = "env:" + processenv.Key(source)
-		}
+		// Quoting preserves list boundaries and remains a valid literal for target checks.
+		targets[target] = fmt.Sprintf("%q", canonical)
 	}
 
 	if err := processenv.ValidateAliases(targets); err != nil {
@@ -61,33 +75,57 @@ func validateEnvironmentFrom(environment, sources map[string]string, managed boo
 
 // Resolve only for execution. Returned values belong to the child environment,
 // never to declarations, installation records or saved launch state.
-func resolveEnvironmentFrom(id string, sources map[string]string, secrets credentialstore.Store) (map[string]string, error) {
+func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSources, secrets credentialstore.Store) (map[string]string, error) {
 	resolved := make(map[string]string, len(sources))
 
 	for _, target := range slices.Sorted(maps.Keys(sources)) {
-		reference := sources[target]
-		kind, source, _ := strings.Cut(reference, ":")
-		var value string
+		references := sources[target]
 
-		if kind == "secret" {
-			var err error
-			value, err = secrets.Get(source)
-			if err != nil {
-				return nil, fmt.Errorf("read secret for MCP server %s envFrom target %q, secret %q: %s", id, target, source, credentialstore.SafeError(err))
+		for _, reference := range references {
+			kind, source, _ := strings.Cut(reference, ":")
+			var value string
+
+			if kind == "secret" {
+				var err error
+				value, err = secrets.Get(source)
+				if err != nil {
+					safe := credentialstore.SafeError(err)
+					if errors.Is(safe, credentialstore.ErrNotFound) {
+						continue
+					}
+
+					return nil, fmt.Errorf("read secret for MCP server %s envFrom target %q, source %q: %s", id, target, reference, safe)
+				}
+			} else {
+				var exists bool
+				value, exists = os.LookupEnv(source)
+				if !exists {
+					continue
+				}
 			}
-		} else {
-			var exists bool
-			value, exists = os.LookupEnv(source)
-			if !exists {
-				return nil, fmt.Errorf("MCP server %s envFrom target %q: source %q is unset in the launcher process environment", id, target, reference)
+
+			if !literal(value) {
+				return nil, fmt.Errorf("MCP server %s envFrom target %q: source %q must contain UTF-8 without NUL", id, target, reference)
 			}
+
+			resolved[target] = value
+			break
 		}
 
-		if !literal(value) {
-			return nil, fmt.Errorf("MCP server %s envFrom target %q: source %q must contain UTF-8 without NUL", id, target, reference)
-		}
+		if _, exists := resolved[target]; !exists {
+			remedies := make([]string, 0, len(references))
 
-		resolved[target] = value
+			for _, reference := range references {
+				kind, source, _ := strings.Cut(reference, ":")
+				if kind == "env" {
+					remedies = append(remedies, fmt.Sprintf("set %q in the inherited launcher process environment", source))
+				} else {
+					remedies = append(remedies, fmt.Sprintf("run openlune secret set %q", source))
+				}
+			}
+
+			return nil, fmt.Errorf("MCP server %s envFrom target %q: all sources are missing or unset; attempted %q; %s", id, target, references, strings.Join(remedies, "; or "))
+		}
 	}
 
 	return resolved, nil

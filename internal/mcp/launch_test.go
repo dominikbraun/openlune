@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
@@ -76,6 +78,15 @@ func TestInvalidSavedLaunches(t *testing.T) {
 		`{"version":1,"repositoryRoot":"/repo","servers":{},"unknown":true}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":{"env":"SOURCE"}}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":"other:SOURCE"}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":[]}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":null}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",null]}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":[["env:SOURCE"]]}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":42}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":true}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",42]}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",true]}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",{}]}}}}`,
 	} {
 		if _, err := decodeLaunches([]byte(content), "/repo"); err == nil {
 			t.Fatalf("accepted invalid launch state: %s", content)
@@ -87,7 +98,7 @@ func TestEnvironmentReferenceNamesAreLiteral(t *testing.T) {
 	for _, source := range []string{"OPENLUNE_SOURCE:PART", "env:OPENLUNE_SOURCE", " OPENLUNE_SOURCE "} {
 		t.Run(source, func(t *testing.T) {
 			t.Setenv(source, "literal credential")
-			references := map[string]string{"TOKEN": "env:" + source}
+			references := map[string]spec.EnvironmentSources{"TOKEN": {"env:" + source}}
 			if err := validateEnvironmentFrom(nil, references, false); err != nil {
 				t.Fatal(err)
 			}

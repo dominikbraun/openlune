@@ -11,15 +11,17 @@ and restrained interactions. Give content and the OpenLune artwork priority over
 decoration. Add UI when it serves a concrete navigation or reading need.
 
 Use a neutral gray palette for backgrounds, text, borders, links and selection
-states. Preserve the original gradient in the master wordmark and icon. Import
-the artwork from `../assets/`; do not maintain recolored copies.
+states. Preserve the original gradient in the homepage wordmark and icon. Render
+the navbar wordmark white in dark mode and black in light mode using CSS. Import
+the master artwork from `../assets/`; do not maintain recolored copies.
 
 Use system fonts. The homepage slogan has medium weight (`500`), giving it a
 little more presence without competing with the wordmark.
 
 ## Homepage
 
-Center one compact composition in the viewport:
+Center one compact composition slightly above the viewport's geometric center
+for optical balance:
 
 - The OpenLune wordmark.
 - The slogan: **AI Development Environments as Code**.
@@ -28,13 +30,15 @@ Center one compact composition in the viewport:
 Keep the homepage free of a navigation bar, footer, decorative diagrams and extra
 marketing sections. Button hover states should change the surface only slightly.
 Let the slogan wrap naturally and the buttons wrap when space is limited.
+Keep more space between the slogan and buttons than between the slogan and wordmark.
 The Documentation button contrasts with the page: near-white with dark text in
 dark mode, and dark with light text in light mode.
 
 ## Documentation shell
 
 Keep Starlight's reading layout, search and mobile navigation. The header contains
-the wordmark, search and repository link. There is no extra Docs navigation item.
+the wordmark, search and repository link, spanning the available width. Align the
+wordmark with the sidebar link text. There is no extra Docs navigation item.
 
 Use direct sidebar links for the current small set of pages. A parent
 "Documentation" group adds an unnecessary level. Reconsider grouping when actual
@@ -45,10 +49,11 @@ item uses a dark gray surface and light text in dark mode, and a light gray
 surface with dark text in light mode, with a modest font-weight change.
 Avoid a bright selection fill and vertical rules beside the items.
 
-Keep the outer sidebar and header borders barely perceptible. There is no divider
+Remove the outer sidebar divider and keep the header border barely perceptible. There is no divider
 under the page title. Use whitespace to distinguish the title from the body.
 
 The desktop search trigger should be comfortably wider than its label and shortcut.
+Its faint surface is lighter than the page in dark mode and darker in light mode.
 Its border and hover changes stay quiet. The mobile trigger remains compact.
 Keyboard focus must remain visible, including the lighter search focus outline.
 

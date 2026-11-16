@@ -48,6 +48,7 @@ const canonicalURL = new URL('/', Astro.site);
 		min-height: 100svh;
 		box-sizing: border-box;
 		padding: 3rem 1.5rem;
+		padding-bottom: calc(3rem + min(4svh, 3rem));
 	}
 
 	.intro {
@@ -81,7 +82,7 @@ const canonicalURL = new URL('/', Astro.site);
 		justify-content: center;
 		flex-wrap: wrap;
 		gap: 0.75rem;
-		margin-top: 2rem;
+		margin-top: 3rem;
 	}
 
 	.actions a {

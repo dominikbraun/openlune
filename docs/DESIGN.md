@@ -39,6 +39,7 @@ dark mode, and dark with light text in light mode.
 Keep Starlight's reading layout, search and mobile navigation. The header contains
 the wordmark, search and repository link, spanning the available width. Align the
 wordmark with the sidebar link text. There is no extra Docs navigation item.
+On mobile, align the wordmark with the page content instead.
 
 Use direct sidebar links for the current small set of pages. A parent
 "Documentation" group adds an unnecessary level. Reconsider grouping when actual
@@ -53,8 +54,10 @@ Remove the outer sidebar divider and keep the header border barely perceptible. 
 under the page title. Use whitespace to distinguish the title from the body.
 
 The desktop search trigger should be comfortably wider than its label and shortcut.
-Its faint surface is lighter than the page in dark mode and darker in light mode.
+Its background matches the selected sidebar item in both themes.
 Its border and hover changes stay quiet. The mobile trigger remains compact.
+Mobile search and menu buttons share the same surface, centered icon size and
+44px square touch target.
 Keyboard focus must remain visible, including the lighter search focus outline.
 
 ## Appearance and accessibility

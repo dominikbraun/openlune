@@ -95,12 +95,16 @@ body { -webkit-font-smoothing: antialiased; }
 	font-weight: 500;
 }
 .sl-menu-button {
-	border: 1px solid var(--sl-color-hairline-light);
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
 	border-radius: 0.375rem;
-	background: transparent;
-	color: var(--sl-color-white);
+	background: var(--openlune-selected-bg);
+	color: var(--sl-color-gray-2);
 	box-shadow: none;
 }
+.sl-menu-button svg { width: 1.25rem; height: 1.25rem; }
 h1, h2, h3 { letter-spacing: -0.035em; }
 .sl-markdown-content { overflow-wrap: anywhere; }
 .expressive-code { min-width: 0; }
@@ -110,12 +114,13 @@ site-search button[data-open-modal] {
 	min-height: 2.75rem;
 	border-radius: 0.375rem;
 	border-color: var(--sl-color-hairline-shade);
-	background-color: color-mix(in srgb, var(--sl-color-bg) 90%, var(--sl-color-white));
+	background-color: var(--openlune-selected-bg);
 }
 
-site-search button[data-open-modal]:hover {
+site-search button[data-open-modal]:hover,
+.sl-menu-button:hover {
 	border-color: color-mix(in srgb, var(--sl-color-hairline-shade) 85%, var(--sl-color-gray-4));
-	background-color: color-mix(in srgb, var(--sl-color-bg) 88%, var(--sl-color-white));
+	background-color: color-mix(in srgb, var(--openlune-selected-bg) 98%, var(--sl-color-white));
 	color: var(--sl-color-gray-2);
 }
 
@@ -130,8 +135,20 @@ site-search button[data-open-modal]:focus-visible,
 }
 
 @media (max-width: 49.999rem) {
-	:root { --sl-nav-height: 4rem; }
+	:root {
+		--sl-nav-height: 4rem;
+		--sl-nav-pad-x: var(--sl-content-pad-x);
+	}
 	.site-title img { width: 7.25rem; }
+	site-search button[data-open-modal] {
+		justify-content: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		padding: 0;
+		border: 0;
+		color: var(--sl-color-gray-2);
+	}
+	site-search button[data-open-modal] svg { width: 1.25rem; height: 1.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

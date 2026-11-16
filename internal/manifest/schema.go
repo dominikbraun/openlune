@@ -32,15 +32,16 @@ type skillDeclaration struct {
 }
 
 type mcpDeclaration struct {
-	Name        *string                     `yaml:"name"`
-	Transport   string                      `yaml:"transport"`
-	URL         string                      `yaml:"url"`
-	Command     string                      `yaml:"command"`
-	Arguments   []string                    `yaml:"args"`
-	Environment map[string]string           `yaml:"env"`
-	Initialize  *initialization.Declaration `yaml:"initialize"`
-	Install     *spec.MCPInstallation       `yaml:"install"`
-	Tools       []string                    `yaml:"tools"`
+	Name            *string                     `yaml:"name"`
+	Transport       string                      `yaml:"transport"`
+	URL             string                      `yaml:"url"`
+	Command         string                      `yaml:"command"`
+	Arguments       []string                    `yaml:"args"`
+	Environment     map[string]string           `yaml:"env"`
+	EnvironmentFrom map[string]string           `yaml:"envFrom"`
+	Initialize      *initialization.Declaration `yaml:"initialize"`
+	Install         *spec.MCPInstallation       `yaml:"install"`
+	Tools           []string                    `yaml:"tools"`
 }
 
 type instructionDeclaration struct {
@@ -200,15 +201,16 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		}
 
 		server := spec.MCPServer{
-			Name:        name,
-			Transport:   declaredServer.Transport,
-			URL:         declaredServer.URL,
-			Command:     declaredServer.Command,
-			Arguments:   declaredServer.Arguments,
-			Environment: declaredServer.Environment,
-			Install:     declaredServer.Install,
-			Initialize:  declaredServer.Initialize,
-			Tools:       declaredServer.Tools,
+			Name:            name,
+			Transport:       declaredServer.Transport,
+			URL:             declaredServer.URL,
+			Command:         declaredServer.Command,
+			Arguments:       declaredServer.Arguments,
+			Environment:     declaredServer.Environment,
+			EnvironmentFrom: declaredServer.EnvironmentFrom,
+			Install:         declaredServer.Install,
+			Initialize:      declaredServer.Initialize,
+			Tools:           declaredServer.Tools,
 		}
 		if err := mcp.Validate(server); err != nil {
 			return Manifest{}, fmt.Errorf("%s: %w", field, err)

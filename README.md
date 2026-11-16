@@ -75,6 +75,58 @@ OpenLune saves how the client should launch them. Optional `initialize` runs
 setup before publishing configuration. See the complete
 [example project](example/README.md) for runnable manifests and the MCP probe.
 
+Use `env` for literal settings and `envFrom` for launch-time credentials from your
+OS credential store (`secret:NAME`) or the client's inherited environment
+(`env:VARIABLE_NAME`). For example,
+after installing the
+[GitHub MCP server binary](https://github.com/github/github-mcp-server#build-from-source)
+on your PATH:
+
+```yaml
+version: "0.1"
+mcp:
+  github:
+    transport: stdio
+    command: github-mcp-server
+    args: [stdio]
+    envFrom:
+      GITHUB_PERSONAL_ACCESS_TOKEN: "secret:github-token"
+```
+
+Store the value with `openlune secret set github-token`. Enter one line at the
+hidden terminal prompt; pressing Enter alone stores an empty value. Repeat the
+command to replace it, or use `openlune secret delete github-token` to remove it.
+Do not pass values as arguments or pipe them into the command. Names are literal,
+nonempty UTF-8 without control characters. The per-user `io.openlune.secrets`
+namespace is shared across clients and checkouts. Rotations take effect on the
+next server launch without applying configuration again.
+The credential belongs to the OS user on the machine running `mcp run`; a remote
+or container launch needs its own accessible store under that user.
+
+OpenLune uses macOS Keychain through `/usr/bin/security`, Windows Credential
+Manager, or Linux Secret Service. Linux needs a session D-Bus connection and an
+available login collection, such as GNOME Keyring. The OS may request permission
+or unlock through its own UI; unattended access depends on that OS setup.
+OpenLune never falls back to a file store and never reads a credential prompt
+from MCP stdin. Platform storage size limits apply. Offline checks and platform
+builds do not prove native store access or desktop client behavior.
+
+Alternatively, use `env:OPENLUNE_GITHUB_TOKEN` and set that variable in the
+environment that starts Copilot CLI or Claude Code; a shell export may not reach
+a client started from a desktop app. Restart the client with an updated inherited
+source value to rotate it.
+OpenLune saves the reference, then reads it when `mcp run` starts the server.
+An unset or missing source fails with the server, target and source names; an explicitly empty
+source passes an empty value. Plan, apply and verify do not need the credential.
+Resolved values are never written to generated configuration or OpenLune state.
+A target cannot appear in both `env` and `envFrom`; managed environment restrictions
+also apply to referenced targets. References affect only the server's child
+environment, after executable selection. Initializers keep using literal `env`
+overrides and the existing initialization environment; they do not receive
+`envFrom` mappings. Only `envFrom` interprets the reference prefixes; an `env` value
+such as `secret:foo` or `env:foo` stays literal. Source names are preserved exactly. No shell
+expansion is performed.
+
 HTTP MCP servers connect directly from the AI client:
 
 ```yaml
@@ -91,7 +143,7 @@ complete project trust and browser sign-in when prompted. The client keeps its
 credentials and manages reconnection. Successful apply does not start MCP servers,
 and verify checks local configuration, not remote connectivity or authentication.
 `mcp run`, installation and initialization apply only to local stdio processes.
-HTTP headers and secret sourcing are not implemented yet.
+HTTP headers and `envFrom` are unsupported; HTTP authentication remains client-owned.
 
 Unchanged apply reuses valid installations without upgrading. Launch-only edits
 do not reinstall tools. Fresh installations may resolve different transitive

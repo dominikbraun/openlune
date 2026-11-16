@@ -33,13 +33,14 @@ type ServerStatus string
 const (
 	Install  ServerStatus = "install declared tools"
 	Reuse    ServerStatus = "reuse verified installation"
-	External ServerStatus = "external (user managed; inherited environment plus literal env)"
+	External ServerStatus = "external (user managed; inherited environment plus declared env)"
 	HTTP     ServerStatus = "HTTP (client connection and authentication)"
 )
 
 type ServerPlan struct {
 	// ConfigurationAction is "create", "update", or empty for unchanged.
 	ConfigurationAction string
+	EnvironmentFrom     map[string]string
 	Launch              *provision.LaunchSpec
 	LaunchChanged       bool
 	LaunchPending       bool
@@ -87,8 +88,8 @@ func Validate(server spec.MCPServer) error {
 			return fmt.Errorf("url must be nonblank UTF-8 without NUL")
 		}
 
-		if server.Command != "" || len(server.Arguments) != 0 || len(server.Environment) != 0 || server.Install != nil || server.Initialize != nil {
-			return fmt.Errorf("HTTP servers use url; command, args, env, install and initialize apply only to stdio servers")
+		if server.Command != "" || len(server.Arguments) != 0 || len(server.Environment) != 0 || server.EnvironmentFrom != nil || server.Install != nil || server.Initialize != nil {
+			return fmt.Errorf("HTTP servers use url; command, args, env, envFrom, install and initialize apply only to stdio servers")
 		}
 		// The client owns URL syntax and any native variable interpolation.
 		return nil
@@ -118,6 +119,10 @@ func Validate(server spec.MCPServer) error {
 
 	if err := processenv.ValidateAliases(server.Environment); err != nil {
 		return fmt.Errorf("env: %w", err)
+	}
+
+	if err := validateEnvironmentFrom(server.Environment, server.EnvironmentFrom, server.Install != nil); err != nil {
+		return err
 	}
 
 	if server.Initialize != nil {
@@ -257,8 +262,11 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			continue
 		}
 
-		operation := ServerPlan{ID: id}
-		launch := binding{}
+		operation := ServerPlan{
+			ID:              id,
+			EnvironmentFrom: maps.Clone(server.EnvironmentFrom),
+		}
+		launch := binding{EnvironmentFrom: maps.Clone(server.EnvironmentFrom)}
 
 		if server.Install == nil {
 			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Environment)
@@ -358,7 +366,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			desiredJSON, _ := json.Marshal(recipe.Launch)
 			previousJSON, _ := json.Marshal(previousSpec)
 			operation.LaunchChanged = !bytes.Equal(desiredJSON, previousJSON)
-			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath {
+			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath && maps.Equal(previous.EnvironmentFrom, launch.EnvironmentFrom) {
 				launch.Managed = nil
 			}
 			if operation.Status == Reuse {
@@ -371,6 +379,8 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			}
 			launch.RecordPath = operation.RecordPath
 		}
+
+		operation.LaunchChanged = operation.LaunchChanged || !maps.Equal(launches.Servers[id].EnvironmentFrom, launch.EnvironmentFrom)
 
 		if server.Initialize != nil {
 			initializer, err := prepareInitialization(ctx, root, id, server, operation, launches.Servers[id])

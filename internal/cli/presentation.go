@@ -197,6 +197,7 @@ func (p *presenter) technicalReview(result planning.Result) {
 			p.field("Command", server.Launch.Command)
 			p.field("Arguments", jsonText(server.Launch.Arguments))
 			p.field("Environment", jsonText(server.Launch.Environment))
+			p.declaredEnvironmentSources(server.EnvironmentFrom)
 		}
 
 		if server.Installation != nil {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/processcommand"
@@ -24,10 +25,11 @@ type launches struct {
 }
 
 type binding struct {
-	Managed    *provision.LaunchSpec       `json:"managed,omitempty"`
-	Initialize *initialization.Declaration `json:"initialize,omitempty"`
-	RecordPath string                      `json:"recordPath,omitempty"`
-	External   *ExternalLaunch             `json:"external,omitempty"`
+	EnvironmentFrom map[string]string           `json:"envFrom,omitempty"`
+	Managed         *provision.LaunchSpec       `json:"managed,omitempty"`
+	Initialize      *initialization.Declaration `json:"initialize,omitempty"`
+	RecordPath      string                      `json:"recordPath,omitempty"`
+	External        *ExternalLaunch             `json:"external,omitempty"`
 }
 
 // ExternalLaunch saves a user-managed executable and literal settings. Its
@@ -52,6 +54,18 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	for id, launch := range saved.Servers {
 		if id == "" || (launch.RecordPath == "") == (launch.External == nil) {
 			return launches{}, fmt.Errorf("invalid saved launch for MCP server %s", id)
+		}
+
+		var environment map[string]string
+
+		if launch.Managed != nil {
+			environment = launch.Managed.Environment
+		} else if launch.External != nil {
+			environment = launch.External.Environment
+		}
+
+		if err := validateEnvironmentFrom(environment, launch.EnvironmentFrom, launch.RecordPath != ""); err != nil {
+			return launches{}, fmt.Errorf("MCP server %s saved launch: %w", id, err)
 		}
 
 		if launch.Initialize != nil {
@@ -95,9 +109,23 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 }
 
 // Run launches only saved local state. It does not read a manifest, acquire mise,
-// resolve, install or initialize. Stdout belongs entirely to the MCP protocol.
-// External commands remain user managed and inherit the client's environment.
+// resolve packages, install or initialize. Stdout belongs entirely to the MCP
+// protocol. External commands remain user managed and inherit the client's environment.
 func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output, errorOutput io.Writer) error {
+	return (Runner{Secrets: credentialstore.OS{}}).Run(ctx, repositoryRoot, id, input, output, errorOutput)
+}
+
+// Runner allows credential storage to be supplied without changing launch state.
+type Runner struct {
+	Secrets credentialstore.Store
+}
+
+func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output, errorOutput io.Writer) error {
+	secrets := runner.Secrets
+	if secrets == nil {
+		secrets = credentialstore.OS{}
+	}
+
 	if !filepath.IsAbs(repositoryRoot) || filepath.Clean(repositoryRoot) != repositoryRoot {
 		return fmt.Errorf("MCP launch requires an absolute clean repository root")
 	}
@@ -137,14 +165,34 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 			return err
 		}
 
-		if launch.Managed == nil {
-			return provision.Run(ctx, launch.RecordPath, repositoryRoot, input, output, errorOutput)
-		}
+		var selected provision.Launch
 
-		selected, err := provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
+		if launch.Managed == nil {
+			selected, err = provision.LoadLaunch(ctx, launch.RecordPath)
+		} else {
+			selected, err = provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
+		}
 		if err != nil {
 			return err
 		}
+
+		if launch.Managed == nil && len(launch.EnvironmentFrom) != 0 {
+			savedSpec, err := provision.SavedLaunchSpec(ctx, launch.RecordPath)
+			if err != nil {
+				return err
+			}
+
+			if err := validateEnvironmentFrom(savedSpec.Environment, launch.EnvironmentFrom, true); err != nil {
+				return fmt.Errorf("MCP server %s saved launch: %w", id, err)
+			}
+		}
+
+		resolved, err := resolveEnvironmentFrom(id, launch.EnvironmentFrom, secrets)
+		if err != nil {
+			return err
+		}
+
+		selected.Environment = processenv.Merge(selected.Environment, resolved)
 
 		return provision.RunLaunch(ctx, selected, repositoryRoot, input, output, errorOutput)
 	}
@@ -158,7 +206,12 @@ func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output
 		return fmt.Errorf("prepare external MCP server %s: %w", id, err)
 	}
 
-	command.Env = processenv.Merge(os.Environ(), launch.External.Environment)
+	resolved, err := resolveEnvironmentFrom(id, launch.EnvironmentFrom, secrets)
+	if err != nil {
+		return err
+	}
+
+	command.Env = processenv.Merge(os.Environ(), launch.External.Environment, resolved)
 
 	command.Stdin = input
 	command.Stdout = output

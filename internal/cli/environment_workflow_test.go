@@ -229,3 +229,70 @@ func TestHTTPMCPClientHandoff(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPEnvironmentSourceReviewDoesNotResolveCredentials(t *testing.T) {
+	root, app := workflow(t)
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app.Planner.Executable = executable
+	app.Applier.Planner = app.Planner
+	app.Verifier.Planner = app.Planner
+
+	const secret = "plan-credential-sentinel"
+	t.Setenv("OPENLUNE_REVIEW_TOKEN", secret)
+	manifest := `version: "0.1"
+mcp:
+  github:
+    transport: stdio
+    command: /bin/cat
+    envFrom:
+      GITHUB_PERSONAL_ACCESS_TOKEN: "env:OPENLUNE_REVIEW_TOKEN"
+      OS_TOKEN: "secret:github-token"
+`
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, details := range []bool{false, true} {
+		store := &secretStore{values: map[string]string{"github-token": secret}}
+		var output, errorOutput bytes.Buffer
+		args := []string{"plan", "--client", "copilot-cli", "--plain"}
+
+		if details {
+			args = append(args, "--details")
+		}
+
+		code := cli.Run(context.Background(), args, root, app, cli.Options{
+			Output:      &output,
+			ErrorOutput: &errorOutput,
+			Secrets:     store,
+		})
+		if code != 0 {
+			t.Fatal(&errorOutput)
+		}
+
+		if store.calls != 0 || !strings.Contains(output.String(), "secret:github-token") || !strings.Contains(output.String(), "GITHUB_PERSONAL_ACCESS_TOKEN") || !strings.Contains(output.String(), "OPENLUNE_REVIEW_TOKEN") || strings.Contains(output.String()+errorOutput.String(), secret) {
+			t.Fatalf("credential reference review changed/leaked: %q / %q", &output, &errorOutput)
+		}
+	}
+
+	store := &secretStore{values: map[string]string{"github-token": secret}}
+	for _, command := range []string{"apply", "verify"} {
+		var output, errorOutput bytes.Buffer
+		args := []string{command, "--client", "copilot-cli", "--plain"}
+		if command == "apply" {
+			args = append(args, "--yes")
+		}
+
+		if code := cli.Run(context.Background(), args, root, app, cli.Options{
+			Output:      &output,
+			ErrorOutput: &errorOutput,
+			Secrets:     store,
+		}); code != 0 || store.calls != 0 || strings.Contains(output.String()+errorOutput.String(), secret) {
+			t.Fatalf("%s read or exposed a credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
+		}
+	}
+}

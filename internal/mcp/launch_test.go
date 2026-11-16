@@ -74,9 +74,32 @@ func TestInvalidSavedLaunches(t *testing.T) {
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"recordPath":"/other/launch.json"}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"PATH-fallback"}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{},"unknown":true}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":{"env":"SOURCE"}}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":"other:SOURCE"}}}}`,
 	} {
 		if _, err := decodeLaunches([]byte(content), "/repo"); err == nil {
 			t.Fatalf("accepted invalid launch state: %s", content)
 		}
+	}
+}
+
+func TestEnvironmentReferenceNamesAreLiteral(t *testing.T) {
+	for _, source := range []string{"OPENLUNE_SOURCE:PART", "env:OPENLUNE_SOURCE", " OPENLUNE_SOURCE "} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv(source, "literal credential")
+			references := map[string]string{"TOKEN": "env:" + source}
+			if err := validateEnvironmentFrom(nil, references, false); err != nil {
+				t.Fatal(err)
+			}
+
+			resolved, err := resolveEnvironmentFrom("server", references, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if resolved["TOKEN"] != "literal credential" {
+				t.Fatalf("reference source name changed: %q", references["TOKEN"])
+			}
+		})
 	}
 }

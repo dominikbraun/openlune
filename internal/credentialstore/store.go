@@ -15,6 +15,8 @@ import (
 // Service is independent of checkout, client and executable location.
 const Service = "io.openlune.secrets"
 
+const keychainNamePrefix = "openlune-encoded:"
+
 var (
 	ErrNotFound    = errors.New("secret is missing; run openlune secret set NAME")
 	ErrTooLarge    = errors.New("secret exceeds the OS credential store size limit")
@@ -50,7 +52,7 @@ func SafeError(err error) error {
 type OS struct{}
 
 func (OS) Get(name string) (string, error) {
-	value, err := keyring.Get(Service, name)
+	value, err := keyring.Get(Service, storageName(name))
 	if err != nil {
 		return "", SafeError(err)
 	}
@@ -59,6 +61,8 @@ func (OS) Get(name string) (string, error) {
 }
 
 func (OS) Set(name, value string) error {
+	name = storageName(name)
+
 	// go-keyring's macOS backend starts security before checking its interactive
 	// command limit. Check the same limit first so oversized input leaves no child.
 	if runtime.GOOS == "darwin" && keychainCommandSize(name, value) > 4096 {
@@ -69,7 +73,18 @@ func (OS) Set(name, value string) error {
 }
 
 func (OS) Delete(name string) error {
-	return SafeError(keyring.Delete(Service, name))
+	return SafeError(keyring.Delete(Service, storageName(name)))
+}
+
+// security -i does not use POSIX shell quoting. Encode names whose quotes or
+// backslashes it would reinterpret, and reserve the prefix to avoid collisions
+// with literal names. Other accounts retain their existing storage identity.
+func storageName(name string) string {
+	if runtime.GOOS == "darwin" && (strings.ContainsAny(name, "\\\"'") || strings.HasPrefix(name, keychainNamePrefix)) {
+		return keychainNamePrefix + base64.RawURLEncoding.EncodeToString([]byte(name))
+	}
+
+	return name
 }
 
 func keychainCommandSize(name, value string) int {

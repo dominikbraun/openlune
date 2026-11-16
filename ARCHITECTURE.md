@@ -183,7 +183,10 @@ Hidden input reuses the CLI's terminal framework and refuses its process-wide
 trace/debug switches so input diagnostics cannot persist credential keystrokes.
 Values travel in memory or private IPC, never subprocess arguments. The macOS
 adapter guards its dependency's interactive command limit before starting the
-storage subprocess. OS size limits and access prerequisites remain native limits.
+storage subprocess. It maps names containing quotes or backslashes, and the
+encoding's reserved prefix, to distinct encoded Keychain accounts for all three
+operations; `security -i` does not implement the dependency's POSIX shell quoting.
+OS size limits and access prerequisites remain native limits.
 
 ## Initialization
 

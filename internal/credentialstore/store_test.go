@@ -2,9 +2,12 @@ package credentialstore
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -95,8 +98,85 @@ func TestKeychainCommandLimitAccountsForEncodingAndQuotedNames(t *testing.T) {
 	}
 }
 
+func TestStorageNamesPreserveDistinctLiteralNames(t *testing.T) {
+	names := []string{"ab", `a\b`, "a'b", `a"b`, "name with spaces", "日本語", keychainNamePrefix + "YVxi"}
+	seen := make(map[string]string)
+
+	for _, name := range names {
+		account := storageName(name)
+		if prior, exists := seen[account]; exists {
+			t.Fatalf("names %q and %q share an account", prior, name)
+		}
+		seen[account] = name
+
+		if runtime.GOOS != "darwin" || !strings.ContainsAny(name, "\\\"'") && !strings.HasPrefix(name, keychainNamePrefix) {
+			if account != name {
+				t.Fatalf("changed existing account for %q", name)
+			}
+			continue
+		}
+
+		decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(account, keychainNamePrefix))
+		if err != nil || string(decoded) != name || strings.ContainsAny(account, "\\\"' ") {
+			t.Fatalf("account does not preserve literal name %q", name)
+		}
+	}
+}
+
+func TestOSCredentialStoreLiteralNames(t *testing.T) {
+	if os.Getenv("OPENLUNE_TEST_OS_CREDENTIAL_STORE") != "1" {
+		t.Skip("set OPENLUNE_TEST_OS_CREDENTIAL_STORE=1 to exercise the native store")
+	}
+
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		t.Fatal(err)
+	}
+
+	prefix := "openlune-disposable-test-" + hex.EncodeToString(random[:])
+	names := []string{prefix + "ab", prefix + `a\b`, prefix + "a'b", prefix + `a"b`, prefix + " 日本語"}
+	// A literal name matching an encoded account must remain a separate secret.
+	names = append(names, keychainNamePrefix+base64.RawURLEncoding.EncodeToString([]byte(names[1])))
+	store := OS{}
+
+	for index, name := range names {
+		t.Cleanup(func() {
+			if err := store.Delete(name); err != nil && !errors.Is(err, ErrNotFound) {
+				t.Errorf("delete disposable credential %q: %v", name, err)
+			}
+		})
+
+		if err := store.Set(name, fmt.Sprintf("NONSECRET sentinel %d", index)); err != nil {
+			t.Fatalf("set disposable credential %q: %v", name, err)
+		}
+	}
+
+	for index, name := range names {
+		got, err := store.Get(name)
+		if err != nil || got != fmt.Sprintf("NONSECRET sentinel %d", index) {
+			t.Fatalf("literal name %q was inaccessible or collided: %v", name, err)
+		}
+
+		if err := store.Set(name, "NONSECRET replacement"); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, err := store.Get(name); err != nil || got != "NONSECRET replacement" {
+			t.Fatalf("replacement failed for %q: %v", name, err)
+		}
+
+		if err := store.Delete(name); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := store.Get(name); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("deleted credential %q remained accessible: %v", name, err)
+		}
+	}
+}
+
 func TestSecretNames(t *testing.T) {
-	for _, name := range []string{"github-token", "team/token", "日本語", "name with spaces", "a'quote", "env:literal", "a=b"} {
+	for _, name := range []string{"github-token", "team/token", "日本語", "name with spaces", "a'quote", `a\b`, `a"b`, "env:literal", "a=b"} {
 		if !ValidName(name) {
 			t.Fatalf("rejected name %q", name)
 		}

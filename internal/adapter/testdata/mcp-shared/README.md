@@ -27,7 +27,10 @@ OpenLune state contained no credential value. No OS access or unlock UI appeared
 
 A disposable nonsecret Keychain entry separately passed missing lookup, set,
 replacement, Unicode/newline preservation, empty value, deletion and cleanup.
-Replay with `OPENLUNE_TEST_OS_CREDENTIAL_STORE=1 go test ./internal/credentialstore -run '^TestOSCredentialStore$' -count=1 -v`;
+On 2026-11-16, native regression checks also confirmed distinct literal names
+containing quotes or backslashes, including encoding-prefix lookalikes, through
+set, lookup, replacement and deletion.
+Replay with `OPENLUNE_TEST_OS_CREDENTIAL_STORE=1 go test ./internal/credentialstore -run '^TestOSCredentialStore' -count=1 -v`;
 the opt-in test accesses the current user's native store using a unique name.
 Hidden terminal input also restored terminal modes after Ctrl-C and SIGTERM
 without storing the interrupted value.

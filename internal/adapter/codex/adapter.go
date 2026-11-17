@@ -25,7 +25,10 @@ const (
 	mcpPath         = ".codex/config.toml"
 )
 
-var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+var (
+	resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+	mcpNamePattern    = regexp.MustCompile(`^[a-zA-Z0-9_:@/.-]+$`)
+)
 
 type Adapter struct{}
 
@@ -35,7 +38,7 @@ func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.Codex,
-			AdapterVersion: "2",
+			AdapterVersion: "3",
 		},
 		InstructionPaths: []string{instructionPath, "AGENTS.override.md"},
 	}
@@ -139,8 +142,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
 		server := setup.MCP[id]
-		if err := spec.ValidateNativeName(server.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q name: %w", id, err)
+		if !mcpNamePattern.MatchString(server.Name) {
+			return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q name %q: must match %s", id, server.Name, mcpNamePattern)
 		}
 
 		native := make(map[string]any)
@@ -247,5 +250,6 @@ func (Adapter) AllowsSkillFile(name, resourceID string) bool {
 }
 
 func (Adapter) AllowsTOMLEntry(path, object, key string) bool {
+	// Previously owned keys stay protected even when Codex rejects their names.
 	return path == mcpPath && object == "mcp_servers" && spec.ValidateNativeName(key) == nil
 }

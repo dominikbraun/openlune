@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,7 +127,7 @@ func TestMCPTransportsExposureAndSavedLaunch(t *testing.T) {
 	for _, transport := range []string{"stdio", "http"} {
 		for _, tools := range [][]string{nil, {}, {"lookup"}, {"*"}, {"*", "lookup"}} {
 			server := spec.MCPServer{
-				Name:            "native.with / punctuation",
+				Name:            "native.with/@punctuation:2",
 				Transport:       transport,
 				URL:             "https://example.invalid/mcp?literal=${TOKEN}&q={{keep}}",
 				Command:         "do-not-export",
@@ -194,6 +195,42 @@ func TestMCPTransportsExposureAndSavedLaunch(t *testing.T) {
 	}
 }
 
+func TestMCPNamesFollowCodexCharacterSet(t *testing.T) {
+	for _, transport := range []string{"stdio", "http"} {
+		for _, name := range []string{"Team_Search9:@/.-", "_", ":", "@", "/", ".", "-", "9", strings.Repeat("Server_", 30)} {
+			t.Run(transport+"/"+name, func(t *testing.T) {
+				compiled, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
+					"stable-id": {
+						Name:      name,
+						Transport: transport,
+						URL:       "https://example.invalid/mcp",
+						Launcher:  spec.MCPLauncher{Command: "/openlune"},
+					},
+				}})
+				if err != nil || compiled.Entries[0].Key != name {
+					t.Fatalf("supported native name was rejected or rewritten: %q: %v", name, err)
+				}
+			})
+		}
+
+		for _, name := range []string{"Team search", " leading", "trailing ", "bad\tname", "bad\nname", "name\n", "bad\rname", "工具", "", "x+y", "x\\y", "x#y", "x*y", "x\"y", "bad\x00name", "\xff"} {
+			t.Run(transport+"/invalid/"+strconv.Quote(name), func(t *testing.T) {
+				_, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
+					"stable-id": {
+						Name:      name,
+						Transport: transport,
+						URL:       "https://example.invalid/mcp",
+						Launcher:  spec.MCPLauncher{Command: "/openlune"},
+					},
+				}})
+				if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"stable-id\"") || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), `^[a-zA-Z0-9_:@/.-]+$`) {
+					t.Fatalf("invalid native name lacked its client, resource, authored name or constraint: %q: %v", name, err)
+				}
+			})
+		}
+	}
+}
+
 func TestNativeOutputBoundaries(t *testing.T) {
 	implementation := codex.Adapter{}
 	for _, path := range []string{"AGENTS.md", ".codex/agents/review.toml", ".agents/skills/review/SKILL.md"} {
@@ -208,6 +245,7 @@ func TestNativeOutputBoundaries(t *testing.T) {
 		}
 	}
 
+	// Ownership authorization retains older keys independently of runtime names.
 	if !implementation.AllowsTOMLEntry(".codex/config.toml", "mcp_servers", "server name") || implementation.AllowsTOMLEntry(".codex/config.toml", "agents", "server") {
 		t.Fatal("TOML entry authorization changed")
 	}

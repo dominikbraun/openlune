@@ -5,15 +5,76 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/mcp"
+	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/verification"
 	"github.com/pelletier/go-toml/v2"
 )
+
+func TestCodexMCPNamesValidateBeforePublication(t *testing.T) {
+	for _, transport := range []string{"stdio", "http"} {
+		t.Run(transport, func(t *testing.T) {
+			root, planner := mcpFixture(t, "")
+			manifest := "version: '0.1'\nmcp:\n  probe:\n    name: 'Team search'\n    transport: " + transport + "\n"
+			if transport == "stdio" {
+				manifest += "    command: " + strconv.Quote(planner.Executable) + "\n"
+			} else {
+				manifest += "    url: https://example.invalid/mcp\n"
+			}
+
+			write(t, root, "openlune/manifest.yaml", []byte(manifest))
+			write(t, root, ".codex/config.toml", []byte("model = 'local-model'\n"))
+			service := application.Service{Planner: planner}
+			before := treeSnapshot(t, root)
+
+			for _, operation := range []string{"plan", "apply", "verify"} {
+				var err error
+				switch operation {
+				case "plan":
+					_, err = planner.Plan(ctx, planning.Request{
+						RepositoryRoot: root,
+						Client:         client.Codex,
+					})
+				case "apply":
+					_, err = service.Apply(ctx, request(root, client.Codex))
+				case "verify":
+					_, err = (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+						RepositoryRoot: root,
+						Client:         client.Codex,
+					})
+				}
+
+				if err == nil || !strings.Contains(err.Error(), `Codex MCP server "probe" name "Team search"`) || !sameSnapshot(before, treeSnapshot(t, root)) {
+					t.Fatalf("%s accepted the invalid native name or changed files: %v", operation, err)
+				}
+			}
+
+			const validName = ":@/.-Team_Search9"
+			write(t, root, "openlune/manifest.yaml", []byte(strings.Replace(manifest, "Team search", validName, 1)))
+			if _, err := service.Apply(ctx, request(root, client.Codex)); err != nil {
+				t.Fatal(err)
+			}
+
+			var native struct {
+				Model   string
+				Servers map[string]map[string]any `toml:"mcp_servers"`
+			}
+			if err := toml.Unmarshal(read(t, root, ".codex/config.toml"), &native); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, found := native.Servers[validName]; !found || len(native.Servers) != 1 || native.Model != "local-model" {
+				t.Fatalf("native name or unrelated settings changed during publication: %#v", native)
+			}
+		})
+	}
+}
 
 func TestAntigravityPlanAndApplyReadFindSearch(t *testing.T) {
 	root := t.TempDir()

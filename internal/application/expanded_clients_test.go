@@ -12,6 +12,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/verification"
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestAntigravityPlanAndApplyReadFindSearch(t *testing.T) {
@@ -68,6 +69,19 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 
 	if *calls != 1 {
 		t.Fatalf("client switching reacquired mise %d times", *calls)
+	}
+
+	var native struct {
+		Servers map[string]struct {
+			EnvironmentSources []string `toml:"env_vars"`
+		} `toml:"mcp_servers"`
+	}
+	if err := toml.Unmarshal(read(t, root, ".codex/config.toml"), &native); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(native.Servers["managed"].EnvironmentSources, []string{"OPENLUNE_UNUSED_SOURCE"}) {
+		t.Fatalf("Codex did not forward the declared launch environment source: %#v", native.Servers)
 	}
 
 	before := treeSnapshot(t, root)

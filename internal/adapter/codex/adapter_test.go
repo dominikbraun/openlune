@@ -213,6 +213,84 @@ func TestNativeOutputBoundaries(t *testing.T) {
 	}
 }
 
+func TestMCPForwardsAllEnvironmentSourceNamesOnlyForStdio(t *testing.T) {
+	const syntheticValue = "synthetic-inherited-value-${literal}"
+	t.Setenv("Z_SOURCE", syntheticValue)
+	t.Setenv("A_SOURCE", "")
+	orderedSources := map[string]spec.EnvironmentSources{
+		"TOKEN": {"secret:credential", "env:Z_SOURCE", "env:A_SOURCE", "env:Z_SOURCE"},
+		"OTHER": {"env:M_SOURCE", "secret:other-credential", "env:A_SOURCE"},
+	}
+
+	for _, test := range []struct {
+		name      string
+		transport string
+		sources   map[string]spec.EnvironmentSources
+		want      []string
+	}{
+		{
+			name:      "all ordered alternatives across destinations",
+			transport: "stdio",
+			sources:   orderedSources,
+			want:      []string{"A_SOURCE", "M_SOURCE", "Z_SOURCE"},
+		},
+		{
+			name:      "credential only",
+			transport: "stdio",
+			sources:   map[string]spec.EnvironmentSources{"TOKEN": {"secret:credential"}},
+		},
+		{
+			name:      "no references",
+			transport: "stdio",
+		},
+		{
+			name:      "HTTP does not forward launcher environment",
+			transport: "http",
+			sources:   orderedSources,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			before := spec.CloneEnvironmentFrom(test.sources)
+			compiled, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
+				"probe": {
+					Name:            "probe",
+					Transport:       test.transport,
+					URL:             "https://example.invalid/mcp",
+					EnvironmentFrom: test.sources,
+					Launcher:        spec.MCPLauncher{Command: "/stable/openlune"},
+				},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			entry := compiled.Entries[0]
+			var native map[string]json.RawMessage
+			if err := json.Unmarshal(entry.Content, &native); err != nil {
+				t.Fatal(err)
+			}
+
+			var forwarded []string
+			if raw, present := native["env_vars"]; present {
+				if err := json.Unmarshal(raw, &forwarded); err != nil {
+					t.Fatal(err)
+				}
+				if test.want == nil {
+					t.Fatalf("unexpected env_vars: %s", raw)
+				}
+			}
+
+			if !reflect.DeepEqual(forwarded, test.want) || !reflect.DeepEqual(test.sources, before) {
+				t.Fatalf("forwarded source names or fallback order changed: env_vars=%v sources=%v", forwarded, test.sources)
+			}
+
+			if bytes.Contains(entry.Content, []byte(syntheticValue)) || bytes.Contains(entry.Content, []byte("credential")) || bytes.Contains(entry.Content, []byte("TOKEN")) || bytes.Contains(entry.Content, []byte("OTHER")) {
+				t.Fatalf("native entry contains a value, credential or destination instead of source names: %s", entry.Content)
+			}
+		})
+	}
+}
+
 func TestMCPRequiresPreparedLauncherOrHTTPURL(t *testing.T) {
 	for _, server := range []spec.MCPServer{
 		{

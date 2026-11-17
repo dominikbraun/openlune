@@ -35,7 +35,7 @@ func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.Codex,
-			AdapterVersion: "1",
+			AdapterVersion: "2",
 		},
 		InstructionPaths: []string{instructionPath, "AGENTS.override.md"},
 	}
@@ -152,6 +152,25 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 			native["command"] = server.Launcher.Command
 			native["args"] = append([]string{}, server.Launcher.Arguments...)
+
+			// Codex filters the launcher's environment. Forward every candidate;
+			// OpenLune still resolves the ordered alternatives only at launch.
+			var environmentSources []string
+
+			for _, references := range server.EnvironmentFrom {
+				for _, reference := range references {
+					if name, inherited := strings.CutPrefix(reference, "env:"); inherited {
+						environmentSources = append(environmentSources, name)
+					}
+				}
+			}
+
+			slices.Sort(environmentSources)
+			environmentSources = slices.Compact(environmentSources)
+
+			if len(environmentSources) != 0 {
+				native["env_vars"] = environmentSources
+			}
 		case "http":
 			if server.URL == "" {
 				return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q requires an HTTP url", id)

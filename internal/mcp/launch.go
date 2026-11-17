@@ -69,7 +69,7 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 		}
 
 		if launch.Initialize != nil {
-			if err := launch.Initialize.Validate(launch.RecordPath != ""); err != nil {
+			if err := initialization.ValidateDeclaration(*launch.Initialize, launch.RecordPath != ""); err != nil {
 				return launches{}, fmt.Errorf("decode %s: MCP server %s saved initialization: %w", LaunchPath, id, err)
 			}
 		}
@@ -103,13 +103,6 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	}
 
 	return saved, nil
-}
-
-// Run launches only saved local state. It does not read a manifest, acquire mise,
-// resolve packages, install or initialize. Stdout belongs entirely to the MCP
-// protocol. External commands remain user managed and inherit the client's environment.
-func Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output, errorOutput io.Writer) error {
-	return (Runner{Secrets: credentialstore.OS{}}).Run(ctx, repositoryRoot, id, input, output, errorOutput)
 }
 
 // Runner allows credential storage to be supplied without changing launch state.

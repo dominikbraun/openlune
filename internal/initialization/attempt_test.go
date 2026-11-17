@@ -99,7 +99,7 @@ func TestInvalidAttemptsNeverBecomeFreshWork(t *testing.T) {
 		t.Fatalf("attempt for another server = %v", err)
 	}
 
-	for _, id := range []string{"", "../server", "Server", "a--b", strings.Repeat("a", 65)} {
+	for _, id := range []string{"", "../server", "a/b", `a\b`, "Upper", "nul.txt", "trailing.", "trailing ", "a\x01b"} {
 		if _, err := initialization.AttemptPath(id); err == nil {
 			t.Fatalf("accepted attempt path for %q", id)
 		}

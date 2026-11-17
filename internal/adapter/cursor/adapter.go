@@ -18,7 +18,7 @@ import (
 
 const skillDirectory = ".cursor/skills"
 
-var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 type Adapter struct{}
 
@@ -100,6 +100,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Skills)) {
+		if len(id) > 64 || !skillNamePattern.MatchString(id) {
+			return adapter.Compilation{}, fmt.Errorf("Cursor skill %q: Agent Skills names require 1–64 lowercase letters, digits and single hyphens between words", id)
+		}
+
 		if setup.Skills[id].Metadata.Name != id {
 			return adapter.Compilation{}, fmt.Errorf("cursor skill %q name: Cursor requires the native name %q to match its directory resource ID", id, setup.Skills[id].Metadata.Name)
 		}
@@ -149,7 +153,7 @@ func (Adapter) AllowsNativePath(name string) bool {
 	base, found := strings.CutPrefix(name, ".cursor/agents/")
 	base, suffix := strings.CutSuffix(base, ".md")
 
-	return found && suffix && len(base) <= 64 && resourceIDPattern.MatchString(base)
+	return found && suffix && spec.ValidResourceID(base)
 }
 
 func (Adapter) AllowsSkillFile(name, resourceID string) bool {

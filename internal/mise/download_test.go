@@ -63,14 +63,6 @@ func TestAcquisitionAndVerifiedOfflineReuse(t *testing.T) {
 		return response(testExecutable, http.StatusOK), nil
 	})
 
-	if _, err := downloader.Lookup(context.Background()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing executable: %v", err)
-	}
-
-	if _, err := os.Stat(downloader.storageDirectory); !errors.Is(err, os.ErrNotExist) || requests != 0 {
-		t.Fatalf("Lookup created storage or downloaded: %v, requests=%d", err, requests)
-	}
-
 	executable, err := downloader.Ensure(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -111,11 +103,9 @@ func TestAcquisitionAndVerifiedOfflineReuse(t *testing.T) {
 		return nil, errors.New("offline")
 	})
 
-	for _, operation := range []func(context.Context) (string, error){downloader.Lookup, downloader.Ensure} {
-		found, err := operation(context.Background())
-		if err != nil || found != executable {
-			t.Fatalf("verified reuse: %q, %v", found, err)
-		}
+	found, err := downloader.Ensure(context.Background())
+	if err != nil || found != executable {
+		t.Fatalf("verified reuse: %q, %v", found, err)
 	}
 
 	after, err := os.Stat(executable)
@@ -258,10 +248,8 @@ func TestStoredExecutableMustStillBeValid(t *testing.T) {
 				return nil, errors.New("offline")
 			})
 
-			for _, operation := range []func(context.Context) (string, error){downloader.Lookup, downloader.Ensure} {
-				if executable, err := operation(context.Background()); err == nil || executable != "" {
-					t.Fatalf("invalid executable accepted: %q, %v", executable, err)
-				}
+			if executable, err := downloader.Ensure(context.Background()); err == nil || executable != "" {
+				t.Fatalf("invalid executable accepted: %q, %v", executable, err)
 			}
 		})
 	}
@@ -309,10 +297,8 @@ func TestCancellationBeforeAndDuringDownload(t *testing.T) {
 		return nil, errors.New("unexpected download")
 	})
 
-	for _, operation := range []func(context.Context) (string, error){downloader.Lookup, downloader.Ensure} {
-		if _, err := operation(ctx); !errors.Is(err, context.Canceled) {
-			t.Fatalf("pre-cancelled operation: %v", err)
-		}
+	if _, err := downloader.Ensure(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-cancelled operation: %v", err)
 	}
 
 	if _, err := os.Stat(downloader.storageDirectory); !errors.Is(err, os.ErrNotExist) {
@@ -497,11 +483,9 @@ func TestWindowsExecutablePublicationAndOfflineReuse(t *testing.T) {
 		t.Fatal("verified Windows executable attempted a download")
 		return nil, errors.New("offline")
 	})
-	for _, operation := range []func(context.Context) (string, error){downloader.Lookup, downloader.Ensure} {
-		found, err := operation(context.Background())
-		if err != nil || found != executable {
-			t.Fatalf("Windows offline reuse: %q, %v", found, err)
-		}
+	found, err := downloader.Ensure(context.Background())
+	if err != nil || found != executable {
+		t.Fatalf("Windows offline reuse: %q, %v", found, err)
 	}
 	assertNoStagingFiles(t, downloader)
 }

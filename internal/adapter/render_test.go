@@ -287,8 +287,8 @@ func TestAdapterNativePathBoundaries(t *testing.T) {
 				"", "../" + instructions, "/" + instructions, ".openlune/ownership.json",
 				otherInstructions, otherAgent, ".claude/CLAUDE.md",
 				directory + suffix, directory + "../reviewer" + suffix,
-				directory + "nested/reviewer" + suffix, directory + "Reviewer" + suffix,
-				directory + "reviewer" + suffix + "/extra", directory + strings.Repeat("a", 65) + suffix,
+				directory + "nested/reviewer" + suffix,
+				directory + "reviewer" + suffix + "/extra",
 			} {
 				if implementation.AllowsNativePath(name) {
 					t.Errorf("accepted unsafe or unsupported native output %q", name)

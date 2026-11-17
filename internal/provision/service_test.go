@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -320,7 +321,7 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 
 	var output, errorOutput bytes.Buffer
 
-	if err := Run(ctx, recordPath, t.TempDir(), strings.NewReader("stdio request\n"), &output, &errorOutput); err != nil {
+	if err := runSavedLaunch(ctx, recordPath, t.TempDir(), strings.NewReader("stdio request\n"), &output, &errorOutput); err != nil {
 		t.Fatalf("launch: %v: %s", err, &errorOutput)
 	}
 
@@ -469,7 +470,7 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			operations := client.calls
 			var output bytes.Buffer
 
-			if err := Run(context.Background(), recordPath, t.TempDir(), nil, &output, &output); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
+			if err := runSavedLaunch(context.Background(), recordPath, t.TempDir(), nil, &output, &output); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
 				t.Fatalf("invalid installation launch: %v", err)
 			}
 
@@ -619,4 +620,22 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 			}
 		})
 	}
+}
+
+func runSavedLaunch(ctx context.Context, recordPath, repositoryRoot string, input io.Reader, output, errorOutput io.Writer) error {
+	launch, err := loadSavedLaunch(ctx, recordPath)
+	if err != nil {
+		return err
+	}
+
+	return RunLaunch(ctx, launch, repositoryRoot, input, output, errorOutput)
+}
+
+func loadSavedLaunch(ctx context.Context, recordPath string) (Launch, error) {
+	record, err := loadRecord(ctx, recordPath)
+	if err != nil {
+		return Launch{}, err
+	}
+
+	return record.appliedLaunch()
 }

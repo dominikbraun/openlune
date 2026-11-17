@@ -26,8 +26,7 @@ const (
 )
 
 var (
-	resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
-	mcpNamePattern    = regexp.MustCompile(`^[a-zA-Z0-9_:@/.-]+$`)
+	mcpNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_:@/.-]+$`)
 )
 
 type Adapter struct{}
@@ -239,7 +238,7 @@ func (Adapter) AllowsNativePath(name string) bool {
 	id, found := strings.CutPrefix(name, agentDirectory)
 	id, suffix := strings.CutSuffix(id, ".toml")
 
-	return found && suffix && len(id) <= 64 && resourceIDPattern.MatchString(id)
+	return found && suffix && spec.ValidResourceID(id)
 }
 
 func (Adapter) AllowsSkillFile(name, resourceID string) bool {

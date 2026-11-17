@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -31,7 +32,7 @@ type Attempt struct {
 // A declaration with no saved attempt is fresh. A directory or initializer output
 // does not count as a saved attempt.
 func AttemptPath(serverID string) (string, error) {
-	if !validServerID(serverID) {
+	if !spec.ValidResourceID(serverID) {
 		return "", fmt.Errorf("invalid initialization server ID %q", serverID)
 	}
 
@@ -55,7 +56,7 @@ func NewAttempt(inputs Inputs) (Attempt, error) {
 }
 
 func (attempt Attempt) Validate() error {
-	if attempt.FormatVersion != 3 || !validServerID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
+	if attempt.FormatVersion != 3 || !spec.ValidResourceID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
 		return fmt.Errorf("invalid initialization attempt version, server ID or input digest")
 	}
 

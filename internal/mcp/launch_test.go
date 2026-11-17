@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -50,7 +51,7 @@ func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
 	t.Setenv("INHERITED", "client setting")
 	t.Setenv("LITERAL", "wrong")
 	var output, errorOutput bytes.Buffer
-	if err := Run(context.Background(), root, "external", strings.NewReader("protocol\n"), &output, &errorOutput); err != nil {
+	if err := (Runner{Secrets: unavailableSecrets{}}).Run(context.Background(), root, "external", strings.NewReader("protocol\n"), &output, &errorOutput); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,7 +64,7 @@ func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
 	}
 
 	output.Reset()
-	if err := Run(context.Background(), root, "external", nil, &output, &errorOutput); err == nil || output.Len() != 0 {
+	if err := (Runner{Secrets: unavailableSecrets{}}).Run(context.Background(), root, "external", nil, &output, &errorOutput); err == nil || output.Len() != 0 {
 		t.Fatalf("missing saved prerequisite launched: %v", err)
 	}
 }
@@ -114,3 +115,9 @@ func TestEnvironmentReferenceNamesAreLiteral(t *testing.T) {
 		})
 	}
 }
+
+type unavailableSecrets struct{}
+
+func (unavailableSecrets) Get(string) (string, error) { return "", credentialstore.ErrNotFound }
+func (unavailableSecrets) Set(string, string) error   { panic("unexpected write") }
+func (unavailableSecrets) Delete(string) error        { panic("unexpected delete") }

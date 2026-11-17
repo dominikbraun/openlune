@@ -50,17 +50,17 @@ func TestWindowsLookup(t *testing.T) {
 			want:    "runner.EXE",
 		},
 	} {
-		found, err := externalcommand.LookupWithPathExt(root, test.command, "bin", test.pathExt)
+		found, err := externalcommand.Lookup(root, test.command, "bin", test.pathExt)
 		if err != nil || !strings.EqualFold(found, filepath.Join(bin, test.want)) {
 			t.Fatalf("lookup %#v = %q, %v", test, found, err)
 		}
 	}
 
-	if _, err := externalcommand.LookupWithPathExt(root, `missing\runner`, bin, ".CMD"); err == nil {
+	if _, err := externalcommand.Lookup(root, `missing\runner`, bin, ".CMD"); err == nil {
 		t.Fatal("explicit path fell back to PATH")
 	}
 
-	if _, err := externalcommand.LookupWithPathExt(root, "runner", "", ".CMD"); err == nil {
+	if _, err := externalcommand.Lookup(root, "runner", "", ".CMD"); err == nil {
 		t.Fatal("empty PATH searched current directory")
 	}
 
@@ -92,12 +92,12 @@ func TestWindowsSameDriveRelativeUsesRepository(t *testing.T) {
 	}
 
 	driveRelative := filepath.VolumeName(root) + "runner.exe"
-	found, err := externalcommand.LookupWithPathExt(root, driveRelative, "", ".EXE")
+	found, err := externalcommand.Lookup(root, driveRelative, "", ".EXE")
 	if err != nil || !strings.EqualFold(found, executable) {
 		t.Fatalf("same-drive path selected %q, %v; want %q", found, err, executable)
 	}
 
-	found, err = externalcommand.LookupWithPathExt(root, "runner.exe", filepath.VolumeName(root)+".", ".EXE")
+	found, err = externalcommand.Lookup(root, "runner.exe", filepath.VolumeName(root)+".", ".EXE")
 	if err != nil || !strings.EqualFold(found, executable) {
 		t.Fatalf("same-drive PATH selected %q, %v; want %q", found, err, executable)
 	}
@@ -115,7 +115,7 @@ func TestWindowsOtherDriveRelativeUsesNativeDirectory(t *testing.T) {
 	// A UNC repository has a different volume from the local working drive.
 	// Lookup need not access the repository to select an explicit other-drive path.
 	command := filepath.VolumeName(workingDirectory) + "runner.exe"
-	found, err := externalcommand.LookupWithPathExt(`\\server\share\repository`, command, "", ".EXE")
+	found, err := externalcommand.Lookup(`\\server\share\repository`, command, "", ".EXE")
 	if err != nil || !strings.EqualFold(found, executable) {
 		t.Fatalf("other-drive path selected %q, %v; want native directory %q", found, err, executable)
 	}

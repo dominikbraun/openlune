@@ -3,8 +3,6 @@
 // settings. These types are used in memory and do not define a file format.
 package spec
 
-import "github.com/dominikbraun/openlune/internal/initialization"
-
 // ResourceKind identifies an ownership namespace.
 type ResourceKind string
 
@@ -70,6 +68,15 @@ type Setup struct {
 	MCP          map[string]MCPServer
 }
 
+// Initializer describes one direct command, without shell or variable expansion.
+// Arguments retain their order and empty strings. Omitted and empty argument
+// lists or environment maps have the same meaning. No server arguments are inherited.
+type Initializer struct {
+	Command     string            `json:"command" yaml:"command"`
+	Arguments   []string          `json:"args,omitempty" yaml:"args"`
+	Environment map[string]string `json:"env,omitempty" yaml:"env"`
+}
+
 // MCPServer declares a stdio or HTTP server. Tools preserves omitted versus explicitly
 // empty exposure. Exposure does not grant an agent access to those tools.
 type MCPServer struct {
@@ -80,7 +87,7 @@ type MCPServer struct {
 	Arguments       []string
 	Environment     map[string]string
 	EnvironmentFrom map[string]EnvironmentSources
-	Initialize      *initialization.Declaration
+	Initialize      *Initializer
 	Install         *MCPInstallation
 	Tools           []string
 	// Launcher is supplied by planning. Adapters render only this saved launch

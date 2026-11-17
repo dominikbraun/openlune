@@ -6,15 +6,12 @@ import (
 	"io/fs"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
-
-var skillIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 const skillFilename = "SKILL.md"
 
@@ -33,10 +30,6 @@ func CompileSkills(skills map[string]spec.Skill, directory string) ([]artifact.F
 
 	for _, id := range slices.Sorted(maps.Keys(skills)) {
 		skill := skills[id]
-
-		if len(id) > 64 || !skillIDPattern.MatchString(id) {
-			return nil, nil, fmt.Errorf("skill %q: invalid resource ID", id)
-		}
 
 		if previous, found := names[skill.Metadata.Name]; found {
 			return nil, nil, fmt.Errorf("skill %q: duplicate native name %q, also used by skill %q", id, skill.Metadata.Name, previous)
@@ -121,7 +114,7 @@ func AllowsSkillPath(name, directory string) bool {
 
 	id, file, found := strings.Cut(relative, "/")
 
-	return found && len(id) <= 64 && skillIDPattern.MatchString(id) && validSkillFilePath(file)
+	return found && spec.ValidResourceID(id) && validSkillFilePath(file)
 }
 
 func validSkillFilePath(name string) bool {

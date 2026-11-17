@@ -34,7 +34,7 @@ func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
 	}
 
 	var output bytes.Buffer
-	if err := Run(t.Context(), path, t.TempDir(), nil, &output, &output); err != nil {
+	if err := runSavedLaunch(t.Context(), path, t.TempDir(), nil, &output, &output); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,7 +97,7 @@ func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
 
 	calls := fixture.calls
 	before := treeMetadata(t, service.storageDirectory)
-	if _, err := LoadLaunch(t.Context(), path); err != nil {
+	if _, err := loadSavedLaunch(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -175,7 +175,7 @@ func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
 	name := filepath.Join(filepath.Dir(path), "empty.toml")
 	content := "[env]\nMODE = 'contributor edit'\n"
 	writeTestFile(t, name, content, 0600)
-	if _, err := LoadLaunch(t.Context(), path); err != nil {
+	if _, err := loadSavedLaunch(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -227,7 +227,7 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 		t.Fatalf("second command reuse: %s %v", reused, err)
 	}
 
-	if _, err := LoadLaunch(t.Context(), path); err == nil {
+	if _, err := loadSavedLaunch(t.Context(), path); err == nil {
 		t.Fatal("original launch accepted missing executable")
 	}
 

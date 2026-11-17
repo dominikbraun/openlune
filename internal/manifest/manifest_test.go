@@ -274,11 +274,11 @@ func TestStrictSchema(t *testing.T) {
 			want:    "nativeTools",
 		},
 		{
-			content: strings.ReplaceAll(reviewer, "reviewer:", "bad_id:"),
+			content: strings.ReplaceAll(reviewer, "reviewer:", "bad/id:"),
 			want:    "invalid resource ID",
 		},
 		{
-			content: strings.ReplaceAll(reviewer, "reviewer:", strings.Repeat("a", 65)+":"),
+			content: strings.ReplaceAll(reviewer, "reviewer:", "con.txt:"),
 			want:    "invalid resource ID",
 		},
 		{
@@ -766,5 +766,31 @@ agents:
 
 	if !reflect.DeepEqual(copilot.Agents["reviewer"].Capabilities, []spec.Capability{"files.read"}) {
 		t.Fatal("omitted client capabilities did not preserve the shared list")
+	}
+}
+
+func TestPortableResourceIDs(t *testing.T) {
+	for _, id := range []string{"my_server", "2fa-helper", "release.v2", strings.Repeat("a", 65), "com12"} {
+		t.Run(id, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/agents/reviewer.md", "Review.")
+			write(t, root, "openlune/manifest.yaml", strings.Replace(reviewer, "reviewer:", id+":", 1))
+			document := load(t, root, "openlune/manifest.yaml")
+			if _, err := document.Resolve(client.Copilot); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+
+	for _, id := range []string{"", ".", "..", "../escape", `a\b`, "a/b", "Upper", "a\x00b", "a\nb", "a:b", "a?b", "a*b", "a<b", "a>b", "a|b", `a"b`, "trailing.", "trailing ", "con", "nul.txt", "lpt1", "com¹.log"} {
+		t.Run(fmt.Sprintf("%q", id), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/agents/reviewer.md", "Review.")
+			write(t, root, "openlune/manifest.yaml", strings.Replace(reviewer, "reviewer:", fmt.Sprintf("%q:", id), 1))
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil {
+				t.Fatalf("accepted unsafe ID %q", id)
+			}
+		})
 	}
 }

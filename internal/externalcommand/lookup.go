@@ -16,13 +16,8 @@ import (
 // directory. Links follow normal operating system rules. An unset or completely
 // empty PATH searches no directories.
 // The returned path is absolute; no files are written.
-func Lookup(repositoryRoot, command, searchPath string) (string, error) {
-	return LookupWithPathExt(repositoryRoot, command, searchPath, os.Getenv("PATHEXT"))
-}
-
-// LookupWithPathExt uses the supplied Windows executable extensions rather than
-// the parent process environment. On other hosts pathExt is ignored.
-func LookupWithPathExt(repositoryRoot, command, searchPath, pathExt string) (string, error) {
+// pathExt supplies Windows executable extensions; other hosts ignore it.
+func Lookup(repositoryRoot, command, searchPath, pathExt string) (string, error) {
 	if !filepath.IsAbs(repositoryRoot) {
 		return "", fmt.Errorf("external command lookup requires an absolute repository root")
 	}
@@ -79,12 +74,8 @@ func Validate(command string) error {
 		return fmt.Errorf("inspect executable %s: %w", command, err)
 	}
 
-	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0100 == 0) {
-		if runtime.GOOS == "windows" {
-			return fmt.Errorf("%s must be a regular executable file", command)
-		}
-
-		return fmt.Errorf("%s must be a regular owner-executable file", command)
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
+		return fmt.Errorf("%s must be a regular executable file", command)
 	}
 
 	return nil

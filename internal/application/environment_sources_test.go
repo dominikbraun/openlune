@@ -108,7 +108,7 @@ mcp:
 
 			beforeLaunch := fileMetadata(t, root)
 			var output, errorOutput bytes.Buffer
-			err = mcp.Run(ctx, root, "server", nil, &output, &errorOutput)
+			err = (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "server", nil, &output, &errorOutput)
 			if err == nil || !strings.Contains(err.Error(), "server") || !strings.Contains(err.Error(), "TOKEN") || !strings.Contains(err.Error(), source) || output.Len() != 0 || errorOutput.Len() != 0 {
 				t.Fatalf("missing source launch = %v, %q, %q", err, &output, &errorOutput)
 			}
@@ -116,7 +116,7 @@ mcp:
 			for _, value := range []string{secret, "", "second credential"} {
 				t.Setenv(source, value)
 				output.Reset()
-				if err := mcp.Run(ctx, root, "server", strings.NewReader("protocol\n"), &output, &errorOutput); err != nil {
+				if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "server", strings.NewReader("protocol\n"), &output, &errorOutput); err != nil {
 					t.Fatal(err)
 				}
 
@@ -127,7 +127,7 @@ mcp:
 
 			t.Setenv(source, "invalid-secret-\xff")
 			output.Reset()
-			err = mcp.Run(ctx, root, "server", nil, &output, &errorOutput)
+			err = (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "server", nil, &output, &errorOutput)
 			if err == nil || strings.Contains(err.Error(), "invalid-secret") || !strings.Contains(err.Error(), source) || !strings.Contains(err.Error(), "TOKEN") || output.Len() != 0 {
 				t.Fatalf("invalid source launch = %v / %q", err, &output)
 			}
@@ -214,7 +214,7 @@ mcp:
 
 				assertMetadata(t, before, fileMetadata(t, root))
 				output.Reset()
-				if err := mcp.Run(context.Background(), root, "server", nil, &output, &errorOutput); err != nil {
+				if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(context.Background(), root, "server", nil, &output, &errorOutput); err != nil {
 					t.Fatal(err)
 				}
 

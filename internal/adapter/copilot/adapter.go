@@ -22,8 +22,6 @@ const (
 	skillDirectory  = ".github/skills"
 )
 
-var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
-
 // Native tool definitions and mappings are read-only after initialization.
 // Combined tools require every capability in their footprint.
 var capabilityTools = []adapter.Tool{
@@ -56,6 +54,8 @@ var capabilityTools = []adapter.Tool{
 		Capabilities: []spec.Capability{"agents.delegate"},
 	},
 }
+
+var agentFilenamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 
 type Adapter struct{}
 
@@ -97,6 +97,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, agentID := range ids {
 		agent := setup.Agents[agentID]
+
+		if !agentFilenamePattern.MatchString(agentID) {
+			return adapter.Compilation{}, fmt.Errorf("Copilot agent %q: profile filenames permit only letters, digits, dots, hyphens and underscores", agentID)
+		}
 
 		if err := spec.ValidateNativeName(agent.Name); err != nil {
 			return adapter.Compilation{}, fmt.Errorf("agent %q name: %w", agentID, err)
@@ -294,5 +298,5 @@ func (a Adapter) AllowsNativePath(name string) bool {
 
 	base := strings.TrimSuffix(strings.TrimPrefix(name, agentDirectory), agentSuffix)
 
-	return len(base) <= 64 && resourceIDPattern.MatchString(base)
+	return spec.ValidResourceID(base) && agentFilenamePattern.MatchString(base)
 }

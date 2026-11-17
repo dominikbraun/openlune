@@ -196,7 +196,7 @@ func TestSkillSourceCanSelectManifestDirectory(t *testing.T) {
 func TestSkillDeclarationValidation(t *testing.T) {
 	for name, content := range map[string]string{
 		"missing source":       "skills:\n  review: {}\n",
-		"invalid ID":           "skills:\n  bad_id: {source: skills/review}\n",
+		"invalid ID":           "skills:\n  bad/id: {source: skills/review}\n",
 		"parent source":        "skills:\n  review: {source: ../review}\n",
 		"absolute source":      "skills:\n  review: {source: /review}\n",
 		"empty source":         "skills:\n  review: {source: ''}\n",

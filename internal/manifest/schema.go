@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -105,8 +104,8 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	for id, declaredAgent := range declared.Agents {
 		field := "agents." + id
 
-		if !validName(id) {
-			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected lowercase hyphen-separated words, starting with a letter, at most 64 characters", field)
+		if !spec.ValidResourceID(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected a lowercase portable path component without reserved names, characters or trailing dots/spaces", field)
 		}
 
 		name := id
@@ -182,8 +181,8 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			name = *declaredServer.Name
 		}
 
-		if !validName(id) {
-			return Manifest{}, fmt.Errorf("%s: invalid resource ID; use lowercase hyphen-separated words, at most 64 characters", field)
+		if !spec.ValidResourceID(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected a lowercase portable path component without reserved names, characters or trailing dots/spaces", field)
 		}
 
 		if err := spec.ValidateNativeName(name); err != nil {
@@ -223,8 +222,8 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	for id, declaredSkill := range declared.Skills {
 		field := "skills." + id
 
-		if !validName(id) {
-			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected lowercase hyphen-separated words, starting with a letter, at most 64 characters", field)
+		if !spec.ValidResourceID(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected a lowercase portable path component without reserved names, characters or trailing dots/spaces", field)
 		}
 
 		if err := nonblank(declaredSkill.Source, field+".source"); err != nil {
@@ -261,12 +260,6 @@ func sourcePath(value, field string) (spec.Source, error) {
 	}
 
 	return spec.Source{Path: cleaned}, nil
-}
-
-var namePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
-
-func validName(value string) bool {
-	return len(value) <= 64 && namePattern.MatchString(value)
 }
 
 func validateCapabilities(capabilities []spec.Capability, field string) error {

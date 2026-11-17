@@ -4,7 +4,6 @@ package claudecode
 import (
 	"bytes"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -22,8 +21,6 @@ const (
 	agentSuffix              = ".md"
 	skillDirectory           = ".claude/skills"
 )
-
-var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
 var capabilityTools = []adapter.Tool{
@@ -349,5 +346,5 @@ func (a Adapter) AllowsNativePath(name string) bool {
 
 	base := strings.TrimSuffix(strings.TrimPrefix(name, agentDirectory), agentSuffix)
 
-	return len(base) <= 64 && resourceIDPattern.MatchString(base)
+	return spec.ValidResourceID(base)
 }

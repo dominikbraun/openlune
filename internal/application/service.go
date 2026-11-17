@@ -28,6 +28,8 @@ type Request struct {
 	InitializationDecisions map[string]initialization.Decision
 	InitializerOutput       io.Writer
 	InitializerErrorOutput  io.Writer
+	// InitializerFinished reports each execution result so callers can discard successful logs.
+	InitializerFinished func(error)
 }
 
 // ProvisioningProgress reports a tool installation before and after it runs.

@@ -126,7 +126,7 @@ func Validate(server spec.MCPServer) error {
 	}
 
 	if server.Initialize != nil {
-		if err := server.Initialize.Validate(server.Install != nil); err != nil {
+		if err := initialization.ValidateDeclaration(*server.Initialize, server.Install != nil); err != nil {
 			return err
 		}
 	}
@@ -271,7 +271,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		if server.Install == nil {
 			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Environment)
 
-			command, err := externalcommand.LookupWithPathExt(root, server.Command, environment["PATH"], environment["PATHEXT"])
+			command, err := externalcommand.Lookup(root, server.Command, environment["PATH"], environment["PATHEXT"])
 			if err != nil {
 				return Plan{}, nil, fmt.Errorf("MCP server %s external prerequisite: %w; install it or declare install.tools", id, err)
 			}

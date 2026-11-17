@@ -26,25 +26,12 @@ type launchRecord struct {
 }
 
 // Launch describes a checked command and its arguments. Callers own the returned
-// slices and choose how to attach input and output. Run checks the record again
-// just before execution. This file never acquires mise or runs package managers.
+// slices and choose how to attach input and output. Loading never acquires mise
+// or runs package managers.
 type Launch struct {
 	Command     string
 	Arguments   []string
 	Environment []string
-}
-
-// LoadLaunch checks the saved installation, environment, installation roots and executable.
-// It reads no installed file contents and does not detect dependency edits or
-// missing files within an existing installation. It writes nothing and never
-// acquires or runs mise. Callers must prevent changes to storage while it runs.
-func LoadLaunch(ctx context.Context, recordPath string) (Launch, error) {
-	record, err := loadRecord(ctx, recordPath)
-	if err != nil {
-		return Launch{}, err
-	}
-
-	return record.appliedLaunch()
 }
 
 func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
@@ -130,17 +117,6 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	}
 
 	return record, nil
-}
-
-// Run launches the saved server in the supplied repository root with the supplied
-// input and output. It waits for exit without initializing or supervising the server.
-func Run(ctx context.Context, recordPath, repositoryRoot string, input io.Reader, output, errorOutput io.Writer) error {
-	launch, err := LoadLaunch(ctx, recordPath)
-	if err != nil {
-		return err
-	}
-
-	return RunLaunch(ctx, launch, repositoryRoot, input, output, errorOutput)
 }
 
 // RunLaunch executes a previously checked launch with literal arguments and environment.

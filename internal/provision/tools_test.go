@@ -44,7 +44,7 @@ func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadLaunch(context.Background(), recordPath); err == nil || client.calls != operations {
+	if _, err := loadSavedLaunch(context.Background(), recordPath); err == nil || client.calls != operations {
 		t.Fatalf("missing mise-managed helper was accepted or retriggered mise: %v", err)
 	}
 }
@@ -71,7 +71,7 @@ func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadLaunch(context.Background(), recordPath); err != nil {
+	if _, err := loadSavedLaunch(context.Background(), recordPath); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -146,7 +146,7 @@ func TestRuntimeEnvironmentIsData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	launch, err := LoadLaunch(context.Background(), recordPath)
+	launch, err := loadSavedLaunch(context.Background(), recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}

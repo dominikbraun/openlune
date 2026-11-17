@@ -218,7 +218,7 @@ func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) 
 
 	for id, literal := range map[string]string{"managed": "${UNCHANGED}; $(literal)", "second": "second environment"} {
 		var output, errors bytes.Buffer
-		if err := mcp.Run(ctx, root, id, strings.NewReader("protocol\n"), &output, &errors); err != nil {
+		if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, id, strings.NewReader("protocol\n"), &output, &errors); err != nil {
 			t.Fatal(err)
 		}
 
@@ -383,5 +383,81 @@ func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
 
 	if result, err := service.Apply(ctx, claude); err != nil || result != (application.Result{}) || *calls != 2 {
 		t.Fatalf("other client did not converge after shared update: %#v, %v", result, err)
+	}
+}
+
+func TestPortableIDsApplyAndReloadOwnership(t *testing.T) {
+	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
+		t.Run(string(target), func(t *testing.T) {
+			root := fixture(t)
+			write(t, root, "openlune/manifest.yaml", []byte(`version: "0.1"
+agents:
+  2fa-helper:
+    description: Review.
+    instructions: instructions.md
+  review_agent.v2:
+    description: Review.
+    instructions: instructions.md
+skills:
+  2fa-helper:
+    source: skills/helper
+mcp:
+  my_server:
+    transport: http
+    url: https://example.com/mcp
+`))
+			write(t, root, "openlune/skills/helper/SKILL.md", []byte("---\nname: 2fa-helper\ndescription: Help.\n---\nHelp.\n"))
+			service := application.Service{Planner: planner(t)}
+			if _, err := service.Apply(ctx, request(root, target)); err != nil {
+				t.Fatal(err)
+			}
+			result, err := service.Apply(ctx, request(root, target))
+			if err != nil || result != (application.Result{}) {
+				t.Fatalf("ownership reload: %#v, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestSkillDirectoryRestrictionIsClientSpecific(t *testing.T) {
+	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.Cursor} {
+		t.Run(string(target), func(t *testing.T) {
+			root := fixture(t)
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nskills:\n  my_skill:\n    source: skills/helper\n"))
+			write(t, root, "openlune/skills/helper/SKILL.md", []byte("---\nname: my_skill\ndescription: Help.\n---\nHelp.\n"))
+			service := application.Service{Planner: planner(t)}
+			_, err := service.Apply(ctx, request(root, target))
+			if target == client.Cursor {
+				if err == nil || !strings.Contains(err.Error(), "Cursor") || !strings.Contains(err.Error(), "lowercase") {
+					t.Fatalf("missing native rule: %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAgentFilenameRestrictionIsClientSpecific(t *testing.T) {
+	for _, target := range []client.ID{client.Copilot, client.ClaudeCode} {
+		t.Run(string(target), func(t *testing.T) {
+			root := fixture(t)
+			write(t, root, "openlune/manifest.yaml", []byte(`version: "0.1"
+agents:
+  review+helper:
+    name: reviewer
+    description: Review.
+    instructions: instructions.md
+`))
+			service := application.Service{Planner: planner(t)}
+			_, err := service.Apply(ctx, request(root, target))
+			if target == client.Copilot {
+				if err == nil || !strings.Contains(err.Error(), "Copilot") || !strings.Contains(err.Error(), "filenames") {
+					t.Fatalf("missing native filename rule: %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

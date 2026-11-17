@@ -315,17 +315,6 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 				}
 			}
 
-			for _, id := range []string{"../escape", "bad_id", strings.Repeat("a", 65)} {
-				skill := renderedSkill(t, spec.SkillMetadata{
-					Name:        "review",
-					Description: "Review.",
-				})
-
-				if _, err := implementation.Compile(spec.Setup{Skills: map[string]spec.Skill{id: skill}}); err == nil {
-					t.Fatalf("accepted invalid resource ID %q", id)
-				}
-			}
-
 			first := renderedSkill(t, spec.SkillMetadata{
 				Name:        "second",
 				Description: "First skill.",
@@ -371,7 +360,7 @@ func TestSkillNativePaths(t *testing.T) {
 				valid: true,
 			},
 			{path: directory + "review"},
-			{path: directory + "bad_id/SKILL.md"},
+			{path: directory + "bad_id/SKILL.md", valid: true},
 			{path: directory + "review/../escape"},
 			{path: directory + "review/assets\\escape"},
 			{path: directory + "review/assets:escape"},

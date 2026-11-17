@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,8 +16,6 @@ import (
 )
 
 const skillDirectory = ".agents/skills"
-
-var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native selectors keep portable capabilities separate; shell and delegation
 // retain their broader execution semantics through disclosures.
@@ -258,7 +255,7 @@ func (Adapter) AllowsNativePath(name string) bool {
 	base, found := strings.CutPrefix(name, ".agents/agents/")
 	base, suffix := strings.CutSuffix(base, ".md")
 
-	return found && suffix && len(base) <= 64 && resourceIDPattern.MatchString(base)
+	return found && suffix && spec.ValidResourceID(base)
 }
 
 func (Adapter) AllowsSkillFile(name, resourceID string) bool {

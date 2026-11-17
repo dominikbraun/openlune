@@ -43,10 +43,11 @@ never prompts or saves. Public targets are `copilot`, `claude-code`, `codex`,
 selects the project root for one invocation.
 
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
-unimplemented fields fail rather than disappear. IDs are stable ownership keys;
-native display names are independent. Sources resolve beneath the manifest
-directory; contained relative links are supported. Preserve literal prompt and
-instruction bytes, including frontmatter-shaped text. Do not evaluate templates,
+unimplemented fields fail rather than disappear. IDs are lowercase portable path
+components validated by the loader; native name and directory constraints belong
+to each adapter. Sources resolve beneath the manifest directory; contained
+relative links are supported. Preserve literal prompt and instruction bytes,
+including frontmatter-shaped text. Do not evaluate templates,
 URLs or shell substitutions in source content.
 
 ### Agents and tool choices

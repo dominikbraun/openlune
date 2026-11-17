@@ -30,20 +30,39 @@ func (options *initializationOptions) add(id string, decision initialization.Dec
 	return nil
 }
 
-// initializerOutput renders complete lines from both child streams. Keeping
-// partial lines avoids splitting UTF-8 and escaping terminal controls in chunks.
+// initializerOutput retains a bounded tail in ordinary output and streams in
+// detailed output. The mutex serializes the child's stdout and stderr writers.
 type initializerOutput struct {
 	mu      sync.Mutex
 	pending []byte
 	view    *presenter
+	details bool
+	dropped bool
 }
+
+const initializerTailBytes = 64 * 1024
 
 func (output *initializerOutput) Write(content []byte) (int, error) {
 	output.mu.Lock()
 	defer output.mu.Unlock()
 
+	count := len(content)
 	output.pending = append(output.pending, content...)
+	if !output.details {
+		if len(output.pending) > initializerTailBytes {
+			output.pending = output.pending[len(output.pending)-initializerTailBytes:]
+			output.dropped = true
+		}
 
+		return count, nil
+	}
+
+	output.lines(false)
+
+	return count, nil
+}
+
+func (output *initializerOutput) lines(final bool) {
 	for {
 		line, rest, found := bytes.Cut(output.pending, []byte{'\n'})
 		if !found {
@@ -54,15 +73,23 @@ func (output *initializerOutput) Write(content []byte) (int, error) {
 		output.pending = rest
 	}
 
-	return len(content), nil
-}
-
-func (output *initializerOutput) flush() {
-	output.mu.Lock()
-	defer output.mu.Unlock()
-
-	if len(output.pending) != 0 {
+	if final && len(output.pending) != 0 {
 		output.view.field("Initializer", string(output.pending))
 		output.pending = nil
 	}
+}
+
+func (output *initializerOutput) flush(failed bool) {
+	output.mu.Lock()
+	defer output.mu.Unlock()
+
+	if output.details || failed {
+		if output.dropped {
+			output.view.field("Initializer", "Earlier output omitted; showing up to the last 64 KiB.")
+			_, output.pending, _ = bytes.Cut(output.pending, []byte{'\n'})
+		}
+		output.lines(true)
+	}
+	output.pending = nil
+	output.dropped = false
 }

@@ -79,7 +79,7 @@ func TestWindowsInitializerRejectsAmbiguousOverrides(t *testing.T) {
 			"SETTING": "two",
 		},
 	}
-	if err := declaration.Validate(false); err == nil {
+	if err := initialization.ValidateDeclaration(declaration, false); err == nil {
 		t.Fatal("ambiguous case aliases silently selected a value")
 	}
 }

@@ -204,7 +204,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.plan(command, directory, chosen.ManifestPath, result)
 
 	case "apply":
-		initializerLogs := &initializerOutput{view: diagnostics}
+		initializerLogs := &initializerOutput{
+			view:    diagnostics,
+			details: *details,
+		}
 		mcpServers := 0
 		result, err := app.Apply(ctx, application.Request{
 			RepositoryRoot:          repositoryRoot,
@@ -214,6 +217,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			InitializationDecisions: initializationFlags.decisions,
 			InitializerOutput:       initializerLogs,
 			InitializerErrorOutput:  initializerLogs,
+			InitializerFinished:     func(err error) { initializerLogs.flush(err != nil) },
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
 				mcpServers = len(result.MCP.Servers)
 				display.close()
@@ -238,7 +242,6 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 				return answer == "y" || answer == "yes", ctx.Err()
 			},
 		})
-		initializerLogs.flush()
 		if err != nil {
 			return fail(err)
 		}

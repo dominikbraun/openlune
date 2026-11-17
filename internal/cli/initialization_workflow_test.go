@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,5 +110,65 @@ mcp:
 
 	if run("apply", "--yes", "--rerun-init", "absent") != 1 {
 		t.Fatal("accepted a decision for an undeclared initializer")
+	}
+}
+
+func TestCLIInitializerOutputVisibility(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires POSIX shell")
+	}
+	for _, details := range []bool{false, true} {
+		for _, fail := range []bool{false, true} {
+			t.Run(fmt.Sprintf("details=%v/fail=%v", details, fail), func(t *testing.T) {
+				root, app := workflow(t)
+				executable, err := os.Executable()
+				if err != nil {
+					t.Fatal(err)
+				}
+				app.Planner.Executable = executable
+				app.Applier.Planner = app.Planner
+				exit := "0"
+				if fail {
+					exit = "1"
+				}
+				script := "printf 'stdout-sentinel\\033[2J\\n'\nprintf 'stderr-sentinel\\n' >&2\nexit " + exit + "\n"
+				if err := os.WriteFile(filepath.Join(root, "initialize.sh"), []byte(script), 0600); err != nil {
+					t.Fatal(err)
+				}
+				manifest := `version: "0.1"
+mcp:
+  my_server:
+    transport: stdio
+    command: /bin/cat
+    initialize:
+      command: /bin/sh
+      args: [initialize.sh]
+`
+				if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+				var stdout, stderr bytes.Buffer
+				args := []string{"apply", "--client", "copilot", "--yes", "--plain"}
+				if details {
+					args = append(args, "--details")
+				}
+				code := cli.Run(t.Context(), args, root, app, cli.Options{
+					Output:      &stdout,
+					ErrorOutput: &stderr,
+				})
+				if (code != 0) != fail {
+					t.Fatalf("exit=%d: %s", code, &stderr)
+				}
+				logs := stderr.String()
+				for _, sentinel := range []string{"stdout-sentinel", "stderr-sentinel"} {
+					if strings.Contains(logs, sentinel) != (details || fail) {
+						t.Fatalf("%s visibility: %q", sentinel, logs)
+					}
+				}
+				if strings.Contains(logs, "\x1b") {
+					t.Fatalf("unescaped output: %q", logs)
+				}
+			})
+		}
 	}
 }

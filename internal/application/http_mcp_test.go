@@ -175,7 +175,7 @@ func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 
 				if content == remoteManifest {
 					var output bytes.Buffer
-					if err := mcp.Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "no saved launch") || output.Len() != 0 {
+					if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "no saved launch") || output.Len() != 0 {
 						t.Fatalf("HTTP server retained a runnable stdio binding: %v %s", err, &output)
 					}
 				}

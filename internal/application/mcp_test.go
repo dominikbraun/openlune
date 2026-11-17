@@ -167,7 +167,7 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte("not YAML: ["))
 	t.Setenv("PATH", "")
 	var output, errorOutput bytes.Buffer
-	if err := mcp.Run(ctx, root, "managed", strings.NewReader("protocol bytes\n"), &output, &errorOutput); err != nil {
+	if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "managed", strings.NewReader("protocol bytes\n"), &output, &errorOutput); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +205,7 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 	}
 
 	output.Reset()
-	if err := mcp.Run(ctx, root, "managed", nil, &output, &errorOutput); err == nil || output.Len() != 0 || *calls != 1 {
+	if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "managed", nil, &output, &errorOutput); err == nil || output.Len() != 0 || *calls != 1 {
 		t.Fatalf("missing executable launched or acquired mise: %v", err)
 	}
 

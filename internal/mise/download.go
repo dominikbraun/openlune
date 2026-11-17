@@ -119,27 +119,6 @@ func (d *Downloader) executablePath() string {
 	return filepath.Join(d.storageDirectory, filepath.FromSlash(d.directory()), d.executableName())
 }
 
-// Lookup verifies the stored executable without writing or downloading anything.
-// A missing executable returns an error matching os.ErrNotExist. Invalid files
-// cause an error. Neither Lookup nor Ensure runs the executable.
-func (d *Downloader) Lookup(ctx context.Context) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-
-	root, err := d.openStorage(false)
-	if err != nil {
-		return "", err
-	}
-	defer root.Close()
-
-	if err := d.verifyStored(ctx, root); err != nil {
-		return "", err
-	}
-
-	return d.executablePath(), nil
-}
-
 // Ensure returns a verified mise executable, downloading it if missing.
 // It checks an existing file's hash before reuse. Downloads go into a temporary
 // file beside the destination. Once verified, a hard link publishes the complete

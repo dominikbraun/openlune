@@ -15,22 +15,17 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/processenv"
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// Declaration describes one direct command, without shell or variable expansion.
-// Arguments retain their order and empty strings. Omitted and empty argument
-// lists or environment maps have the same meaning. No server arguments are inherited.
-type Declaration struct {
-	Command     string            `json:"command" yaml:"command"`
-	Arguments   []string          `json:"args,omitempty" yaml:"args"`
-	Environment map[string]string `json:"env,omitempty" yaml:"env"`
-}
+// Declaration holds a manifest initializer's literal command settings.
+type Declaration = spec.Initializer
 
-// Validate checks literal settings without looking up or executing the command.
+// ValidateDeclaration checks literal settings without looking up or executing the command.
 // Managed commands must name an installed executable and cannot override the
 // environment variables reserved by mise. External commands may use absolute
 // or project-relative paths.
-func (declaration Declaration) Validate(managed bool) error {
+func ValidateDeclaration(declaration Declaration, managed bool) error {
 	command := declaration.Command
 	if !literal(command) || strings.TrimSpace(command) == "" {
 		return fmt.Errorf("initialize.command must be nonblank UTF-8 without NUL")
@@ -83,7 +78,7 @@ type Inputs struct {
 }
 
 func (inputs Inputs) Validate() error {
-	if !validServerID(inputs.ServerID) {
+	if !spec.ValidResourceID(inputs.ServerID) {
 		return fmt.Errorf("invalid initialization server ID %q", inputs.ServerID)
 	}
 
@@ -95,7 +90,7 @@ func (inputs Inputs) Validate() error {
 		return fmt.Errorf("MCP server %s initialization requires a SHA-256 installation identity", inputs.ServerID)
 	}
 
-	if err := inputs.Declaration.Validate(inputs.InstallationID != ""); err != nil {
+	if err := ValidateDeclaration(inputs.Declaration, inputs.InstallationID != ""); err != nil {
 		return fmt.Errorf("MCP server %s: %w", inputs.ServerID, err)
 	}
 
@@ -148,12 +143,7 @@ func (inputs Inputs) Digest() (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(content)), nil
 }
 
-var serverIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-func validServerID(value string) bool {
-	return len(value) <= 64 && serverIDPattern.MatchString(value)
-}
 
 func validDigest(value string) bool { return digestPattern.MatchString(value) }
 

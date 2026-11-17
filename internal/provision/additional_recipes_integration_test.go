@@ -77,7 +77,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 	repository := t.TempDir()
 	var output, errorOutput bytes.Buffer
 
-	if err := Run(ctx, recordPath, repository, nil, &output, &errorOutput); err != nil || strings.TrimSpace(output.String()) != "3.2.4" {
+	if err := runSavedLaunch(ctx, recordPath, repository, nil, &output, &errorOutput); err != nil || strings.TrimSpace(output.String()) != "3.2.4" {
 		t.Fatalf("saved direct launch: output=%s stderr=%s error=%v", &output, &errorOutput, err)
 	}
 
@@ -93,7 +93,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	launch, err := LoadLaunch(ctx, recordPath)
+	launch, err := loadSavedLaunch(ctx, recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 		before := treeMetadata(t, storage)
 		output.Reset()
 		errorOutput.Reset()
-		launchErr := Run(ctx, recordPath, repository, nil, &output, &errorOutput)
+		launchErr := runSavedLaunch(ctx, recordPath, repository, nil, &output, &errorOutput)
 		_, reuseErr := service.Install(ctx, installation)
 		unchanged := reflect.DeepEqual(treeMetadata(t, storage), before)
 		restoreErr := os.Rename(hidden, path)

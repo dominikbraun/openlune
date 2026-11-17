@@ -54,7 +54,7 @@ func TestManagedToolSets(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			launch, err := LoadLaunch(ctx, recordPath)
+			launch, err := loadSavedLaunch(ctx, recordPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -227,7 +227,7 @@ func TestLaunchWithoutArguments(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		launch, err := LoadLaunch(context.Background(), recordPath)
+		launch, err := loadSavedLaunch(context.Background(), recordPath)
 		if err != nil || len(launch.Arguments) != 0 {
 			t.Fatalf("no-argument launch: %+v, %v", launch, err)
 		}

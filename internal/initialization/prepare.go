@@ -85,7 +85,7 @@ func Preview(repositoryRoot, serverID string, declaration Declaration, inputs *I
 // check the executable but writes nothing and runs no commands. Returned maps
 // and arguments belong to the caller.
 func ExternalInputs(repositoryRoot, serverID string, declaration Declaration, serverEnvironment, inherited map[string]string) (Inputs, error) {
-	if err := declaration.Validate(false); err != nil {
+	if err := ValidateDeclaration(declaration, false); err != nil {
 		return Inputs{}, err
 	}
 
@@ -94,7 +94,7 @@ func ExternalInputs(repositoryRoot, serverID string, declaration Declaration, se
 
 	environment := processenv.Values(inherited, serverEnvironment, declaration.Environment)
 
-	command, err := externalcommand.LookupWithPathExt(repositoryRoot, declaration.Command, environment["PATH"], environment["PATHEXT"])
+	command, err := externalcommand.Lookup(repositoryRoot, declaration.Command, environment["PATH"], environment["PATHEXT"])
 	if err != nil {
 		return Inputs{}, fmt.Errorf("MCP server %s initializer: %w", serverID, err)
 	}

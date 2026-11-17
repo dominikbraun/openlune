@@ -120,7 +120,7 @@ func TestProvisionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	launch, err := LoadLaunch(ctx, recordPath)
+	launch, err := loadSavedLaunch(ctx, recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestProvisionIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, launchErr := LoadLaunch(ctx, recordPath)
+		_, launchErr := loadSavedLaunch(ctx, recordPath)
 		restoreErr := os.Rename(hidden, original)
 		if launchErr == nil || restoreErr != nil {
 			t.Fatalf("missing %s launch=%v restore=%v", name, launchErr, restoreErr)
@@ -245,7 +245,7 @@ func TestNativeToolIntegration(t *testing.T) {
 
 	var output, errorOutput bytes.Buffer
 
-	if err := Run(ctx, recordPath, t.TempDir(), nil, &output, &errorOutput); err != nil || strings.TrimSpace(output.String()) != "jq-1.8.1" {
+	if err := runSavedLaunch(ctx, recordPath, t.TempDir(), nil, &output, &errorOutput); err != nil || strings.TrimSpace(output.String()) != "jq-1.8.1" {
 		t.Fatalf("native launch: output=%s, stderr=%s, err=%v", &output, &errorOutput, err)
 	}
 
@@ -266,7 +266,7 @@ func performMCPHandshake(t *testing.T, ctx context.Context, recordPath, reposito
 	done := make(chan error, 1)
 
 	go func() {
-		err := Run(ctx, recordPath, repository, input, outputWriter, &errorOutput)
+		err := runSavedLaunch(ctx, recordPath, repository, input, outputWriter, &errorOutput)
 		input.CloseWithError(err)
 		outputWriter.CloseWithError(err)
 		done <- err

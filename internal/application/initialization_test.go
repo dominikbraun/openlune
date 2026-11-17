@@ -155,7 +155,7 @@ func TestInitializationApplyReuseAndSecondClient(t *testing.T) {
 
 	var protocol strings.Builder
 
-	if err := mcp.Run(t.Context(), canonicalRoot, "index", strings.NewReader("protocol bytes\n"), &protocol, nil); err != nil {
+	if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(t.Context(), canonicalRoot, "index", strings.NewReader("protocol bytes\n"), &protocol, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -602,7 +602,7 @@ mcp:
 
 			t.Setenv("PATH", "")
 			var output strings.Builder
-			if err := mcp.Run(t.Context(), root, "index", nil, &output, nil); err != nil || output.String() != "server\n" {
+			if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(t.Context(), root, "index", nil, &output, nil); err != nil || output.String() != "server\n" {
 				t.Fatalf("launch did not use saved server executable: %q, %v", &output, err)
 			}
 		})

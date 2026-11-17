@@ -154,6 +154,9 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		}
 
 		action, err := initialization.Execute(ctx, *initializer.Inputs, initializer.Decision, req.InitializerOutput, req.InitializerErrorOutput)
+		if req.InitializerFinished != nil {
+			req.InitializerFinished(err)
+		}
 		if err != nil {
 			return current, fmt.Errorf("%w; %d initializer(s) completed; no MCP launch bindings or native configuration published", err, result.Initialized)
 		}

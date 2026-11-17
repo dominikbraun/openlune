@@ -18,17 +18,17 @@ repository discovery under `.agents/skills`, native metadata, supporting files
 and inherited invocation behavior. Codex CLI/Desktop runtime discovery and
 invocation remain unverified.
 
-[Gemini CLI skills](https://geminicli.com/docs/cli/skills/) use
-`.gemini/skills` with a higher-precedence `.agents/skills` alias. Its
-[loader](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/skills/skillLoader.ts)
-sanitizes invocation names; its
-[manager](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/skills/skillManager.ts)
-looks them up without case sensitivity. Renderer tests preserve source bytes and
-reject resulting invocation collisions. [Cursor skills](https://cursor.com/docs/skills)
+[Antigravity skills](https://antigravity.google/docs/skills/) use
+`.agents/skills/<id>/SKILL.md` for both CLI and App. Its
+[discovery reference](https://antigravity.google/docs/customization-discovery/)
+documents aliases, one-level scanning, manifests and precedence. This directory
+is shared with Codex and is also read by other clients. Renderer tests preserve
+literal metadata, supporting files and executable intent; they do not establish
+native discovery. [Cursor skills](https://cursor.com/docs/skills)
 use `.cursor/skills`, require the name to match the containing directory and
 discover nested `SKILL.md` files recursively. Cursor also loads compatible skill
 locations belonging to other clients. These interface checks do not establish
-runtime discovery in either application.
+runtime discovery in each application.
 
 Tests cover client limits and exact path/command collisions separately from
 invalid loader declarations. They preserve valid broader names, long Claude

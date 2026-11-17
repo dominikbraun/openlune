@@ -26,7 +26,7 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 			Claims: map[client.ID]spec.Resource{client.ClaudeCode: {Kind: spec.InstructionsKind}},
 		}},
 	}
-	for _, scenario := range []string{"valid", "version", "manifest-path", "unknown-client", "unknown-old-client", "no-claims", "missing-client", "wrong-client-path", "duplicate", "partial-entry", "resource"} {
+	for _, scenario := range []string{"valid", "version", "manifest-path", "unknown-client", "unknown-old-client", "unknown-gemini-client", "no-claims", "missing-client", "wrong-client-path", "duplicate", "partial-entry", "resource"} {
 		t.Run(scenario, func(t *testing.T) {
 			ownership := valid.clone()
 			switch scenario {
@@ -38,6 +38,8 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 				ownership.Clients["unknown"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
 			case "unknown-old-client":
 				ownership.Clients["copilot-cli"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
+			case "unknown-gemini-client":
+				ownership.Clients["gemini-cli"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
 			case "no-claims":
 				ownership.Records[0].Claims = nil
 			case "missing-client":

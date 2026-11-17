@@ -100,7 +100,7 @@ mcp:
 				t.Fatalf("apply without credential = %#v / %v", result, err)
 			}
 
-			for _, selected := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.GeminiCLI, client.Cursor} {
+			for _, selected := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
 				planned := plan(t, planner, root, selected)
 				if strings.Contains(fmt.Sprintf("%#v", planned), sentinel) {
 					t.Fatal("credential reached plan")

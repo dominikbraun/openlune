@@ -25,20 +25,26 @@ Contributors choose an AI client, review the setup and apply it.
 
 ## Current scope and limits
 
-The `copilot`, `claude-code`, `codex`, `gemini-cli` and `cursor` targets support
+The `copilot`, `claude-code`, `codex`, `antigravity` and `cursor` targets support
 project instructions, custom agents, local skills and stdio or HTTP MCP through
 native repository configuration. Codex shares one target across CLI and Desktop.
 Copilot shares one target across CLI, Desktop, the native Copilot harness in
 VS Code, and Copilot CLI sessions in JetBrains; other IDE execution modes are
-outside that claim. Cursor targets the desktop editor; Gemini targets Gemini CLI.
+outside that claim. Cursor targets the desktop editor. Antigravity shares one
+target across its CLI and desktop App; Gemini CLI, consumer Gemini, Gemini Code
+Assist and separate Antigravity IDE/extension integrations are outside scope.
 Native interfaces and runtime qualification are distinct: see the existing
 [agent references](internal/adapter/testdata/compatibility/README.md) and
 [MCP qualification guide](internal/adapter/testdata/mcp-shared/README.md).
 
 Agents preserve native model and effort requests where representable. Codex and
 Cursor agents inherit their parent tool surface and reject explicit tool
-restrictions; Gemini agents support tool selection but have no effort setting.
-Other concrete capability limits fail before preparation or publication.
+restrictions. Antigravity custom profiles support portable file read, find, search
+and write selections through documented native tools. Their models
+use native tiers, with no independent effort setting; their mandatory collaboration
+tool remains available. Antigravity rejects empty MCP exposure because its native
+empty allowlist exposes all tools. Concrete capability limits fail before preparation
+or publication.
 Compatible MCP declarations share native entries where clients use the same path.
 MCP installation and direct initialization are reused across all clients. HTTP
 connections and sign-in belong to the client; successful apply does not depend on

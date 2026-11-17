@@ -82,6 +82,47 @@ natively. Locked/denied stores, OS prompt handling and unattended access remain
 unverified; these checks do not establish those behaviors or Claude desktop
 credential access.
 
+## Antigravity CLI and App discovery and calls
+
+Checked 2026-11-17 on macOS 26.7.3 arm64 with Antigravity CLI 1.5.10 and App
+2.32.2. Both discovered applied workspace `.agents/mcp_config.json` without
+copying settings or manually registering servers, completed named stdio calls
+through the stable OpenLune launcher and local Streamable HTTP calls, and
+rejected hidden tools with native `invalid_args`. A hidden-tool call against a
+native `enabledTools: []` entry succeeded; OpenLune rejects that explicit empty
+exposure because the native allowlist exposes all tools.
+
+CLI checks confirmed that the first present environment source wins, including
+an empty value, and missing sources fall through. Both surfaces resolved a
+synthetic OS-store credential with the preceding environment source unset.
+Rotating that credential to an empty value changed the next-launch tool result
+without reapply; only presence/empty flags were observed, with no credential
+values logged. When switching projects, the App initially reused a same-named
+server from the earlier checkout until a normal quit/relaunch; root-specific
+launch logs then confirmed the intended checkout for fallback and rotation.
+
+Remote OAuth, other operating systems and client versions, locked or denied
+credential stores, OS prompts, other permission modes and unattended access
+remain unverified.
+
+## Cursor desktop discovery and calls
+
+Checked 2026-11-17 with Cursor 3.30.14 desktop editor on macOS 26.7.3 arm64.
+One apply generated project `.cursor/mcp.json`; Cursor discovered all three
+entries without settings copies or manual registration. They initially required
+native per-project enablement. Root-specific probe logs recorded successful
+stdio calls through the stable OpenLune launcher and a local Streamable HTTP
+call. The environment-backed server resolved its ordered missing-source-to-`HOME`
+fallback without logging the value.
+
+A separate server resolved the approved synthetic OS-store credential while its
+preceding environment source was absent. After rotation to an empty credential,
+Cursor's native server Reload started a new launcher and the next actual call
+reported the empty value without reapply. Only presence/empty flags were recorded.
+Remote OAuth, exposure filtering, explicit empty environment precedence, locked
+or denied stores, OS prompts, other versions and operating systems, CLI and cloud
+execution remain unverified by these checks.
+
 ## Native references
 
 The [Copilot CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#local-server-configuration-fields)
@@ -98,6 +139,20 @@ defines trusted project `.codex/config.toml`, shared by CLI and Desktop,
 `mcp_servers` tables, stdio and Streamable HTTP transports, and `enabled_tools`
 exposure allowlists. Codex discovery, tool calls, HTTP authentication and
 credential access through either launching surface remain unverified.
+
+The [Antigravity MCP reference](https://antigravity.google/docs/mcp/) and
+[discovery reference](https://antigravity.google/docs/customization-discovery/)
+define shared CLI/App `.agents/mcp_config.json` with `mcpServers`, saved stdio
+commands, Streamable HTTP `serverUrl` endpoints and `enabledTools` exposure
+lists. `httpUrl` is not supported. The
+[CLI changelog](https://antigravity.google/docs/changelog/) documents native
+comments, trailing commas and UTF-8 BOM parsing. Qualify CLI and App independently;
+file generation alone does not establish discovery or successful connections.
+
+The [Cursor MCP reference](https://cursor.com/docs/mcp) defines desktop project
+`.cursor/mcp.json`, stdio commands and Streamable HTTP `url` entries. Native
+enablement and approval remain client-owned; project configuration provides no
+documented per-server tool exposure allowlist.
 
 The [architecture](../../../../ARCHITECTURE.md#installation-and-launch) owns
 OpenLune's exposure and shared-entry behavior.

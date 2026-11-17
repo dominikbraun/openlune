@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/adapter/cursor"
-	"github.com/dominikbraun/openlune/internal/adapter/geminicli"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/cli"
@@ -42,7 +42,7 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	}
 
 	if len(implementations) == 0 {
-		implementations = []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, geminicli.Adapter{}, cursor.Adapter{}}
+		implementations = []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{}}
 	}
 
 	registry, err := adapter.NewRegistry(implementations...)

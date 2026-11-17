@@ -10,7 +10,7 @@ agents:
         capabilities: [files.read, files.find, files.search]
       claude-code:
         capabilities: [files.read, files.find, files.search]
-      gemini-cli:
+      antigravity:
         capabilities: [files.read, files.find, files.search]
 skills:
   repository-notes:

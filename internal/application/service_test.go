@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/adapter/cursor"
-	"github.com/dominikbraun/openlune/internal/adapter/geminicli"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
@@ -28,7 +28,7 @@ var ctx = context.Background()
 
 func planner(t *testing.T) planning.Service {
 	t.Helper()
-	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, geminicli.Adapter{}, cursor.Adapter{})
+	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}

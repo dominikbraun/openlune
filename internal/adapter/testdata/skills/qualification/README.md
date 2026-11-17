@@ -27,3 +27,16 @@ including evidence that the authored body entered the conversation.
 Native references reviewed on 2026-11-13:
 [Copilot skills](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference)
 and [Claude skills](https://code.claude.com/docs/en/skills).
+
+On 2026-11-17, Antigravity CLI 1.5.10 and App 2.32.2 on macOS 26.7.3 arm64
+independently loaded a workspace skill from `.agents/skills` and returned its
+authored fixture marker after apply. This qualifies explicit skill use in those
+surfaces; automatic selection, supporting-script execution and other client
+versions remain unverified. The [native skill reference](https://antigravity.google/docs/skills/)
+owns discovery and invocation behavior.
+
+On the same host and date, Cursor 3.30.14 desktop discovered the freshly applied
+workspace `.cursor/skills/cursor-handshake/SKILL.md` in its slash menu. Explicit
+invocation returned the independent authored marker. Automatic selection,
+supporting-script execution, other versions, CLI and cloud execution remain
+unverified. See the [Cursor skill reference](https://cursor.com/docs/skills).

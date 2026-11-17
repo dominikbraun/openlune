@@ -39,7 +39,7 @@ state; do not require metadata completeness for convenience.
 The default is `openlune/manifest.yaml`, format `"0.1"`. Explicit client/manifest
 choices override saved checkout-local choices. Plan/apply can save them; verify
 never prompts or saves. Public targets are `copilot`, `claude-code`, `codex`,
-`gemini-cli` and `cursor`. No client is selected silently. `-C`/`--directory`
+`antigravity` and `cursor`. No client is selected silently. `-C`/`--directory`
 selects the project root for one invocation.
 
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
@@ -61,9 +61,13 @@ Client-specific `nativeTools` add to an explicit capability selection (`[]` allo
 native-only use). Inherit-plus-additions cannot currently be represented. Let the
 client resolve native selectors. Codex and Cursor custom agents inherit parent
 tools; explicit capabilities or native additions cannot be represented faithfully
-and fail before preparation. Gemini CLI custom agents have no effort field. Agent MCP grants and all-tool additions remain
-outside the current scope. Preserve empty selections and disclose client launch
-limits instead of substituting inherited tools.
+and fail before preparation. Antigravity agent models use native tier selectors
+and have no independent effort control. Its Markdown profile uses documented
+native file tools for portable read, find, search and write selections. Explicit
+agent tools replace native defaults and exclude inherited MCP; its mandatory
+collaboration control remains available. Agent MCP grants and all-tool additions
+remain outside the current scope. Preserve empty selections and disclose client
+launch limits instead of substituting inherited tools.
 
 ### Skills
 
@@ -154,16 +158,18 @@ also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI session
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local
 sessions. Desktop/IDE discovery and feature parity need independent qualification.
-Codex uses project TOML configuration; Gemini CLI and Cursor use their native
-project JSON settings. Merge and protect separately owned entries while preserving
-unrelated native settings.
+Codex uses project TOML configuration; Antigravity CLI/App and Cursor use their
+native project JSON settings. Merge and protect separately owned entries while
+preserving unrelated native settings.
 
 Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
-Copilot, Codex and Gemini CLI support explicit server tool exposure. Claude and
-Cursor accept omission or a list containing `"*"` and reject restricted lists because their native
-configuration cannot preserve that restriction. Server exposure does not grant
-agent MCP access. Verify checks files and declared executable prerequisites offline;
-it does not require an installed AI CLI to check desktop configuration.
+Copilot, Codex and Antigravity support named server tool restrictions. Antigravity
+rejects empty server exposure because its native empty allowlist exposes all
+tools. Claude and Cursor accept omission or a list containing `"*"` and reject
+restricted lists because their native configuration cannot preserve that
+restriction. Server exposure does not grant agent MCP access. Verify checks files
+and declared executable prerequisites offline; it does not require an installed
+AI CLI to check desktop configuration.
 
 HTTP MCP declares a URL, emitted unchanged into native client configuration.
 Clients own URL interpretation, connections, authentication and credential storage.

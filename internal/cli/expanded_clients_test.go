@@ -13,7 +13,7 @@ import (
 )
 
 func TestExpandedClientsPlanApplyVerifyAndSavedSelection(t *testing.T) {
-	for _, id := range []string{"copilot", "claude-code", "codex", "gemini-cli", "cursor"} {
+	for _, id := range []string{"copilot", "claude-code", "codex", "antigravity", "cursor"} {
 		t.Run(id, func(t *testing.T) {
 			root, app := workflow(t)
 			manifestPath := filepath.Join(root, "openlune/all-clients.yaml")
@@ -50,7 +50,7 @@ func TestExpandedClientsPlanApplyVerifyAndSavedSelection(t *testing.T) {
 				"copilot":     "Check MCP connections in Copilot.",
 				"codex":       "Check MCP connections in Codex.",
 				"claude-code": "Use /mcp in Claude Code",
-				"gemini-cli":  "Use /mcp in Gemini CLI",
+				"antigravity": "Check MCP connections in Antigravity.",
 				"cursor":      "Open Tools & MCP in Cursor settings",
 			}
 			if !strings.Contains(stdout.String(), handoff[id]) {

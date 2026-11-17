@@ -1,4 +1,4 @@
-package geminicli
+package antigravity
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 )
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
-	return path == ".gemini/settings.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
+	return path == ".agents/mcp_config.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
 }
 
 func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, map[string]adapter.MCPCompilation, error) {
@@ -25,37 +25,40 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, map[string
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
 		if err := spec.ValidateNativeName(server.Name); err != nil {
-			return nil, nil, fmt.Errorf("gemini-cli MCP server %q name: %w", id, err)
+			return nil, nil, fmt.Errorf("antigravity MCP server %q name: %w", id, err)
+		}
+
+		if server.Tools != nil && len(server.Tools) == 0 {
+			return nil, nil, fmt.Errorf("antigravity MCP server %q tools: an empty native enabledTools allowlist exposes all server tools, so Antigravity cannot represent an explicit empty exposure; omit tools for client defaults or list the tools to expose", id)
 		}
 
 		native := make(map[string]any)
-		// Gemini treats includeTools as literal names, not glob selectors.
-		// Omission exposes all; an empty array intentionally exposes no tools.
+		// Native server exposure is independent of custom-agent tool access.
 		if server.Tools != nil && !slices.Contains(server.Tools, "*") {
-			native["includeTools"] = server.Tools
+			native["enabledTools"] = server.Tools
 		}
 
 		switch server.Transport {
 		case "stdio":
 			if server.Launcher.Command == "" {
-				return nil, nil, fmt.Errorf("gemini-cli MCP server %q requires a prepared stdio launcher", id)
+				return nil, nil, fmt.Errorf("antigravity MCP server %q requires a prepared stdio launcher", id)
 			}
 
 			native["command"] = server.Launcher.Command
-			native["args"] = server.Launcher.Arguments
+			native["args"] = append([]string{}, server.Launcher.Arguments...)
 		case "http":
 			if server.URL == "" {
-				return nil, nil, fmt.Errorf("gemini-cli MCP server %q requires an HTTP url", id)
+				return nil, nil, fmt.Errorf("antigravity MCP server %q requires an HTTP url", id)
 			}
 
-			native["httpUrl"] = server.URL
+			native["serverUrl"] = server.URL
 		default:
-			return nil, nil, fmt.Errorf("gemini-cli MCP server %q: unsupported transport %q", id, server.Transport)
+			return nil, nil, fmt.Errorf("antigravity MCP server %q: unsupported transport %q", id, server.Transport)
 		}
 
 		content, err := json.Marshal(native)
 		if err != nil {
-			return nil, nil, fmt.Errorf("gemini-cli MCP server %q: %w", id, err)
+			return nil, nil, fmt.Errorf("antigravity MCP server %q: %w", id, err)
 		}
 
 		entries = append(entries, artifact.Entry{
@@ -63,7 +66,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, map[string
 				Kind: spec.MCPKind,
 				ID:   id,
 			},
-			Path:    ".gemini/settings.json",
+			Path:    ".agents/mcp_config.json",
 			Object:  "mcpServers",
 			Key:     server.Name,
 			Content: content,

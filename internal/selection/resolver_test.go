@@ -165,7 +165,7 @@ func TestInteractiveSelectionRemembersManifest(t *testing.T) {
 	resolver := selection.Resolver{
 		Store: store,
 		Prompt: func(ctx context.Context, choices []client.ID) (client.ID, error) {
-			if !reflect.DeepEqual(choices, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.GeminiCLI, client.Cursor}) {
+			if !reflect.DeepEqual(choices, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor}) {
 				t.Fatalf("choices = %v", choices)
 			}
 
@@ -205,6 +205,11 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			name:     "unknown old client identifier",
 			store:    &recordingStore{},
 			explicit: "copilot-cli",
+		},
+		{
+			name:     "unknown Gemini client identifier",
+			store:    &recordingStore{},
+			explicit: "gemini-cli",
 		},
 		{
 			name:  "corrupt saved state",

@@ -110,7 +110,7 @@ func TestNativeToolDeclarationValidation(t *testing.T) {
 }
 
 func TestAllClientOverridesPreserveExplicitSettings(t *testing.T) {
-	for _, id := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.GeminiCLI, client.Cursor} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
 		t.Run(string(id), func(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, "openlune/agents/reviewer.md", "Review the changes.\n")

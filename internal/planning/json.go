@@ -13,6 +13,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
+	"github.com/tailscale/hujson"
 )
 
 func recordIdentity(record Record) string {
@@ -172,7 +173,19 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 		document := make(map[string]any)
 
 		if before.Exists {
-			value, err := decodeDocument(before.Content, format)
+			content := before.Content
+			if format == "" && result.Compilation.Identity.Client == client.Antigravity && name == ".agents/mcp_config.json" {
+				// Antigravity accepts BOM, comments and trailing commas natively.
+				normalized, err := hujson.Standardize(append(bytes.TrimPrefix(bytes.Clone(content), []byte("\xef\xbb\xbf")), '\n'))
+				if err != nil {
+					return fmt.Errorf("read shared %s %s: %w", label, name, err)
+				}
+
+				content = normalized
+			}
+
+			value, err := decodeDocument(content, format)
+
 			if err != nil {
 				return fmt.Errorf("read shared %s %s: %w", label, name, err)
 			}

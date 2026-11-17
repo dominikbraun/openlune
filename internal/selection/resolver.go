@@ -78,10 +78,10 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 	chosen.ManifestPath = manifestPath
 	if chosen.Client == "" {
 		if r.Prompt == nil || req.ReadOnly {
-			return state.Selection{}, fmt.Errorf("no client selected: specify --client copilot, claude-code, codex, gemini-cli, or cursor in a noninteractive environment")
+			return state.Selection{}, fmt.Errorf("no client selected: specify --client copilot, claude-code, codex, antigravity, or cursor in a noninteractive environment")
 		}
 
-		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.GeminiCLI, client.Cursor})
+		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor})
 		if err != nil {
 			return state.Selection{}, fmt.Errorf("select client: %w", err)
 		}

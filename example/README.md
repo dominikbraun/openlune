@@ -23,7 +23,7 @@ add `--manifest openlune/instructions-and-agents.yaml` to the first plan instead
 See the alternatives below for other focused setups.
 
 The final plan should report no changes, and repeat apply should write nothing.
-Use `claude-code` instead for Claude. For `codex`, `gemini-cli` or `cursor`, use
+Use `claude-code` instead for Claude. For `codex`, `antigravity` or `cursor`, use
 `--manifest openlune/all-clients.yaml` to try a compatible agent and skill setup.
 Codex and Cursor agents inherit tools; the example uses explicit read/search
 choices only for clients that can represent them. Use `--details` for generated diffs, or

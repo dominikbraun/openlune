@@ -360,15 +360,15 @@ func (p *presenter) mcpHandoff(id client.ID) {
 		name = "Claude Code"
 	case client.Codex:
 		name = "Codex"
-	case client.GeminiCLI:
-		name = "Gemini CLI"
+	case client.Antigravity:
+		name = "Antigravity"
 	case client.Cursor:
 		name = "Cursor"
 	}
 
 	next := "Use /mcp in " + name + " to check connections."
 	switch id {
-	case client.Copilot, client.Codex:
+	case client.Copilot, client.Codex, client.Antigravity:
 		next = "Check MCP connections in " + name + "."
 	case client.Cursor:
 		next = "Open Tools & MCP in Cursor settings to check connections."

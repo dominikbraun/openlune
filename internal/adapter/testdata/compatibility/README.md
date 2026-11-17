@@ -24,11 +24,19 @@ The implementation uses these native interfaces:
   cannot express portable file-tool allowlists or native-tool additions.
   The [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
   leaves effort availability with the selected model and client.
-- [Gemini CLI subagents](https://geminicli.com/docs/core/subagents/) and
-  [file tools](https://geminicli.com/docs/tools/file-system/): project Markdown
-  profiles, inherited or explicit tools and native model selectors. The
-  [strict profile loader](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/agents/agentLoader.ts)
-  accepts empty tools and slug names but no effort field.
+- [Antigravity discovery](https://antigravity.google/docs/customization-discovery/),
+  [custom subagents](https://antigravity.google/docs/subagents/),
+  [agent fields](https://antigravity.google/docs/build-plugins/#subagents) and
+  [built-in tools](https://antigravity.google/docs/hooks/#supported-tools): shared
+  CLI/App instructions and Markdown profiles under `.agents/agents`. The
+  [changelog](https://antigravity.google/docs/changelog/) documents
+  `excludeDefaultComponents` for opting out of baseline tools. Version 1.2.7
+  retires `list_dir`, `find_by_name` and `grep_search` from defaults while retaining
+  them for explicit custom-agent lists. OpenLune disables MCP inheritance for
+  explicit tool selections; the client always includes `send_message`.
+  Model settings use the Markdown loader's native tiers, rather than the SDK's
+  arbitrary model names. Case and surrounding whitespace are validated as the
+  native parser does; authored text remains unchanged.
 - [Cursor subagents](https://cursor.com/docs/subagents) and
   [project instructions](https://cursor.com/docs/rules#agentsmd): editor profiles
   inherit parent tools; `readonly` is not a tool allowlist. Model selectors can
@@ -36,8 +44,8 @@ The implementation uses these native interfaces:
   those parameters and rejects conflicting separately declared effort.
 
 The [architecture](../../../../ARCHITECTURE.md#agents-and-tool-choices) owns
-OpenLune's mappings and limits. Client runtime behavior remains unqualified for
-instructions and agents; MCP and skills have separate runtime checks.
+OpenLune's mappings and limits. Runtime checks below qualify only the recorded
+surfaces and behavior; MCP and skills have separate runtime checks.
 
 ## Client surfaces
 
@@ -56,6 +64,38 @@ outside the current claim.
 
 Codex and Cursor custom agents inherit tools from their parent session. Explicit
 portable tools, including an empty selection, and native additions are rejected
-because their profile controls cannot express those choices. Gemini CLI profiles
-support tools and model but have no effort field. Native settings and feature
+because their profile controls cannot express those choices. Antigravity profiles
+support tools and model but have no independent effort field. Its CLI and App
+require separate runtime qualification; Antigravity IDE and extensions, Gemini
+CLI, consumer Gemini and Gemini Code Assist are outside this target.
+Native settings and feature
 availability remain client-owned.
+
+## Antigravity observations
+
+Checked 2026-11-17 on macOS 26.7.3 arm64 with Antigravity CLI 1.5.10 and App
+2.32.2. Workspace instructions and a local skill returned their independent
+fixture markers. A custom Markdown agent returned its authored body marker in
+both surfaces. In the CLI, a selected `view_file` tool made a successful native
+`read_file` call using an exact workspace-path permission. An explicit empty
+profile could not read the same file under the same permission. A separate
+write-only profile made a successful `write_file` call and created the expected
+disposable file.
+
+In the local runs on these versions, the declared `list_dir`, `find_by_name` and
+`grep_search` tools were not exposed to the custom agent in either surface.
+Removing `excludeDefaultComponents` in a separate CLI probe did not restore them.
+SDK-style search selector names failed with native unknown-component errors.
+These version-specific observations do not
+override the documented custom-agent contract: OpenLune emits its explicit
+find/search tools. These checks qualify the observed calls and limitation, not
+every native tool, permission mode, parent override or later client version.
+
+## Cursor desktop observations
+
+Checked 2026-11-17 with Cursor 3.30.14 in its desktop editor on macOS 26.7.3
+arm64. A freshly applied workspace returned its independent instruction marker
+without tool calls. The custom agent appeared in native discovery and a real
+child conversation returned its authored body marker. Inherited tools, explicit
+model/effort resolution, other versions, CLI and cloud execution were not
+qualified by these checks.

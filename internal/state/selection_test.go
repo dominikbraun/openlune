@@ -97,6 +97,7 @@ func TestSelectionRejectsCorruptStateAndExplicitSaveRepairsChoice(t *testing.T) 
 		`{"version":1,"client":"unknown"}`,
 		`{"version":1,"client":"copilot-cli"}`,
 		`{"version":2,"client":"copilot-cli","manifest":"custom/manifest.yaml"}`,
+		`{"version":2,"client":"gemini-cli","manifest":"custom/manifest.yaml"}`,
 		`{"version":1,"client":"copilot","other":true}`,
 		`{"version":1,"client":"copilot"} {}`,
 	} {

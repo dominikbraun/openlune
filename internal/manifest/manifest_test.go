@@ -133,7 +133,7 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 		t.Fatalf("custom discovery: %#v, %v", document, err)
 	}
 
-	for _, id := range []client.ID{"", "unknown", "copilot-cli"} {
+	for _, id := range []client.ID{"", "unknown", "copilot-cli", "gemini-cli"} {
 		if _, err := document.Resolve(id); err == nil {
 			t.Fatalf("resolved invalid client %q", id)
 		}
@@ -338,6 +338,10 @@ func TestStrictSchema(t *testing.T) {
 		},
 		{
 			content: reviewer + "    clients:\n      copilot-cli: {}\n",
+			want:    "unknown client",
+		},
+		{
+			content: reviewer + "    clients:\n      gemini-cli: {}\n",
 			want:    "unknown client",
 		},
 		{

@@ -10,7 +10,7 @@ From the OpenLune repository root:
 
 ```sh
 go build -o bin/openlune ./cmd/openlune
-./bin/openlune plan -C example --client copilot-cli
+./bin/openlune plan -C example --client copilot
 ./bin/openlune apply -C example
 ./bin/openlune verify -C example
 ./bin/openlune plan -C example
@@ -23,7 +23,10 @@ add `--manifest openlune/instructions-and-agents.yaml` to the first plan instead
 See the alternatives below for other focused setups.
 
 The final plan should report no changes, and repeat apply should write nothing.
-Use `claude-code` instead for Claude, `--details` for generated diffs, or
+Use `claude-code` instead for Claude. For `codex`, `antigravity` or `cursor`, use
+`--manifest openlune/all-clients.yaml` to try a compatible agent and skill setup.
+Codex and Cursor agents inherit tools; the example uses explicit read/search
+choices only for clients that can represent them. Use `--details` for generated diffs, or
 `apply --yes` for noninteractive approval. You can also change into `example/`
 and run OpenLune there without `-C`.
 
@@ -32,7 +35,7 @@ To experiment in a separate copy, copy this directory from a fresh checkout:
 ```sh
 project_root="$(mktemp -d "${TMPDIR:-/tmp}/openlune-project.XXXXXX")"
 cp -R example/. "$project_root/"
-./bin/openlune plan -C "$project_root" --client copilot-cli
+./bin/openlune plan -C "$project_root" --client copilot
 ./bin/openlune apply -C "$project_root"
 ./bin/openlune verify -C "$project_root"
 ```
@@ -75,6 +78,7 @@ copy to avoid retaining outputs from a previous manifest.
 | `manifest.yaml` | Instructions, reviewer, local skill and managed MCP |
 | `instructions-and-agents.yaml` | Instructions and reviewer, without downloads |
 | `instructions-only.yaml` | Project instructions alone |
+| `all-clients.yaml` | Instructions, reviewer and skill for all five clients, without downloads |
 | `skills-only.yaml` | Local skill and supporting files, without downloads |
 | `client-settings.yaml` | Client overrides and inherited versus empty tool lists |
 | `file-changes.yaml` | An agent with file-editing access |

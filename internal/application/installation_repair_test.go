@@ -36,13 +36,13 @@ INDEXER
 		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 	}
 
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 
 	if _, err := service.Apply(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 
-	original := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+	original := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 	legacyDirectory := filepath.Join(filepath.Dir(filepath.Dir(original)), strings.Repeat("a", 64))
 	if err := os.Rename(filepath.Dir(original), legacyDirectory); err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestObsoleteSharedLockPathsAreIgnoredAndPreserved(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := service.Apply(t.Context(), request(root, client.CopilotCLI)); err != nil {
+			if _, err := service.Apply(t.Context(), request(root, client.Copilot)); err != nil {
 				t.Fatal(err)
 			}
 

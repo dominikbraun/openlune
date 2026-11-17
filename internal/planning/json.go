@@ -9,10 +9,12 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
+	"github.com/tailscale/hujson"
 )
 
 func recordIdentity(record Record) string {
@@ -106,14 +108,29 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements) error {
-	paths := make(map[string]bool)
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) error {
+	paths := make(map[string]string)
+	setFormat := func(path, format string) error {
+		if previous, found := paths[path]; found && previous != format {
+			return fmt.Errorf("conflicting shared-document formats at %s", path)
+		}
+
+		if format != "" && format != "toml" {
+			return fmt.Errorf("unsupported shared-document format %q at %s", format, path)
+		}
+
+		paths[path] = format
+
+		return nil
+	}
 	records := make(map[string]int)
 
 	for index, record := range ownership.Records {
 		if record.Key != "" {
 			if _, used := record.Claims[result.Compilation.Identity.Client]; used {
-				paths[record.Path] = true
+				if err := setFormat(record.Path, record.Format); err != nil {
+					return err
+				}
 			}
 
 			records[recordIdentity(record)] = index
@@ -123,7 +140,9 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	}
 
 	for _, entry := range result.Compilation.Entries {
-		paths[entry.Path] = true
+		if err := setFormat(entry.Path, entry.Format); err != nil {
+			return err
+		}
 	}
 
 	seen := make(map[string]bool)
@@ -138,8 +157,13 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
+		format := paths[name]
+		label := "JSON"
+		if format == "toml" {
+			label = "TOML"
+		}
 		if wholeFiles[name] {
-			return fmt.Errorf("whole-file and JSON-entry ownership overlap at %s", name)
+			return fmt.Errorf("whole-file and %s-entry ownership overlap at %s", label, name)
 		}
 
 		before, found := result.Observed[name]
@@ -150,18 +174,30 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 		document := make(map[string]any)
 
 		if before.Exists {
-			value, err := decodeJSON(before.Content)
+			content := before.Content
+			if format == "" && jsonc != nil && jsonc.AllowsJSONC(name) {
+				// These native MCP settings accept BOM, comments and trailing commas.
+				normalized, err := hujson.Standardize(append(bytes.TrimPrefix(bytes.Clone(content), []byte("\xef\xbb\xbf")), '\n'))
+				if err != nil {
+					return fmt.Errorf("read shared %s %s: %w", label, name, err)
+				}
+
+				content = normalized
+			}
+
+			value, err := decodeDocument(content, format)
+
 			if err != nil {
-				return fmt.Errorf("read shared JSON %s: %w", name, err)
+				return fmt.Errorf("read shared %s %s: %w", label, name, err)
 			}
 
 			var ok bool
 			document, ok = value.(map[string]any)
 			if !ok {
-				return fmt.Errorf("shared JSON %s must contain an object", name)
+				return fmt.Errorf("shared %s %s must contain an object", label, name)
 			}
 
-			if _, wrapped := document["mcpServers"]; !wrapped && len(document) != 0 && result.Compilation.Identity.Client == client.CopilotCLI {
+			if _, wrapped := document["mcpServers"]; !wrapped && len(document) != 0 && result.Compilation.Identity.Client == client.Copilot && (name == ".mcp.json" || name == ".github/mcp.json") {
 				return fmt.Errorf("%s uses a bare or ambiguous Copilot MCP layout; explicitly convert it to an mcpServers object before applying", name)
 			}
 		}
@@ -200,12 +236,13 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			value, exists := object[record.Key]
 			if !before.Exists || !exists || entryHash(value) != record.SHA256 {
-				return fmt.Errorf("managed JSON entry %s is missing or locally modified; restore it before replanning", recordIdentity(record))
+				return fmt.Errorf("managed %s entry %s is missing or locally modified; restore it before replanning", label, recordIdentity(record))
 			}
 		}
 
 		changed := false
-		var changedEntry artifact.JSONEntry
+		var changedEntry artifact.Entry
+		var changedEntries []artifact.Entry
 
 		for _, entry := range result.Compilation.Entries {
 			if entry.Path != name {
@@ -216,11 +253,12 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				Claims: map[client.ID]spec.Resource{result.Compilation.Identity.Client: entry.Resource},
 				Path:   entry.Path,
 				Object: entry.Object,
+				Format: entry.Format,
 				Key:    entry.Key,
 			}
 			identity := recordIdentity(record)
 			if seen[identity] {
-				return fmt.Errorf("duplicate JSON output %s", identity)
+				return fmt.Errorf("duplicate %s output %s", label, identity)
 			}
 
 			seen[identity] = true
@@ -230,6 +268,9 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			index, owned := records[identity]
+			if owned && ownership.Records[index].Format != entry.Format {
+				return fmt.Errorf("conflicting shared-document formats at %s", name)
+			}
 			previous, exists := object[entry.Key]
 			if !owned && exists {
 				return fmt.Errorf("unmanaged collision at %s (even matching entries cannot be adopted); relocate/remove the entry before replanning", identity)
@@ -255,6 +296,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				object[entry.Key] = value
 				changed = true
 				changedEntry = entry
+				changedEntries = append(changedEntries, entry)
 				action := "create"
 
 				if exists {
@@ -274,12 +316,11 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 		}
 
 		if changed {
-			content, err := json.MarshalIndent(document, "", "  ")
+			content, err := encodeDocument(document, before.Content, format, changedEntries)
 			if err != nil {
 				return err
 			}
 
-			content = append(content, '\n')
 			action := "create"
 			if before.Exists {
 				action = "update"

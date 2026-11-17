@@ -34,7 +34,7 @@ func TestDirectoryRoutesConfigurationCommands(t *testing.T) {
 					services := &recordingServices{}
 					ctx := context.Background()
 					var stdout, stderr bytes.Buffer
-					code := cli.Run(ctx, []string{command, directoryFlag, directory, "--client", "copilot-cli", "--manifest", "config/manifest.yaml"}, invocationRoot, services, cli.Options{
+					code := cli.Run(ctx, []string{command, directoryFlag, directory, "--client", "copilot", "--manifest", "config/manifest.yaml"}, invocationRoot, services, cli.Options{
 						Output:      &stdout,
 						ErrorOutput: &stderr,
 					})
@@ -42,7 +42,7 @@ func TestDirectoryRoutesConfigurationCommands(t *testing.T) {
 						command:        command,
 						repositoryRoot: targetRoot,
 						manifestPath:   "config/manifest.yaml",
-						client:         client.CopilotCLI,
+						client:         client.Copilot,
 						ctx:            ctx,
 					}
 					if code != 0 || !reflect.DeepEqual(services.calls, []call{want}) {
@@ -71,7 +71,7 @@ func TestInvalidDirectoryDoesNotWriteSelectionOrInvokeServices(t *testing.T) {
 				before := snapshot(t, root)
 				services := &recordingServices{}
 				var stdout, stderr bytes.Buffer
-				code := cli.Run(context.Background(), []string{command, "--directory", directory, "--client", "copilot-cli"}, root, services, cli.Options{
+				code := cli.Run(context.Background(), []string{command, "--directory", directory, "--client", "copilot"}, root, services, cli.Options{
 					Output:      &stdout,
 					ErrorOutput: &stderr,
 				})
@@ -112,12 +112,12 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 		})
 	}
 
-	if run("plan", "-C", "project", "--client", "copilot-cli") != 0 {
+	if run("plan", "-C", "project", "--client", "copilot") != 0 {
 		t.Fatal("default target plan failed", &stderr)
 	}
 
 	chosen, err := store.LoadSelection(context.Background(), targetRoot)
-	if err != nil || chosen.Client != client.CopilotCLI || chosen.ManifestPath != manifest.DefaultPath {
+	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != manifest.DefaultPath {
 		t.Fatalf("target default selection = %#v, %v", chosen, err)
 	}
 
@@ -156,7 +156,7 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	chosen, err = store.LoadSelection(context.Background(), targetRoot)
-	if err != nil || chosen.Client != client.CopilotCLI || chosen.ManifestPath != customManifest {
+	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != customManifest {
 		t.Fatalf("target choices were replaced: %#v, %v", chosen, err)
 	}
 

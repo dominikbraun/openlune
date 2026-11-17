@@ -10,8 +10,11 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/codex"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
+	"github.com/dominikbraun/openlune/internal/adapter/cursor"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/cli"
@@ -39,7 +42,7 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	}
 
 	if len(implementations) == 0 {
-		implementations = []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}}
+		implementations = []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{}}
 	}
 
 	registry, err := adapter.NewRegistry(implementations...)
@@ -61,7 +64,7 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 }
 
 func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
-	for _, id := range []string{"copilot-cli", "claude-code"} {
+	for _, id := range []string{"copilot", "claude-code"} {
 		t.Run(id, func(t *testing.T) {
 			root, app := workflow(t)
 			var stdout, stderr bytes.Buffer
@@ -168,7 +171,7 @@ func TestCLIInteractiveSelectionAndConfirmation(t *testing.T) {
 }
 
 func TestCLIModelAndEffortWorkflow(t *testing.T) {
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, test := range []struct {
 			name   string
 			model  string
@@ -193,19 +196,19 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 				effort: "medium",
 			},
 		} {
-			if clientID == "copilot-cli" && test.model == "inherit" {
+			if clientID == "copilot" && test.model == "inherit" {
 				continue
 			}
 
-			if clientID == "copilot-cli" && test.model == "sonnet" {
+			if clientID == "copilot" && test.model == "sonnet" {
 				test.model = "claude-sonnet-4.6"
 			}
 
 			t.Run(clientID+"/"+test.name, func(t *testing.T) {
-				otherClient := "copilot-cli"
+				otherClient := "copilot"
 				profilePath := ".claude/agents/reviewer.md"
 				effortField := "effort"
-				if clientID == "copilot-cli" {
+				if clientID == "copilot" {
 					otherClient = "claude-code"
 					profilePath = ".github/agents/reviewer.agent.md"
 					effortField = "reasoning-effort"
@@ -305,11 +308,11 @@ func agentPlanSummary(output, agentID string) string {
 }
 
 func TestCLIRejectsInvalidSettingsBeforeNativeWrites(t *testing.T) {
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
-		for field, value := range map[string]string{"model": "bad\x00model", "effort": "auto"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
+		for field, value := range map[string]string{"model": "bad\x00model", "effort": "bad\x00effort"} {
 			t.Run(clientID+"/"+field, func(t *testing.T) {
 				outputs := []string{"CLAUDE.md", ".claude/agents/reviewer.md", planning.OwnershipPath}
-				if clientID == "copilot-cli" {
+				if clientID == "copilot" {
 					outputs = []string{".github/copilot-instructions.md", ".github/agents/reviewer.agent.md", planning.OwnershipPath}
 				}
 
@@ -393,7 +396,7 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 	implementations := []adapter.Adapter{
 		selected,
 		nativeTestAdapter{
-			id:   client.CopilotCLI,
+			id:   client.Copilot,
 			file: ".second/instructions.txt",
 		},
 		nativeTestAdapter{

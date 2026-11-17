@@ -13,12 +13,28 @@ describes supporting files. The
 [Claude skills reference](https://code.claude.com/docs/en/skills)
 defines native names, directory aliases, reserved locations, invocation defaults,
 supporting files and client content expansion.
+The [Codex skill guide](https://learn.chatgpt.com/docs/build-skills) defines
+repository discovery under `.agents/skills`, native metadata, supporting files
+and inherited invocation behavior. Codex CLI/Desktop runtime discovery and
+invocation remain unverified.
+
+[Antigravity skills](https://antigravity.google/docs/skills/) use
+`.agents/skills/<id>/SKILL.md` for both CLI and App. Its
+[discovery reference](https://antigravity.google/docs/customization-discovery/)
+documents aliases, one-level scanning, manifests and precedence. This directory
+is shared with Codex and is also read by other clients. Renderer tests preserve
+literal metadata, supporting files and executable intent; they do not establish
+native discovery. [Cursor skills](https://cursor.com/docs/skills)
+use `.cursor/skills`, require the name to match the containing directory and
+discover nested `SKILL.md` files recursively. Cursor also loads compatible skill
+locations belonging to other clients. These interface checks do not establish
+runtime discovery in each application.
 
 Tests cover client limits and exact path/command collisions separately from
 invalid loader declarations. They preserve valid broader names, long Claude
-descriptions, native content and binary files. They do not infer client name
-normalization or prove discovery isolation. Application and CLI tests cover
-publication, permission-aware ownership, retention and rollback for both clients.
+descriptions, native content and binary files. They do not prove discovery
+isolation. Application and CLI tests cover publication, permission-aware
+ownership, retention and rollback.
 The separate [qualification record](qualification/README.md) covers the actual
 Copilot CLI smoke run and its runtime limits.
 
@@ -29,7 +45,7 @@ the source fixture to a temporary directory:
 go build -o /tmp/openlune ./cmd/openlune
 skill_preview_root=$(mktemp -d)
 cp -R internal/adapter/testdata/skills/source/. "$skill_preview_root/"
-/tmp/openlune plan -C "$skill_preview_root" --client copilot-cli --details
+/tmp/openlune plan -C "$skill_preview_root" --client copilot --details
 /tmp/openlune plan -C "$skill_preview_root" --client claude-code --details
 ```
 

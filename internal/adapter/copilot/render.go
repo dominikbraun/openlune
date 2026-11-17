@@ -1,4 +1,4 @@
-package copilotcli
+package copilot
 
 import (
 	"bytes"

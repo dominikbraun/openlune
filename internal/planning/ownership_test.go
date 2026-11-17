@@ -6,14 +6,14 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
 func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
-	registry, err := adapter.NewRegistry(claudecode.Adapter{}, copilotcli.Adapter{})
+	registry, err := adapter.NewRegistry(claudecode.Adapter{}, copilot.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 			Claims: map[client.ID]spec.Resource{client.ClaudeCode: {Kind: spec.InstructionsKind}},
 		}},
 	}
-	for _, scenario := range []string{"valid", "version", "manifest-path", "unknown-client", "no-claims", "missing-client", "wrong-client-path", "duplicate", "partial-entry", "resource"} {
+	for _, scenario := range []string{"valid", "version", "manifest-path", "unknown-client", "unknown-old-client", "unknown-gemini-client", "no-claims", "missing-client", "wrong-client-path", "duplicate", "partial-entry", "resource"} {
 		t.Run(scenario, func(t *testing.T) {
 			ownership := valid.clone()
 			switch scenario {
@@ -36,13 +36,17 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 				ownership.Clients[client.ClaudeCode] = AppliedClient{ManifestPath: "../outside.yaml"}
 			case "unknown-client":
 				ownership.Clients["unknown"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
+			case "unknown-old-client":
+				ownership.Clients["copilot-cli"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
+			case "unknown-gemini-client":
+				ownership.Clients["gemini-cli"] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
 			case "no-claims":
 				ownership.Records[0].Claims = nil
 			case "missing-client":
-				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
 			case "wrong-client-path":
-				ownership.Clients[client.CopilotCLI] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
-				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Clients[client.Copilot] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
 			case "duplicate":
 				ownership.Records = append(ownership.Records, ownership.Records[0])
 			case "partial-entry":
@@ -71,7 +75,7 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 }
 
 func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
-	registry, err := adapter.NewRegistry(copilotcli.Adapter{})
+	registry, err := adapter.NewRegistry(copilot.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,11 +83,11 @@ func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
 	executable := false
 	valid := Ownership{
 		Version: 2,
-		Clients: map[client.ID]AppliedClient{client.CopilotCLI: {ManifestPath: "openlune/manifest.yaml"}},
+		Clients: map[client.ID]AppliedClient{client.Copilot: {ManifestPath: "openlune/manifest.yaml"}},
 		Records: []Record{{
 			Path:       ".github/skills/review/SKILL.md",
 			Executable: &executable,
-			Claims: map[client.ID]spec.Resource{client.CopilotCLI: {
+			Claims: map[client.ID]spec.Resource{client.Copilot: {
 				Kind: spec.SkillKind,
 				ID:   "review",
 			}},
@@ -98,9 +102,9 @@ func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
 			case "missing execute":
 				ownership.Records[0].Executable = nil
 			case "ordinary execute":
-				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
 			case "wrong ID":
-				ownership.Records[0].Claims[client.CopilotCLI] = spec.Resource{
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{
 					Kind: spec.SkillKind,
 					ID:   "other",
 				}

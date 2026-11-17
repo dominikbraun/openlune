@@ -6,13 +6,13 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		for _, name := range []string{"Security Auditor", "Review_v2.0", "../Display/Name", strings.Repeat("界", 256), "-Reviewer", "Review: code", strings.Repeat("a", 257), "", " \t", "bad\x00name", "\xff"} {
 			t.Run(string(id)+"/"+name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 }
 
 func TestMCPNamesFollowClientRules(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		for _, test := range []struct {
 			name    string

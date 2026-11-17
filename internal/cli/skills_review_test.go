@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -21,7 +21,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 	license, compatibility := "MIT", "Git required."
 	data := []byte{'\x00', '\xff', 'a'}
 
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		compilation, err := implementation.Compile(spec.Setup{Skills: map[string]spec.Skill{
 			"review-id": {
 				Metadata: spec.SkillMetadata{
@@ -61,7 +61,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 			observed[file.Path] = state.Snapshot{}
 		}
 
-		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil)
+		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

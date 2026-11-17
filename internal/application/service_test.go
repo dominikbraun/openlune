@@ -11,8 +11,11 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/codex"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
+	"github.com/dominikbraun/openlune/internal/adapter/cursor"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
@@ -25,7 +28,7 @@ var ctx = context.Background()
 
 func planner(t *testing.T) planning.Service {
 	t.Helper()
-	registry, err := adapter.NewRegistry(copilotcli.Adapter{}, claudecode.Adapter{})
+	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +104,7 @@ func plan(t *testing.T, service planning.Service, root string, id client.ID) pla
 }
 
 func TestCreateVerifyConvergeAndUpdateBothClients(t *testing.T) {
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(id), func(t *testing.T) {
 			root := fixture(t)
 			planner := planner(t)
@@ -181,7 +184,7 @@ func TestCreateVerifyConvergeAndUpdateBothClients(t *testing.T) {
 }
 
 func TestEmptySetupConvergesAndCanAddFirstResource(t *testing.T) {
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(id), func(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
@@ -226,9 +229,9 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 			root := fixture(t)
 			planner := planner(t)
 			applier := application.Service{Planner: planner}
-			initial := plan(t, planner, root, client.CopilotCLI)
+			initial := plan(t, planner, root, client.Copilot)
 			target := initial.Changes[0].File.Path
-			id := client.CopilotCLI
+			id := client.Copilot
 
 			if strings.Contains(scenario, "unowned") {
 				content := initial.Changes[0].After.Content
@@ -281,19 +284,19 @@ func TestAgentIDRenameRetainsPreviousArtifact(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	applier := application.Service{Planner: planner}
-	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
 	previousAgent := read(t, root, ".github/agents/reviewer.agent.md")
 	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  different:\n    name: reviewer\n", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(content))
-	result := plan(t, planner, root, client.CopilotCLI)
+	result := plan(t, planner, root, client.Copilot)
 	if !reflect.DeepEqual(result.Retained, []string{".github/agents/reviewer.agent.md"}) || len(result.Changes) != 1 || result.Changes[0].File.Path != ".github/agents/different.agent.md" || result.Changes[0].File.Resource.ID != "different" {
 		t.Fatalf("renamed ID adopted previous artifact: %#v", result)
 	}
 
-	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -308,7 +311,7 @@ func TestLegacyAgentFilenameIsRetained(t *testing.T) {
 	applier := application.Service{Planner: planner}
 	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  reviewer:\n    name: legacy-reviewer\n", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(content))
-	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -337,12 +340,12 @@ func TestLegacyAgentFilenameIsRetained(t *testing.T) {
 	}
 
 	write(t, root, planning.OwnershipPath, encoded)
-	result := plan(t, planner, root, client.CopilotCLI)
+	result := plan(t, planner, root, client.Copilot)
 	if !reflect.DeepEqual(result.Retained, []string{legacyPath}) || len(result.Changes) != 1 || result.Changes[0].File.Path != currentPath {
 		t.Fatalf("legacy filename was not retained: %#v", result)
 	}
 
-	if _, err := applier.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(previousAgent, read(t, root, legacyPath)) || !bytes.Equal(previousAgent, read(t, root, currentPath)) {
@@ -450,7 +453,7 @@ func TestNativeAndStateContainment(t *testing.T) {
 }
 
 func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
-	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		for _, manifestPath := range []string{"", "shared/manifest.yaml"} {
 			t.Run(string(id)+"/"+manifestPath, func(t *testing.T) {
 				root := fixture(t)
@@ -617,7 +620,7 @@ func TestReviewIgnoresManifestComments(t *testing.T) {
 }
 
 func TestPermissionChangesArePreservedWithoutDrift(t *testing.T) {
-	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		t.Run(string(id), func(t *testing.T) {
 			root := fixture(t)
 			planner := planner(t)
@@ -709,7 +712,7 @@ func TestLegacyOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, root, planning.OwnershipPath, content)
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "original --manifest") {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "original --manifest") {
 		t.Fatalf("legacy manifest path was guessed for another client: %v", err)
 	}
 
@@ -721,7 +724,7 @@ func TestLegacyOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
 		t.Fatal("old permission metadata blocked apply", err)
 	}
 
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal("upgraded ownership blocked another client", err)
 	}
 }

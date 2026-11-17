@@ -93,14 +93,14 @@ mcp:
 				Planner:        planner,
 				ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 			}
-			request := request(root, client.CopilotCLI)
+			request := request(root, client.Copilot)
 			request.Confirm = approved
 			result, err := service.Apply(ctx, request)
 			if err != nil || result.Initialized != 1 {
 				t.Fatalf("apply without credential = %#v / %v", result, err)
 			}
 
-			for _, selected := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+			for _, selected := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
 				planned := plan(t, planner, root, selected)
 				if strings.Contains(fmt.Sprintf("%#v", planned), sentinel) {
 					t.Fatal("credential reached plan")

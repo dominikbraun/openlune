@@ -15,7 +15,7 @@ import (
 func TestOtherClientInstructionContentChangesDuringReviewDoNotBlockApply(t *testing.T) {
 	root := fixture(t)
 	write(t, root, "CLAUDE.md", []byte("Other client instructions before review.\n"))
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	req.Confirm = func(context.Context, planning.Result) (bool, error) {
 		write(t, root, "CLAUDE.md", []byte("Other client instructions changed during review.\n"))
 
@@ -67,7 +67,7 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 			}
 
 			planner := planner(t)
-			preview := plan(t, planner, root, client.CopilotCLI)
+			preview := plan(t, planner, root, client.Copilot)
 			disclosures := strings.Join(preview.Compilation.Disclosures, "\n")
 			if !strings.Contains(disclosures, "Instructions at "+name) || !strings.Contains(disclosures, "discovery can overlap") {
 				t.Fatal("other client's discovery path was not disclosed", disclosures)
@@ -77,7 +77,7 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 				t.Fatal("unrelated instructions were read as a writable snapshot")
 			}
 
-			if _, err := (application.Service{Planner: planner}).Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+			if _, err := (application.Service{Planner: planner}).Apply(ctx, request(root, client.Copilot)); err != nil {
 				t.Fatal("other client's discovery path blocked apply", err)
 			}
 

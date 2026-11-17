@@ -13,7 +13,7 @@ import (
 )
 
 func TestEnvironmentOverviewAndDetails(t *testing.T) {
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
 		t.Run(clientID, func(t *testing.T) {
 			root, app := workflow(t)
 			executable, err := os.Executable()
@@ -34,7 +34,7 @@ agents:
     instructions: agents/reviewer.md
     capabilities: [files.read, files.write]
     clients:
-      copilot-cli:
+      copilot:
         nativeTools: [web]
       claude-code:
         nativeTools: [WebFetch]
@@ -173,7 +173,7 @@ mcp:
 }
 
 func TestHTTPMCPClientHandoff(t *testing.T) {
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, details := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/details=%t", clientID, details), func(t *testing.T) {
 				root, app := workflow(t)
@@ -209,12 +209,12 @@ func TestHTTPMCPClientHandoff(t *testing.T) {
 					}
 
 					if command == "apply" {
-						name := "Copilot CLI"
+						next := "Check MCP connections in Copilot."
 						if clientID == "claude-code" {
-							name = "Claude Code"
+							next = "Use /mcp in Claude Code"
 						}
 
-						for _, want := range []string{"OpenLune has not started MCP servers", "Use /mcp in " + name, "project trust and sign-in"} {
+						for _, want := range []string{"OpenLune has not started MCP servers", next, "project trust and sign-in"} {
 							if !strings.Contains(output, want) {
 								t.Fatalf("apply omitted handoff %q: %s", want, output)
 							}
@@ -259,7 +259,7 @@ mcp:
 	for _, details := range []bool{false, true} {
 		store := &secretStore{values: map[string]string{"github-token": secret}}
 		var output, errorOutput bytes.Buffer
-		args := []string{"plan", "--client", "copilot-cli", "--plain"}
+		args := []string{"plan", "--client", "copilot", "--plain"}
 
 		if details {
 			args = append(args, "--details")
@@ -282,7 +282,7 @@ mcp:
 	store := &secretStore{values: map[string]string{"github-token": secret}}
 	for _, command := range []string{"apply", "verify"} {
 		var output, errorOutput bytes.Buffer
-		args := []string{command, "--client", "copilot-cli", "--plain"}
+		args := []string{command, "--client", "copilot", "--plain"}
 		if command == "apply" {
 			args = append(args, "--yes")
 		}

@@ -16,7 +16,7 @@ import (
 )
 
 func TestNativeNamesAndLiteralPromptsWorkflow(t *testing.T) {
-	for _, clientID := range []string{"copilot-cli", "claude-code"} {
+	for _, clientID := range []string{"copilot", "claude-code"} {
 		t.Run(clientID, func(t *testing.T) {
 			root, app := workflow(t)
 			executable, err := os.Executable()

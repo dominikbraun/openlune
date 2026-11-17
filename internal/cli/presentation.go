@@ -352,14 +352,31 @@ func (p *presenter) technicalReview(result planning.Result) {
 }
 
 func (p *presenter) mcpHandoff(id client.ID) {
-	name := "Copilot CLI"
-	if id == client.ClaudeCode {
+	name := string(id)
+	switch id {
+	case client.Copilot:
+		name = "Copilot"
+	case client.ClaudeCode:
 		name = "Claude Code"
+	case client.Codex:
+		name = "Codex"
+	case client.Antigravity:
+		name = "Antigravity"
+	case client.Cursor:
+		name = "Cursor"
+	}
+
+	next := "Use /mcp in " + name + " to check connections."
+	switch id {
+	case client.Copilot, client.Codex, client.Antigravity:
+		next = "Check MCP connections in " + name + "."
+	case client.Cursor:
+		next = "Open Tools & MCP in Cursor settings to check connections."
 	}
 
 	p.field("MCP handoff", "OpenLune has not started MCP servers.")
 	p.field("", "The client starts local servers and connects to HTTP servers.")
-	p.field("Next", "Use /mcp in "+name+" to check connections.")
+	p.field("Next", next)
 	p.field("", "Complete project trust and sign-in there when prompted.")
 }
 

@@ -8,14 +8,14 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestMCPNativeEntriesAndExposure(t *testing.T) {
 	for _, transport := range []string{"stdio", "http"} {
-		for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 			t.Run(transport+"/"+string(implementation.Definition().Identity.Client), func(t *testing.T) {
 				setup := spec.Setup{MCP: map[string]spec.MCPServer{"stable-id": {
 					Name:      "native-name",
@@ -36,11 +36,18 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 				}
 
 				compiled, err := implementation.Compile(setup)
-				if err != nil || len(compiled.Files) != 0 || len(compiled.Entries) != 1 {
+				entryCount := 1
+				if implementation.Definition().Identity.Client == client.Copilot {
+					entryCount = 2
+				}
+				if err != nil || len(compiled.Files) != 0 || len(compiled.Entries) != entryCount {
 					t.Fatalf("compile MCP: %#v %v", compiled, err)
 				}
 
 				entry := compiled.Entries[0]
+				if entryCount == 2 && (compiled.Entries[1].Path != ".github/mcp.json" || !bytes.Equal(entry.Content, compiled.Entries[1].Content)) {
+					t.Fatal("Copilot surfaces received different server configuration")
+				}
 				if entry.Resource.ID != "stable-id" || entry.Resource.Kind != spec.MCPKind || entry.Key != "native-name" || entry.Path != ".mcp.json" || entry.Object != "mcpServers" || bytes.Contains(entry.Content, []byte("unrendered-server")) || bytes.Contains(entry.Content, []byte("${literal")) {
 					t.Fatalf("incorrect native MCP identity or launch: %#v", entry)
 				}
@@ -67,7 +74,7 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 					}
 				}
 
-				copilot := implementation.Definition().Identity.Client == client.CopilotCLI
+				copilot := implementation.Definition().Identity.Client == client.Copilot
 				if native.Type != transport || len(native.Tools) != 1 || native.Tools[0] != "*" {
 					t.Fatalf("omitted exposure did not inherit all tools: %#v", native)
 				}
@@ -82,6 +89,15 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 
 				if exposure := all.MCP["stable-id"]; exposure.Inherited || len(exposure.Tools) != 1 || exposure.Tools[0] != "*" {
 					t.Fatalf("explicit all-tool intent was lost: %#v", exposure)
+				}
+
+				for _, tools := range [][]string{{"one", "*"}, {"*", "*"}} {
+					server.Tools = tools
+					setup.MCP["stable-id"] = server
+					wildcard, err := implementation.Compile(setup)
+					if err != nil || !bytes.Equal(wildcard.Entries[0].Content, entry.Content) {
+						t.Fatalf("all-tool wildcard semantics changed: %#v %v", wildcard, err)
+					}
 				}
 
 				server.Tools = []string{"one"}
@@ -115,8 +131,8 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 	}
 }
 
-func TestClaudeRejectsExposureListsThatAreNotExactlyAllTools(t *testing.T) {
-	for _, tools := range [][]string{{}, {"one"}, {" * "}, {"one", "*"}, {"*", "*"}} {
+func TestClaudeRejectsRestrictedExposureLists(t *testing.T) {
+	for _, tools := range [][]string{{}, {"one"}, {" * "}} {
 		result, err := (claudecode.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
 			"server": {
 				Name:      "server",

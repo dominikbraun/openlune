@@ -5,7 +5,7 @@ import "github.com/dominikbraun/openlune/internal/spec"
 
 // File describes the full contents to render at a path. It does not grant
 // ownership or permission to write. Do not use it for JSON files that also hold
-// user settings: use JSONEntry for those documents.
+// user settings: use Entry for those documents.
 type File struct {
 	Resource spec.Resource
 	// Path uses slashes and is relative to the target repository. This struct
@@ -19,13 +19,16 @@ type File struct {
 	Executable *bool
 }
 
-// JSONEntry describes one member of a named top-level JSON object. Ownership
+// Entry describes one member of a named top-level object. Ownership
 // covers that entry alone. Siblings and unrelated top-level settings are retained.
-// Content must encode an object. Planning validates it before publication.
-type JSONEntry struct {
+// Content uses JSON to describe the entry value independently of its document
+// format. Planning validates it before publication.
+type Entry struct {
 	Resource spec.Resource
 	Path     string
-	Object   string
-	Key      string
-	Content  []byte
+	// Format is empty for JSON, or "toml" for a TOML document.
+	Format  string
+	Object  string
+	Key     string
+	Content []byte
 }

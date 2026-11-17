@@ -28,13 +28,13 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		t.Fatalf("read created state: %v", err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.CopilotCLI)); err != nil {
+	if err := store.SaveSelection(ctx, root, choiceFor(client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
 	filename := filepath.Join(root, ".openlune/selection.json")
 	content, err := os.ReadFile(filename)
-	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot-cli\",\"manifest\":\"config/custom.yaml\"}\n" {
+	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot\",\"manifest\":\"config/custom.yaml\"}\n" {
 		t.Fatalf("stored state: %q, %v", content, err)
 	}
 
@@ -59,7 +59,7 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.CopilotCLI)); err != nil {
+	if err := store.SaveSelection(ctx, root, choiceFor(client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,18 +85,21 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 func TestSelectionRejectsCorruptStateAndExplicitSaveRepairsChoice(t *testing.T) {
 	for _, content := range []string{
 		"", "null", "[]", "{", "{}",
-		`{"version":2,"client":"copilot-cli"}`,
-		`{"version":2,"client":"copilot-cli","manifest":null}`,
-		`{"version":2,"client":"copilot-cli","manifest":""}`,
-		`{"version":2,"client":"copilot-cli","manifest":"bad\u0000path"}`,
-		`{"version":1,"client":"copilot-cli","manifest":"custom.yaml"}`,
-		`{"version":3,"client":"copilot-cli","manifest":"custom.yaml"}`,
-		`{"version":"1","client":"copilot-cli"}`,
-		`{"version":null,"client":"copilot-cli"}`,
+		`{"version":2,"client":"copilot"}`,
+		`{"version":2,"client":"copilot","manifest":null}`,
+		`{"version":2,"client":"copilot","manifest":""}`,
+		`{"version":2,"client":"copilot","manifest":"bad\u0000path"}`,
+		`{"version":1,"client":"copilot","manifest":"custom.yaml"}`,
+		`{"version":3,"client":"copilot","manifest":"custom.yaml"}`,
+		`{"version":"1","client":"copilot"}`,
+		`{"version":null,"client":"copilot"}`,
 		`{"version":1,"client":null}`,
 		`{"version":1,"client":"unknown"}`,
-		`{"version":1,"client":"copilot-cli","other":true}`,
-		`{"version":1,"client":"copilot-cli"} {}`,
+		`{"version":1,"client":"copilot-cli"}`,
+		`{"version":2,"client":"copilot-cli","manifest":"custom/manifest.yaml"}`,
+		`{"version":2,"client":"gemini-cli","manifest":"custom/manifest.yaml"}`,
+		`{"version":1,"client":"copilot","other":true}`,
+		`{"version":1,"client":"copilot"} {}`,
 	} {
 		t.Run(content, func(t *testing.T) {
 			root := t.TempDir()
@@ -127,7 +130,7 @@ func TestSelectionRejectsUnsafePaths(t *testing.T) {
 	for _, scenario := range []string{"directory-link-outside", "directory-link-inside", "file-link-outside", "file-link-inside", "directory-is-file", "file-is-directory"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, outside := t.TempDir(), t.TempDir()
-			writeState(t, outside, `{"version":1,"client":"copilot-cli"}`)
+			writeState(t, outside, `{"version":1,"client":"copilot"}`)
 			stateDirectory := filepath.Join(root, ".openlune")
 
 			switch scenario {
@@ -176,7 +179,7 @@ func TestSelectionRejectsUnsafePaths(t *testing.T) {
 			}
 
 			content, err := os.ReadFile(filepath.Join(outside, ".openlune/selection.json"))
-			if err != nil || string(content) != `{"version":1,"client":"copilot-cli"}` {
+			if err != nil || string(content) != `{"version":1,"client":"copilot"}` {
 				t.Fatalf("changed outside state: %q, %v", content, err)
 			}
 		})
@@ -221,7 +224,7 @@ func TestConcurrentSelectionPublication(t *testing.T) {
 
 	for index := range 12 {
 		workers.Go(func() {
-			id := client.CopilotCLI
+			id := client.Copilot
 
 			if index%2 == 0 {
 				id = client.ClaudeCode
@@ -282,10 +285,10 @@ func choiceFor(id client.ID) state.Selection {
 
 func TestLegacySelectionReadDoesNotRewrite(t *testing.T) {
 	root := t.TempDir()
-	original := `{"version":1,"client":"copilot-cli"}`
+	original := `{"version":1,"client":"copilot"}`
 	writeState(t, root, original)
 	chosen, err := (state.FileSelectionStore{}).LoadSelection(context.Background(), root)
-	if err != nil || chosen.Client != client.CopilotCLI || chosen.ManifestPath != "" {
+	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != "" {
 		t.Fatalf("legacy choice: %#v, %v", chosen, err)
 	}
 
@@ -298,7 +301,7 @@ func TestLegacySelectionReadDoesNotRewrite(t *testing.T) {
 func TestManifestOnlySelectionUpdate(t *testing.T) {
 	root := t.TempDir()
 	store := state.FileSelectionStore{}
-	chosen := choiceFor(client.CopilotCLI)
+	chosen := choiceFor(client.Copilot)
 
 	if err := store.SaveSelection(context.Background(), root, chosen); err != nil {
 		t.Fatal(err)

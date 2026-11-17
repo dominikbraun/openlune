@@ -120,7 +120,7 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 			return provisioner, nil
 		},
 	}
-	request := request(root, client.CopilotCLI)
+	request := request(root, client.Copilot)
 	var progress []application.ProvisioningProgress
 	request.Progress = func(event application.ProvisioningProgress) {
 		progress = append(progress, event)
@@ -136,7 +136,7 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 	}
 
 	initial, err := service.Apply(ctx, request)
-	if err != nil || initial.Changed != 2 || initial.Installed != 1 || reviews != 1 || *calls != 1 {
+	if err != nil || initial.Changed != 3 || initial.Installed != 1 || reviews != 1 || *calls != 1 {
 		t.Fatalf("fresh MCP apply: %#v; reviews=%d calls=%d: %v", initial, reviews, *calls, err)
 	}
 
@@ -192,13 +192,13 @@ func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {
 	assertMetadata(t, before, fileMetadata(t, root))
 	verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	})
 	if err != nil || len(verified.Findings) != 0 {
 		t.Fatalf("managed verify: %#v %v", verified, err)
 	}
 
-	recordPath := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+	recordPath := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 
 	command := filepath.Join(filepath.Dir(recordPath), "data/installs/fixture/1/bin/server")
 	if err := os.Remove(command); err != nil {
@@ -278,7 +278,7 @@ func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
 			}
 
 			reviews := 0
-			req := request(root, client.CopilotCLI)
+			req := request(root, client.Copilot)
 			var progress []application.ProvisioningProgress
 			req.Progress = func(event application.ProvisioningProgress) {
 				progress = append(progress, event)
@@ -355,7 +355,7 @@ func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
 				},
 			}
 
-			result, err := service.Apply(applyContext, request(root, client.CopilotCLI))
+			result, err := service.Apply(applyContext, request(root, client.Copilot))
 			if !called || !errors.Is(err, context.Canceled) || result.Installed != 0 || result.Changed != 0 {
 				t.Fatalf("cancelled installation: %#v, %v", result, err)
 			}
@@ -382,7 +382,7 @@ func (service mutatingProvisioner) Install(ctx context.Context, installation pro
 }
 
 func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
-	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		t.Run(string(id), func(t *testing.T) {
 			root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
 			write(t, root, ".mcp.json", []byte(`{"mcpServers":{"unrelated":{"command":"keep","unknown":[1,9007199254740993]}},"custom":{"setting":false}}`))
@@ -432,7 +432,7 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 			return provisioner, nil
 		},
 	}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	var progress []application.ProvisioningProgress
 	req.Progress = func(event application.ProvisioningProgress) {
 		progress = append(progress, event)
@@ -446,7 +446,7 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 		t.Fatal("progress did not count recipes and distinct environments separately", progress)
 	}
 
-	shared := plan(t, planner, root, client.CopilotCLI)
+	shared := plan(t, planner, root, client.Copilot)
 	if shared.MCP.Servers[0].RecordPath != shared.MCP.Servers[1].RecordPath {
 		t.Fatal("identical server recipes did not share their installation")
 	}
@@ -465,7 +465,7 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 
 	if _, err := planner.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	}); err == nil {
 		t.Fatal("a new plan reused stale installation readiness")
 	}
@@ -476,14 +476,14 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 
 	write(t, root, "openlune/manifest.yaml", []byte(managedManifest))
 	before := fileMetadata(t, root)
-	removed, err := service.Apply(ctx, request(root, client.CopilotCLI))
+	removed, err := service.Apply(ctx, request(root, client.Copilot))
 	if err != nil || removed != (application.Result{}) || *calls != 1 {
 		t.Fatalf("removal caused writes or installs: %#v %v", removed, err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
-	after := plan(t, planner, root, client.CopilotCLI)
-	if len(after.Retained) != 1 || after.Retained[0] != ".mcp.json#/mcpServers/other" {
+	after := plan(t, planner, root, client.Copilot)
+	if len(after.Retained) != 2 || after.Retained[0] != ".github/mcp.json#/mcpServers/other" || after.Retained[1] != ".mcp.json#/mcpServers/other" {
 		t.Fatalf("removed native entry was discarded: %#v", after.Retained)
 	}
 }
@@ -505,19 +505,19 @@ func TestMCPUsesContainedManifestAliasAndInstallsChangedRecipe(t *testing.T) {
 			return provisioner, nil
 		},
 	}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
-	before := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+	before := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 	changed := strings.ReplaceAll(managedManifest, "candidate-channel", "another-channel")
 	write(t, root, "config/manifest.yaml", []byte(changed))
-	preview := plan(t, planner, root, client.CopilotCLI)
+	preview := plan(t, planner, root, client.Copilot)
 	if preview.MCP.Servers[0].Status != mcp.Install || *calls != 1 {
 		t.Fatalf("changed recipe did not report installation offline: %#v; calls=%d", preview.MCP, *calls)
 	}
 
-	result, err := service.Apply(ctx, request(root, client.CopilotCLI))
+	result, err := service.Apply(ctx, request(root, client.Copilot))
 	if err != nil || result.Installed != 1 || result.Changed != 1 || *calls != 2 || before == preview.MCP.Servers[0].RecordPath {
 		t.Fatalf("changed recipe did not get an independent installation and binding: %#v %v", result, err)
 	}
@@ -541,7 +541,7 @@ func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
 			return provisioner, nil
 		},
 	}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "symlink") || *calls != 0 {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "symlink") || *calls != 0 {
 		t.Fatalf("unsafe storage acquired mise: %v calls=%d", err, *calls)
 	}
 
@@ -552,8 +552,8 @@ func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
 }
 
 func TestSameManifestMCPClientsShareNativeEntryInEitherOrder(t *testing.T) {
-	for _, first := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
-		for _, exposure := range []string{"", "    tools: [\"*\"]\n"} {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
+		for _, exposure := range []string{"", "    tools: [\"*\"]\n", "    tools: [one, \"*\"]\n"} {
 			t.Run(fmt.Sprintf("%s/explicit=%t", first, exposure != ""), func(t *testing.T) {
 				manifest := `version: "0.1"
 mcp:
@@ -569,7 +569,7 @@ mcp:
 				service := application.Service{Planner: planner}
 				second := client.ClaudeCode
 				if first == second {
-					second = client.CopilotCLI
+					second = client.Copilot
 				}
 
 				if _, err := service.Apply(ctx, request(root, first)); err != nil {
@@ -605,7 +605,7 @@ mcp:
 }
 
 func TestExistingMCPNativeEntriesUpgradeWithoutLosingOwnership(t *testing.T) {
-	for _, first := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(first), func(t *testing.T) {
 			root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
 			service := application.Service{Planner: planner}
@@ -619,7 +619,7 @@ func TestExistingMCPNativeEntriesUpgradeWithoutLosingOwnership(t *testing.T) {
 				t.Fatal(err)
 			}
 			entry := native["mcpServers"]["echo"]
-			if first == client.CopilotCLI {
+			if first == client.Copilot {
 				entry["type"] = "local"
 			} else {
 				delete(entry, "tools")
@@ -641,7 +641,7 @@ func TestExistingMCPNativeEntriesUpgradeWithoutLosingOwnership(t *testing.T) {
 
 			second := client.ClaudeCode
 			if second == first {
-				second = client.CopilotCLI
+				second = client.Copilot
 			}
 			if _, err := service.Apply(ctx, request(root, second)); err != nil {
 				t.Fatalf("existing entry transition: %v", err)
@@ -660,13 +660,13 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 		Planner:        planner,
 		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 	}
-	req := request(root, client.CopilotCLI)
+	req := request(root, client.Copilot)
 	if _, err := service.Apply(ctx, req); err != nil {
 		t.Fatal(err)
 	}
 	changedManifest := strings.Replace(managedManifest, "command: server", "command: alternate", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(changedManifest))
-	changed := plan(t, planner, root, client.CopilotCLI)
+	changed := plan(t, planner, root, client.Copilot)
 	if !changed.MCP.Servers[0].LaunchPending || changed.MCP.Servers[0].Status != mcp.Reuse {
 		t.Fatal("command discovery was conflated with tool installation")
 	}
@@ -674,7 +674,7 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 	if err != nil || result.Installed != 0 || *calls != 2 {
 		t.Fatalf("launch command change = %+v calls=%d %v", result, *calls, err)
 	}
-	recordPath := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+	recordPath := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 	entries, err := os.ReadDir(filepath.Join(filepath.Dir(recordPath), "commands"))
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("saved command lookups = %v %v", entries, err)
@@ -684,7 +684,7 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 	}
 	verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
 		RepositoryRoot: root,
-		Client:         client.CopilotCLI,
+		Client:         client.Copilot,
 	})
 	if err != nil || len(verified.Findings) != 1 || !strings.Contains(verified.Findings[0].Message, "launch command preparation pending") {
 		t.Fatalf("missing lookup reported ready: %+v %v", verified.Findings, err)
@@ -734,10 +734,10 @@ func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) 
 			return provisioner, nil
 		},
 	}
-	if result, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil || result.Installed != 0 || result.Initialized != 1 {
+	if result, err := service.Apply(ctx, request(root, client.Copilot)); err != nil || result.Installed != 0 || result.Initialized != 1 {
 		t.Fatalf("initial existing installation apply: %#v %v", result, err)
 	}
-	selected := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0].RecordPath
+	selected := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
 	acquisitions := *calls
 
 	for _, changed := range []bool{true, false} {
@@ -749,14 +749,14 @@ func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) 
 			wantArgument, wantEnvironment = "--changed", "changed-value"
 		}
 		write(t, root, "openlune/manifest.yaml", []byte(currentManifest))
-		review := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0]
+		review := plan(t, planner, root, client.Copilot).MCP.Servers[0]
 		if review.Status != mcp.Reuse || !review.LaunchChanged || review.RecordPath != selected || review.Launch.Arguments[0] != wantArgument || review.Launch.Environment["LITERAL"] != wantEnvironment {
 			t.Fatalf("launch change/reversion hid desired launch or selected another installation: %#v", review)
 		}
-		if result, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil || result.Installed != 0 || result.Initialized != 0 || result.InitializationReused != 1 || *calls != acquisitions {
+		if result, err := service.Apply(ctx, request(root, client.Copilot)); err != nil || result.Installed != 0 || result.Initialized != 0 || result.InitializationReused != 1 || *calls != acquisitions {
 			t.Fatalf("launch change/reversion repeated preparation: %#v %v calls=%d", result, err, *calls)
 		}
-		if repeat := plan(t, planner, root, client.CopilotCLI).MCP.Servers[0]; repeat.LaunchChanged || repeat.RecordPath != selected {
+		if repeat := plan(t, planner, root, client.Copilot).MCP.Servers[0]; repeat.LaunchChanged || repeat.RecordPath != selected {
 			t.Fatalf("applied launch did not converge: %#v", repeat)
 		}
 	}

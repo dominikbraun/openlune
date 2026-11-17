@@ -4,12 +4,15 @@ package client
 type ID string
 
 const (
-	CopilotCLI ID = "copilot-cli"
-	ClaudeCode ID = "claude-code"
+	Copilot     ID = "copilot"
+	ClaudeCode  ID = "claude-code"
+	Codex       ID = "codex"
+	Antigravity ID = "antigravity"
+	Cursor      ID = "cursor"
 )
 
 // Valid reports whether the ID names a reserved integration. It does not mean
 // the adapter's runtime behavior has been tested.
 func (id ID) Valid() bool {
-	return id == CopilotCLI || id == ClaudeCode
+	return id == Copilot || id == ClaudeCode || id == Codex || id == Antigravity || id == Cursor
 }

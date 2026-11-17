@@ -1,5 +1,5 @@
-// Package copilotcli renders project-local native configuration.
-package copilotcli
+// Package copilot renders project-local native configuration.
+package copilot
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion  = "8"
+	adapterVersion  = "9"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
@@ -49,7 +49,7 @@ var _ adapter.Adapter = Adapter{}
 func (a Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
 		Identity: adapter.Identity{
-			Client:         client.CopilotCLI,
+			Client:         client.Copilot,
 			AdapterVersion: adapterVersion,
 		},
 		InstructionPaths: []string{instructionPath},
@@ -214,12 +214,13 @@ func effortSetting(value *string) (adapter.Setting, error) {
 		return adapter.Setting{Inherited: true}, nil
 	}
 
-	switch *value {
-	case "low", "medium", "high", "xhigh", "max":
-		return adapter.Setting{Value: *value}, nil
-	default:
-		return adapter.Setting{}, fmt.Errorf("unsupported effort %q: expected low, medium, high, xhigh, or max", *value)
+	// Agent configuration accepts a string; the client resolves model-specific
+	// effort settings. Command-line option enums do not constrain this field.
+	if strings.TrimSpace(*value) == "" || !utf8.ValidString(*value) || strings.ContainsRune(*value, 0) {
+		return adapter.Setting{}, fmt.Errorf("effort must contain nonblank UTF-8 text without NUL")
 	}
+
+	return adapter.Setting{Value: *value}, nil
 }
 
 func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, error) {

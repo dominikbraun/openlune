@@ -1,4 +1,4 @@
-package copilotcli
+package copilot
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 )
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
-	return path == ".mcp.json" && object == "mcpServers" && validMCPName(key)
+	return (path == ".mcp.json" || path == ".github/mcp.json") && object == "mcpServers" && validMCPName(key)
 }
 
 // validMCPName follows Copilot's documented MCP naming rules. Copilot owns tool
@@ -23,8 +23,8 @@ func validMCPName(name string) bool {
 	})
 }
 
-func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error) {
-	var entries []artifact.JSONEntry
+func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
+	var entries []artifact.Entry
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
@@ -33,7 +33,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 		}
 
 		tools := server.Tools
-		if tools == nil {
+		if tools == nil || slices.Contains(tools, "*") {
 			tools = []string{"*"}
 		}
 
@@ -63,16 +63,21 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.JSONEntry, error)
 			return nil, fmt.Errorf("MCP server %s: %w", id, err)
 		}
 
-		entries = append(entries, artifact.JSONEntry{
-			Resource: spec.Resource{
-				Kind: spec.MCPKind,
-				ID:   id,
-			},
-			Path:    ".mcp.json",
-			Object:  "mcpServers",
-			Key:     server.Name,
-			Content: content,
-		})
+		// JetBrains Copilot CLI sessions document .github/mcp.json. CLI gives
+		// same-name root entries precedence, so both paths expose one server:
+		// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
+		for _, destination := range []string{".mcp.json", ".github/mcp.json"} {
+			entries = append(entries, artifact.Entry{
+				Resource: spec.Resource{
+					Kind: spec.MCPKind,
+					ID:   id,
+				},
+				Path:    destination,
+				Object:  "mcpServers",
+				Key:     server.Name,
+				Content: content,
+			})
+		}
 	}
 
 	return entries, nil

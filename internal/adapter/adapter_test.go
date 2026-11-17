@@ -6,19 +6,19 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
-	copilot, claude := copilotcli.Adapter{}, claudecode.Adapter{}
+	copilot, claude := copilot.Adapter{}, claudecode.Adapter{}
 	registry, err := adapter.NewRegistry(copilot, claude)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		p, err := registry.Lookup(id)
 		if err != nil || p.Definition().Identity.Client != id {
 			t.Fatalf("lookup %q: adapter=%v error=%v", id, p, err)
@@ -41,12 +41,12 @@ func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 }
 
 func TestRegistryDefinitionsAreDeterministicAndIndependent(t *testing.T) {
-	first, err := adapter.NewRegistry(copilotcli.Adapter{}, claudecode.Adapter{})
+	first, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := adapter.NewRegistry(claudecode.Adapter{}, copilotcli.Adapter{})
+	second, err := adapter.NewRegistry(claudecode.Adapter{}, copilot.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,236 @@
+package planning_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/dominikbraun/openlune/internal/state"
+	"github.com/pelletier/go-toml/v2"
+)
+
+const codexConfigPath = ".codex/config.toml"
+
+func tomlCompilation(content string) adapter.Compilation {
+	return adapter.Compilation{
+		Identity: adapter.Identity{Client: client.Codex},
+		Entries: []artifact.Entry{
+			{
+				Resource: spec.Resource{
+					Kind: spec.MCPKind,
+					ID:   "probe",
+				},
+				Path:    codexConfigPath,
+				Format:  "toml",
+				Object:  "mcp_servers",
+				Key:     "probe",
+				Content: []byte(content),
+			},
+		},
+	}
+}
+
+func TestTOMLMergingPreservesNativeConfigurationAndUnchangedReapply(t *testing.T) {
+	prefix := "# Contributor settings\r\nmodel = 'custom/model' # keep quotes\r\nlarge = 9_007_199_254_740_993\r\ncreated = 2026-11-16T10:30:00Z\r\npattern = '''${TOKEN} {{literal}}'''\r\n"
+	suffix := "\r\n[mcp_servers.unrelated]\r\ncommand = 'keep'\r\nargs = []\r\n\r\n[projects.'local path']\r\ntrust_level = 'trusted' # keep trust\r\n"
+	before := state.Snapshot{
+		Exists:  true,
+		Content: []byte(prefix + suffix),
+	}
+	compilation := tomlCompilation(`{"command":"/stable path/openlune","args":["mcp","run","${literal}"],"enabled_tools":[]}`)
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: before}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(initial.Changes) != 1 || initial.NextOwnership.Records[0].Format != "toml" {
+		t.Fatalf("TOML output not owned independently: %#v", initial)
+	}
+
+	after := initial.Changes[0].After
+	if !bytes.Contains(after.Content, before.Content) {
+		t.Fatalf("unrelated literal configuration changed: %s", after.Content)
+	}
+
+	repeated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil || len(repeated.Changes) != 0 {
+		t.Fatalf("unchanged TOML reapply writes: %#v %v", repeated.Changes, err)
+	}
+
+	compilation.Entries[0].Content = []byte(`{"url":"https://example.invalid/mcp?q=${literal}","enabled_tools":["lookup"]}`)
+	updated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	native := updated.Changes[0].After.Content
+	if !bytes.Contains(native, []byte(prefix)) || !bytes.Contains(native, []byte(suffix)) {
+		t.Fatalf("entry update changed native configuration: %s", native)
+	}
+
+	entry := readTOMLProbe(t, native)
+	if entry["url"] != "https://example.invalid/mcp?q=${literal}" || entry["command"] != nil || entry["args"] != nil {
+		t.Fatalf("transport update retained obsolete launch settings: %#v", entry)
+	}
+}
+
+func TestTOMLValidNativeLayoutsCanUpdateOwnedEntry(t *testing.T) {
+	compilation := tomlCompilation(`{"args":[],"command":"old"}`)
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, layout := range []string{
+		"[mcp_servers.probe]\ncommand='old'\nargs=[]\n[mcp_servers.other]\ncommand='keep'\n",
+		"[mcp_servers]\nprobe.command='old'\nprobe.args=[]\nother.command='keep'\n",
+		"mcp_servers.probe.command='old'\nmcp_servers.probe.args=[]\nmcp_servers.other.command='keep'\n",
+		"mcp_servers={probe={command='old',args=[]},other={command='keep'}}\n",
+		"mcp_servers = { probe.command = 'old', probe.args = [], other.command = 'keep' }\n",
+		"mcp_servers = {\nprobe={command='old',args=[]},\nother={command='keep'},\n}\n",
+		"[mcp_servers]\nprobe={command='old',args=[]}\nother={command='keep'}\n",
+		"['mcp_servers'.'probe'] # quoted table\ncommand='old' # local formatting\nargs=[]\n['mcp_servers'.'other']\ncommand='keep'\n",
+	} {
+		t.Run(layout, func(t *testing.T) {
+			observed := map[string]state.Snapshot{codexConfigPath: {
+				Exists:  true,
+				Content: []byte("# user comment\nmodel='custom'\n" + layout),
+			}}
+			unchanged, err := planning.Reconcile(compilation, initial.NextOwnership, observed, nil, nil)
+			if err != nil || len(unchanged.Changes) != 0 {
+				t.Fatalf("equivalent valid layout rejected: %v", err)
+			}
+
+			updatedCompilation := tomlCompilation(`{"url":"https://example.invalid/updated","enabled_tools":[]}`)
+			updated, err := planning.Reconcile(updatedCompilation, initial.NextOwnership, observed, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			content := updated.Changes[0].After.Content
+			if !bytes.HasPrefix(content, []byte("# user comment\nmodel='custom'\n")) {
+				t.Fatalf("unrelated prefix normalized: %s", content)
+			}
+
+			entry := readTOMLProbe(t, content)
+			if entry["url"] != "https://example.invalid/updated" || entry["command"] != nil || entry["args"] != nil || len(entry["enabled_tools"].([]any)) != 0 {
+				t.Fatalf("native entry update lost intent: %#v", entry)
+			}
+
+			var document map[string]any
+			if err := toml.Unmarshal(content, &document); err != nil {
+				t.Fatal(err)
+			}
+			if document["mcp_servers"].(map[string]any)["other"].(map[string]any)["command"] != "keep" {
+				t.Fatalf("unrelated inline/dotted server changed: %s", content)
+			}
+		})
+	}
+}
+
+func TestTOMLAddingEntryToExistingInlineContainer(t *testing.T) {
+	for _, native := range []string{
+		"mcp_servers = {}\n",
+		"mcp_servers = {other={command='keep'}}\n",
+		"mcp_servers = {\nother.command='keep',\n}\n",
+		"[mcp_servers]\nother={command='keep'}\n",
+	} {
+		initial, err := planning.Reconcile(tomlCompilation(`{"url":"https://example.invalid/mcp"}`), planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {
+			Exists:  true,
+			Content: []byte(native),
+		}}, nil, nil)
+		if err != nil {
+			t.Fatalf("valid inline container rejected: %s: %v", native, err)
+		}
+
+		if readTOMLProbe(t, initial.Changes[0].After.Content)["url"] != "https://example.invalid/mcp" {
+			t.Fatal("new inline entry missing")
+		}
+	}
+}
+
+func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
+	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, content := range []string{"", "[mcp_servers]\n", "[mcp_servers.probe]\nurl='https://local-edit.invalid'\n"} {
+		_, err := planning.Reconcile(adapter.Compilation{Identity: compilation.Identity}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: {
+			Exists:  content != "",
+			Content: []byte(content),
+		}}, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
+			t.Fatalf("retained local edit accepted or wrong context: %v", err)
+		}
+	}
+
+	retained, err := planning.Reconcile(adapter.Compilation{Identity: compilation.Identity}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}, nil, nil)
+	if err != nil || len(retained.Retained) != 1 || len(retained.Changes) != 0 {
+		t.Fatalf("removed TOML declaration not retained: %#v %v", retained, err)
+	}
+
+	for _, content := range []string{
+		"[mcp_servers.probe]\nurl='https://example.invalid/mcp'\n",
+		"mcp_servers = 'not a table'\n",
+		"[mcp_servers]\nprobe={url='one',url='two'}\n",
+		"[mcp_servers.probe]\nurl='one'\n[mcp_servers.probe]\nurl='two'\n",
+	} {
+		_, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {
+			Exists:  true,
+			Content: []byte(content),
+		}}, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), codexConfigPath) {
+			t.Fatalf("collision/malformed document accepted: %q %v", content, err)
+		}
+	}
+}
+
+func TestTOMLSharedClaimsRequireAgreement(t *testing.T) {
+	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
+	other.Identity.Client = client.Cursor
+	observed := map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}
+	if _, err := planning.Reconcile(other, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
+		t.Fatalf("shared claim accepted without agreement: %v", err)
+	}
+
+	identity := codexConfigPath + "#/mcp_servers/probe"
+	agreements := map[string]planning.OutputRequirements{identity: {SHA256: initial.NextOwnership.Records[0].SHA256}}
+	shared, err := planning.Reconcile(other, initial.NextOwnership, observed, agreements, nil)
+	if err != nil || len(shared.Changes) != 0 || len(shared.NextOwnership.Records[0].Claims) != 2 {
+		t.Fatalf("TOML shared claim failed: %#v %v", shared, err)
+	}
+
+	other.Entries[0].Content = []byte(`{"url":"https://example.invalid/updated"}`)
+	if _, err := planning.Reconcile(other, shared.NextOwnership, observed, agreements, nil); err == nil {
+		t.Fatal("conflicting shared update accepted")
+	}
+
+	agreements[identity] = planning.OutputRequirements{SHA256: sha256.Sum256(other.Entries[0].Content)}
+	if updated, err := planning.Reconcile(other, shared.NextOwnership, observed, agreements, nil); err != nil || len(updated.Changes) != 1 {
+		t.Fatalf("agreed TOML update failed: %#v %v", updated, err)
+	}
+}
+
+func readTOMLProbe(t *testing.T, content []byte) map[string]any {
+	t.Helper()
+	var document map[string]any
+	if err := toml.Unmarshal(content, &document); err != nil {
+		t.Fatalf("invalid native TOML: %v\n%s", err, content)
+	}
+
+	return document["mcp_servers"].(map[string]any)["probe"].(map[string]any)
+}

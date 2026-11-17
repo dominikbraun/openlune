@@ -59,7 +59,7 @@ agents:
 			t.Fatal(err)
 		}
 
-		run("plan", "--client", "copilot-cli")
+		run("plan", "--client", "copilot")
 		preview := strings.Join(strings.Fields(stdout.String()), " ")
 		if empty && (!strings.Contains(preview, "Exposure []") || !strings.Contains(preview, "Capabilities []")) {
 			t.Fatalf("plan lost empty tool selections: %s", &stdout)

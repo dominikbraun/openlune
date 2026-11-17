@@ -23,7 +23,7 @@ func TestSharedInstructionDiscoveryPreservesOwnership(t *testing.T) {
 					aliases: []string{"SHARED.md"},
 				},
 				nativeTestAdapter{
-					id:      client.CopilotCLI,
+					id:      client.Copilot,
 					file:    "AGENTS.md",
 					aliases: []string{"SHARED.md", "OTHER.md"},
 				},
@@ -114,11 +114,11 @@ func TestSharedInstructionDiscoveryPreservesOwnership(t *testing.T) {
 
 				return
 			case "other-client":
-				if run("apply", "--client", "copilot-cli", "--yes") != 0 {
+				if run("apply", "--client", "copilot", "--yes") != 0 {
 					t.Fatal("shared path could not record the second client", &stderr)
 				}
 
-				for _, id := range []string{"copilot-cli", "claude-code"} {
+				for _, id := range []string{"copilot", "claude-code"} {
 					if run("verify", "--client", id) != 0 || run("apply", "--client", id, "--yes") != 0 {
 						t.Fatal("shared client did not converge", &stderr)
 					}

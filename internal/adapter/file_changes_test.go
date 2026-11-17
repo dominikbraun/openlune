@@ -13,14 +13,14 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
-	"github.com/dominikbraun/openlune/internal/adapter/copilotcli"
+	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestFileChangeTools(t *testing.T) {
-	for _, implementation := range []adapter.Adapter{copilotcli.Adapter{}, claudecode.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		id := implementation.Definition().Identity.Client
 		t.Run(string(id), func(t *testing.T) {
 			writeTools := []string{"edit"}
@@ -107,7 +107,7 @@ func TestFileChangeTools(t *testing.T) {
 					Capabilities: []spec.Capability{"files.write", "files.find"},
 				},
 			}})
-			if id == client.CopilotCLI && (err == nil || !strings.Contains(err.Error(), "unrequested capability")) {
+			if id == client.Copilot && (err == nil || !strings.Contains(err.Error(), "unrequested capability")) {
 				t.Fatal("editing bypassed combined search check", err)
 			}
 			if id == client.ClaudeCode && err != nil {
@@ -130,17 +130,17 @@ func TestFileChangeManifestReplacement(t *testing.T) {
 		},
 		{
 			name:     "replacement",
-			settings: "    clients:\n      copilot-cli:\n        capabilities: [files.read]\n",
+			settings: "    clients:\n      copilot:\n        capabilities: [files.read]\n",
 			want:     []spec.Capability{"files.read"},
 		},
 		{
 			name:     "empty replacement",
-			settings: "    clients:\n      copilot-cli:\n        capabilities: []\n",
+			settings: "    clients:\n      copilot:\n        capabilities: []\n",
 			want:     []spec.Capability{},
 		},
 		{
 			name:     "null inherits shared",
-			settings: "    clients:\n      copilot-cli:\n        capabilities: null\n",
+			settings: "    clients:\n      copilot:\n        capabilities: null\n",
 			want:     []spec.Capability{"files.write"},
 		},
 		{
@@ -172,7 +172,7 @@ func TestFileChangeManifestReplacement(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+			for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 				setup, err := document.Resolve(id)
 				if err != nil {
 					t.Fatal(err)

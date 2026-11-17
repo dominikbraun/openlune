@@ -20,7 +20,7 @@ func TestClientsCoexistAndUpdateIndependently(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	service := application.Service{Planner: planner}
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		if _, err := service.Apply(ctx, request(root, id)); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestClientsCoexistAndUpdateIndependently(t *testing.T) {
 	}
 
 	before := fileMetadata(t, root)
-	for _, id := range []client.ID{client.ClaudeCode, client.CopilotCLI} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		result, err := service.Apply(ctx, request(root, id))
 		if err != nil || result != (application.Result{}) {
 			t.Fatalf("repeat apply for %s: %#v, %v", id, result, err)
@@ -54,7 +54,7 @@ func TestClientsCoexistAndUpdateIndependently(t *testing.T) {
 	assertMetadata(t, before, fileMetadata(t, root))
 	oldClaude := read(t, root, "CLAUDE.md")
 	write(t, root, "openlune/instructions.md", []byte("Updated shared source.\n"))
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,7 +65,7 @@ func TestClientsCoexistAndUpdateIndependently(t *testing.T) {
 	// Editing another client's private agent does not block this client.
 	write(t, root, ".claude/agents/reviewer.md", []byte("User's private edit.\n"))
 	write(t, root, "CLAUDE.md", []byte("Claude-only local edit.\n"))
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal("unrelated client agent blocked apply", err)
 	}
 
@@ -80,7 +80,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 	service := application.Service{Planner: planner}
 	write(t, root, "other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
 	write(t, root, "other/instructions.md", []byte("Claude's instructions.\n"))
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -95,7 +95,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ownership.Clients[client.ClaudeCode].ManifestPath != "other/manifest.yaml" || ownership.Clients[client.CopilotCLI].ManifestPath != "openlune/manifest.yaml" {
+	if ownership.Clients[client.ClaudeCode].ManifestPath != "other/manifest.yaml" || ownership.Clients[client.Copilot].ManifestPath != "openlune/manifest.yaml" {
 		t.Fatal("manifest locations were lost", ownership.Clients)
 	}
 
@@ -103,7 +103,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal("a private client required another manifest", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -127,7 +127,7 @@ func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
 func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -138,7 +138,7 @@ func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, req := range []application.Request{request(root, client.CopilotCLI), claude} {
+	for _, req := range []application.Request{request(root, client.Copilot), claude} {
 		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) {
 			t.Fatalf("repeat MCP apply: %#v, %v", result, err)
 		}
@@ -167,7 +167,7 @@ func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {
 func TestClientsCannotChangeEachOthersMCPBinding(t *testing.T) {
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    name: copilot-echo\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -191,7 +191,7 @@ func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) 
 			return provisioner, nil
 		},
 	}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +205,7 @@ func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) 
 		t.Fatalf("second client's managed recipe: %#v, %v, calls=%d", result, err, *calls)
 	}
 
-	for _, req := range []application.Request{request(root, client.CopilotCLI), claude} {
+	for _, req := range []application.Request{request(root, client.Copilot), claude} {
 		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) || *calls != 1 {
 			t.Fatalf("managed client reuse: %#v, %v, calls=%d", result, err, *calls)
 		}
@@ -232,7 +232,7 @@ func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
 	firstManifest := "version: \"0.1\"\nmcp:\n  echo:\n    name: copilot-echo\n    transport: stdio\n    command: /bin/cat\n"
 	root, planner := mcpFixture(t, firstManifest)
 	service := application.Service{Planner: planner}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -258,7 +258,7 @@ func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
 
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "retained MCP server echo") {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "retained MCP server echo") {
 		t.Fatalf("retained client's launch binding was replaced: %v", err)
 	}
 
@@ -269,7 +269,7 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 	firstManifest := "version: \"0.1\"\nmcp:\n  first:\n    name: copilot-first\n    transport: stdio\n    command: /bin/cat\n"
 	root, planner := mcpFixture(t, firstManifest)
 	service := application.Service{Planner: planner}
-	copilot := request(root, client.CopilotCLI)
+	copilot := request(root, client.Copilot)
 	if _, err := service.Apply(ctx, copilot); err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
 			return provisioner, nil
 		},
 	}
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -364,14 +364,14 @@ func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte(strings.ReplaceAll(firstManifest, "candidate-channel", "another-channel")))
 	write(t, root, "openlune/claude.yaml", []byte(strings.ReplaceAll(secondManifest, "candidate-channel", "incompatible-channel")))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.CopilotCLI)); err == nil || !strings.Contains(err.Error(), "shared output conflict") || *calls != 1 {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "shared output conflict") || *calls != 1 {
 		t.Fatalf("different recipes agreed on a shared binding: %v, calls=%d", err, *calls)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
 	write(t, root, "openlune/claude.yaml", []byte(strings.ReplaceAll(secondManifest, "candidate-channel", "another-channel")))
 	reviews := 0
-	updated := request(root, client.CopilotCLI)
+	updated := request(root, client.Copilot)
 	updated.Confirm = func(context.Context, planning.Result) (bool, error) {
 		reviews++
 		return true, nil

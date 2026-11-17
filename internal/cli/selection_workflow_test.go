@@ -46,7 +46,7 @@ func TestCustomManifestSelectionWorkflow(t *testing.T) {
 			ErrorOutput: &stderr,
 		})
 	}
-	if run("plan", "--client", "copilot-cli", "--manifest", customManifest) != 0 {
+	if run("plan", "--client", "copilot", "--manifest", customManifest) != 0 {
 		t.Fatal("custom plan failed", &stderr)
 	}
 
@@ -138,7 +138,7 @@ func TestLegacyClientSelectionUsesDefaultWithoutRewriting(t *testing.T) {
 	}
 
 	selectionPath := filepath.Join(root, ".openlune/selection.json")
-	original := []byte(`{"version":1,"client":"copilot-cli"}`)
+	original := []byte(`{"version":1,"client":"copilot"}`)
 	if err := os.WriteFile(selectionPath, original, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestUnsafeManifestChoiceDoesNotReplaceSavedSelection(t *testing.T) {
 	root, app := workflow(t)
 	store := state.FileSelectionStore{}
 	original := state.Selection{
-		Client:       client.CopilotCLI,
+		Client:       client.Copilot,
 		ManifestPath: manifest.DefaultPath,
 	}
 	if err := store.SaveSelection(context.Background(), root, original); err != nil {

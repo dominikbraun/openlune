@@ -216,8 +216,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	for _, entry := range compilation.Entries {
-		if !allowsEntry(implementation, entry.Path, entry.Object, entry.Key) {
-			return Result{}, fmt.Errorf("adapter returned unsupported JSON entry %s#/%s/%s", entry.Path, entry.Object, entry.Key)
+		if !allowsEntry(implementation, entry.Path, entry.Format, entry.Object, entry.Key) {
+			return Result{}, fmt.Errorf("adapter returned unsupported shared entry %s#/%s/%s", entry.Path, entry.Object, entry.Key)
 		}
 
 		observed[entry.Path] = state.Snapshot{}
@@ -258,7 +258,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	result, err := Reconcile(compilation, ownership, observed, agreements)
+	jsonc, _ := implementation.(adapter.JSONCAdapter)
+	result, err := Reconcile(compilation, ownership, observed, agreements, jsonc)
 	if err != nil {
 		return Result{}, err
 	}
@@ -298,7 +299,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 // an unowned file already has the desired bytes. Removed ownership records stay.
 // Agreements contains the requirements approved by every other client claiming
 // a shared output. The caller must check their manifests before reconciliation.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements) (Result, error) {
+// JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -419,7 +421,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc); err != nil {
 		return Result{}, err
 	}
 
@@ -445,7 +447,17 @@ func allowsFile(implementation adapter.Adapter, name string, resource spec.Resou
 	return implementation.AllowsNativePath(name)
 }
 
-func allowsEntry(implementation adapter.Adapter, name, object, key string) bool {
+func allowsEntry(implementation adapter.Adapter, name, format, object, key string) bool {
+	if format == "toml" {
+		tomlAdapter, ok := implementation.(adapter.TOMLAdapter)
+
+		return ok && tomlAdapter.AllowsTOMLEntry(name, object, key)
+	}
+
+	if format != "" {
+		return false
+	}
+
 	jsonAdapter, ok := implementation.(adapter.JSONAdapter)
 
 	return ok && jsonAdapter.AllowsJSONEntry(name, object, key)

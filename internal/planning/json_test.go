@@ -14,25 +14,71 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
+type jsoncDocumentPath string
+
+func (path jsoncDocumentPath) AllowsJSONC(name string) bool {
+	return name == string(path)
+}
+
+func TestJSONCSyntaxUsesPassedAdapterCapability(t *testing.T) {
+	const path = "custom/settings.json"
+	for _, test := range []struct {
+		name    string
+		jsonc   adapter.JSONCAdapter
+		accepts bool
+	}{
+		{name: "absent"},
+		{
+			name:  "different path",
+			jsonc: jsoncDocumentPath("different/settings.json"),
+		},
+		{
+			name:    "native path",
+			jsonc:   jsoncDocumentPath(path),
+			accepts: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiled := compilation()
+			compiled.Identity.Client = client.Copilot
+			for index := range compiled.Entries {
+				compiled.Entries[index].Path = path
+			}
+
+			result, err := planning.Reconcile(compiled, planning.Ownership{}, map[string]state.Snapshot{path: {
+				Exists:  true,
+				Content: []byte("{/* native comment */\"mcpServers\": {},}"),
+			}}, nil, test.jsonc)
+			if (err == nil) != test.accepts {
+				t.Fatalf("JSONC acceptance = %v, want %v: %v", err == nil, test.accepts, err)
+			}
+
+			if test.accepts && len(result.Changes) != 1 {
+				t.Fatalf("accepted native settings were not reconciled: %#v", result.Changes)
+			}
+		})
+	}
+}
+
 func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 	first := compilation()
-	initial, err := planning.Reconcile(first, planning.Ownership{}, map[string]state.Snapshot{".mcp.json": {}}, nil)
+	initial, err := planning.Reconcile(first, planning.Ownership{}, map[string]state.Snapshot{".mcp.json": {}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	second := compilation()
-	second.Identity.Client = client.CopilotCLI
+	second.Identity.Client = client.Copilot
 	second.Entries = second.Entries[:1]
 	second.Entries[0].Resource.ID = "copilot-first"
 	observed := map[string]state.Snapshot{".mcp.json": initial.Changes[0].After}
-	if _, err := planning.Reconcile(second, initial.NextOwnership, observed, nil); err == nil {
+	if _, err := planning.Reconcile(second, initial.NextOwnership, observed, nil, nil); err == nil {
 		t.Fatal("sharing proceeded without checking the other client's requirement")
 	}
 
 	identity := ".mcp.json#/mcpServers/first"
 	agreements := map[string]planning.OutputRequirements{identity: {SHA256: initial.NextOwnership.Records[0].SHA256}}
-	shared, err := planning.Reconcile(second, initial.NextOwnership, observed, agreements)
+	shared, err := planning.Reconcile(second, initial.NextOwnership, observed, agreements, nil)
 	if err != nil || len(shared.Changes) != 0 || len(shared.NextOwnership.Records) != 2 || len(shared.NextOwnership.Records[0].Claims) != 2 {
 		t.Fatalf("add a shared entry claim: %#v, %v", shared, err)
 	}
@@ -60,7 +106,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 	}
 	second.Entries[0].Content = []byte(`{"command":"/updated"}`)
 	agreements[identity] = planning.OutputRequirements{SHA256: sha256.Sum256(second.Entries[0].Content)}
-	updated, err := planning.Reconcile(second, shared.NextOwnership, observed, agreements)
+	updated, err := planning.Reconcile(second, shared.NextOwnership, observed, agreements, nil)
 	if err != nil || len(updated.Changes) != 1 || !strings.Contains(string(updated.Changes[0].After.Content), "private-local-edit") {
 		t.Fatalf("shared entry update overwrote private data: %#v, %v", updated, err)
 	}
@@ -73,7 +119,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 func compilation() adapter.Compilation {
 	return adapter.Compilation{
 		Identity: adapter.Identity{Client: client.ClaudeCode},
-		Entries: []artifact.JSONEntry{
+		Entries: []artifact.Entry{
 			{
 				Resource: spec.Resource{
 					Kind: spec.MCPKind,
@@ -107,7 +153,7 @@ func TestJSONEntryOwnershipPreservesSiblingsAndRemovedEntries(t *testing.T) {
 	initial, err := planning.Reconcile(compiled, planning.Ownership{
 		Version: 2,
 		Clients: map[client.ID]planning.AppliedClient{},
-	}, map[string]state.Snapshot{".mcp.json": before}, nil)
+	}, map[string]state.Snapshot{".mcp.json": before}, nil, nil)
 	if err != nil || len(initial.Changes) != 1 || len(initial.NextOwnership.Records) != 2 {
 		t.Fatalf("combined entry apply: %#v %v", initial, err)
 	}
@@ -125,19 +171,19 @@ func TestJSONEntryOwnershipPreservesSiblingsAndRemovedEntries(t *testing.T) {
 
 	after.Content, _ = json.Marshal(document)
 	compiled.Entries = compiled.Entries[:1]
-	repeat, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil)
+	repeat, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil)
 	if err != nil || len(repeat.Changes) != 0 || len(repeat.Retained) != 1 || repeat.Retained[0] != ".mcp.json#/mcpServers/second" || len(repeat.NextOwnership.Records) != 2 {
 		t.Fatalf("retention or semantic hashing: %#v %v", repeat, err)
 	}
 
 	compiled.Entries[0].Content = []byte(`{"args":["changed"],"command":"/first"}`)
-	updated, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil)
+	updated, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil)
 	if err != nil || len(updated.Changes) != 1 || !strings.Contains(string(updated.Changes[0].After.Content), `"second"`) {
 		t.Fatalf("entry update erased retained data: %#v %v", updated, err)
 	}
 
 	compiled.Entries[0].Resource.ID = "replacement"
-	if _, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil); err == nil || !strings.Contains(err.Error(), "identity conflict") {
+	if _, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil); err == nil || !strings.Contains(err.Error(), "identity conflict") {
 		t.Fatalf("changed identity took ownership: %v", err)
 	}
 }
@@ -176,7 +222,7 @@ func TestJSONRejectsCollisionsAmbiguityAndMalformedDocuments(t *testing.T) {
 			_, err := planning.Reconcile(compilation(), planning.Ownership{}, map[string]state.Snapshot{".mcp.json": {
 				Exists:  true,
 				Content: []byte(test.content),
-			}}, nil)
+			}}, nil, nil)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
@@ -185,7 +231,7 @@ func TestJSONRejectsCollisionsAmbiguityAndMalformedDocuments(t *testing.T) {
 }
 
 func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
-	initial, err := planning.Reconcile(compilation(), planning.Ownership{}, map[string]state.Snapshot{".mcp.json": {}}, nil)
+	initial, err := planning.Reconcile(compilation(), planning.Ownership{}, map[string]state.Snapshot{".mcp.json": {}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +240,7 @@ func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
 		_, err := planning.Reconcile(adapter.Compilation{Identity: adapter.Identity{Client: client.ClaudeCode}}, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
 			Exists:  content != "",
 			Content: []byte(content),
-		}}, nil)
+		}}, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
 			t.Fatalf("removed declarations bypassed drift: %v", err)
 		}

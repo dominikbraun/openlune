@@ -16,7 +16,7 @@ func TestNativeToolsResolveOnlySelectedClient(t *testing.T) {
 	write(t, root, "openlune/agents/reviewer.md", "Review the changes.\n")
 	write(t, root, "openlune/manifest.yaml", reviewer+`    capabilities: [files.read]
     clients:
-      copilot-cli:
+      copilot:
         nativeTools: [web, web]
       claude-code:
         capabilities: []
@@ -24,7 +24,7 @@ func TestNativeToolsResolveOnlySelectedClient(t *testing.T) {
 `)
 	document := load(t, root, manifest.DefaultPath)
 
-	for _, id := range []client.ID{client.CopilotCLI, client.ClaudeCode} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		setup, err := document.Resolve(id)
 		if err != nil {
 			t.Fatal(err)
@@ -71,7 +71,7 @@ func TestNativeToolDeclarationValidation(t *testing.T) {
 		},
 		{
 			name:      "blank in unselected client",
-			fields:    "    clients:\n      copilot-cli:\n        nativeTools: [\"\"]\n",
+			fields:    "    clients:\n      copilot:\n        nativeTools: [\"\"]\n",
 			wantError: "nativeTools[0]",
 		},
 		{
@@ -104,6 +104,25 @@ func TestNativeToolDeclarationValidation(t *testing.T) {
 			setup, err := document.Resolve(client.ClaudeCode)
 			if err != nil || !reflect.DeepEqual(setup.Agents["reviewer"].NativeTools, test.want) {
 				t.Fatal("lost omitted versus empty native list", err)
+			}
+		})
+	}
+}
+
+func TestAllClientOverridesPreserveExplicitSettings(t *testing.T) {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
+		t.Run(string(id), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/agents/reviewer.md", "Review the changes.\n")
+			write(t, root, "openlune/manifest.yaml", reviewer+"    capabilities: [files.read]\n    clients:\n      "+string(id)+":\n        capabilities: []\n        nativeTools: [future-tool]\n        model: future-model\n        effort: high\n")
+			document := load(t, root, manifest.DefaultPath)
+			setup, err := document.Resolve(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent := setup.Agents["reviewer"]
+			if agent.Capabilities == nil || len(agent.Capabilities) != 0 || !reflect.DeepEqual(agent.NativeTools, []string{"future-tool"}) || agent.Model == nil || *agent.Model != "future-model" || agent.Effort == nil || *agent.Effort != "high" {
+				t.Fatalf("%s override lost explicit intent: %#v", id, agent)
 			}
 		})
 	}

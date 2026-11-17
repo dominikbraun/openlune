@@ -15,7 +15,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-// Record owns one whole file or JSON entry. Its hash is stored once. Claims map
+// Record owns one whole file or shared-document entry. Its hash is stored once. Claims map
 // each client using it to that client's resource identity. Removed claims remain
 // protected until an explicit cleanup workflow is implemented.
 type Record struct {
@@ -23,6 +23,7 @@ type Record struct {
 	SHA256 [32]byte
 	Object string `json:",omitempty"`
 	Key    string `json:",omitempty"`
+	Format string `json:",omitempty"`
 	// Executable records only a skill file's owner-execute requirement.
 	// Nil preserves the existing byte-only ownership of other artifacts.
 	Executable *bool `json:",omitempty"`
@@ -152,13 +153,13 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 
 	for _, record := range ownership.Records {
 		identity := recordIdentity(record)
-		if seen[identity] || len(record.Claims) == 0 || (record.Object == "") != (record.Key == "") {
+		if seen[identity] || len(record.Claims) == 0 || (record.Object == "") != (record.Key == "") || record.Format != "" && (record.Format != "toml" || record.Key == "") {
 			return Ownership{}, false, fmt.Errorf("invalid/duplicate ownership record for %s", record.Path)
 		}
 
 		entry := record.Key != ""
 		if previous, found := entryPaths[record.Path]; found && previous != entry {
-			return Ownership{}, false, fmt.Errorf("whole-file and JSON-entry ownership overlap at %s", record.Path)
+			return Ownership{}, false, fmt.Errorf("whole-file and shared-entry ownership overlap at %s", record.Path)
 		}
 
 		entryPaths[record.Path] = entry
@@ -179,7 +180,7 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 
 			valid := false
 			if record.Key != "" {
-				valid = resource.Kind == spec.MCPKind && resource.ID != "" && allowsEntry(implementation, record.Path, record.Object, record.Key)
+				valid = resource.Kind == spec.MCPKind && resource.ID != "" && allowsEntry(implementation, record.Path, record.Format, record.Object, record.Key)
 			} else {
 				switch resource.Kind {
 				case spec.InstructionsKind, spec.MCPLaunchKind:

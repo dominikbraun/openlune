@@ -46,17 +46,67 @@ func TestMapToolsUsesCatalogOrderAndFullFootprints(t *testing.T) {
 		},
 		{
 			requested: []spec.Capability{"files.find"},
-			message:   "unrequested capability \"files.search\"",
+			message:   "native tool \"scan\" requires [files.find files.search]",
 		},
 		{
 			requested: []spec.Capability{"files.read", "files.search"},
-			message:   "unrequested capability \"files.find\"",
+			message:   "native tool \"scan\" requires [files.find files.search]",
 		},
 	} {
 		granted, err := adapter.MapTools(test.requested, catalog)
 
 		if err == nil || !strings.Contains(err.Error(), test.message) || granted != nil {
 			t.Fatalf("invalid request returned grants or lacked context: %#v %v", granted, err)
+		}
+	}
+}
+
+func TestMapToolsSkipsBroaderToolsWhenNarrowerToolsCoverRequest(t *testing.T) {
+	fetch := adapter.Tool{
+		Name:         "fetch",
+		Capabilities: []spec.Capability{"web.fetch"},
+	}
+	web := adapter.Tool{
+		Name:         "web",
+		Capabilities: []spec.Capability{"web.fetch", "web.search"},
+	}
+	browse := adapter.Tool{
+		Name:         "browse",
+		Capabilities: []spec.Capability{"web.search", "files.read"},
+	}
+	catalog := []adapter.Tool{{Name: "unscoped"}, web, fetch, browse}
+
+	for _, test := range []struct {
+		requested []spec.Capability
+		want      []adapter.Tool
+	}{
+		{
+			requested: []spec.Capability{"web.fetch"},
+			want:      []adapter.Tool{fetch},
+		},
+		{
+			requested: []spec.Capability{"web.fetch", "web.search"},
+			want:      []adapter.Tool{web, fetch},
+		},
+		{
+			requested: []spec.Capability{},
+			want:      []adapter.Tool{},
+		},
+	} {
+		got, err := adapter.MapTools(test.requested, catalog)
+		if err != nil || !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("request %v: tools = %#v, error = %v", test.requested, got, err)
+		}
+	}
+
+	got, err := adapter.MapTools([]spec.Capability{"web.search"}, catalog)
+	if got != nil || err == nil {
+		t.Fatalf("uncovered search returned tools: %#v, %v", got, err)
+	}
+
+	for _, alternative := range []string{`native tool "web" requires [web.fetch web.search]`, `native tool "browse" requires [web.search files.read]`} {
+		if !strings.Contains(err.Error(), alternative) {
+			t.Fatalf("missing alternative %s in %v", alternative, err)
 		}
 	}
 }

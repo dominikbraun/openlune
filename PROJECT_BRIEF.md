@@ -40,11 +40,12 @@ Native interfaces and runtime qualification are distinct: see the existing
 Agents preserve native model and effort requests where representable. Codex and
 Cursor agents inherit their parent tool surface and reject explicit tool
 restrictions. Antigravity custom profiles support portable file read, find, search
-and write selections through documented native tools. Their models
-use native tiers, with no independent effort setting; their mandatory collaboration
-tool remains available. Antigravity rejects empty MCP exposure because its native
-empty allowlist exposes all tools. Concrete capability limits fail before preparation
-or publication.
+and write selections through documented native tools. Copilot, Claude Code and
+Antigravity also map web fetch, web search, shell execution and agent delegation.
+Antigravity models use native tiers, with no independent effort setting; its
+mandatory collaboration tool remains available. Antigravity rejects
+empty MCP exposure because its native empty allowlist exposes all tools.
+Concrete capability limits fail before preparation or publication.
 Compatible MCP declarations share native entries where clients use the same path.
 MCP installation and direct initialization are reused across all clients. HTTP
 connections and sign-in belong to the client; successful apply does not depend on

@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion           = "8"
+	adapterVersion           = "9"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
@@ -51,6 +51,34 @@ var capabilityTools = []adapter.Tool{
 	{
 		Name:         "NotebookEdit",
 		Capabilities: []spec.Capability{"files.write"},
+	},
+	{
+		Name:         "WebFetch",
+		Capabilities: []spec.Capability{"web.fetch"},
+	},
+	{
+		Name:         "WebSearch",
+		Capabilities: []spec.Capability{"web.search"},
+	},
+	{
+		Name:         "Bash",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "PowerShell",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "Monitor",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "Read",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "Agent",
+		Capabilities: []spec.Capability{"agents.delegate"},
 	},
 }
 
@@ -118,7 +146,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		mapping, err := mapCapabilities(agent.Capabilities)
 		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: %w", agentID, err)
 		}
 
 		for _, name := range agent.NativeTools {
@@ -127,9 +155,32 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			}
 		}
 
+		for _, selector := range agent.NativeTools {
+			name, _, restricted := strings.Cut(strings.TrimSpace(selector), "(")
+			if !restricted {
+				continue
+			}
+
+			var conflicting []spec.Capability
+
+			for _, grant := range mapping.Granted {
+				if name == grant.Name || name == "Task" && grant.Name == "Agent" {
+					for _, capability := range grant.Capabilities {
+						if !slices.Contains(conflicting, capability) {
+							conflicting = append(conflicting, capability)
+						}
+					}
+				}
+			}
+
+			if len(conflicting) != 0 {
+				return adapter.Compilation{}, fmt.Errorf("claude-code agent %q nativeTools %q: portable capabilities %v grant unrestricted access; remove the capabilities and keep the native selector", agentID, selector, conflicting)
+			}
+		}
+
 		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
 		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: %w", agentID, err)
 		}
 
 		if tools != nil && len(tools) == 0 {
@@ -138,6 +189,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		if len(agent.NativeTools) != 0 {
 			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Claude resolves selectors and filters unavailable tools; a selection resolving to no tools can prevent subagent launch.")
+		}
+
+		for _, selector := range agent.NativeTools {
+			name, _, restricted := strings.Cut(strings.TrimSpace(selector), "(")
+			if restricted && (name == "Agent" || name == "Task") {
+				mapping.Disclosures = append(mapping.Disclosures, "Agent(...) restrictions apply only to the main thread launched with claude --agent; Claude ignores the parenthesized agent type list when this profile runs as a subagent.")
+				break
+			}
 		}
 
 		profile := agentProfile{
@@ -267,6 +326,14 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 
 	if slices.Contains(requested, "files.write") {
 		mapping.Disclosures = append(mapping.Disclosures, "File changes use Edit (text replacement), Write (creation/overwrite), and NotebookEdit (cell changes, not execution). Editing can reveal existing content. Existing-file changes may require prior reads; request files.read separately. Native approvals, path and format rules still apply.")
+	}
+
+	if slices.Contains(requested, "shell.exec") {
+		mapping.Disclosures = append(mapping.Disclosures, "Shell execution uses Bash, PowerShell and Monitor where available, with Read for background output files. These tools can read or modify files and access the network beyond separate file or web capabilities; client permissions and sandboxing govern execution. Read also permits supported file reads.")
+	}
+
+	if slices.Contains(requested, "agents.delegate") {
+		mapping.Disclosures = append(mapping.Disclosures, "Agent delegates with the selected agent profile's own tools and permissions; the caller's tool list does not bound delegated access. Claude defaults to three subagent layers, configurable by the client, and withholds Agent at the depth limit. In interactive sessions with agent teams enabled, named main-thread calls can launch teammates instead. Nested result delivery depends on interactive versus noninteractive execution and fork mode.")
 	}
 
 	return mapping, nil

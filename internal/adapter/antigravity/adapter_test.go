@@ -53,6 +53,43 @@ func TestAgentToolsAndLiteralContent(t *testing.T) {
 			tools:        []string{"write_to_file", "replace_file_content", "multi_replace_file_content"},
 		},
 		{
+			name:         "fetch",
+			capabilities: []spec.Capability{"web.fetch"},
+			tools:        []string{"read_url_content"},
+		},
+		{
+			name:         "web search",
+			capabilities: []spec.Capability{"web.search"},
+			tools:        []string{"search_web"},
+		},
+		{
+			name:         "shell",
+			capabilities: []spec.Capability{"shell.exec"},
+			tools:        []string{"run_command"},
+		},
+		{
+			name:         "delegate",
+			capabilities: []spec.Capability{"agents.delegate"},
+			tools:        []string{"invoke_subagent", "manage_subagents"},
+		},
+		{
+			name:         "web shell delegation",
+			capabilities: []spec.Capability{"web.fetch", "web.search", "shell.exec", "agents.delegate"},
+			tools:        []string{"read_url_content", "search_web", "run_command", "invoke_subagent", "manage_subagents"},
+		},
+		{
+			name:         "native only",
+			capabilities: []spec.Capability{},
+			native:       []string{"manage_task", "define_subagent", "schedule"},
+			tools:        []string{"manage_task", "define_subagent", "schedule"},
+		},
+		{
+			name:         "new portable and native",
+			capabilities: []spec.Capability{"web.fetch", "shell.exec", "agents.delegate"},
+			native:       []string{"run_command", "invoke_subagent", "manage_subagents", "custom_native_tool", "custom_native_tool"},
+			tools:        []string{"read_url_content", "run_command", "invoke_subagent", "manage_subagents", "custom_native_tool"},
+		},
+		{
 			name:         "portable and native",
 			capabilities: []spec.Capability{"files.read", "files.write"},
 			native:       []string{"run_command", "view_file", "custom_native_tool"},
@@ -393,4 +430,37 @@ func mustJSON(value any) string {
 	}
 
 	return string(content)
+}
+
+func TestExecutionCapabilityDisclosures(t *testing.T) {
+	for _, test := range []struct {
+		capability spec.Capability
+		want       []string
+	}{
+		{
+			capability: "shell.exec",
+			want:       []string{"read or write files", "network", "permissions", "sandbox", "mapping does not request manage_task", "Antigravity may still provide it"},
+		},
+		{
+			capability: "agents.delegate",
+			want:       []string{"selected profile's tools", "caller's portable tool selection", "parent safety permissions", "10 levels", "inherit, branch or share"},
+		},
+	} {
+		t.Run(string(test.capability), func(t *testing.T) {
+			compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": {
+				Name:         "reviewer",
+				Capabilities: []spec.Capability{test.capability},
+			}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			disclosures := strings.Join(compiled.Agents["review"].Capabilities.Disclosures, "\n")
+			for _, want := range test.want {
+				if !strings.Contains(disclosures, want) {
+					t.Fatalf("missing execution boundary %q in %s", want, disclosures)
+				}
+			}
+		})
+	}
 }

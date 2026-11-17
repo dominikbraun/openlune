@@ -71,6 +71,19 @@ CLI, consumer Gemini and Gemini Code Assist are outside this target.
 Native settings and feature
 availability remain client-owned.
 
+## Copilot CLI observations
+
+Checked 2026-11-17 on macOS 26.7.3 arm64 with Copilot CLI 1.0.106-8,
+Claude Sonnet 5.5 and disposable noninteractive custom-agent profiles. The
+`execute` alias ran a harmless shell command through `bash`; `web_fetch` fetched
+example.com; the `agent` alias invoked a custom child through `task` and returned
+its result. Callable-tool reports included shell result-reading and agent
+read/list/write helpers, but those reports alone do not qualify every helper.
+`write_bash` was unavailable even when explicitly selected in this mode.
+Interactive shell input, PowerShell, web search and other client surfaces were
+not qualified. These observations support retaining the documented aliases
+without redundant helper additions; they do not establish cross-platform parity.
+
 ## Antigravity observations
 
 Checked 2026-11-17 on macOS 26.7.3 arm64 with Antigravity CLI 1.5.10 and App
@@ -90,6 +103,17 @@ These version-specific observations do not
 override the documented custom-agent contract: OpenLune emits its explicit
 find/search tools. These checks qualify the observed calls and limitation, not
 every native tool, permission mode, parent override or later client version.
+
+Additional CLI checks on the same host with version 1.5.10 and Gemini 3.8 Flash
+(High) exercised the web, shell and delegation selectors in a disposable
+workspace. `run_command` completed a harmless shell command; `invoke_subagent`
+started a custom child in an inherited workspace, `manage_subagents` listed it,
+and the child returned its authored marker. `search_web` was called but failed
+with `no summary returned from GenerateContent`. The runtime warned that
+`read_url_content` was deprecated and had no effect; it was not exposed to the
+agent. `manage_task` was available despite its omission from the explicit tool
+list. These CLI observations do not change the documented configuration mappings
+or qualify App behavior, branch/share workspaces or every lifecycle operation.
 
 ## Cursor desktop observations
 

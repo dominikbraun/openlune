@@ -121,6 +121,22 @@ func TestUnsupportedAgentSettings(t *testing.T) {
 			agent: spec.Agent{Capabilities: []spec.Capability{"files.read", "files.find", "files.search"}},
 		},
 		{
+			name:  "web.fetch inherits parent tools",
+			agent: spec.Agent{Capabilities: []spec.Capability{"web.fetch"}},
+		},
+		{
+			name:  "web.search inherits parent tools",
+			agent: spec.Agent{Capabilities: []spec.Capability{"web.search"}},
+		},
+		{
+			name:  "shell.exec inherits parent tools",
+			agent: spec.Agent{Capabilities: []spec.Capability{"shell.exec"}},
+		},
+		{
+			name:  "agents.delegate inherits parent tools",
+			agent: spec.Agent{Capabilities: []spec.Capability{"agents.delegate"}},
+		},
+		{
 			name:  "native tools",
 			agent: spec.Agent{NativeTools: []string{"read"}},
 		},

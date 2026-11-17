@@ -20,7 +20,8 @@ const skillDirectory = ".agents/skills"
 
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
-// These tools expose separate file operations; no shell is needed to map them.
+// Native selectors keep portable capabilities separate; shell and delegation
+// retain their broader execution semantics through disclosures.
 var capabilityTools = []adapter.Tool{
 	{
 		Name:         "view_file",
@@ -50,6 +51,26 @@ var capabilityTools = []adapter.Tool{
 		Name:         "multi_replace_file_content",
 		Capabilities: []spec.Capability{"files.write"},
 	},
+	{
+		Name:         "read_url_content",
+		Capabilities: []spec.Capability{"web.fetch"},
+	},
+	{
+		Name:         "search_web",
+		Capabilities: []spec.Capability{"web.search"},
+	},
+	{
+		Name:         "run_command",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "invoke_subagent",
+		Capabilities: []spec.Capability{"agents.delegate"},
+	},
+	{
+		Name:         "manage_subagents",
+		Capabilities: []spec.Capability{"agents.delegate"},
+	},
 }
 
 type Adapter struct{}
@@ -60,7 +81,7 @@ func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
 		Identity: adapter.Identity{
 			Client:         client.Antigravity,
-			AdapterVersion: "1",
+			AdapterVersion: "2",
 		},
 		InstructionPaths: []string{"AGENTS.md", "GEMINI.md", ".agents/AGENTS.md", ".agents/GEMINI.md"},
 	}
@@ -145,6 +166,18 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			mapping.Disclosures = append(mapping.Disclosures, "Omitted tools retain Antigravity defaults, potentially including shell, editing and MCP access.")
 		} else {
 			mapping.Disclosures = append(mapping.Disclosures, "Explicit tools exclude default prompt components and built-in tools, and disable workspace MCP inheritance. Native hooks and permissions still apply.")
+		}
+
+		if slices.Contains(agent.Capabilities, "web.fetch") {
+			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not expose read_url_content to custom agents; see OpenLune's agent compatibility guide.")
+		}
+
+		if slices.Contains(agent.Capabilities, "shell.exec") {
+			mapping.Disclosures = append(mapping.Disclosures, "Shell execution can read or write files and access the network beyond named portable capabilities, subject to Antigravity permissions and sandbox settings. The shell.exec mapping does not request manage_task; Antigravity may still provide it to custom agents.")
+		}
+
+		if slices.Contains(agent.Capabilities, "agents.delegate") {
+			mapping.Disclosures = append(mapping.Disclosures, "Delegated agents use their selected profile's tools, not the caller's portable tool selection; Antigravity inherits parent safety permissions and sandbox settings. Native nesting is limited to 10 levels, with inherit, branch or share workspace options; parent agents retain access to child workspaces.")
 		}
 
 		if len(agent.NativeTools) != 0 {

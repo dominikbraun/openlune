@@ -24,7 +24,9 @@ func ComposeTools(mapping CapabilityMapping, native []string) ([]string, error) 
 	names := make([]string, 0, len(mapping.Granted)+len(native))
 
 	for _, tool := range mapping.Granted {
-		names = append(names, tool.Name)
+		if !slices.Contains(names, tool.Name) {
+			names = append(names, tool.Name)
+		}
 	}
 
 	for index, name := range native {

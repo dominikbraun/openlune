@@ -107,7 +107,7 @@ func TestFileChangeTools(t *testing.T) {
 					Capabilities: []spec.Capability{"files.write", "files.find"},
 				},
 			}})
-			if id == client.Copilot && (err == nil || !strings.Contains(err.Error(), "unrequested capability")) {
+			if id == client.Copilot && (err == nil || !strings.Contains(err.Error(), "requires unrequested capabilities")) {
 				t.Fatal("editing bypassed combined search check", err)
 			}
 			if id == client.ClaudeCode && err != nil {

@@ -20,7 +20,7 @@ func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 
 	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		p, err := registry.Lookup(id)
-		if err != nil || p.Definition().Identity.Client != id {
+		if err != nil || p.Definition().Client != id {
 			t.Fatalf("lookup %q: adapter=%v error=%v", id, p, err)
 		}
 	}

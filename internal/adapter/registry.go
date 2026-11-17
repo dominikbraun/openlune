@@ -24,10 +24,10 @@ func NewRegistry(adapters ...Adapter) (*Registry, error) {
 		}
 
 		definition := p.Definition()
-		id := definition.Identity.Client
+		id := definition.Client
 
-		if id == "" || definition.Identity.AdapterVersion == "" {
-			return nil, fmt.Errorf("register adapter: client ID and adapter version are required")
+		if id == "" {
+			return nil, fmt.Errorf("register adapter: client ID is required")
 		}
 
 		if _, exists := r.adapters[id]; exists {
@@ -64,7 +64,7 @@ func (r *Registry) Definitions() []Definition {
 	}
 
 	slices.SortFunc(definitions, func(left, right Definition) int {
-		return strings.Compare(string(left.Identity.Client), string(right.Identity.Client))
+		return strings.Compare(string(left.Client), string(right.Client))
 	})
 
 	return definitions

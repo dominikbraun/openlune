@@ -2,12 +2,10 @@ package provision
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/processcommand"
@@ -25,11 +23,6 @@ type launchRecord struct {
 	Requirements    map[string]string       `json:"requirements"`
 	Command         string                  `json:"command"`
 	MiseEnvironment map[string]string       `json:"miseEnvironment"`
-
-	// Earlier records duplicated settings derived from Installation and
-	// MiseEnvironment. Read and check them when present, without requiring them.
-	Arguments   []string `json:"arguments,omitempty"`
-	Environment []string `json:"environment,omitempty"`
 }
 
 // Launch describes a checked command and its arguments. Callers own the returned
@@ -46,15 +39,6 @@ type Launch struct {
 // missing files within an existing installation. It writes nothing and never
 // acquires or runs mise. Callers must prevent changes to storage while it runs.
 func LoadLaunch(ctx context.Context, recordPath string) (Launch, error) {
-	launch, err := loadLaunch(ctx, recordPath)
-	if err != nil {
-		return Launch{}, fmt.Errorf("managed launch: %w; inspect the installation and run openlune apply", err)
-	}
-
-	return launch, nil
-}
-
-func loadLaunch(ctx context.Context, recordPath string) (Launch, error) {
 	record, err := loadRecord(ctx, recordPath)
 	if err != nil {
 		return Launch{}, err
@@ -110,23 +94,23 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("missing launch record (installation may be incomplete)")
 	}
 
-	if err := CheckRecordCompatibility(observed.Content, recordPath); err != nil {
-		return launchRecord{}, err
-	}
-
 	var record launchRecord
 
 	if err := state.DecodeJSON(observed.Content, &record); err != nil {
-		return launchRecord{}, fmt.Errorf("decode launch record: %w", err)
+		return launchRecord{}, fmt.Errorf("decode %s: %w", recordPath, err)
+	}
+
+	if record.FormatVersion != 5 {
+		return launchRecord{}, fmt.Errorf("decode %s: unsupported launch record version %d", recordPath, record.FormatVersion)
 	}
 
 	identity, err := record.Installation.Identity()
 	if err != nil {
-		return launchRecord{}, err
+		return launchRecord{}, fmt.Errorf("decode %s: %w", recordPath, err)
 	}
 
 	if record.Directory != directory || filepath.Base(directory) != identity {
-		return launchRecord{}, fmt.Errorf("launch record location or installation identity mismatch")
+		return launchRecord{}, fmt.Errorf("decode %s: launch record location or installation identity mismatch", recordPath)
 	}
 
 	// HOME is a runtime directory. Its absence or redirection changes private
@@ -140,35 +124,12 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("launch HOME %s must be a directory, not a symlink", home)
 	}
 
-	launch, err := record.appliedSettings()
+	_, err = record.appliedSettings()
 	if err != nil {
 		return launchRecord{}, err
 	}
 
-	if (record.Arguments != nil && !slices.Equal(record.Arguments, launch.Arguments)) || (record.Environment != nil && !slices.Equal(record.Environment, launch.Environment)) {
-		return launchRecord{}, fmt.Errorf("applied command or environment does not match the declared recipe")
-	}
-
 	return record, nil
-}
-
-// CheckRecordCompatibility identifies unsupported local launch formats without
-// reading files. Callers use it on a previously applied binding before preparing
-// its replacement, so legacy environments require explicit inspection and repair.
-func CheckRecordCompatibility(content []byte, recordPath string) error {
-	var header struct {
-		Version int `json:"version"`
-	}
-
-	if err := json.Unmarshal(content, &header); err != nil {
-		return fmt.Errorf("decode launch record: %w", err)
-	}
-
-	if header.Version != 5 {
-		return fmt.Errorf("legacy or unsupported launch record at %s; inspect and move that installation directory aside before applying again; retain ownership and initialization attempts, then use explicit --rerun-init or --retry-init if requested", recordPath)
-	}
-
-	return nil
 }
 
 // Run launches the saved server in the supplied repository root with the supplied

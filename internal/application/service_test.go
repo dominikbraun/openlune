@@ -305,21 +305,21 @@ func TestAgentIDRenameRetainsPreviousArtifact(t *testing.T) {
 	}
 }
 
-func TestLegacyAgentFilenameIsRetained(t *testing.T) {
+func TestChangedAgentFilenameIsRetained(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	applier := application.Service{Planner: planner}
-	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  reviewer:\n    name: legacy-reviewer\n", 1)
+	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  reviewer:\n    name: previous-reviewer\n", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(content))
 	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
-	// Recreate the previous renderer's native-name-based file and ownership.
+	// Model a previously owned output at a different path.
 	currentPath := ".github/agents/reviewer.agent.md"
-	legacyPath := ".github/agents/legacy-reviewer.agent.md"
+	previousPath := ".github/agents/previous-reviewer.agent.md"
 	previousAgent := read(t, root, currentPath)
-	if err := os.Rename(filepath.Join(root, currentPath), filepath.Join(root, legacyPath)); err != nil {
+	if err := os.Rename(filepath.Join(root, currentPath), filepath.Join(root, previousPath)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -330,7 +330,7 @@ func TestLegacyAgentFilenameIsRetained(t *testing.T) {
 
 	for index := range ownership.Records {
 		if ownership.Records[index].Path == currentPath {
-			ownership.Records[index].Path = legacyPath
+			ownership.Records[index].Path = previousPath
 		}
 	}
 
@@ -341,15 +341,15 @@ func TestLegacyAgentFilenameIsRetained(t *testing.T) {
 
 	write(t, root, planning.OwnershipPath, encoded)
 	result := plan(t, planner, root, client.Copilot)
-	if !reflect.DeepEqual(result.Retained, []string{legacyPath}) || len(result.Changes) != 1 || result.Changes[0].File.Path != currentPath {
-		t.Fatalf("legacy filename was not retained: %#v", result)
+	if !reflect.DeepEqual(result.Retained, []string{previousPath}) || len(result.Changes) != 1 || result.Changes[0].File.Path != currentPath {
+		t.Fatalf("previous filename was not retained: %#v", result)
 	}
 
 	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(previousAgent, read(t, root, legacyPath)) || !bytes.Equal(previousAgent, read(t, root, currentPath)) {
-		t.Fatal("legacy profile was lost or rewritten")
+	if !bytes.Equal(previousAgent, read(t, root, previousPath)) || !bytes.Equal(previousAgent, read(t, root, currentPath)) {
+		t.Fatal("previous profile was lost or rewritten")
 	}
 }
 
@@ -416,7 +416,7 @@ func TestConfirmationRequired(t *testing.T) {
 }
 
 func TestNativeAndStateContainment(t *testing.T) {
-	for _, name := range []string{"CLAUDE.md", ".claude", ".openlune", ".openlune/ownership.json", ".openlune/transaction.json"} {
+	for _, name := range []string{"CLAUDE.md", ".claude", ".openlune", ".openlune/ownership.json"} {
 		t.Run(name, func(t *testing.T) {
 			root, outside := fixture(t), t.TempDir()
 			target := filepath.Join(root, name)
@@ -498,22 +498,13 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 				if err != nil || len(verified.Findings) != 0 {
 					t.Fatalf("verify through manifest alias: %#v %v", verified, err)
 				}
-
-				write(t, root, "config/openlune.lock", []byte("unsupported lock"))
-
-				before := fileMetadata(t, root)
-
-				if _, err := service.Apply(ctx, req); err != nil {
-					t.Fatalf("obsolete lock affected apply: %v", err)
-				}
-				assertMetadata(t, before, fileMetadata(t, root))
 			})
 		}
 	}
 }
 
 func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
-	for _, mutation := range []string{"source", "target", "ownership", "attempt", "overlap"} {
+	for _, mutation := range []string{"source", "target", "ownership", "overlap"} {
 		t.Run(mutation, func(t *testing.T) {
 			root := fixture(t)
 			req := request(root, client.ClaudeCode)
@@ -522,7 +513,6 @@ func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
 					"source":    "openlune/agents/reviewer.md",
 					"target":    ".claude/agents/reviewer.md",
 					"ownership": planning.OwnershipPath,
-					"attempt":   ".openlune/initialization.json",
 					"overlap":   ".github/copilot-instructions.md",
 				}[mutation]
 				write(t, root, name, []byte("changed during review\n"))
@@ -589,19 +579,6 @@ func (a parentConflictAdapter) Compile(setup spec.Setup) (adapter.Compilation, e
 
 func (a parentConflictAdapter) AllowsNativePath(name string) bool {
 	return a.Adapter.AllowsNativePath(name) || name == "CLAUDE.md/reviewer.md"
-}
-
-func TestLegacyJournalRequiresManualResolution(t *testing.T) {
-	root := fixture(t)
-	write(t, root, ".openlune/transaction.json", []byte("legacy transaction"))
-
-	if _, err := (application.Service{Planner: planner(t)}).Apply(ctx, request(root, client.ClaudeCode)); err == nil || !strings.Contains(err.Error(), "resolve manually") {
-		t.Fatalf("legacy transaction was ignored: %v", err)
-	}
-
-	if string(read(t, root, ".openlune/transaction.json")) != "legacy transaction" {
-		t.Fatal("legacy journal was modified")
-	}
 }
 
 func TestReviewIgnoresManifestComments(t *testing.T) {
@@ -677,54 +654,5 @@ func TestPermissionChangesArePreservedWithoutDrift(t *testing.T) {
 				t.Fatalf("update did not preserve current permissions: %v, %v", info, err)
 			}
 		})
-	}
-}
-
-func TestLegacyOwnershipIgnoresOldPermissionMetadata(t *testing.T) {
-	root := fixture(t)
-	service := application.Service{Planner: planner(t)}
-
-	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
-		t.Fatal(err)
-	}
-
-	var current planning.Ownership
-	if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &current); err != nil {
-		t.Fatal(err)
-	}
-
-	legacy := map[string]any{
-		"Version": 1,
-		"Client":  client.ClaudeCode,
-	}
-	var records []map[string]any
-	for _, record := range current.Records {
-		records = append(records, map[string]any{
-			"Resource": record.Claims[client.ClaudeCode],
-			"Path":     record.Path,
-			"SHA256":   record.SHA256,
-			"Mode":     420,
-		})
-	}
-	legacy["Records"] = records
-	content, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, root, planning.OwnershipPath, content)
-	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "original --manifest") {
-		t.Fatalf("legacy manifest path was guessed for another client: %v", err)
-	}
-
-	if !bytes.Equal(content, read(t, root, planning.OwnershipPath)) {
-		t.Fatal("failed legacy switch changed ownership")
-	}
-
-	if result, err := service.Apply(ctx, request(root, client.ClaudeCode)); err != nil || !result.OwnershipChanged || result.Changed != 0 {
-		t.Fatal("old permission metadata blocked apply", err)
-	}
-
-	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
-		t.Fatal("upgraded ownership blocked another client", err)
 	}
 }

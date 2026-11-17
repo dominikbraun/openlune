@@ -97,7 +97,7 @@ mcp:
 				t.Fatal("overview lost selected-client native additions", &stdout)
 			}
 
-			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Adapter", "Model:", "Effort:", "separate from agent access", "Configuration checked offline", "Use --details"} {
+			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Model:", "Effort:", "separate from agent access", "Configuration checked offline", "Use --details"} {
 				if strings.Contains(stdout.String(), hidden) {
 					t.Fatalf("technical detail %q leaked: %s", hidden, &stdout)
 				}
@@ -163,7 +163,7 @@ mcp:
 				nativeAddition = "WebFetch"
 			}
 
-			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "Adapter", "inherited", "separate from server exposure"} {
+			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "inherited", "separate from server exposure"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("details omitted %q: %s", want, &stdout)
 				}

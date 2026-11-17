@@ -359,10 +359,10 @@ func treeMetadata(t *testing.T, directory string) map[string]string {
 
 func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		mutate func(*testing.T, string)
+		name        string
+		mutate      func(*testing.T, string)
+		decodeError bool
 	}{
-
 		{
 			name: "missing installation root",
 			mutate: func(t *testing.T, directory string) {
@@ -400,17 +400,25 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 		},
 
 		{
-			name: "inventory-era record format",
+			name: "unknown record version",
 			mutate: func(t *testing.T, directory string) {
-				editRecord(t, directory, func(record *launchRecord) { record.FormatVersion = 3 })
+				editRecord(t, directory, func(record *launchRecord) { record.FormatVersion++ })
 			},
+			decodeError: true,
 		},
 		{
-			name: "old launch record format",
+			name: "unknown installation version",
 			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				editRecord(t, directory, func(record *launchRecord) { record.FormatVersion = 1 })
+				editRecord(t, directory, func(record *launchRecord) { record.Installation.FormatVersion++ })
 			},
+			decodeError: true,
+		},
+		{
+			name: "malformed record",
+			mutate: func(t *testing.T, directory string) {
+				writeTestFile(t, filepath.Join(directory, "launch.json"), "{", 0600)
+			},
+			decodeError: true,
 		},
 		{
 			name: "unmanaged recorded executable",
@@ -431,15 +439,6 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
 				mustRemove(t, filepath.Join(directory, "launch.json"))
-			},
-		},
-		{
-			name: "changed environment",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				editRecord(t, directory, func(record *launchRecord) {
-					record.Environment = append(record.Environment, "NODE_OPTIONS=--eval=bad")
-				})
 			},
 		},
 		{
@@ -470,12 +469,12 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			operations := client.calls
 			var output bytes.Buffer
 
-			if err := Run(context.Background(), recordPath, t.TempDir(), nil, &output, &output); err == nil || !strings.Contains(err.Error(), "openlune apply") {
+			if err := Run(context.Background(), recordPath, t.TempDir(), nil, &output, &output); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
 				t.Fatalf("invalid installation launch: %v", err)
 			}
 
-			if _, err := service.Install(context.Background(), installation); err == nil {
-				t.Fatal("invalid installation silently reused/repaired")
+			if _, err := service.Install(context.Background(), installation); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
+				t.Fatalf("invalid installation reuse: %v", err)
 			}
 
 			if output.Len() != 0 || client.calls != operations || !reflect.DeepEqual(treeMetadata(t, service.storageDirectory), before) {

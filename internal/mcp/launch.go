@@ -48,12 +48,12 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 	}
 
 	if saved.Version != 1 || saved.RepositoryRoot != repositoryRoot || saved.Servers == nil {
-		return launches{}, fmt.Errorf("%s has an unsupported version or repository location; inspect it before applying", LaunchPath)
+		return launches{}, fmt.Errorf("decode %s: unsupported version or repository location", LaunchPath)
 	}
 
 	for id, launch := range saved.Servers {
-		if id == "" || (launch.RecordPath == "") == (launch.External == nil) {
-			return launches{}, fmt.Errorf("invalid saved launch for MCP server %s", id)
+		if id == "" || (launch.RecordPath == "") == (launch.External == nil) || (launch.RecordPath == "") != (launch.Managed == nil) {
+			return launches{}, fmt.Errorf("decode %s: invalid saved launch for MCP server %s", LaunchPath, id)
 		}
 
 		var environment map[string]string
@@ -65,21 +65,18 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 		}
 
 		if err := validateEnvironmentFrom(environment, launch.EnvironmentFrom, launch.RecordPath != ""); err != nil {
-			return launches{}, fmt.Errorf("MCP server %s saved launch: %w", id, err)
+			return launches{}, fmt.Errorf("decode %s: MCP server %s saved launch: %w", LaunchPath, id, err)
 		}
 
 		if launch.Initialize != nil {
 			if err := launch.Initialize.Validate(launch.RecordPath != ""); err != nil {
-				return launches{}, fmt.Errorf("MCP server %s saved initialization: %w", id, err)
+				return launches{}, fmt.Errorf("decode %s: MCP server %s saved initialization: %w", LaunchPath, id, err)
 			}
 		}
 
 		if launch.Managed != nil {
-			if launch.RecordPath == "" {
-				return launches{}, fmt.Errorf("managed settings require an installation for MCP server %s", id)
-			}
 			if err := launch.Managed.Validate(); err != nil {
-				return launches{}, err
+				return launches{}, fmt.Errorf("decode %s: MCP server %s: %w", LaunchPath, id, err)
 			}
 		}
 
@@ -87,11 +84,11 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 			relative, err := filepath.Rel(Storage(repositoryRoot), launch.RecordPath)
 			components := strings.Split(filepath.ToSlash(relative), "/")
 			if err != nil || !filepath.IsAbs(launch.RecordPath) || len(components) != 3 || components[0] != "installations" || len(components[1]) != 64 || components[2] != "launch.json" || filepath.Clean(launch.RecordPath) != launch.RecordPath {
-				return launches{}, fmt.Errorf("invalid managed launch path for MCP server %s", id)
+				return launches{}, fmt.Errorf("decode %s: invalid managed launch path for MCP server %s", LaunchPath, id)
 			}
 		} else {
 			if !filepath.IsAbs(launch.External.Command) {
-				return launches{}, fmt.Errorf("external MCP server %s needs an absolute command", id)
+				return launches{}, fmt.Errorf("decode %s: external MCP server %s needs an absolute command", LaunchPath, id)
 			}
 
 			if err := Validate(spec.MCPServer{
@@ -100,7 +97,7 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 				Arguments:   launch.External.Arguments,
 				Environment: launch.External.Environment,
 			}); err != nil {
-				return launches{}, fmt.Errorf("external MCP server %s: %w", id, err)
+				return launches{}, fmt.Errorf("decode %s: external MCP server %s: %w", LaunchPath, id, err)
 			}
 		}
 	}
@@ -165,26 +162,9 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 			return err
 		}
 
-		var selected provision.Launch
-
-		if launch.Managed == nil {
-			selected, err = provision.LoadLaunch(ctx, launch.RecordPath)
-		} else {
-			selected, err = provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
-		}
+		selected, err := provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
 		if err != nil {
 			return err
-		}
-
-		if launch.Managed == nil && len(launch.EnvironmentFrom) != 0 {
-			savedSpec, err := provision.SavedLaunchSpec(ctx, launch.RecordPath)
-			if err != nil {
-				return err
-			}
-
-			if err := validateEnvironmentFrom(savedSpec.Environment, launch.EnvironmentFrom, true); err != nil {
-				return fmt.Errorf("MCP server %s saved launch: %w", id, err)
-			}
 		}
 
 		resolved, err := resolveEnvironmentFrom(id, launch.EnvironmentFrom, secrets)

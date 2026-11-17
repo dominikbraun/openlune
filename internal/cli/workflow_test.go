@@ -454,10 +454,7 @@ type nativeTestAdapter struct {
 
 func (implementation nativeTestAdapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         implementation.id,
-			AdapterVersion: "test-native-1",
-		},
+		Client:           implementation.id,
 		InstructionPaths: append([]string{implementation.file}, implementation.aliases...),
 	}
 }
@@ -468,7 +465,7 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 	}
 
 	return adapter.Compilation{
-		Identity: implementation.Definition().Identity,
+		Client: implementation.Definition().Client,
 		Files: []artifact.File{
 			{
 				Resource: spec.Resource{Kind: spec.InstructionsKind},

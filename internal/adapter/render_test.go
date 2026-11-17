@@ -27,7 +27,7 @@ func TestOfflineRenderers(t *testing.T) {
 	}
 
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Identity.Client
+		id := implementation.Definition().Client
 		t.Run(string(id), func(t *testing.T) {
 			setup, err := document.Resolve(id)
 			if err != nil {
@@ -48,7 +48,7 @@ func TestOfflineRenderers(t *testing.T) {
 				t.Fatal("missing artifacts")
 			}
 
-			if compilation.Identity != implementation.Definition().Identity {
+			if compilation.Client != implementation.Definition().Client {
 				t.Fatal("compilation identity differs from adapter definition")
 			}
 
@@ -117,10 +117,10 @@ func TestAgentTemplatePreservesNativeBytes(t *testing.T) {
 		`description: "Review \"quotes\".\n---\ntools: [execute]\t\u003c\u0026\u003e\u2028{{.Name}}"` + "\n"
 
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
+		t.Run(string(implementation.Definition().Client), func(t *testing.T) {
 			tools := "tools: [\"read\",\"search\"]\n"
 
-			if implementation.Definition().Identity.Client == client.ClaudeCode {
+			if implementation.Definition().Client == client.ClaudeCode {
 				tools = "tools: [\"Read\",\"Glob\",\"Grep\"]\n"
 			}
 
@@ -175,7 +175,7 @@ func TestAgentTemplatePreservesNativeBytes(t *testing.T) {
 
 func TestAdapterCapabilityOrderAndDeduplication(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
+		t.Run(string(implementation.Definition().Client), func(t *testing.T) {
 			agent := spec.Agent{
 				Name:         "reviewer",
 				Description:  "Review.",
@@ -224,7 +224,7 @@ func TestAgentEmptyAndInheritedTools(t *testing.T) {
 				capabilities: []spec.Capability{},
 			},
 		} {
-			t.Run(string(implementation.Definition().Identity.Client)+"/"+test.name, func(t *testing.T) {
+			t.Run(string(implementation.Definition().Client)+"/"+test.name, func(t *testing.T) {
 				compilation, err := implementation.Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
 					Name:         "reviewer",
 					Description:  "Review.",
@@ -257,7 +257,7 @@ func TestAgentEmptyAndInheritedTools(t *testing.T) {
 					t.Fatalf("empty tools were lost: %s", frontmatter)
 				}
 
-				if !inherited && implementation.Definition().Identity.Client == client.ClaudeCode && !strings.Contains(strings.Join(mapping.Disclosures, " "), "refuse to launch") {
+				if !inherited && implementation.Definition().Client == client.ClaudeCode && !strings.Contains(strings.Join(mapping.Disclosures, " "), "refuse to launch") {
 					t.Fatal("missing empty-tool launch limit")
 				}
 			})
@@ -267,7 +267,7 @@ func TestAgentEmptyAndInheritedTools(t *testing.T) {
 
 func TestAdapterNativePathBoundaries(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Identity.Client
+		id := implementation.Definition().Client
 		t.Run(string(id), func(t *testing.T) {
 			directory, suffix, instructions := ".github/agents/", ".agent.md", ".github/copilot-instructions.md"
 			otherInstructions, otherAgent := "CLAUDE.md", ".claude/agents/reviewer.md"
@@ -311,12 +311,12 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 			compilation, err := implementation.Compile(setup)
 			bad := len(capabilities) == 1 && capabilities[0] == "shell.execute"
 
-			if implementation.Definition().Identity.Client == client.Copilot && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
+			if implementation.Definition().Client == client.Copilot && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
 				bad = true
 			}
 
 			if (err != nil) != bad {
-				t.Fatalf("%s %v: %v", implementation.Definition().Identity.Client, capabilities, err)
+				t.Fatalf("%s %v: %v", implementation.Definition().Client, capabilities, err)
 			}
 
 			if err == nil {

@@ -16,7 +16,7 @@ import (
 
 func TestNativeToolComposition(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Identity.Client
+		id := implementation.Definition().Client
 		t.Run(string(id), func(t *testing.T) {
 			read := "read"
 			native := "web"

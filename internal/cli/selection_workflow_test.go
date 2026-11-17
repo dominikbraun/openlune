@@ -131,35 +131,6 @@ func TestCustomManifestSelectionWorkflow(t *testing.T) {
 	}
 }
 
-func TestLegacyClientSelectionUsesDefaultWithoutRewriting(t *testing.T) {
-	root, app := workflow(t)
-	if err := os.Mkdir(filepath.Join(root, ".openlune"), 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	selectionPath := filepath.Join(root, ".openlune/selection.json")
-	original := []byte(`{"version":1,"client":"copilot"}`)
-	if err := os.WriteFile(selectionPath, original, 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, args := range [][]string{{"plan"}, {"apply", "--yes"}, {"verify"}} {
-		var stdout, stderr bytes.Buffer
-		code := cli.Run(context.Background(), args, root, app, cli.Options{
-			Output:      &stdout,
-			ErrorOutput: &stderr,
-		})
-		if code != 0 {
-			t.Fatalf("legacy %v failed: %s", args, &stderr)
-		}
-	}
-
-	content, err := os.ReadFile(selectionPath)
-	if err != nil || !bytes.Equal(content, original) {
-		t.Fatalf("legacy selection rewritten: %s, %v", content, err)
-	}
-}
-
 func TestUnsafeManifestChoiceDoesNotReplaceSavedSelection(t *testing.T) {
 	root, app := workflow(t)
 	store := state.FileSelectionStore{}

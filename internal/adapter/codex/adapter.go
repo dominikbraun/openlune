@@ -36,18 +36,15 @@ var _ adapter.Adapter = Adapter{}
 
 func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         client.Codex,
-			AdapterVersion: "3",
-		},
+		Client:           client.Codex,
 		InstructionPaths: []string{instructionPath, "AGENTS.override.md"},
 	}
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Identity: a.Definition().Identity,
-		Agents:   make(map[string]adapter.AgentCompilation),
+		Client: a.Definition().Client,
+		Agents: make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
 			"Configuration checks do not establish Codex CLI or Desktop discovery or runtime behavior.",
 			"Codex loads project configuration only for trusted projects; parent configuration, managed policies and invocation settings can affect discovery and execution.",

@@ -179,12 +179,9 @@ func TestSkillPublicationFailureRestoresExecuteIntent(t *testing.T) {
 
 func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 	root, workspace := publicationFixture(t)
-	// An obsolete lock is unrelated contributor data and remains untouched.
-	oldLock := publicationSnapshot("old lock")
 	oldConfig := publicationSnapshot("old configuration")
 	oldOwnership := publicationSnapshot("old ownership")
 	for name, snapshot := range map[string]state.Snapshot{
-		"openlune.lock":        oldLock,
 		"existing.md":          oldConfig,
 		planning.OwnershipPath: oldOwnership,
 	} {
@@ -213,7 +210,6 @@ func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 		t.Fatalf("publication failure: %+v, %v", result, err)
 	}
 
-	assertPublicationContent(t, workspace, "openlune.lock", oldLock)
 	assertPublicationContent(t, workspace, "existing.md", oldConfig)
 	assertPublicationContent(t, workspace, "nested/new.md", state.Snapshot{})
 	assertPublicationContent(t, workspace, planning.OwnershipPath, oldOwnership)

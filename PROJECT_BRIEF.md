@@ -25,6 +25,8 @@ Contributors choose an AI client, review the setup and apply it.
 
 ## Current scope and limits
 
+Local state written before the first release has no compatibility promise.
+
 The `copilot`, `claude-code`, `codex`, `antigravity` and `cursor` targets support
 project instructions, custom agents, local skills and stdio or HTTP MCP through
 native repository configuration. Codex shares one target across CLI and Desktop.

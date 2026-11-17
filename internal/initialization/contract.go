@@ -80,11 +80,6 @@ type Inputs struct {
 	Environment       map[string]string `json:"environment,omitempty"`
 	ServerEnvironment map[string]string `json:"serverEnvironment,omitempty"`
 	InstallationID    string            `json:"installationID,omitempty"`
-
-	// PreviousInputs contains reconstructed saved declarations for legacy matching.
-	// It is not encoded. Assess checks equivalent current inputs and the historical
-	// digest before using it as evidence for reuse.
-	PreviousInputs *Inputs `json:"-"`
 }
 
 func (inputs Inputs) Validate() error {
@@ -139,30 +134,11 @@ func (inputs Inputs) Digest() (string, error) {
 	}
 	inputs.Declaration.Environment = nil
 
-	return inputs.digest(3)
-}
-
-func (inputs Inputs) versionTwoDigest() (string, error) {
-	if inputs.InstallationID == "" {
-		inputs.Environment = nil
-	}
-
-	return inputs.digest(2)
-}
-
-// legacyDigest reproduces the original identity for conservative version-1 reuse.
-func (inputs Inputs) legacyDigest() (string, error) {
-	inputs.ServerEnvironment = nil
-
-	return inputs.digest(1)
-}
-
-func (inputs Inputs) digest(version int) (string, error) {
 	content, err := json.Marshal(struct {
 		Version int    `json:"version"`
 		Inputs  Inputs `json:"inputs"`
 	}{
-		Version: version,
+		Version: 3,
 		Inputs:  inputs,
 	})
 	if err != nil {

@@ -14,10 +14,9 @@ import (
 )
 
 // Execute runs or reuses one reviewed initializer and returns the completed
-// action. Reusing a compatible version-1 or version-2 success upgrades its
-// attempt without running the command. Other reuse writes no files. Call only
-// after ordinary apply approval. Decision supplies the separate retry or rerun choice; it does not
-// replace that approval.
+// action. Reuse writes no files. Call only after ordinary apply approval.
+// Decision supplies the separate retry or rerun choice; it does not replace
+// that approval.
 //
 // Inputs must contain the selected executable and complete environment. Execute
 // does not look up commands, acquire mise or install tools. The caller owns
@@ -89,13 +88,6 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 	}
 
 	if action == Reuse {
-		if previous.FormatVersion < 3 {
-			attempt.Status = Succeeded
-			if _, err := publishAttempt(workspace, attemptPath, before, attempt); err != nil {
-				return "", fmt.Errorf("MCP server %s upgrade reused initialization attempt (initializer did not run): %w", inputs.ServerID, err)
-			}
-		}
-
 		return Reuse, nil
 	}
 

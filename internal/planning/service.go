@@ -138,32 +138,12 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 	defer workspace.Close()
 
-	// Never silently ignore an interrupted transaction from the older writer.
-	journal, err := workspace.Read(".openlune/transaction.json")
-	if err != nil {
-		return Result{}, err
-	}
-
-	if journal.Exists {
-		return Result{}, fmt.Errorf("legacy transaction at .openlune/transaction.json; automatic recovery is no longer supported; inspect the recorded files and resolve manually before removing the journal")
-	}
-
-	// Reject the older, incompatible singleton initialization state.
-	attempt, err := workspace.Read(".openlune/initialization.json")
-	if err != nil {
-		return Result{}, err
-	}
-
-	if attempt.Exists {
-		return Result{}, fmt.Errorf("legacy initialization state at .openlune/initialization.json; inspect its effects and resolve manually before removing it")
-	}
-
 	ownershipSnapshot, err := workspace.Read(OwnershipPath)
 	if err != nil {
 		return Result{}, err
 	}
 
-	ownership, legacy, err := decodeOwnership(ownershipSnapshot, s.Registry)
+	ownership, err := decodeOwnership(ownershipSnapshot, s.Registry)
 	if err != nil {
 		return Result{}, err
 	}
@@ -173,21 +153,13 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	if legacy && ownership.Clients[req.Client].ManifestPath == "" {
-		for id := range ownership.Clients {
-			if id != req.Client {
-				return Result{}, fmt.Errorf("legacy ownership has no manifest path; first run apply --client %s with its original --manifest to upgrade it", id)
-			}
-		}
-	}
-
 	// Only discovery paths exclusive to other adapters are overlaps. Clients can
 	// share instruction conventions; ownership still protects selected outputs.
 	var overlap []string
 	selectedPaths := implementation.Definition().InstructionPaths
 
 	for _, definition := range s.Registry.Definitions() {
-		if definition.Identity.Client != req.Client {
+		if definition.Client != req.Client {
 			for _, name := range definition.InstructionPaths {
 				if !slices.Contains(selectedPaths, name) {
 					overlap = append(overlap, name)
@@ -265,7 +237,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	result.NextOwnership.Clients[req.Client] = AppliedClient{ManifestPath: manifestPath}
-	result.OwnershipChanged = legacy || !reflect.DeepEqual(ownership, result.NextOwnership)
+	result.OwnershipChanged = !reflect.DeepEqual(ownership, result.NextOwnership)
 
 	for _, record := range result.NextOwnership.Records {
 		if _, used := record.Claims[req.Client]; !used || len(record.Claims) < 2 {
@@ -322,7 +294,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		records[record.Path] = index
 		snapshot := observed[record.Path]
 
-		if _, used := record.Claims[compilation.Identity.Client]; !used && !desiredPaths[record.Path] {
+		if _, used := record.Claims[compilation.Client]; !used && !desiredPaths[record.Path] {
 			continue
 		}
 
@@ -361,7 +333,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				SHA256:     sha256.Sum256(file.Content),
 				Executable: file.Executable,
 			}
-			if err := checkClaim(ownership.Records[recordIndex], compilation.Identity.Client, file.Resource, desired, agreements); err != nil {
+			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, file.Resource, desired, agreements); err != nil {
 				return Result{}, err
 			}
 		}
@@ -396,7 +368,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		record := Record{
-			Claims:     map[client.ID]spec.Resource{compilation.Identity.Client: file.Resource},
+			Claims:     map[client.ID]spec.Resource{compilation.Client: file.Resource},
 			Path:       file.Path,
 			SHA256:     sha256.Sum256(file.Content),
 			Executable: cloneExecutable(file.Executable),
@@ -404,7 +376,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		if owned {
 			record.Claims = result.NextOwnership.Records[recordIndex].Claims
-			record.Claims[compilation.Identity.Client] = file.Resource
+			record.Claims[compilation.Client] = file.Resource
 			result.NextOwnership.Records[recordIndex] = record
 		} else {
 			result.NextOwnership.Records = append(result.NextOwnership.Records, record)
@@ -412,10 +384,10 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 	}
 
 	for _, record := range ownership.Records {
-		if _, used := record.Claims[compilation.Identity.Client]; used && record.Key == "" && !seen[record.Path] {
+		if _, used := record.Claims[compilation.Client]; used && record.Key == "" && !seen[record.Path] {
 			result.Retained = append(result.Retained, record.Path)
 			result.RetainedResources = append(result.RetainedResources, RetainedResource{
-				Resource: record.Claims[compilation.Identity.Client],
+				Resource: record.Claims[compilation.Client],
 				Path:     record.Path,
 			})
 		}

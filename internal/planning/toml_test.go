@@ -19,7 +19,7 @@ const codexConfigPath = ".codex/config.toml"
 
 func tomlCompilation(content string) adapter.Compilation {
 	return adapter.Compilation{
-		Identity: adapter.Identity{Client: client.Codex},
+		Client: client.Codex,
 		Entries: []artifact.Entry{
 			{
 				Resource: spec.Resource{
@@ -163,7 +163,7 @@ func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", "[mcp_servers]\n", "[mcp_servers.probe]\nurl='https://local-edit.invalid'\n"} {
-		_, err := planning.Reconcile(adapter.Compilation{Identity: compilation.Identity}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: {
+		_, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: {
 			Exists:  content != "",
 			Content: []byte(content),
 		}}, nil, nil)
@@ -172,7 +172,7 @@ func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
 		}
 	}
 
-	retained, err := planning.Reconcile(adapter.Compilation{Identity: compilation.Identity}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}, nil, nil)
+	retained, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}, nil, nil)
 	if err != nil || len(retained.Retained) != 1 || len(retained.Changes) != 0 {
 		t.Fatalf("removed TOML declaration not retained: %#v %v", retained, err)
 	}
@@ -201,7 +201,7 @@ func TestTOMLSharedClaimsRequireAgreement(t *testing.T) {
 	}
 
 	other := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
-	other.Identity.Client = client.Cursor
+	other.Client = client.Cursor
 	observed := map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}
 	if _, err := planning.Reconcile(other, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
 		t.Fatalf("shared claim accepted without agreement: %v", err)

@@ -63,12 +63,12 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, legacy, err := decodeOwnership(state.Snapshot{
+			_, err = decodeOwnership(state.Snapshot{
 				Exists:  true,
 				Content: content,
 			}, registry)
-			if (err == nil) != (scenario == "valid") || legacy {
-				t.Fatalf("ownership %s: legacy=%v, error=%v", scenario, legacy, err)
+			if (err == nil) != (scenario == "valid") {
+				t.Fatalf("ownership %s: error=%v", scenario, err)
 			}
 		})
 	}
@@ -117,11 +117,11 @@ func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			decoded, legacy, err := decodeOwnership(state.Snapshot{
+			decoded, err := decodeOwnership(state.Snapshot{
 				Exists:  true,
 				Content: content,
 			}, registry)
-			if (err == nil) != (scenario == "valid") || legacy {
+			if (err == nil) != (scenario == "valid") {
 				t.Fatalf("skill ownership %s: %#v, %v", scenario, decoded, err)
 			}
 		})

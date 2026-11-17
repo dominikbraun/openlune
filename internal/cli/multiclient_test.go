@@ -28,7 +28,7 @@ type sharedInstructionsAdapter struct {
 }
 
 func (a sharedInstructionsAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
-	compilation := adapter.Compilation{Identity: a.Definition().Identity}
+	compilation := adapter.Compilation{Client: a.Definition().Client}
 	if setup.Instructions != nil {
 		compilation.Files = []artifact.File{{
 			Resource: spec.Resource{Kind: spec.InstructionsKind},

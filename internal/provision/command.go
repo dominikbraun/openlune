@@ -72,11 +72,11 @@ func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, se
 		var saved commandRecord
 
 		if err := state.DecodeJSON(observed.Content, &saved); err != nil {
-			return Launch{}, fmt.Errorf("decode managed command %s: %w", name, err)
+			return Launch{}, fmt.Errorf("decode %s: %w", filepath.Join(record.Directory, commandPath(name)), err)
 		}
 
 		if saved.Version != 1 || saved.Name != name {
-			return Launch{}, fmt.Errorf("invalid managed command lookup for %s", name)
+			return Launch{}, fmt.Errorf("decode %s: invalid managed command lookup for %s", filepath.Join(record.Directory, commandPath(name)), name)
 		}
 
 		command = saved.Executable

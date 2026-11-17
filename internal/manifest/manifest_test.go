@@ -143,13 +143,6 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 		t.Fatal("resolved unloaded document")
 	}
 
-	legacyRoot := t.TempDir()
-	write(t, legacyRoot, "openlune.yaml", minimal)
-
-	if _, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: legacyRoot}); err == nil {
-		t.Fatal("fell back to root template")
-	}
-
 	// A nested supplied root must not discover an ancestor's manifest.
 	nested := filepath.Join(root, "nested")
 

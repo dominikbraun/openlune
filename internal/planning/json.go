@@ -127,7 +127,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 	for index, record := range ownership.Records {
 		if record.Key != "" {
-			if _, used := record.Claims[result.Compilation.Identity.Client]; used {
+			if _, used := record.Claims[result.Compilation.Client]; used {
 				if err := setFormat(record.Path, record.Format); err != nil {
 					return err
 				}
@@ -197,7 +197,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				return fmt.Errorf("shared %s %s must contain an object", label, name)
 			}
 
-			if _, wrapped := document["mcpServers"]; !wrapped && len(document) != 0 && result.Compilation.Identity.Client == client.Copilot && (name == ".mcp.json" || name == ".github/mcp.json") {
+			if _, wrapped := document["mcpServers"]; !wrapped && len(document) != 0 && result.Compilation.Client == client.Copilot && (name == ".mcp.json" || name == ".github/mcp.json") {
 				return fmt.Errorf("%s uses a bare or ambiguous Copilot MCP layout; explicitly convert it to an mcpServers object before applying", name)
 			}
 		}
@@ -224,7 +224,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				continue
 			}
 
-			_, used := record.Claims[result.Compilation.Identity.Client]
+			_, used := record.Claims[result.Compilation.Client]
 			if !used && !wantedEntries[recordIdentity(record)] {
 				continue
 			}
@@ -250,7 +250,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			record := Record{
-				Claims: map[client.ID]spec.Resource{result.Compilation.Identity.Client: entry.Resource},
+				Claims: map[client.ID]spec.Resource{result.Compilation.Client: entry.Resource},
 				Path:   entry.Path,
 				Object: entry.Object,
 				Format: entry.Format,
@@ -287,7 +287,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			record.SHA256 = entryHash(value)
 			if owned {
-				if err := checkClaim(ownership.Records[index], result.Compilation.Identity.Client, entry.Resource, record.requirements(), agreements); err != nil {
+				if err := checkClaim(ownership.Records[index], result.Compilation.Client, entry.Resource, record.requirements(), agreements); err != nil {
 					return err
 				}
 			}
@@ -308,7 +308,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			if owned {
 				record.Claims = result.NextOwnership.Records[index].Claims
-				record.Claims[result.Compilation.Identity.Client] = entry.Resource
+				record.Claims[result.Compilation.Client] = entry.Resource
 				result.NextOwnership.Records[index] = record
 			} else {
 				result.NextOwnership.Records = append(result.NextOwnership.Records, record)
@@ -343,10 +343,10 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	}
 
 	for _, record := range ownership.Records {
-		if _, used := record.Claims[result.Compilation.Identity.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
+		if _, used := record.Claims[result.Compilation.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
 			result.Retained = append(result.Retained, recordIdentity(record))
 			result.RetainedResources = append(result.RetainedResources, RetainedResource{
-				Resource:   record.Claims[result.Compilation.Identity.Client],
+				Resource:   record.Claims[result.Compilation.Client],
 				Path:       record.Path,
 				NativeName: record.Key,
 			})

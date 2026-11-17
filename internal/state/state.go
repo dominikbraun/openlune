@@ -9,8 +9,7 @@ import (
 )
 
 // Selection contains the checkout's client and manifest choices. An empty value
-// means no saved choice. A legacy selection has a client but no manifest path;
-// the selection resolver supplies the default path in that case.
+// means no saved choice.
 type Selection struct {
 	Client       client.ID
 	ManifestPath string

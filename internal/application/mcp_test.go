@@ -3,7 +3,6 @@ package application_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -302,7 +301,7 @@ func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
 				}
 			}
 
-			for _, name := range []string{mcp.LaunchPath, planning.OwnershipPath, "openlune/openlune.lock"} {
+			for _, name := range []string{mcp.LaunchPath, planning.OwnershipPath} {
 				if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 					t.Fatalf("published %s on failure: %v", name, err)
 				}
@@ -604,55 +603,6 @@ mcp:
 	}
 }
 
-func TestExistingMCPNativeEntriesUpgradeWithoutLosingOwnership(t *testing.T) {
-	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
-		t.Run(string(first), func(t *testing.T) {
-			root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
-			service := application.Service{Planner: planner}
-			if _, err := service.Apply(ctx, request(root, first)); err != nil {
-				t.Fatal(err)
-			}
-
-			// Recreate the previous adapter output and its original ownership hash.
-			var native map[string]map[string]map[string]any
-			if err := json.Unmarshal(read(t, root, ".mcp.json"), &native); err != nil {
-				t.Fatal(err)
-			}
-			entry := native["mcpServers"]["echo"]
-			if first == client.Copilot {
-				entry["type"] = "local"
-			} else {
-				delete(entry, "tools")
-			}
-			entryContent, _ := json.Marshal(entry)
-			nativeContent, _ := json.Marshal(native)
-			write(t, root, ".mcp.json", nativeContent)
-			var ownership planning.Ownership
-			if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &ownership); err != nil {
-				t.Fatal(err)
-			}
-			for index := range ownership.Records {
-				if ownership.Records[index].Path == ".mcp.json" {
-					ownership.Records[index].SHA256 = sha256.Sum256(entryContent)
-				}
-			}
-			ownershipContent, _ := json.Marshal(ownership)
-			write(t, root, planning.OwnershipPath, ownershipContent)
-
-			second := client.ClaudeCode
-			if second == first {
-				second = client.Copilot
-			}
-			if _, err := service.Apply(ctx, request(root, second)); err != nil {
-				t.Fatalf("existing entry transition: %v", err)
-			}
-			if result, err := service.Apply(ctx, request(root, first)); err != nil || result.Changed != 0 {
-				t.Fatalf("original owner convergence: %#v %v", result, err)
-			}
-		})
-	}
-}
-
 func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
@@ -710,22 +660,13 @@ func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) 
 		},
 	}
 
-	// The former identity created two environments for launch-only variations.
-	// Preserve both and ensure apply keeps the selected environment on reversion.
-	for _, changed := range []bool{false, true} {
-		recipe := baseline
-		if changed {
-			recipe.Launch.Arguments = []string{"--changed"}
-			recipe.Launch.Environment = map[string]string{"LITERAL": "changed-value"}
-		}
-		installation, err := provision.NewInstallation(recipe)
-		if err != nil {
-			t.Fatal(err)
-		}
-		installation.FormatVersion = 1
-		if _, err := provisioner.Install(ctx, installation); err != nil {
-			t.Fatal(err)
-		}
+	installation, err := provision.NewInstallation(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := provisioner.Install(ctx, installation); err != nil {
+		t.Fatal(err)
 	}
 
 	service := application.Service{

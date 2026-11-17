@@ -117,7 +117,7 @@ func TestDecodeRejectsMalformedAttempt(t *testing.T) {
 		nil,
 		[]byte("null"),
 		[]byte("{}"),
-		[]byte(`{"version":1`),
+		[]byte(`{"version":3`),
 		append(bytes.Clone(content), []byte(" {}")...),
 		bytes.Replace(content, []byte(`"version": 3`), []byte(`"version": 3, "client": "copilot"`), 1),
 		bytes.Replace(content, []byte(`"status": "succeeded"`), []byte(`"status": null`), 1),

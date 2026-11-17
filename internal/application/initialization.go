@@ -31,13 +31,6 @@ func checkInitializationDecisions(plan planning.Result, decisions map[string]ini
 		}
 
 		if _, err := initializer.Requirement.Authorize(decisions[server.ID]); err != nil {
-			if initializer.Requirement == initialization.RerunRequired && initializer.Before.Exists {
-				previous, decodeError := initialization.DecodeAttempt(initializer.Before.Content)
-				if decodeError == nil && previous.FormatVersion < 3 {
-					return fmt.Errorf("MCP server %s legacy initialization success no longer matches provable compatible inputs; its saved digest cannot prove reuse after inherited environment or declaration changes: %w", server.ID, err)
-				}
-			}
-
 			return fmt.Errorf("MCP server %s: %w", server.ID, err)
 		}
 	}
@@ -167,17 +160,10 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 
 		if action == initialization.Reuse {
 			result.InitializationReused++
-			previous, err := initialization.DecodeAttempt(initializer.Before.Content)
-			if err != nil {
-				return current, err
-			}
-
-			if previous.FormatVersion == 3 {
-				continue
-			}
-		} else {
-			result.Initialized++
+			continue
 		}
+
+		result.Initialized++
 
 		attempt, err := initialization.NewAttempt(*initializer.Inputs)
 		if err != nil {

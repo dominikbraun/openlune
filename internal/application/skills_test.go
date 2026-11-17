@@ -442,14 +442,14 @@ type sharedSkillAdapter struct {
 
 func (a sharedSkillAdapter) Definition() adapter.Definition {
 	definition := a.Adapter.Definition()
-	definition.Identity.Client = a.clientID
+	definition.Client = a.clientID
 
 	return definition
 }
 
 func (a sharedSkillAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	compilation, err := a.Adapter.Compile(setup)
-	compilation.Identity = a.Definition().Identity
+	compilation.Client = a.Definition().Client
 
 	return compilation, err
 }

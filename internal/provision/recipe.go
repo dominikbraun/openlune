@@ -14,8 +14,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/mise"
 )
 
-const recipeRevision = "mise-install-v2"
-
 // Recipe declares tools and how to launch a command. Tools keep their order in
 // mise configuration. NewInstallation copies slices and maps so callers can change
 // their declarations without changing the saved installation inputs.
@@ -75,21 +73,19 @@ func (recipe Recipe) clone() Recipe {
 // provenance is informational. Moving version requests reuse an existing valid
 // environment until explicit manual replacement.
 type Installation struct {
-	FormatVersion  int    `json:"version"`
-	RecipeRevision string `json:"recipeRevision"`
-	MiseVersion    string `json:"miseVersion"`
-	Platform       string `json:"platform"`
-	Recipe         Recipe `json:"recipe"`
+	FormatVersion int    `json:"version"`
+	MiseVersion   string `json:"miseVersion"`
+	Platform      string `json:"platform"`
+	Recipe        Recipe `json:"recipe"`
 }
 
 // NewInstallation copies declared inputs without reading files or running mise.
 func NewInstallation(recipe Recipe) (Installation, error) {
 	installation := Installation{
-		FormatVersion:  2,
-		RecipeRevision: recipeRevision,
-		MiseVersion:    mise.TestedMiseVersion,
-		Platform:       mise.Platform,
-		Recipe:         recipe.clone(),
+		FormatVersion: 2,
+		MiseVersion:   mise.TestedMiseVersion,
+		Platform:      mise.Platform,
+		Recipe:        recipe.clone(),
 	}
 
 	return installation, installation.Validate()
@@ -98,8 +94,8 @@ func NewInstallation(recipe Recipe) (Installation, error) {
 func digest(content []byte) string { return fmt.Sprintf("%x", sha256.Sum256(content)) }
 
 func (installation Installation) Validate() error {
-	if installation.FormatVersion != 1 && installation.FormatVersion != 2 {
-		return fmt.Errorf("unsupported local installation format %d; inspect and move the installation aside before applying again", installation.FormatVersion)
+	if installation.FormatVersion != 2 {
+		return fmt.Errorf("unsupported local installation format %d", installation.FormatVersion)
 	}
 
 	if installation.Platform != mise.Platform {
@@ -116,18 +112,13 @@ func (installation Installation) Identity() (string, error) {
 		return "", err
 	}
 
-	var inputs any = installation
-	if installation.FormatVersion == 2 {
-		inputs = struct {
-			Platform string                 `json:"platform"`
-			Tools    []mise.ToolRequirement `json:"tools"`
-		}{
-			Platform: installation.Platform,
-			Tools:    installation.Recipe.Tools,
-		}
-	}
-
-	content, err := json.Marshal(inputs)
+	content, err := json.Marshal(struct {
+		Platform string                 `json:"platform"`
+		Tools    []mise.ToolRequirement `json:"tools"`
+	}{
+		Platform: installation.Platform,
+		Tools:    installation.Recipe.Tools,
+	})
 	if err != nil {
 		return "", err
 	}

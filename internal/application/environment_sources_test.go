@@ -3,8 +3,6 @@ package application_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +12,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/mcp"
-	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
@@ -94,11 +91,11 @@ mcp:
 			}
 
 			launchContent := read(t, root, mcp.LaunchPath)
-			if !bytes.Contains(launchContent, []byte(`"TOKEN": "env:`+source+`"`)) || bytes.Contains(read(t, root, ".mcp.json"), []byte(source)) {
+			if !bytes.Contains(launchContent, []byte(`"TOKEN": [`)) || !bytes.Contains(launchContent, []byte(`"env:`+source+`"`)) || bytes.Contains(read(t, root, ".mcp.json"), []byte(source)) {
 				t.Fatal("reference was not saved privately")
 			}
 
-			// Singleton declarations reuse existing scalar saved records byte for byte.
+			// Scalar and singleton declarations produce the same saved list.
 			singletonManifest := strings.Replace(manifestContent, `TOKEN: "env:`+source+`"`, `TOKEN: ["env:`+source+`"]`, 1)
 			write(t, root, "openlune/manifest.yaml", []byte(singletonManifest))
 			beforeSingleton := fileMetadata(t, root)
@@ -231,91 +228,4 @@ mcp:
 			}
 		})
 	}
-}
-
-func TestEnvironmentSourcesPreserveLegacyManagedLaunchReuse(t *testing.T) {
-	root, planner := mcpFixture(t, managedManifest)
-	provisioner, calls := workflowProvisioner(t, root, workflowMise)
-	service := application.Service{
-		Planner:        planner,
-		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
-	}
-	request := request(root, client.Copilot)
-	if _, err := service.Apply(ctx, request); err != nil {
-		t.Fatal(err)
-	}
-
-	var saved struct {
-		Version        int                       `json:"version"`
-		RepositoryRoot string                    `json:"repositoryRoot"`
-		Servers        map[string]map[string]any `json:"servers"`
-	}
-	if err := json.Unmarshal(read(t, root, mcp.LaunchPath), &saved); err != nil {
-		t.Fatal(err)
-	}
-
-	binding := saved.Servers["managed"]
-	delete(binding, "managed")
-	content, err := json.MarshalIndent(saved, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Recreate the legacy binding together with its original ownership hash.
-	content = append(content, '\n')
-	write(t, root, mcp.LaunchPath, content)
-	var ownership planning.Ownership
-	if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &ownership); err != nil {
-		t.Fatal(err)
-	}
-
-	for index := range ownership.Records {
-		if ownership.Records[index].Path == mcp.LaunchPath {
-			ownership.Records[index].SHA256 = sha256.Sum256(content)
-		}
-	}
-
-	ownershipContent, err := json.Marshal(ownership)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	write(t, root, planning.OwnershipPath, ownershipContent)
-	before := fileMetadata(t, root)
-	if result, err := service.Apply(ctx, request); err != nil || result != (application.Result{}) {
-		t.Fatalf("legacy launch apply = %#v / %v", result, err)
-	}
-
-	assertMetadata(t, before, fileMetadata(t, root))
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var output bytes.Buffer
-	if err := mcp.Run(ctx, root, "managed", nil, &output, &output); err != nil {
-		t.Fatal(err)
-	}
-
-	changed := strings.Replace(managedManifest, "    args: [--stdio]", "    args: [--stdio]\n    envFrom: {TOKEN: \"env:OPENLUNE_LEGACY_SOURCE\"}", 1)
-	write(t, root, "openlune/manifest.yaml", []byte(changed))
-	if result, err := service.Apply(ctx, request); err != nil || result.Installed != 0 || *calls != 1 {
-		t.Fatalf("legacy reference edit = %#v / %v", result, err)
-	}
-
-	if err := json.Unmarshal(read(t, root, mcp.LaunchPath), &saved); err != nil {
-		t.Fatal(err)
-	}
-
-	binding = saved.Servers["managed"]
-	if binding["managed"] == nil || binding["envFrom"] == nil {
-		t.Fatal("reference edit did not save complete managed launch settings")
-	}
-
-	before = fileMetadata(t, root)
-	if result, err := service.Apply(ctx, request); err != nil || result != (application.Result{}) {
-		t.Fatalf("updated legacy launch repeat = %#v / %v", result, err)
-	}
-
-	assertMetadata(t, before, fileMetadata(t, root))
 }

@@ -140,7 +140,8 @@ never upgrades packages.
 
 Installation reuse depends on tool requirements and host. Server launch settings
 are independent; launch-only edits reuse tools and missing command lookups can be
-prepared without reinstalling. Keep compatible prior installations at their paths.
+prepared without reinstalling. Installations for other tool sets stay in place
+for reuse.
 The pinned mise download is verified acquisition provenance, not a reuse policy.
 Private checkout storage isolates managed execution from personal mise settings.
 
@@ -203,11 +204,10 @@ Resolve each target in order to its first present value, including an empty valu
 only unset environment variables and credential not-found fall through. Other store
 errors and invalid values abort; all-missing errors identify the attempted
 references and applicable setup commands. Scalar and singleton declarations are
-equivalent; saved scalar records remain readable and unchanged on reuse. Resolved
-values stay in memory in the child environment; they never enter recipes, saved
-state or review output. Reference edits are launch-only and obey the same host
-aliases and managed isolation rules as literal targets. They do not affect
-executable discovery or initializer inputs.
+equivalent. Resolved values stay in memory in the child environment; they never
+enter recipes, saved state or review output. Reference edits are launch-only and
+obey the same host aliases and managed isolation rules as literal targets. They
+do not affect executable discovery or initializer inputs.
 Clients own server lifecycle; OpenLune is not a supervisor. Relocation currently
 requires inspection and reapply.
 
@@ -249,9 +249,7 @@ contributors request rerun when those or inherited settings matter.
 | Failure or interruption | Require `--retry-init <id>`; effects may remain. |
 
 Record attempts before execution so interruptions cannot become fresh work.
-Successful effects remain if later work fails. Upgrade older attempts without
-execution when equivalence is provable; otherwise explain what prevents reuse.
-An opaque digest cannot establish missing historical inputs.
+Successful effects remain if later work fails.
 
 ## Website
 

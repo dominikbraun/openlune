@@ -1,7 +1,6 @@
 package planning
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -81,70 +80,31 @@ func (o Ownership) clone() Ownership {
 	return o
 }
 
-// Version 1 had one owning client and no manifest path. Read it without adopting
-// files; apply for its original client records the supplied manifest on upgrade.
-func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Ownership, bool, error) {
-	ownership := Ownership{
-		Version: 2,
-		Clients: make(map[client.ID]AppliedClient),
-	}
+func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Ownership, error) {
 	if !snapshot.Exists {
-		return ownership, false, nil
+		return Ownership{
+			Version: 2,
+			Clients: make(map[client.ID]AppliedClient),
+		}, nil
 	}
 
-	var header struct{ Version int }
-	if err := json.Unmarshal(snapshot.Content, &header); err != nil {
-		return Ownership{}, false, fmt.Errorf("decode %s: %w", OwnershipPath, err)
-	}
+	var ownership Ownership
 
-	if header.Version != 1 && header.Version != 2 {
-		return Ownership{}, false, fmt.Errorf("%s has an unsupported ownership version", OwnershipPath)
-	}
-
-	legacy := header.Version == 1
-	if legacy {
-		var previous struct {
-			Version int
-			Client  client.ID
-			Records []struct {
-				Resource spec.Resource
-				Path     string
-				SHA256   [32]byte
-				Object   string
-				Key      string
-			}
-		}
-		// Older permission metadata was deliberately ignored by version 1.
-		if err := json.Unmarshal(snapshot.Content, &previous); err != nil {
-			return Ownership{}, false, fmt.Errorf("decode %s: %w", OwnershipPath, err)
-		}
-
-		ownership.Clients[previous.Client] = AppliedClient{}
-
-		for _, record := range previous.Records {
-			ownership.Records = append(ownership.Records, Record{
-				Path:   record.Path,
-				SHA256: record.SHA256,
-				Object: record.Object,
-				Key:    record.Key,
-				Claims: map[client.ID]spec.Resource{previous.Client: record.Resource},
-			})
-		}
-	} else if err := state.DecodeJSON(snapshot.Content, &ownership); err != nil {
-		return Ownership{}, false, fmt.Errorf("decode %s: %w", OwnershipPath, err)
+	if err := state.DecodeJSON(snapshot.Content, &ownership); err != nil {
+		return Ownership{}, fmt.Errorf("decode %s: %w", OwnershipPath, err)
 	}
 
 	if ownership.Version != 2 || len(ownership.Clients) == 0 {
-		return Ownership{}, false, fmt.Errorf("%s has an unsupported version or incomplete ownership", OwnershipPath)
+		return Ownership{}, fmt.Errorf("decode %s: unsupported version or incomplete ownership", OwnershipPath)
 	}
 
 	for id, applied := range ownership.Clients {
 		if !id.Valid() {
-			return Ownership{}, false, fmt.Errorf("%s has unknown client %q", OwnershipPath, id)
+			return Ownership{}, fmt.Errorf("%s has unknown client %q", OwnershipPath, id)
 		}
 
-		if !legacy && !safeManifestPath(applied.ManifestPath) {
-			return Ownership{}, false, fmt.Errorf("%s has an invalid manifest path for %s", OwnershipPath, id)
+		if !safeManifestPath(applied.ManifestPath) {
+			return Ownership{}, fmt.Errorf("%s has an invalid manifest path for %s", OwnershipPath, id)
 		}
 	}
 
@@ -154,28 +114,28 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 	for _, record := range ownership.Records {
 		identity := recordIdentity(record)
 		if seen[identity] || len(record.Claims) == 0 || (record.Object == "") != (record.Key == "") || record.Format != "" && (record.Format != "toml" || record.Key == "") {
-			return Ownership{}, false, fmt.Errorf("invalid/duplicate ownership record for %s", record.Path)
+			return Ownership{}, fmt.Errorf("invalid/duplicate ownership record for %s", record.Path)
 		}
 
 		entry := record.Key != ""
 		if previous, found := entryPaths[record.Path]; found && previous != entry {
-			return Ownership{}, false, fmt.Errorf("whole-file and shared-entry ownership overlap at %s", record.Path)
+			return Ownership{}, fmt.Errorf("whole-file and shared-entry ownership overlap at %s", record.Path)
 		}
 
 		entryPaths[record.Path] = entry
 
 		for id, resource := range record.Claims {
 			if (resource.Kind == spec.SkillKind) != (record.Executable != nil) || record.Executable != nil && entry {
-				return Ownership{}, false, fmt.Errorf("invalid executable ownership requirement at %s", identity)
+				return Ownership{}, fmt.Errorf("invalid executable ownership requirement at %s", identity)
 			}
 
 			if _, found := ownership.Clients[id]; !found {
-				return Ownership{}, false, fmt.Errorf("ownership claim at %s has no applied client %s", identity, id)
+				return Ownership{}, fmt.Errorf("ownership claim at %s has no applied client %s", identity, id)
 			}
 
 			implementation, err := registry.Lookup(id)
 			if err != nil {
-				return Ownership{}, false, err
+				return Ownership{}, err
 			}
 
 			valid := false
@@ -193,14 +153,14 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 			}
 
 			if !valid {
-				return Ownership{}, false, fmt.Errorf("invalid ownership claim for %s at %s", id, identity)
+				return Ownership{}, fmt.Errorf("invalid ownership claim for %s at %s", id, identity)
 			}
 		}
 
 		seen[identity] = true
 	}
 
-	return ownership, legacy, nil
+	return ownership, nil
 }
 
 func safeManifestPath(name string) bool {

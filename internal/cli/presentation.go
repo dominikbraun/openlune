@@ -15,7 +15,6 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/client"
-	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -147,7 +146,6 @@ func (p *presenter) technicalPlan(command, directory, manifestPath string, resul
 
 	p.field("Client", string(result.Client))
 	p.field("Manifest", manifestPath)
-	p.field("Adapter", result.Compilation.Identity.AdapterVersion)
 
 	p.technicalReview(result)
 
@@ -231,13 +229,6 @@ func (p *presenter) technicalReview(result planning.Result) {
 				} else {
 					p.field("Init context", "apply process environment, then server env, then init env; reuse tracks declared overrides and selected executable")
 					p.note("Inherited environment changes alone do not require rerun. Use --rerun-init " + server.ID + " when they matter to initialization; all effective values are rechecked during this apply.")
-				}
-			}
-
-			if initializer.Before.Exists {
-				attempt, err := initialization.DecodeAttempt(initializer.Before.Content)
-				if err == nil && attempt.FormatVersion == 1 {
-					p.note("Legacy initialization success is reusable only when its complete original inputs still match. Approved reuse upgrades the attempt without execution; otherwise explicit rerun is required. Failed or interrupted attempts require retry.")
 				}
 			}
 

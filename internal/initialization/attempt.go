@@ -19,8 +19,7 @@ const (
 // of client selection. Started must be saved before execution. Only a successful
 // exit and successful attempt publication may replace it with Succeeded. A saved
 // Started attempt is treated as interrupted. Earlier successes are not retained
-// for reuse. Versions 1 and 2 retain their historical identities. Compatible
-// successful matches can be upgraded without executing again.
+// for reuse.
 type Attempt struct {
 	FormatVersion int           `json:"version"`
 	ServerID      string        `json:"serverID"`
@@ -56,15 +55,15 @@ func NewAttempt(inputs Inputs) (Attempt, error) {
 }
 
 func (attempt Attempt) Validate() error {
-	if (attempt.FormatVersion != 1 && attempt.FormatVersion != 2 && attempt.FormatVersion != 3) || !validServerID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
-		return fmt.Errorf("invalid initialization attempt version, server ID or input digest; inspect local initialization state")
+	if attempt.FormatVersion != 3 || !validServerID(attempt.ServerID) || !validDigest(attempt.InputDigest) {
+		return fmt.Errorf("invalid initialization attempt version, server ID or input digest")
 	}
 
 	switch attempt.Status {
 	case Started, Failed, Succeeded:
 		return nil
 	default:
-		return fmt.Errorf("invalid initialization attempt status %q; inspect local initialization state", attempt.Status)
+		return fmt.Errorf("invalid initialization attempt status %q", attempt.Status)
 	}
 }
 
@@ -102,9 +101,6 @@ const (
 // Assess compares inputs with the latest attempt without changing either value.
 // Nil means no attempt was recorded. Invalid records fail instead of becoming
 // fresh work. Failure or interruption requires retry even when inputs changed.
-// Legacy successes require a historical digest match. Reconstructed saved inputs
-// may prove that only shadowed declarations changed. Approved reuse upgrades
-// the record.
 func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 	digest, err := inputs.Digest()
 	if err != nil {
@@ -127,59 +123,11 @@ func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 		return RetryRequired, nil
 	}
 
-	if previous.FormatVersion < 3 {
-		matched, err := matchesHistoricalInputs(inputs, *previous)
-		if err != nil {
-			return "", err
-		}
-
-		if !matched && inputs.PreviousInputs != nil {
-			oldDigest, err := inputs.PreviousInputs.Digest()
-			if err != nil {
-				return "", err
-			}
-
-			if oldDigest == digest {
-				matched, err = matchesHistoricalInputs(*inputs.PreviousInputs, *previous)
-				if err != nil {
-					return "", err
-				}
-			}
-		}
-
-		if matched {
-			return Unchanged, nil
-		}
-
-		return RerunRequired, nil
-	}
-
 	if previous.InputDigest != digest {
 		return RerunRequired, nil
 	}
 
 	return Unchanged, nil
-}
-
-// matchesHistoricalInputs preserves the original digest codecs. Production
-// managed previews before version 3 omitted ServerEnvironment, even though the
-// general version-2 codec supported it. Check that historical context separately.
-func matchesHistoricalInputs(inputs Inputs, previous Attempt) (bool, error) {
-	if previous.FormatVersion == 1 {
-		digest, err := inputs.legacyDigest()
-
-		return digest == previous.InputDigest, err
-	}
-
-	digest, err := inputs.versionTwoDigest()
-	if err != nil || digest == previous.InputDigest || inputs.InstallationID == "" {
-		return digest == previous.InputDigest, err
-	}
-
-	inputs.ServerEnvironment = nil
-	digest, err = inputs.versionTwoDigest()
-
-	return digest == previous.InputDigest, err
 }
 
 // Decision is an explicit per-server choice in addition to normal apply approval.

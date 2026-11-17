@@ -370,32 +370,6 @@ func TestInheritedExternalEnvironmentDoesNotChangeReuse(t *testing.T) {
 	}
 }
 
-func TestLegacyAttemptMatching(t *testing.T) {
-	const legacyDigest = "63760dd62cb7c0ad28889cf512aa4b8f75260cfcd0a856b16af86b6a9acc44e0"
-	attempt := initialization.Attempt{
-		FormatVersion: 1,
-		ServerID:      "repository-index",
-		InputDigest:   legacyDigest,
-		Status:        initialization.Succeeded,
-	}
-	inputs := externalInputs()
-	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.Unchanged {
-		t.Fatalf("legacy exact match = %q, %v", requirement, err)
-	}
-
-	inputs.Environment["TERM_SESSION_ID"] = "changed"
-	if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RerunRequired {
-		t.Fatalf("legacy cannot prove reuse = %q, %v", requirement, err)
-	}
-
-	for _, status := range []initialization.AttemptStatus{initialization.Started, initialization.Failed} {
-		attempt.Status = status
-		if requirement, err := initialization.Assess(inputs, &attempt); err != nil || requirement != initialization.RetryRequired {
-			t.Fatalf("legacy %s = %q, %v", status, requirement, err)
-		}
-	}
-}
-
 func TestEffectiveDeclaredOverrides(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -429,36 +403,5 @@ func TestEffectiveDeclaredOverrides(t *testing.T) {
 				t.Fatalf("explicit empty lost: %s, %v", got, err)
 			}
 		})
-	}
-}
-
-func TestVersionTwoSuccessUpgradeMatching(t *testing.T) {
-	inputs := externalInputs()
-	attempt := initialization.Attempt{
-		FormatVersion: 2,
-		ServerID:      inputs.ServerID,
-		InputDigest:   "dcad42f63ed486e9b43a04c2a9af217736bf8e627e7fa4d86d4a61b56a247eb0",
-		Status:        initialization.Succeeded,
-	}
-	original := externalInputs()
-	inputs.ServerEnvironment = map[string]string{"LITERAL": "shadowed"}
-	inputs.PreviousInputs = &original
-
-	if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.Unchanged {
-		t.Fatalf("compatible old declaration: %s, %v", got, err)
-	}
-
-	inputs.Declaration.Arguments = []string{"different"}
-
-	if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.RerunRequired {
-		t.Fatalf("material change matched old success: %s, %v", got, err)
-	}
-
-	for _, status := range []initialization.AttemptStatus{initialization.Failed, initialization.Started} {
-		attempt.Status = status
-
-		if got, err := initialization.Assess(inputs, &attempt); err != nil || got != initialization.RetryRequired {
-			t.Fatalf("old failed/interrupted attempt lost retry: %s, %v", got, err)
-		}
 	}
 }

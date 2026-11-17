@@ -13,7 +13,7 @@ import (
 
 func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Identity.Client
+		id := implementation.Definition().Client
 		for _, name := range []string{"Security Auditor", "Review_v2.0", "../Display/Name", strings.Repeat("界", 256), "-Reviewer", "Review: code", strings.Repeat("a", 257), "", " \t", "bad\x00name", "\xff"} {
 			t.Run(string(id)+"/"+name, func(t *testing.T) {
 				setup := spec.Setup{Agents: map[string]spec.Agent{"stable-id": {
@@ -51,7 +51,7 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 
 func TestMCPNamesFollowClientRules(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Identity.Client
+		id := implementation.Definition().Client
 		for _, test := range []struct {
 			name    string
 			copilot bool

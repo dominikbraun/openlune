@@ -66,7 +66,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result.Client = implementation.Definition().Identity.Client
+		result.Client = implementation.Definition().Client
 
 		for _, details := range []bool{false, true} {
 			for _, width := range []int{32, 100} {

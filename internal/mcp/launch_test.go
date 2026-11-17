@@ -70,14 +70,14 @@ func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
 
 func TestInvalidSavedLaunches(t *testing.T) {
 	for _, content := range []string{
-		`{"version":2,"repositoryRoot":"/repo","servers":{}}`,
+		`{"version":99,"repositoryRoot":"/repo","servers":{}}`,
 		`{"version":1,"repositoryRoot":"/other","servers":{}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{}}}`,
-		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"recordPath":"/other/launch.json"}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"recordPath":"/other/launch.json","managed":{"command":"server"}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"PATH-fallback"}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{},"unknown":true}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":{"env":"SOURCE"}}}}}`,
-		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":"other:SOURCE"}}}}`,
+		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["other:SOURCE"]}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":[]}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":null}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",null]}}}}`,

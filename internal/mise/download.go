@@ -15,7 +15,7 @@ import (
 )
 
 // TestedMiseVersion is the mise release checked for downloading and the initial
-// provisioning tests. It is separate from AI-client and adapter versions.
+// provisioning tests. It is separate from AI-client versions.
 const TestedMiseVersion = "2026.11.6"
 
 const (

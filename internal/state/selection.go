@@ -46,7 +46,7 @@ func (FileSelectionStore) LoadSelection(ctx context.Context, repositoryRoot stri
 
 	chosen, err := decodeSelection(snapshot.Content)
 	if err != nil {
-		return Selection{}, fmt.Errorf("load %s: %w; select explicitly with --client and optionally --manifest to replace this choice", selectionPath, err)
+		return Selection{}, fmt.Errorf("decode %s: %w", selectionPath, err)
 	}
 
 	return chosen, nil
@@ -95,11 +95,11 @@ func decodeSelection(content []byte) (Selection, error) {
 		return Selection{}, err
 	}
 
-	if !saved.Client.Valid() || saved.Version != 1 && saved.Version != 2 {
-		return Selection{}, fmt.Errorf("expected selection version 1 or 2 and a known client")
+	if !saved.Client.Valid() || saved.Version != 2 {
+		return Selection{}, fmt.Errorf("expected selection version 2 and a known client")
 	}
 
-	if saved.Version == 1 && saved.ManifestPath != "" || saved.Version == 2 && !validManifestChoice(saved.ManifestPath) {
+	if !validManifestChoice(saved.ManifestPath) {
 		return Selection{}, fmt.Errorf("invalid manifest choice for selection version %d", saved.Version)
 	}
 

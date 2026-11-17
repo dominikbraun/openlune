@@ -40,7 +40,7 @@ func TestJSONCSyntaxUsesPassedAdapterCapability(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			compiled := compilation()
-			compiled.Identity.Client = client.Copilot
+			compiled.Client = client.Copilot
 			for index := range compiled.Entries {
 				compiled.Entries[index].Path = path
 			}
@@ -68,7 +68,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 	}
 
 	second := compilation()
-	second.Identity.Client = client.Copilot
+	second.Client = client.Copilot
 	second.Entries = second.Entries[:1]
 	second.Entries[0].Resource.ID = "copilot-first"
 	observed := map[string]state.Snapshot{".mcp.json": initial.Changes[0].After}
@@ -118,7 +118,7 @@ func TestJSONEntriesShareClaimsAndPreserveOtherClientsEntries(t *testing.T) {
 
 func compilation() adapter.Compilation {
 	return adapter.Compilation{
-		Identity: adapter.Identity{Client: client.ClaudeCode},
+		Client: client.ClaudeCode,
 		Entries: []artifact.Entry{
 			{
 				Resource: spec.Resource{
@@ -237,7 +237,7 @@ func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", `{}`, `{"mcpServers":{"first":{"command":"edited"}}}`} {
-		_, err := planning.Reconcile(adapter.Compilation{Identity: adapter.Identity{Client: client.ClaudeCode}}, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
+		_, err := planning.Reconcile(adapter.Compilation{Client: client.ClaudeCode}, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
 			Exists:  content != "",
 			Content: []byte(content),
 		}}, nil, nil)

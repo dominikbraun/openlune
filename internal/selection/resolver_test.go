@@ -82,14 +82,6 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 			wantSave: true,
 		},
 		{
-			name:  "legacy selection uses default without upgrade",
-			saved: state.Selection{Client: client.Copilot},
-			want: state.Selection{
-				Client:       client.Copilot,
-				ManifestPath: manifest.DefaultPath,
-			},
-		},
-		{
 			name: "verify overrides do not persist",
 			saved: state.Selection{
 				Client:       client.ClaudeCode,

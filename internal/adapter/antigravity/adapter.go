@@ -79,18 +79,15 @@ var _ adapter.Adapter = Adapter{}
 
 func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         client.Antigravity,
-			AdapterVersion: "2",
-		},
+		Client:           client.Antigravity,
 		InstructionPaths: []string{"AGENTS.md", "GEMINI.md", ".agents/AGENTS.md", ".agents/GEMINI.md"},
 	}
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Identity: a.Definition().Identity,
-		Agents:   make(map[string]adapter.AgentCompilation),
+		Client: a.Definition().Client,
+		Agents: make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
 			"Configuration checks do not establish Antigravity CLI or App discovery or runtime behavior. Workspace trust, settings, policies and invocation overrides still apply.",
 			"Tool selection does not replace client permissions or sandboxing. Antigravity owns model availability and subagent execution.",

@@ -15,49 +15,6 @@ import (
 )
 
 func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
-	for _, field := range []string{"mise version", "recipe revision", "both"} {
-		t.Run(field, func(t *testing.T) {
-			service, fixture := newTestService(t)
-			installation := testInstallation(t, service)
-			path, err := service.Install(t.Context(), installation)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			editRecord(t, filepath.Dir(path), func(record *launchRecord) {
-				if field != "recipe revision" {
-					record.Installation.MiseVersion = ""
-				}
-
-				if field != "mise version" {
-					record.Installation.RecipeRevision = ""
-				}
-			})
-
-			before := treeMetadata(t, service.storageDirectory)
-			calls := fixture.calls
-			fixture.DiscoveryError = "mise is unavailable"
-			if reused, err := service.Install(t.Context(), installation); err != nil || reused != path {
-				t.Fatalf("reuse without provenance: %s %v", reused, err)
-			}
-
-			var output bytes.Buffer
-			if err := Run(t.Context(), path, t.TempDir(), nil, &output, &output); err != nil {
-				t.Fatal(err)
-			}
-
-			if !strings.Contains(output.String(), "serve\n--mcp\n") {
-				t.Fatalf("saved launch lost arguments: %q", output.String())
-			}
-
-			if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
-				t.Fatal("reuse without provenance acquired mise or wrote files")
-			}
-		})
-	}
-}
-
-func TestOfflineReuseAcceptsEarlierDuplicatedLaunchSettings(t *testing.T) {
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -65,20 +22,15 @@ func TestOfflineReuseAcceptsEarlierDuplicatedLaunchSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	launch, err := LoadLaunch(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	editRecord(t, filepath.Dir(path), func(record *launchRecord) {
-		record.Arguments = launch.Arguments
-		record.Environment = launch.Environment
+		record.Installation.MiseVersion = ""
 	})
 
 	before := treeMetadata(t, service.storageDirectory)
 	calls := fixture.calls
+	fixture.DiscoveryError = "mise is unavailable"
 	if reused, err := service.Install(t.Context(), installation); err != nil || reused != path {
-		t.Fatalf("reuse earlier launch settings: %s %v", reused, err)
+		t.Fatalf("reuse without provenance: %s %v", reused, err)
 	}
 
 	var output bytes.Buffer
@@ -87,11 +39,11 @@ func TestOfflineReuseAcceptsEarlierDuplicatedLaunchSettings(t *testing.T) {
 	}
 
 	if !strings.Contains(output.String(), "serve\n--mcp\n") {
-		t.Fatalf("earlier saved launch lost arguments: %q", output.String())
+		t.Fatalf("saved launch lost arguments: %q", output.String())
 	}
 
 	if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
-		t.Fatal("reuse of earlier launch settings acquired mise or wrote files")
+		t.Fatal("reuse without provenance acquired mise or wrote files")
 	}
 }
 
@@ -111,7 +63,6 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 
 	changed.Recipe.Launch.Arguments = []string{"other", ""}
 	changed.Recipe.Launch.Environment["MODE"] = "other"
-	changed.RecipeRevision = "later-integration"
 	changed.MiseVersion = "later-mise"
 	before := treeMetadata(t, service.storageDirectory)
 	reused, err := service.Install(t.Context(), changed)
@@ -127,31 +78,6 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 	original, err := LoadLaunchSpec(t.Context(), path, installation.Recipe.Launch)
 	if err != nil || !slices.Equal(original.Arguments, installation.Recipe.Launch.Arguments) || slices.Contains(original.Environment, "MODE=other") {
 		t.Fatalf("original launch changed: %+v %v", original, err)
-	}
-}
-
-func TestLegacyInstallationReuseKeepsProvenance(t *testing.T) {
-	service, fixture := newTestService(t)
-	legacy := testInstallation(t, service)
-	legacy.FormatVersion = 1
-	legacy.MiseVersion = "previous-mise"
-	legacy.RecipeRevision = "previous-integration"
-	path, err := service.Install(t.Context(), legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	current, err := NewInstallation(legacy.Recipe)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	current.Recipe.Launch.Arguments = []string{"new argument"}
-	before := treeMetadata(t, service.storageDirectory)
-	calls := fixture.calls
-	reused, err := service.Install(t.Context(), current)
-	if err != nil || reused != path || calls != fixture.calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
-		t.Fatalf("legacy reuse changed installation: %s %v", reused, err)
 	}
 }
 
@@ -302,7 +228,7 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 	}
 
 	if _, err := LoadLaunch(t.Context(), path); err == nil {
-		t.Fatal("legacy baseline launch accepted missing executable")
+		t.Fatal("original launch accepted missing executable")
 	}
 
 	if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
@@ -310,58 +236,8 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 	}
 }
 
-func TestCommandPreparationUsesSelectedLegacyEnvironment(t *testing.T) {
-	service, fixture := newTestService(t)
-	first := testInstallation(t, service)
-	first.FormatVersion = 1
-	firstPath, err := service.Install(t.Context(), first)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	hidden := filepath.Dir(firstPath) + ".hidden"
-	if err := os.Rename(filepath.Dir(firstPath), hidden); err != nil {
-		t.Fatal(err)
-	}
-
-	second := first
-	second.Recipe = first.Recipe.clone()
-	second.Recipe.Launch.Arguments = []string{"distinct old installation"}
-	secondPath, err := service.Install(t.Context(), second)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.Rename(hidden, filepath.Dir(firstPath)); err != nil {
-		t.Fatal(err)
-	}
-
-	paths := []string{firstPath, secondPath}
-	slices.Sort(paths)
-	selectedPath := paths[1]
-	command := filepath.Join(filepath.Dir(selectedPath), fixturePackage, "bin/selected")
-	writeTestFile(t, command, "#!/bin/sh\nexit 0\n", 0700)
-	fixture.CommandPath = command
-	if err := service.PrepareCommand(t.Context(), selectedPath, "selected"); err != nil {
-		t.Fatal(err)
-	}
-
-	if launch, err := LoadCommand(t.Context(), selectedPath, "selected", nil); err != nil || launch.Command != command {
-		t.Fatalf("selected environment lookup = %+v %v", launch, err)
-	}
-
-	if _, err := LoadCommand(t.Context(), paths[0], "selected", nil); !errors.Is(err, ErrCommandLookupMissing) {
-		t.Fatalf("lookup prepared in unrelated environment: %v", err)
-	}
-}
-
-func TestCanceledInspectionDoesNotRecommendReplacingInstallation(t *testing.T) {
+func TestCanceledInstallationEffectsRequireInspection(t *testing.T) {
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		err := installationInspectionError("/private/installations/example/launch.json", cause)
-		if !errors.Is(err, cause) || strings.Contains(err.Error(), "move") {
-			t.Fatalf("canceled inspection suggested replacement: %v", err)
-		}
-
 		effects := installationRecoveryError("/private/installations/example/launch.json", cause)
 		if !errors.Is(effects, cause) || !strings.Contains(effects.Error(), "move only") {
 			t.Fatalf("uncertain package effects omitted recovery: %v", effects)

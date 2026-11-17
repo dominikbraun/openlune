@@ -8,16 +8,8 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// Identity identifies the integration and adapter revision. The revision describes
-// the adapter's complete native rendering contract, independently of the client's
-// version. Each adapter increments its own revision when that contract changes.
-type Identity struct {
-	Client         client.ID
-	AdapterVersion string
-}
-
 type Definition struct {
-	Identity Identity
+	Client client.ID
 	// InstructionPaths lists repository-wide instruction discovery locations,
 	// including supported aliases. Several adapters may share a path. Planning
 	// discloses other-client instruction overlaps independently of ownership.
@@ -90,7 +82,7 @@ type MCPCompilation struct {
 // Compilation contains desired artifacts and review information. Resource maps
 // are keyed by source resource ID. It is not an executable or approved plan.
 type Compilation struct {
-	Identity    Identity
+	Client      client.ID
 	Files       []artifact.File
 	Entries     []artifact.Entry
 	Agents      map[string]AgentCompilation

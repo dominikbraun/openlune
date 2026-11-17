@@ -16,7 +16,7 @@ import (
 func TestMCPNativeEntriesAndExposure(t *testing.T) {
 	for _, transport := range []string{"stdio", "http"} {
 		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-			t.Run(transport+"/"+string(implementation.Definition().Identity.Client), func(t *testing.T) {
+			t.Run(transport+"/"+string(implementation.Definition().Client), func(t *testing.T) {
 				setup := spec.Setup{MCP: map[string]spec.MCPServer{"stable-id": {
 					Name:      "native-name",
 					Transport: transport,
@@ -37,7 +37,7 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 
 				compiled, err := implementation.Compile(setup)
 				entryCount := 1
-				if implementation.Definition().Identity.Client == client.Copilot {
+				if implementation.Definition().Client == client.Copilot {
 					entryCount = 2
 				}
 				if err != nil || len(compiled.Files) != 0 || len(compiled.Entries) != entryCount {
@@ -74,7 +74,7 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 					}
 				}
 
-				copilot := implementation.Definition().Identity.Client == client.Copilot
+				copilot := implementation.Definition().Client == client.Copilot
 				if native.Type != transport || len(native.Tools) != 1 || native.Tools[0] != "*" {
 					t.Fatalf("omitted exposure did not inherit all tools: %#v", native)
 				}

@@ -2,8 +2,6 @@ package application_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -290,7 +288,7 @@ func TestInitializationCancellationAndInputRecheck(t *testing.T) {
 
 func assertNoInitializationPublication(t *testing.T, root string) {
 	t.Helper()
-	for _, name := range []string{".mcp.json", mcp.LaunchPath, planning.OwnershipPath, "openlune/openlune.lock"} {
+	for _, name := range []string{".mcp.json", mcp.LaunchPath, planning.OwnershipPath} {
 		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
 			t.Fatalf("initializer failure published %s: %v", name, err)
 		}
@@ -528,92 +526,6 @@ func TestExternalInitializationInheritedEnvironmentReuseAndReview(t *testing.T) 
 	}
 }
 
-func TestLegacyInitializationReuseUpgradesWithoutExecution(t *testing.T) {
-	t.Setenv("TERM_SESSION_ID", "legacy-session")
-	root, planner := externalInitializer(t)
-	service := application.Service{Planner: planner}
-	req := request(root, client.Copilot)
-	if _, err := service.Apply(t.Context(), req); err != nil {
-		t.Fatal(err)
-	}
-
-	plan, err := planner.Plan(t.Context(), planning.Request{
-		RepositoryRoot: root,
-		Client:         client.Copilot,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Reproduce the original version-1 encoding, which had no serverEnvironment field.
-	inputs := *plan.MCP.Servers[0].Initialization.Inputs
-	inputs.ServerEnvironment = nil
-	content, err := json.Marshal(struct {
-		Version int                   `json:"version"`
-		Inputs  initialization.Inputs `json:"inputs"`
-	}{
-		Version: 1,
-		Inputs:  inputs,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	legacy := initialization.Attempt{
-		FormatVersion: 1,
-		ServerID:      "index",
-		InputDigest:   fmt.Sprintf("%x", sha256.Sum256(content)),
-		Status:        initialization.Succeeded,
-	}
-	content, err = legacy.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	name, _ := initialization.AttemptPath("index")
-	write(t, root, name, content)
-	before := treeSnapshot(t, root)
-	t.Setenv("TERM_SESSION_ID", "different-session")
-	if _, err := service.Apply(t.Context(), req); err == nil || !strings.Contains(err.Error(), "saved digest cannot prove reuse") {
-		t.Fatalf("unprovable legacy reuse lacked a compatibility explanation: %v", err)
-	}
-
-	if !sameSnapshot(before, treeSnapshot(t, root)) {
-		t.Fatal("unprovable legacy reuse changed files or executed initialization")
-	}
-
-	t.Setenv("TERM_SESSION_ID", "legacy-session")
-	if _, err := planner.Plan(t.Context(), planning.Request{RepositoryRoot: root, Client: client.Copilot}); err != nil {
-		t.Fatal(err)
-	}
-
-	verifier := verification.Service{Planner: planner}
-	if verified, err := verifier.Verify(t.Context(), verification.Request{RepositoryRoot: root, Client: client.Copilot}); err != nil || len(verified.Findings) != 0 {
-		t.Fatalf("legacy verify: %#v, %v", verified, err)
-	}
-
-	if !sameSnapshot(before, treeSnapshot(t, root)) {
-		t.Fatal("plan or verify upgraded legacy state")
-	}
-
-	result, err := service.Apply(t.Context(), req)
-	if err != nil || result.InitializationReused != 1 || result.Initialized != 0 {
-		t.Fatalf("legacy upgrade apply: %#v, %v", result, err)
-	}
-
-	attempt, err := initialization.DecodeAttempt(read(t, root, name))
-	if err != nil || attempt.FormatVersion != 3 || string(read(t, root, "runs")) != "run\n" {
-		t.Fatalf("legacy success reran or did not upgrade: %#v, %v", attempt, err)
-	}
-
-	t.Setenv("TERM_SESSION_ID", "after-upgrade")
-	before = treeSnapshot(t, root)
-	result, err = service.Apply(t.Context(), req)
-	if err != nil || result.InitializationReused != 1 || !sameSnapshot(before, treeSnapshot(t, root)) {
-		t.Fatalf("upgraded success did not converge: %#v, %v", result, err)
-	}
-}
-
 func TestExternalServerAndInitializerEffectivePath(t *testing.T) {
 	for _, separateInitializerPath := range []bool{false, true} {
 		t.Run(fmt.Sprintf("initializer override %v", separateInitializerPath), func(t *testing.T) {
@@ -726,69 +638,5 @@ func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
 	result, err := service.Apply(t.Context(), req)
 	if err != nil || result.Initialized != 1 {
 		t.Fatalf("relative initializer: %#v, %v", result, err)
-	}
-}
-
-func TestLegacyVersionTwoShadowedOverridesReuse(t *testing.T) {
-	root, planner := externalInitializer(t)
-	service := application.Service{Planner: planner}
-	req := request(root, client.Copilot)
-
-	if _, err := service.Apply(t.Context(), req); err != nil {
-		t.Fatal(err)
-	}
-
-	plan, err := planner.Plan(t.Context(), planning.Request{
-		RepositoryRoot: root,
-		Client:         client.Copilot,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	inputs := *plan.MCP.Servers[0].Initialization.Inputs
-	inputs.Environment = nil
-	content, err := json.Marshal(struct {
-		Version int                   `json:"version"`
-		Inputs  initialization.Inputs `json:"inputs"`
-	}{
-		Version: 2,
-		Inputs:  inputs,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	attempt := initialization.Attempt{
-		FormatVersion: 2,
-		ServerID:      "index",
-		InputDigest:   fmt.Sprintf("%x", sha256.Sum256(content)),
-		Status:        initialization.Succeeded,
-	}
-
-	content, err = attempt.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	name, _ := initialization.AttemptPath("index")
-	write(t, root, name, content)
-
-	manifest := string(read(t, root, "openlune/manifest.yaml"))
-	manifest = strings.Replace(manifest, "MODE: server", "MODE: changed-shadowed", 1)
-	write(t, root, "openlune/manifest.yaml", []byte(manifest))
-
-	result, err := service.Apply(t.Context(), req)
-	if err != nil || result.InitializationReused != 1 || result.Initialized != 0 {
-		t.Fatalf("compatible legacy declaration reran: %#v, %v", result, err)
-	}
-
-	if got := string(read(t, root, "runs")); got != "run\n" {
-		t.Fatalf("legacy initializer repeated effects: %q", got)
-	}
-
-	upgraded, err := initialization.DecodeAttempt(read(t, root, name))
-	if err != nil || upgraded.FormatVersion != 3 {
-		t.Fatalf("legacy attempt not upgraded: %#v, %v", upgraded, err)
 	}
 }

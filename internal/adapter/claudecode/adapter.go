@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	adapterVersion           = "9"
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
 	agentDirectory           = ".claude/agents/"
@@ -88,18 +87,15 @@ var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         client.ClaudeCode,
-			AdapterVersion: adapterVersion,
-		},
+		Client:           client.ClaudeCode,
 		InstructionPaths: []string{instructionPath, alternateInstructionPath},
 	}
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Identity: a.Definition().Identity,
-		Agents:   make(map[string]adapter.AgentCompilation),
+		Client: a.Definition().Client,
+		Agents: make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
 			"Configuration checks do not establish client discovery or runtime behavior.",
 			"Other client configuration and invocation settings can affect discovery and execution.",

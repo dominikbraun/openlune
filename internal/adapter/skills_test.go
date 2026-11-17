@@ -23,7 +23,7 @@ import (
 
 func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		clientID := implementation.Definition().Identity.Client
+		clientID := implementation.Definition().Client
 		t.Run(string(clientID), func(t *testing.T) {
 			root, home := t.TempDir(), t.TempDir()
 			t.Setenv("HOME", home)
@@ -56,7 +56,7 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(compilation.Files) != 5 || len(compilation.Skills) != 2 || compilation.Identity != implementation.Definition().Identity {
+			if len(compilation.Files) != 5 || len(compilation.Skills) != 2 || compilation.Client != implementation.Definition().Client {
 				t.Fatalf("incomplete skill compilation: %#v", compilation)
 			}
 
@@ -181,7 +181,7 @@ func TestSkillNativeNamesFollowClientInterfaces(t *testing.T) {
 		},
 	} {
 		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-			id := implementation.Definition().Identity.Client
+			id := implementation.Definition().Client
 			t.Run(string(id)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
 					Name:        test.name,
@@ -254,7 +254,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 		},
 	} {
 		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-			clientID := implementation.Definition().Identity.Client
+			clientID := implementation.Definition().Client
 			t.Run(string(clientID)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
 					Name:        "review",
@@ -290,7 +290,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 
 func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		t.Run(string(implementation.Definition().Identity.Client), func(t *testing.T) {
+		t.Run(string(implementation.Definition().Client), func(t *testing.T) {
 			for _, paths := range [][]string{
 				{"SKILL.md", "SKILL.md"},
 				{"SKILL.md", "assets", "assets/icon.bin"},
@@ -339,7 +339,7 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 				"second": second,
 			}}
 			_, err := implementation.Compile(setup)
-			if (err != nil) != (implementation.Definition().Identity.Client == client.ClaudeCode) {
+			if (err != nil) != (implementation.Definition().Client == client.ClaudeCode) {
 				t.Fatalf("directory alias collision handled incorrectly: %v", err)
 			}
 
@@ -354,7 +354,7 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 func TestSkillNativePaths(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		directory := ".github/skills/"
-		if implementation.Definition().Identity.Client == client.ClaudeCode {
+		if implementation.Definition().Client == client.ClaudeCode {
 			directory = ".claude/skills/"
 		}
 
@@ -380,7 +380,7 @@ func TestSkillNativePaths(t *testing.T) {
 			{path: "outside/SKILL.md"},
 		} {
 			if implementation.AllowsNativePath(test.path) != test.valid {
-				t.Fatalf("%s path %q: valid = %v", implementation.Definition().Identity.Client, test.path, test.valid)
+				t.Fatalf("%s path %q: valid = %v", implementation.Definition().Client, test.path, test.valid)
 			}
 		}
 	}

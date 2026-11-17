@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	adapterVersion  = "10"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
@@ -64,18 +63,15 @@ var _ adapter.Adapter = Adapter{}
 
 func (a Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         client.Copilot,
-			AdapterVersion: adapterVersion,
-		},
+		Client:           client.Copilot,
 		InstructionPaths: []string{instructionPath},
 	}
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Identity: a.Definition().Identity,
-		Agents:   make(map[string]adapter.AgentCompilation),
+		Client: a.Definition().Client,
+		Agents: make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
 			"Configuration checks do not establish client discovery or runtime behavior.",
 			"Other client configuration and invocation settings can affect discovery and execution.",

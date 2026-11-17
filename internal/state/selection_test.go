@@ -89,17 +89,16 @@ func TestSelectionRejectsCorruptStateAndExplicitSaveRepairsChoice(t *testing.T) 
 		`{"version":2,"client":"copilot","manifest":null}`,
 		`{"version":2,"client":"copilot","manifest":""}`,
 		`{"version":2,"client":"copilot","manifest":"bad\u0000path"}`,
-		`{"version":1,"client":"copilot","manifest":"custom.yaml"}`,
-		`{"version":3,"client":"copilot","manifest":"custom.yaml"}`,
-		`{"version":"1","client":"copilot"}`,
-		`{"version":null,"client":"copilot"}`,
-		`{"version":1,"client":null}`,
-		`{"version":1,"client":"unknown"}`,
-		`{"version":1,"client":"copilot-cli"}`,
+		`{"version":99,"client":"copilot","manifest":"custom.yaml"}`,
+		`{"version":"2","client":"copilot","manifest":"openlune/manifest.yaml"}`,
+		`{"version":null,"client":"copilot","manifest":"openlune/manifest.yaml"}`,
+		`{"version":2,"client":null}`,
+		`{"version":2,"client":"unknown"}`,
+		`{"version":2,"client":"copilot-cli"}`,
 		`{"version":2,"client":"copilot-cli","manifest":"custom/manifest.yaml"}`,
 		`{"version":2,"client":"gemini-cli","manifest":"custom/manifest.yaml"}`,
-		`{"version":1,"client":"copilot","other":true}`,
-		`{"version":1,"client":"copilot"} {}`,
+		`{"version":2,"client":"copilot","other":true}`,
+		`{"version":2,"client":"copilot","manifest":"openlune/manifest.yaml"} {}`,
 	} {
 		t.Run(content, func(t *testing.T) {
 			root := t.TempDir()
@@ -130,7 +129,7 @@ func TestSelectionRejectsUnsafePaths(t *testing.T) {
 	for _, scenario := range []string{"directory-link-outside", "directory-link-inside", "file-link-outside", "file-link-inside", "directory-is-file", "file-is-directory"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, outside := t.TempDir(), t.TempDir()
-			writeState(t, outside, `{"version":1,"client":"copilot"}`)
+			writeState(t, outside, `{"version":2,"client":"copilot","manifest":"openlune/manifest.yaml"}`)
 			stateDirectory := filepath.Join(root, ".openlune")
 
 			switch scenario {
@@ -179,7 +178,7 @@ func TestSelectionRejectsUnsafePaths(t *testing.T) {
 			}
 
 			content, err := os.ReadFile(filepath.Join(outside, ".openlune/selection.json"))
-			if err != nil || string(content) != `{"version":1,"client":"copilot"}` {
+			if err != nil || string(content) != `{"version":2,"client":"copilot","manifest":"openlune/manifest.yaml"}` {
 				t.Fatalf("changed outside state: %q, %v", content, err)
 			}
 		})
@@ -280,21 +279,6 @@ func choiceFor(id client.ID) state.Selection {
 	return state.Selection{
 		Client:       id,
 		ManifestPath: "config/custom.yaml",
-	}
-}
-
-func TestLegacySelectionReadDoesNotRewrite(t *testing.T) {
-	root := t.TempDir()
-	original := `{"version":1,"client":"copilot"}`
-	writeState(t, root, original)
-	chosen, err := (state.FileSelectionStore{}).LoadSelection(context.Background(), root)
-	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != "" {
-		t.Fatalf("legacy choice: %#v, %v", chosen, err)
-	}
-
-	content, err := os.ReadFile(filepath.Join(root, ".openlune/selection.json"))
-	if err != nil || string(content) != original {
-		t.Fatalf("legacy read changed selection: %s, %v", content, err)
 	}
 }
 

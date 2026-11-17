@@ -50,7 +50,7 @@ func Preview(repositoryRoot, serverID string, declaration Declaration, inputs *I
 	if before.Exists {
 		attempt, err := DecodeAttempt(before.Content)
 		if err != nil {
-			return Plan{}, fmt.Errorf("MCP server %s initialization: %w", serverID, err)
+			return Plan{}, fmt.Errorf("MCP server %s read %s: %w", serverID, name, err)
 		}
 
 		if attempt.ServerID != serverID {

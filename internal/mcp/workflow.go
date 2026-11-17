@@ -294,24 +294,6 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			operation.External = launch.External
 			operation.Status = External
 		} else {
-			if previous := launches.Servers[id]; previous.RecordPath != "" {
-				relative, err := filepath.Rel(root, previous.RecordPath)
-				if err != nil {
-					return Plan{}, nil, err
-				}
-
-				saved, err := workspace.Read(filepath.ToSlash(relative))
-				if err != nil {
-					return Plan{}, nil, err
-				}
-
-				if saved.Exists {
-					if err := provision.CheckRecordCompatibility(saved.Content, previous.RecordPath); err != nil {
-						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
-					}
-				}
-			}
-
 			recipe := Recipe(server)
 			operation.Recipe = &recipe
 			operation.Launch = &recipe.Launch
@@ -356,19 +338,9 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 
 			previous := launches.Servers[id]
 			previousSpec := previous.Managed
-			if previousSpec == nil && previous.RecordPath != "" && previous.RecordPath == operation.RecordPath {
-				savedSpec, err := provision.SavedLaunchSpec(ctx, previous.RecordPath)
-				if err != nil {
-					return Plan{}, nil, err
-				}
-				previousSpec = &savedSpec
-			}
 			desiredJSON, _ := json.Marshal(recipe.Launch)
 			previousJSON, _ := json.Marshal(previousSpec)
 			operation.LaunchChanged = !bytes.Equal(desiredJSON, previousJSON)
-			if !operation.LaunchChanged && previous.Managed == nil && previous.RecordPath == operation.RecordPath && maps.EqualFunc(previous.EnvironmentFrom, launch.EnvironmentFrom, slices.Equal[spec.EnvironmentSources]) {
-				launch.Managed = nil
-			}
 			if operation.Status == Reuse {
 				if _, err := provision.LoadLaunchSpec(ctx, operation.RecordPath, recipe.Launch); err != nil {
 					if !errors.Is(err, provision.ErrCommandLookupMissing) {
@@ -383,7 +355,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		operation.LaunchChanged = operation.LaunchChanged || !maps.EqualFunc(launches.Servers[id].EnvironmentFrom, launch.EnvironmentFrom, slices.Equal[spec.EnvironmentSources])
 
 		if server.Initialize != nil {
-			initializer, err := prepareInitialization(ctx, root, id, server, operation, launches.Servers[id])
+			initializer, err := prepareInitialization(ctx, root, id, server, operation)
 			if err != nil {
 				return Plan{}, nil, err
 			}

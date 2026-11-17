@@ -26,18 +26,15 @@ var _ adapter.Adapter = Adapter{}
 
 func (Adapter) Definition() adapter.Definition {
 	return adapter.Definition{
-		Identity: adapter.Identity{
-			Client:         client.Cursor,
-			AdapterVersion: "1",
-		},
+		Client:           client.Cursor,
 		InstructionPaths: []string{"AGENTS.md"},
 	}
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Identity: a.Definition().Identity,
-		Agents:   make(map[string]adapter.AgentCompilation),
+		Client: a.Definition().Client,
+		Agents: make(map[string]adapter.AgentCompilation),
 		Disclosures: []string{
 			"This setup targets the Cursor desktop editor; CLI and cloud execution are outside this adapter's support claim.",
 			"Configuration checks do not establish Cursor discovery or runtime behavior. Workspace trust, permissions, settings and invocation overrides still apply.",

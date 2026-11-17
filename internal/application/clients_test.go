@@ -109,6 +109,8 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 }
 
 func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
@@ -125,6 +127,8 @@ func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
 }
 
 func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
@@ -165,6 +169,8 @@ func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {
 }
 
 func TestClientsCannotChangeEachOthersMCPBinding(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    name: copilot-echo\n    transport: stdio\n    command: /bin/cat\n")
 	service := application.Service{Planner: planner}
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
@@ -183,6 +189,8 @@ func TestClientsCannotChangeEachOthersMCPBinding(t *testing.T) {
 }
 
 func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) {
+	t.Parallel()
+
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -229,6 +237,8 @@ func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) 
 }
 
 func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	firstManifest := "version: \"0.1\"\nmcp:\n  echo:\n    name: copilot-echo\n    transport: stdio\n    command: /bin/cat\n"
 	root, planner := mcpFixture(t, firstManifest)
 	service := application.Service{Planner: planner}
@@ -266,6 +276,8 @@ func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
 }
 
 func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	firstManifest := "version: \"0.1\"\nmcp:\n  first:\n    name: copilot-first\n    transport: stdio\n    command: /bin/cat\n"
 	root, planner := mcpFixture(t, firstManifest)
 	service := application.Service{Planner: planner}
@@ -338,6 +350,8 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 }
 
 func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
+	t.Parallel()
+
 	firstManifest := strings.Replace(managedManifest, "  managed:\n", "  managed:\n    name: copilot-managed\n", 1)
 	secondManifest := strings.Replace(firstManifest, "copilot-managed", "claude-managed", 1)
 	root, planner := mcpFixture(t, firstManifest)

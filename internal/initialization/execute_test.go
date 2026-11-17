@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -209,7 +211,7 @@ func TestExecuteLiteralInputsAndReuse(t *testing.T) {
 			want = 0600
 		}
 
-		if info.Mode().Perm() != want {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != want {
 			t.Fatalf("%s permissions = %o, want %o", name, info.Mode().Perm(), want)
 		}
 	}
@@ -396,6 +398,9 @@ func TestExecuteRejectsUnsafeOrInvalidStateBeforeRunning(t *testing.T) {
 				}
 
 				if err := os.Symlink(t.TempDir(), link); err != nil {
+					if errors.Is(err, syscall.Errno(1314)) {
+						t.Skip("symlink creation requires Windows Developer Mode or privilege")
+					}
 					t.Fatal(err)
 				}
 			}
@@ -456,7 +461,7 @@ func TestExecuteRerunReplacesPreviousSuccess(t *testing.T) {
 	}
 
 	info, err := os.Stat(filepath.Join(inputs.RepositoryRoot, attemptPath))
-	if err != nil || info.Mode().Perm() != 0640 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0640 {
 		t.Fatalf("rerun changed saved permissions: %v", err)
 	}
 
@@ -478,6 +483,9 @@ func TestExecuteRerunReplacesPreviousSuccess(t *testing.T) {
 func TestExecuteExecutableFailures(t *testing.T) {
 	for _, mode := range []string{"missing", "directory", "not-executable", "invalid-format"} {
 		t.Run(mode, func(t *testing.T) {
+			if mode == "not-executable" {
+				requirePOSIXFixture(t, "requires POSIX execute bits")
+			}
 			inputs := executionInputs(t, "success")
 			inputs.Executable = filepath.Join(inputs.RepositoryRoot, "initializer")
 			inputs.Declaration.Command = inputs.Executable
@@ -513,6 +521,8 @@ func TestExecuteExecutableFailures(t *testing.T) {
 }
 
 func TestExecuteStartedPublicationFailure(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX directory permissions")
+
 	if os.Geteuid() == 0 {
 		t.Skip("filesystem permission failure requires an unprivileged user")
 	}
@@ -534,5 +544,13 @@ func TestExecuteStartedPublicationFailure(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(inputs.RepositoryRoot, "effects.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("initializer ran before attempt publication: %v", err)
+	}
+}
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
 	}
 }

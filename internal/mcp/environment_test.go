@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -143,8 +142,8 @@ func TestEnvironmentSourceFailuresDoNotFallThrough(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if runtime.GOOS == "windows" && test.name == "invalid environment" {
-				t.Skip("Windows environment encoding cannot retain invalid UTF-8")
+			if test.name == "invalid environment" {
+				requirePOSIXFixture(t, "Windows environment encoding cannot retain invalid UTF-8")
 			}
 
 			store := &sourceStore{

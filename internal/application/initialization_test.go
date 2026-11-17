@@ -78,6 +78,8 @@ esac
 `
 
 func externalInitializer(t *testing.T) (string, planning.Service) {
+	requirePOSIXFixture(t, "initializer fixture requires POSIX shell executables and PATH lookup")
+
 	t.Helper()
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp: {}\n")
 	write(t, root, "initializer", []byte(initializerScript))
@@ -108,6 +110,8 @@ mcp:
 }
 
 func TestInitializationApplyReuseAndSecondClient(t *testing.T) {
+	t.Parallel()
+
 	root, planner := externalInitializer(t)
 	service := application.Service{Planner: planner}
 	req := request(root, client.Copilot)
@@ -193,6 +197,8 @@ func TestInitializationApplyReuseAndSecondClient(t *testing.T) {
 }
 
 func TestInitializationFailureRetryAndRerun(t *testing.T) {
+	t.Parallel()
+
 	root, planner := externalInitializer(t)
 	setInitializerManifest(t, root, "openlune/manifest.yaml", "copilot-index", "fail")
 	service := application.Service{Planner: planner}
@@ -258,6 +264,8 @@ func (writer cancelInitializer) Write(content []byte) (int, error) {
 }
 
 func TestInitializationCancellationAndInputRecheck(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"wait", "edit"} {
 		t.Run(mode, func(t *testing.T) {
 			root, planner := externalInitializer(t)
@@ -296,6 +304,8 @@ func assertNoInitializationPublication(t *testing.T, root string) {
 }
 
 func TestManagedInitializationPreparationReviewAndOfflineReuse(t *testing.T) {
+	t.Parallel()
+
 	manifest := strings.Replace(managedManifest, "    args: [--stdio]", "    args: [--stdio]\n    initialize:\n      command: indexer\n      args: [init]\n      env: {MODE: selected}", 1)
 	script := strings.Replace(workflowMise, "chmod 700", `cat > "$toolroot/bin/indexer" <<'INDEXER'
 #!/bin/sh
@@ -385,6 +395,8 @@ INDEXER
 }
 
 func TestManagedInitializationStopsPublication(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"decline", "failure", "cancel", "review edit"} {
 		t.Run(mode, func(t *testing.T) {
 			manifest := strings.Replace(managedManifest, "    args: [--stdio]", "    args: [--stdio]\n    initialize: {command: indexer}", 1)
@@ -456,6 +468,8 @@ INDEXER
 }
 
 func TestInitializationKeepsCompletedSuccessBeforeLaterFailure(t *testing.T) {
+	t.Parallel()
+
 	root, planner := externalInitializer(t)
 	manifest := string(read(t, root, "openlune/manifest.yaml"))
 	manifest = strings.Replace(manifest, "  index:", "  first:", 1)
@@ -527,6 +541,8 @@ func TestExternalInitializationInheritedEnvironmentReuseAndReview(t *testing.T) 
 }
 
 func TestExternalServerAndInitializerEffectivePath(t *testing.T) {
+	requirePOSIXFixture(t, "initializer fixture requires POSIX shell executables and PATH lookup")
+
 	for _, separateInitializerPath := range []bool{false, true} {
 		t.Run(fmt.Sprintf("initializer override %v", separateInitializerPath), func(t *testing.T) {
 			root, planner := externalInitializer(t)
@@ -610,6 +626,8 @@ mcp:
 }
 
 func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
+	t.Parallel()
+
 	root, planner := externalInitializer(t)
 	declaredExecutable := filepath.Join(root, "initializer")
 	root, err := filepath.EvalSymlinks(root)

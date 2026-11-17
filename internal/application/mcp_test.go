@@ -77,6 +77,8 @@ func mcpFixture(t *testing.T, manifestContent string) (string, planning.Service)
 }
 
 func workflowProvisioner(t *testing.T, root, script string) (application.Provisioner, *int) {
+	requirePOSIXFixture(t, "offline mise fixture requires a POSIX shell")
+
 	t.Helper()
 	if err := mise.CheckPlatform(); err != nil {
 		t.Skip(err)
@@ -248,6 +250,8 @@ func assertMetadata(t *testing.T, before, after map[string]string) {
 }
 
 func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"initial-refusal", "install-error", "collision", "edit-during-review", "edit-during-install"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, planner := mcpFixture(t, managedManifest)
@@ -323,6 +327,8 @@ func (install installFunc) Install(ctx context.Context, installation provision.I
 }
 
 func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
+	t.Parallel()
+
 	for _, withDeadline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("deadline=%t", withDeadline), func(t *testing.T) {
 			root, planner := mcpFixture(t, managedManifest)
@@ -381,6 +387,10 @@ func (service mutatingProvisioner) Install(ctx context.Context, installation pro
 }
 
 func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
+	requirePOSIXFixture(t, "fixture executes /bin/cat or /bin/sh")
+
+	t.Parallel()
+
 	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		t.Run(string(id), func(t *testing.T) {
 			root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
@@ -422,6 +432,8 @@ func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
 }
 
 func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testing.T) {
+	t.Parallel()
+
 	second := strings.Replace(strings.SplitN(managedManifest, "mcp:\n", 2)[1], "  managed:", "  other:", 1)
 	root, planner := mcpFixture(t, managedManifest+second)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
@@ -488,14 +500,14 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 }
 
 func TestMCPUsesContainedManifestAliasAndInstallsChangedRecipe(t *testing.T) {
+	t.Parallel()
+
 	root, planner := mcpFixture(t, managedManifest)
 	if err := os.Rename(filepath.Join(root, "openlune"), filepath.Join(root, "config")); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.Symlink("config", filepath.Join(root, "openlune")); err != nil {
-		t.Fatal(err)
-	}
+	symlinkOrSkip(t, "config", filepath.Join(root, "openlune"))
 
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -523,6 +535,8 @@ func TestMCPUsesContainedManifestAliasAndInstallsChangedRecipe(t *testing.T) {
 }
 
 func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
+	t.Parallel()
+
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	if err := os.Mkdir(filepath.Join(root, ".openlune"), 0700); err != nil {
@@ -530,9 +544,7 @@ func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
 	}
 
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(root, ".openlune/provision")); err != nil {
-		t.Fatal(err)
-	}
+	symlinkOrSkip(t, outside, filepath.Join(root, ".openlune/provision"))
 
 	service := application.Service{
 		Planner: planner,
@@ -551,6 +563,10 @@ func TestUnsafeMCPStorageFailsBeforeAcquisition(t *testing.T) {
 }
 
 func TestSameManifestMCPClientsShareNativeEntryInEitherOrder(t *testing.T) {
+	requirePOSIXFixture(t, "fixture executes /bin/cat or /bin/sh")
+
+	t.Parallel()
+
 	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
 		for _, exposure := range []string{"", "    tools: [\"*\"]\n", "    tools: [one, \"*\"]\n"} {
 			t.Run(fmt.Sprintf("%s/explicit=%t", first, exposure != ""), func(t *testing.T) {
@@ -604,6 +620,8 @@ mcp:
 }
 
 func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
+	t.Parallel()
+
 	root, planner := mcpFixture(t, managedManifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
 	service := application.Service{
@@ -645,6 +663,8 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 }
 
 func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) {
+	t.Parallel()
+
 	manifest := strings.Replace(managedManifest, "    args: [--stdio]", "    args: [--stdio]\n    initialize:\n      command: server\n      env: {LITERAL: initializer-value}", 1)
 	root, planner := mcpFixture(t, manifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)

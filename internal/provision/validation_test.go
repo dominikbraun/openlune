@@ -11,6 +11,8 @@ import (
 )
 
 func TestManagedToolSets(t *testing.T) {
+	t.Parallel()
+
 	for _, recipe := range []Recipe{
 		{
 			Tools: []mise.ToolRequirement{
@@ -41,6 +43,8 @@ func TestManagedToolSets(t *testing.T) {
 		},
 	} {
 		t.Run(recipe.Launch.Command, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			client.Recipe = recipe
 			ctx := context.Background()
@@ -78,6 +82,8 @@ func TestManagedToolSets(t *testing.T) {
 }
 
 func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name   string
 		change func(*fakeMiseProcess)
@@ -139,6 +145,8 @@ func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
 			test.change(client)
@@ -160,6 +168,8 @@ func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
 }
 
 func TestDiscoveredPATHPreservesMiseSelection(t *testing.T) {
+	requirePOSIXFixture(t, "fixture uses POSIX system paths and PATH separators")
+
 	firstInstallation := t.TempDir()
 	secondInstallation := t.TempDir()
 	roots := []string{firstInstallation, secondInstallation}
@@ -212,6 +222,8 @@ func TestRecipeValidationAndCopy(t *testing.T) {
 }
 
 func TestLaunchWithoutArguments(t *testing.T) {
+	t.Parallel()
+
 	for _, arguments := range [][]string{nil, {}} {
 		service, client := newTestService(t)
 		recipe := qualifiedRecipe()

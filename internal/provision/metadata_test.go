@@ -8,8 +8,12 @@ import (
 )
 
 func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
+	t.Parallel()
+
 	for _, change := range []string{"executable edit", "dependency edit", "missing dependency", "cache file"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
 			recordPath, err := service.Install(context.Background(), installation)

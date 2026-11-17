@@ -1,6 +1,7 @@
 package adapter_test
 
 import (
+	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 				setup := spec.Setup{Agents: map[string]spec.Agent{"stable-id": {
 					Name:         name,
 					Description:  "Review.",
-					Instructions: spec.Source{Content: []byte("---\nmodel: literal prompt text\n---\nReview.\n")},
+					Instructions: spec.Source{Content: []byte("\ufeff\n---\r\nmodel: literal prompt text\r\n---\r\nReview.\r\n")},
 				}}}
 				compilation, err := implementation.Compile(setup)
 				invalid := spec.ValidateNativeName(name) != nil
@@ -41,6 +42,12 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 				}
 
 				file := compilation.Files[0]
+				frontmatter, _, found := strings.Cut(strings.TrimPrefix(string(file.Content), "---\n"), "---\n\n")
+				var metadata struct{ Name string }
+				if !found || yaml.Unmarshal([]byte(frontmatter), &metadata) != nil || metadata.Name != name {
+					t.Fatalf("native name changed: %s", file.Content)
+				}
+
 				if file.Path != path || !implementation.AllowsNativePath(path) || !strings.HasSuffix(string(file.Content), string(setup.Agents["stable-id"].Instructions.Content)) {
 					t.Fatalf("name affected output path or prompt: %#v", file)
 				}

@@ -42,6 +42,8 @@ func skillDirectory(id client.ID) string {
 }
 
 func TestSkillWorkflowPublicationUpdatesAndRetention(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute-bit preservation")
+
 	for _, clientID := range []client.ID{client.Copilot, client.ClaudeCode} {
 		t.Run(string(clientID), func(t *testing.T) {
 			root := skillFixture(t)
@@ -179,6 +181,8 @@ func TestSkillWorkflowPublicationUpdatesAndRetention(t *testing.T) {
 }
 
 func TestSkillSecondClientKeepsIndependentOutputs(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute-bit preservation")
+
 	root := skillFixture(t)
 	planner := planner(t)
 	service := application.Service{Planner: planner}
@@ -211,6 +215,10 @@ func TestSkillSecondClientKeepsIndependentOutputs(t *testing.T) {
 func TestSkillReviewChangesStopPublication(t *testing.T) {
 	for _, change := range []string{"source bytes", "source addition", "source removal", "source execute", "native execute", "cancel", "decline"} {
 		t.Run(change, func(t *testing.T) {
+			if change == "source execute" || change == "native execute" {
+				requirePOSIXFixture(t, "requires POSIX permission bits")
+			}
+
 			root := skillFixture(t)
 			planner := planner(t)
 			service := application.Service{Planner: planner}
@@ -274,6 +282,10 @@ func TestSkillReviewChangesStopPublication(t *testing.T) {
 func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 	for _, conflict := range []string{"unmanaged identical", "unmanaged supporting file", "symlink parent", "edited bytes", "execute drift", "missing owned"} {
 		t.Run(conflict, func(t *testing.T) {
+			if conflict == "execute drift" {
+				requirePOSIXFixture(t, "requires POSIX permission bits")
+			}
+
 			root := skillFixture(t)
 			planner := planner(t)
 			service := application.Service{Planner: planner}
@@ -289,9 +301,7 @@ func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				if err := os.Symlink(t.TempDir(), filepath.Join(root, ".github/skills")); err != nil {
-					t.Fatal(err)
-				}
+				symlinkOrSkip(t, t.TempDir(), filepath.Join(root, ".github/skills"))
 			default:
 				if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 					t.Fatal(err)
@@ -320,6 +330,8 @@ func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 }
 
 func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute-bit preservation")
+
 	root := t.TempDir()
 	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\nskills:\n  workflow: {source: first}\n"))
 	write(t, root, "openlune/other.yaml", []byte("version: '0.1'\nskills:\n  workflow: {source: second}\n"))
@@ -528,9 +540,7 @@ func TestSkillOutputSeparationResolvesManifestDirectoryAlias(t *testing.T) {
 
 				write(t, root, directory+"/manifest.yaml", []byte("version: '0.1'\nskills:\n  review: {source: .}\n"))
 				write(t, root, directory+"/SKILL.md", []byte("---\nname: review\ndescription: Review changes.\n---\nReview.\n"))
-				if err := os.Symlink(directory, filepath.Join(root, "alias")); err != nil {
-					t.Fatal(err)
-				}
+				symlinkOrSkip(t, directory, filepath.Join(root, "alias"))
 
 				_, err := planner(t).Plan(ctx, planning.Request{
 					RepositoryRoot: root,

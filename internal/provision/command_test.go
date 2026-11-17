@@ -10,6 +10,8 @@ import (
 )
 
 func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	recordPath, err := service.Install(t.Context(), installation)
@@ -63,6 +65,8 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 }
 
 func TestManagedCommandRejectsOutsideExecutableAndQueryFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, failQuery := range []bool{false, true} {
 		t.Run(map[bool]string{false: "outside installation", true: "mise query failure"}[failQuery], func(t *testing.T) {
 			service, fixture := newTestService(t)

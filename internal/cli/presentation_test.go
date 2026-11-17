@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,10 @@ import (
 )
 
 func TestPlanNextCommandPreservesManifest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("suggestion is parsed by /bin/sh")
+	}
+
 	for _, manifestPath := range []string{
 		"", "openlune/manifest.yaml", "custom/manifest.yaml",
 		"team config/manifest.yaml", "team's/manifest.yaml",
@@ -77,6 +82,10 @@ func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
 }
 
 func TestPlanNextCommandPreservesDirectoryAndManifest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("suggestion is parsed by /bin/sh")
+	}
+
 	for _, directory := range []string{
 		"project", "/tmp/team's project", "../other project",
 		"$(touch should-not-exist)/`literal` $PROJECT; directory",
@@ -210,9 +219,9 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 				t.Fatalf("untrusted terminal controls survived styling: %q", actual)
 			}
 
-			plain := ansi.Strip(actual)
+			plain := strings.Join(strings.Fields(ansi.Strip(actual)), " ")
 
-			for _, want := range []string{"OpenLune  /  PLAN", "Capabilities  []", "Capabilities  inherited", "Effort        inherited", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line\n\\ No newline at end of file", "1 to create · 0 to update · 1 retained"} {
+			for _, want := range []string{"OpenLune / PLAN", "Capabilities []", "Capabilities inherited", "Effort inherited", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line \\ No newline at end of file", "1 to create · 0 to update · 1 retained"} {
 				if !strings.Contains(plain, want) {
 					t.Fatalf("missing %q in %s", want, plain)
 				}

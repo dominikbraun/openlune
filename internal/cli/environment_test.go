@@ -216,7 +216,7 @@ func TestReusedInstallationLaunchChangesRemainVisible(t *testing.T) {
 		}
 
 		for _, want := range []string{`Command       server-command --literal "a b" "${value}" ""`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`} {
-			if !strings.Contains(output.String(), want) {
+			if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
 				t.Fatalf("reused installation hid launch setting %q: %s", want, &output)
 			}
 		}
@@ -236,8 +236,8 @@ func TestPendingLaunchDiscoveryShowsWorkWithoutReinstallation(t *testing.T) {
 	var output bytes.Buffer
 	view := newPresenter(&output, Terminal{Width: 120}, "never", true)
 	view.preparation(result)
-	for _, want := range []string{"discover launch command", "tools are reused", "Command       new-command"} {
-		if !strings.Contains(output.String(), want) {
+	for _, want := range []string{"discover launch command", "tools are reused", "Command new-command"} {
+		if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
 			t.Fatalf("pending discovery omitted %q: %s", want, &output)
 		}
 	}
@@ -267,7 +267,7 @@ func TestManagedLaunchReversionShowsDesiredSettingsInBothViews(t *testing.T) {
 				view.preparation(result)
 			}
 			for _, want := range []string{"index-server", argument, "MODE"} {
-				if !strings.Contains(output.String(), want) {
+				if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
 					t.Fatalf("details=%v hid desired reversion setting %q: %s", details, want, &output)
 				}
 			}

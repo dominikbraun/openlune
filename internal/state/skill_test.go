@@ -9,6 +9,8 @@ import (
 )
 
 func TestSkillExecutableWritesChecksAndRestoration(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute and sticky bits")
+
 	root := t.TempDir()
 	workspace, err := state.OpenWorkspace(root)
 	if err != nil {
@@ -74,6 +76,8 @@ func TestSkillExecutableWritesChecksAndRestoration(t *testing.T) {
 }
 
 func TestSkillPublicationPreservesDetectedExecuteEdits(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute and sticky bits")
+
 	for _, existing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "new", true: "existing"}[existing], func(t *testing.T) {
 			root := t.TempDir()

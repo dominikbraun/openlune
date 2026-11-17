@@ -10,6 +10,8 @@ import (
 )
 
 func TestExternalInitializerLookupAndEnvironment(t *testing.T) {
+	requirePOSIXFixture(t, "fixture uses POSIX executable lookup and PATH separators")
+
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

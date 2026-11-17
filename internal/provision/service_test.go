@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -262,6 +263,8 @@ func makeInstalledFixture(t *testing.T, directory string, recipe Recipe, extraTo
 }
 
 func newTestService(t *testing.T) (*Service, *fakeMiseProcess) {
+	requirePOSIXFixture(t, "fixture invokes a POSIX shell and installs shell executables")
+
 	t.Helper()
 
 	if err := mise.CheckPlatform(); err != nil {
@@ -359,6 +362,8 @@ func treeMetadata(t *testing.T, directory string) map[string]string {
 }
 
 func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name        string
 		mutate      func(*testing.T, string)
@@ -458,6 +463,8 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
 			recordPath, err := service.Install(context.Background(), installation)
@@ -486,8 +493,12 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 }
 
 func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
+	t.Parallel()
+
 	for _, redirect := range []string{"storage", "installations", "installation", "record"} {
 		t.Run(redirect, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
 			identity, err := installation.Identity()
@@ -535,6 +546,8 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 	}
 
 	t.Run("partial installation", func(t *testing.T) {
+		t.Parallel()
+
 		service, client := newTestService(t)
 		installation := testInstallation(t, service)
 		client.InstallError = "interrupted install"
@@ -588,8 +601,12 @@ func editRecord(t *testing.T, directory string, edit func(*launchRecord)) {
 }
 
 func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
+	t.Parallel()
+
 	for _, failure := range []string{"install", "missing bin", "outside path", "canceled"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -638,4 +655,12 @@ func loadSavedLaunch(ctx context.Context, recordPath string) (Launch, error) {
 	}
 
 	return record.appliedLaunch()
+}
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
+	}
 }

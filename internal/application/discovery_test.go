@@ -48,9 +48,7 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 					target = "missing.md"
 				}
 
-				if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
-					t.Fatal(err)
-				}
+				symlinkOrSkip(t, target, filepath.Join(root, name))
 			case "unreadable file":
 				write(t, root, name, []byte("Other client instructions.\n"))
 				if err := os.Chmod(filepath.Join(root, name), 0); err != nil {
@@ -58,9 +56,7 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 				}
 			case "outside parent":
 				name = ".claude/CLAUDE.md"
-				if err := os.Symlink(outside, filepath.Join(root, ".claude")); err != nil {
-					t.Fatal(err)
-				}
+				symlinkOrSkip(t, outside, filepath.Join(root, ".claude"))
 			case "non-directory parent":
 				name = ".claude/CLAUDE.md"
 				write(t, root, ".claude", []byte("A regular file.\n"))

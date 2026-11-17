@@ -7,6 +7,8 @@ import (
 )
 
 func TestLaunchPathsAcrossInstallations(t *testing.T) {
+	requirePOSIXFixture(t, "fixture checks POSIX executable permissions and symlink paths")
+
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

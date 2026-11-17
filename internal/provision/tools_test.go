@@ -13,6 +13,8 @@ import (
 )
 
 func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
+	t.Parallel()
+
 	service, client := newTestService(t)
 	helper := mise.ToolRequirement{
 		Tool:           "installer-helper",
@@ -50,6 +52,8 @@ func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 }
 
 func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
+	t.Parallel()
+
 	service, client := newTestService(t)
 	recipe := Recipe{Launch: LaunchSpec{Command: "server"}}
 
@@ -77,6 +81,8 @@ func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
 }
 
 func TestExecutableCrossToolSymlinks(t *testing.T) {
+	t.Parallel()
+
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +120,8 @@ func TestExecutableCrossToolSymlinks(t *testing.T) {
 }
 
 func TestRuntimeEnvironmentIsData(t *testing.T) {
+	t.Parallel()
+
 	service, client := newTestService(t)
 	recipe := qualifiedRecipe()
 	recipe.Launch.Environment["NODE_OPTIONS"] = "--some-user-option"

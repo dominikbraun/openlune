@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -16,9 +15,7 @@ import (
 )
 
 func TestMCPProtocolBypassesPresentation(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fixture uses /bin/cat")
-	}
+	requirePOSIXFixture(t, "fixture uses /bin/cat")
 
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

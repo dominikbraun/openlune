@@ -15,6 +15,8 @@ import (
 )
 
 func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -48,6 +50,8 @@ func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
 }
 
 func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -82,6 +86,8 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 }
 
 func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -122,6 +128,8 @@ func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
 }
 
 func TestAcquisitionFailureAndCancellationRetryWithoutInstallationState(t *testing.T) {
+	t.Parallel()
+
 	for _, canceled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "download failure", true: "cancellation"}[canceled], func(t *testing.T) {
 			service, fixture := newTestService(t)
@@ -165,6 +173,8 @@ func TestAcquisitionFailureAndCancellationRetryWithoutInstallationState(t *testi
 }
 
 func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -191,6 +201,8 @@ func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
 }
 
 func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
 	path, err := service.Install(t.Context(), installation)
@@ -237,6 +249,8 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 }
 
 func TestCanceledInstallationEffectsRequireInspection(t *testing.T) {
+	t.Parallel()
+
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 		effects := installationRecoveryError("/private/installations/example/launch.json", cause)
 		if !errors.Is(effects, cause) || !strings.Contains(effects.Error(), "move only") {

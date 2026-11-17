@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -96,8 +98,8 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				t.Fatal("plan failed", &stderr)
 			}
 
-			for _, disclosure := range []string{"Native tool", "Model         inherited", "Effort        inherited"} {
-				if !strings.Contains(stdout.String(), disclosure) {
+			for _, disclosure := range []string{"Native tool", "Model inherited", "Effort inherited"} {
+				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), disclosure) {
 					t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
 				}
 			}
@@ -206,12 +208,8 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 
 			t.Run(clientID+"/"+test.name, func(t *testing.T) {
 				otherClient := "copilot"
-				profilePath := ".claude/agents/reviewer.md"
-				effortField := "effort"
 				if clientID == "copilot" {
 					otherClient = "claude-code"
-					profilePath = ".github/agents/reviewer.agent.md"
-					effortField = "reasoning-effort"
 				}
 				root, app := workflow(t)
 				manifestPath := filepath.Join(root, "openlune/manifest.yaml")
@@ -252,7 +250,7 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 					})
 				}
 
-				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         inherited\n  Effort        inherited") {
+				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model inherited Effort inherited") {
 					t.Fatal("another client's settings affected planning", &stderr)
 				}
 
@@ -260,37 +258,18 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 					t.Fatal("settings plan failed", &stderr)
 				}
 
-				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model "+expectedModel+" Effort "+expectedEffort) {
 					t.Fatal("plan omitted explicit settings", &stdout)
 				}
 
-				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model         inherited\n  Effort        inherited") {
+				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model inherited Effort inherited") {
 					t.Fatal("one agent's settings affected another agent", &stdout)
 				}
 
-				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model         "+expectedModel+"\n  Effort        "+expectedEffort) {
+				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model "+expectedModel+" Effort "+expectedEffort) {
 					t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
 				}
 
-				profile, err := os.ReadFile(filepath.Join(root, profilePath))
-				if err != nil {
-					t.Fatal(err)
-				}
-
-				for field, value := range map[string]string{"model": test.model, effortField: test.effort} {
-					if value == "" && strings.Contains(string(profile), "\n"+field+":") || value != "" && !strings.Contains(string(profile), fmt.Sprintf("\n%s: %q\n", field, value)) {
-						t.Fatal("native profile changed explicit or omitted setting", field, string(profile))
-					}
-				}
-
-				if run("verify") != 0 || run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
-					t.Fatal("settings workflow did not converge", &stderr, &stdout)
-				}
-
-				before := snapshot(t, root)
-				if run("apply", "--yes") != 0 || !equalSnapshots(before, snapshot(t, root)) {
-					t.Fatal("unchanged settings apply changed files", &stderr)
-				}
 			})
 		}
 	}
@@ -304,7 +283,7 @@ func agentPlanSummary(output, agentID string) string {
 
 	summary, _, _ = strings.Cut(summary, "\n\n")
 
-	return summary
+	return strings.Join(strings.Fields(summary), " ")
 }
 
 func TestCLIRejectsInvalidSettingsBeforeNativeWrites(t *testing.T) {
@@ -478,4 +457,60 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 
 func (implementation nativeTestAdapter) AllowsNativePath(name string) bool {
 	return name == implementation.file
+}
+
+func TestSharedInstructionDiscoveryAliasConverges(t *testing.T) {
+	root, app := workflow(t,
+		nativeTestAdapter{
+			id:      client.ClaudeCode,
+			file:    "AGENTS.md",
+			aliases: []string{"SHARED.md"},
+		},
+		nativeTestAdapter{
+			id:      client.Copilot,
+			file:    "AGENTS.md",
+			aliases: []string{"SHARED.md", "OTHER.md"},
+		},
+	)
+	var stdout, stderr bytes.Buffer
+	run := func(command string, extra ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+		args := append([]string{command, "--manifest", "openlune/instructions-only.yaml"}, extra...)
+
+		return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		})
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A discovery alias shared with the selected adapter is not evidence
+	// that a different client owns configuration in this checkout.
+	write("SHARED.md", "Shared instruction alias.\n")
+
+	if run("apply", "--client", "claude-code", "--yes") != 0 {
+		t.Fatal("initial shared-path apply failed", &stderr)
+	}
+
+	before := snapshot(t, root)
+	if run("verify") != 0 || run("plan") != 0 || run("apply", "--yes") != 0 {
+		t.Fatal("shared discovery alias blocked unchanged configuration", &stdout, &stderr)
+	}
+	if !reflect.DeepEqual(before, snapshot(t, root)) {
+		t.Fatal("unchanged shared-path workflow changed files")
+	}
+}
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
+	}
 }

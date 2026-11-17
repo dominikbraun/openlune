@@ -1,4 +1,4 @@
-package cli_test
+package application_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
-	"github.com/dominikbraun/openlune/internal/openlune"
+	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/verification"
@@ -23,7 +23,8 @@ import (
 // Both clients discover the same instruction file. The decoration can model
 // incompatible native encodings. Only instructions are rendered by this fixture.
 type sharedInstructionsAdapter struct {
-	nativeTestAdapter
+	id         client.ID
+	file       string
 	decoration string
 }
 
@@ -40,22 +41,35 @@ func (a sharedInstructionsAdapter) Compile(setup spec.Setup) (adapter.Compilatio
 	return compilation, nil
 }
 
-func sharedWorkflow(t *testing.T, decoration string) (string, *openlune.OpenLune) {
-	t.Helper()
+func (a sharedInstructionsAdapter) Definition() adapter.Definition {
+	return adapter.Definition{
+		Client:           a.id,
+		InstructionPaths: []string{a.file},
+	}
+}
 
-	return workflow(t,
-		sharedInstructionsAdapter{nativeTestAdapter: nativeTestAdapter{
+func (a sharedInstructionsAdapter) AllowsNativePath(name string) bool { return name == a.file }
+
+func sharedWorkflow(t *testing.T, decoration string) (string, application.Service) {
+	t.Helper()
+	registry, err := adapter.NewRegistry(
+		sharedInstructionsAdapter{
 			id:   client.Copilot,
 			file: "AGENTS.md",
-		}},
+		},
 		sharedInstructionsAdapter{
-			nativeTestAdapter: nativeTestAdapter{
-				id:   client.ClaudeCode,
-				file: "AGENTS.md",
-			},
+			id:         client.ClaudeCode,
+			file:       "AGENTS.md",
 			decoration: decoration,
 		},
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture(t), application.Service{Planner: planning.Service{
+		Loader:   manifest.FileLoader{},
+		Registry: registry,
+	}}
 }
 
 func clientApply(root string, id client.ID, manifestPath string) application.Request {
@@ -81,7 +95,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	verified, err := app.Verify(context.Background(), verification.Request{
+	verified, err := (verification.Service{Planner: app.Planner}).Verify(context.Background(), verification.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
 		ManifestPath:   manifestPath,
@@ -92,8 +106,8 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 
 	refused := clientApply(root, client.ClaudeCode, manifestPath)
 	refused.Confirm = func(context.Context, planning.Result) (bool, error) { return false, nil }
-	previous := snapshot(t, root)
-	if _, err := app.Apply(context.Background(), refused); err == nil || !reflect.DeepEqual(previous, snapshot(t, root)) {
+	previous := treeSnapshot(t, root)
+	if _, err := app.Apply(context.Background(), refused); err == nil || !reflect.DeepEqual(previous, treeSnapshot(t, root)) {
 		t.Fatal("refused sharing changed ownership", err)
 	}
 
@@ -130,7 +144,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 	}
 
 	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
-		verified, err := app.Verify(context.Background(), verification.Request{
+		verified, err := (verification.Service{Planner: app.Planner}).Verify(context.Background(), verification.Request{
 			RepositoryRoot: root,
 			Client:         id,
 			ManifestPath:   manifestPath,
@@ -161,12 +175,12 @@ func TestSharedInstructionsRejectIncompatibleNativeContents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before := snapshot(t, root)
+	before := treeSnapshot(t, root)
 	if _, err := app.Apply(context.Background(), clientApply(root, client.ClaudeCode, "openlune/instructions-only.yaml")); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
 		t.Fatalf("incompatible shared encoding was accepted: %v", err)
 	}
 
-	if !reflect.DeepEqual(before, snapshot(t, root)) {
+	if !reflect.DeepEqual(before, treeSnapshot(t, root)) {
 		t.Fatal("conflicting apply changed files")
 	}
 }
@@ -199,12 +213,12 @@ func TestSharedUpdatesCheckOtherManifestsAndRetainedClaims(t *testing.T) {
 	}
 
 	write("other/instructions.md", []byte("A different requirement.\n"))
-	before := snapshot(t, root)
+	before := treeSnapshot(t, root)
 	if _, err := app.Apply(context.Background(), first); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
 		t.Fatalf("other manifest's current requirements were ignored: %v", err)
 	}
 
-	if !reflect.DeepEqual(before, snapshot(t, root)) {
+	if !reflect.DeepEqual(before, treeSnapshot(t, root)) {
 		t.Fatal("failed shared agreement published changes")
 	}
 

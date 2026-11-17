@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -43,7 +45,7 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		filename:                         0600,
 	} {
 		info, err := os.Stat(name)
-		if err != nil || info.Mode().Perm() != mode {
+		if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != mode {
 			t.Fatalf("permissions %q: %v, %v", name, info, err)
 		}
 	}
@@ -271,6 +273,9 @@ func symlink(t *testing.T, target, filename string) {
 	t.Helper()
 
 	if err := os.Symlink(target, filename); err != nil {
+		if errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("symlink creation requires Windows Developer Mode or privilege")
+		}
 		t.Fatal(err)
 	}
 }
@@ -300,5 +305,13 @@ func TestManifestOnlySelectionUpdate(t *testing.T) {
 	saved, err := store.LoadSelection(context.Background(), root)
 	if err != nil || saved != chosen {
 		t.Fatalf("manifest update lost choices: %#v, %v", saved, err)
+	}
+}
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
 	}
 }

@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 )
 
 func TestEnvironmentOverviewAndDetails(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		t.Run(clientID, func(t *testing.T) {
 			root, app := workflow(t)
@@ -231,6 +234,8 @@ func TestHTTPMCPClientHandoff(t *testing.T) {
 }
 
 func TestMCPEnvironmentSourceReviewDoesNotResolveCredentials(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
 	root, app := workflow(t)
 	executable, err := os.Executable()
 	if err != nil {
@@ -294,5 +299,60 @@ mcp:
 		}); code != 0 || store.calls != 0 || strings.Contains(output.String()+errorOutput.String(), secret) {
 			t.Fatalf("%s read or exposed a credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
 		}
+	}
+}
+
+func TestCopilotEmptyToolsReview(t *testing.T) {
+	root, app := workflow(t)
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app.Planner.Executable = executable
+	app.Applier.Planner = app.Planner
+	app.Verifier.Planner = app.Planner
+	command, _ := json.Marshal(executable)
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+
+		if code := cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		}); code != 0 {
+			t.Fatalf("%v failed: %s\n%s", args, &stdout, &stderr)
+		}
+	}
+
+	for _, empty := range []bool{false, true} {
+		capabilities, exposure := "", ""
+		if empty {
+			capabilities = "    capabilities: []\n"
+			exposure = "    tools: []\n"
+		}
+
+		manifest := fmt.Sprintf(`version: "0.1"
+agents:
+  reviewer:
+    description: Review.
+    instructions: agents/reviewer.md
+%smcp:
+  echo:
+    transport: stdio
+    command: %s
+%s`, capabilities, command, exposure)
+		if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		run("plan", "--client", "copilot")
+		preview := strings.Join(strings.Fields(stdout.String()), " ")
+		if empty && (!strings.Contains(preview, "Exposure []") || !strings.Contains(preview, "Capabilities []")) {
+			t.Fatalf("plan lost empty tool selections: %s", &stdout)
+		}
+
 	}
 }

@@ -36,6 +36,8 @@ func (*launchSecrets) Set(string, string) error { panic("runtime wrote credentia
 func (*launchSecrets) Delete(string) error      { panic("runtime deleted credential") }
 
 func TestSecretSourcesStayAtTheLaunchBoundary(t *testing.T) {
+	requirePOSIXFixture(t, "server fixture requires a POSIX shell")
+
 	const sentinel = "os-store-credential-sentinel-${literal}; $(literal)"
 	const serverBody = `#!/bin/sh
 if [ "${1-}" = init ]; then

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -89,8 +90,13 @@ func assertPublicationContent(t *testing.T, workspace *publicationTestWorkspace,
 }
 
 func TestSkillPublicationFailureRestoresExecuteIntent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX execute and sticky bits")
+	}
+
 	for _, mutation := range []string{"none", "unrelated permissions", "owner execute"} {
 		t.Run(mutation, func(t *testing.T) {
+
 			root, workspace := publicationFixture(t)
 			executable, nonexecutable := true, false
 			previous := state.Snapshot{
@@ -218,7 +224,7 @@ func TestPublicationOwnershipFailureRestoresAllCompletedWrites(t *testing.T) {
 	}
 
 	info, err := os.Stat(filepath.Join(root, "existing.md"))
-	if err != nil || info.Mode().Perm() != 0640 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0640 {
 		t.Fatalf("restored permissions: %v, %v", info, err)
 	}
 
@@ -269,6 +275,10 @@ func TestPublicationCancellationAndCommitCutoff(t *testing.T) {
 func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 	for _, mutation := range []string{"content", "permissions", "special permissions", "restore failure"} {
 		t.Run(mutation, func(t *testing.T) {
+			if runtime.GOOS == "windows" && (mutation == "permissions" || mutation == "special permissions") {
+				t.Skip("requires POSIX permission bits")
+			}
+
 			root, workspace := publicationFixture(t)
 			failure := errors.New("publication failed")
 			undoFailure := errors.New("cleanup failed")
@@ -323,13 +333,13 @@ func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 			assertPublicationContent(t, workspace, "edited.md", expected)
 			if mutation == "permissions" {
 				info, err := os.Stat(filepath.Join(root, "edited.md"))
-				if err != nil || info.Mode().Perm() != 0600 {
+				if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 					t.Fatalf("lost permission edit: %v, %v", info, err)
 				}
 			}
 			if mutation == "special permissions" {
 				info, err := os.Stat(filepath.Join(root, "edited.md"))
-				if err != nil || info.Mode()&os.ModeSticky == 0 {
+				if err != nil || runtime.GOOS != "windows" && info.Mode()&os.ModeSticky == 0 {
 					t.Fatalf("lost special permission edit: %v, %v", info, err)
 				}
 			}

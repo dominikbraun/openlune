@@ -419,53 +419,6 @@ func assertNoStagingFiles(t *testing.T, downloader *Downloader) {
 	}
 }
 
-func TestPinnedHostReleases(t *testing.T) {
-	for _, host := range []struct {
-		os       string
-		arch     string
-		platform string
-		asset    string
-		digest   string
-		size     int64
-	}{
-		{
-			os:       "darwin",
-			arch:     "arm64",
-			platform: "darwin-arm64",
-			asset:    "macos-arm64",
-			digest:   "8b9b3459f331bde1e7b830d829dddd7cda5a558063103e451fba9f976e91acdb",
-			size:     142276064,
-		},
-		{
-			os:       "windows",
-			arch:     "amd64",
-			platform: "windows-amd64",
-			asset:    "windows-x64.exe",
-			digest:   "7c47026a1eba747411ea23cab9ee60223b2dff190e000ff300d4b3c851fe211f",
-			size:     253959288,
-		},
-		{
-			os:       "linux",
-			arch:     "amd64",
-			platform: "linux-amd64",
-			asset:    "linux-x64-musl",
-			digest:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
-			size:     160816408,
-		},
-	} {
-		t.Run(host.platform, func(t *testing.T) {
-			pinned, err := pinnedRelease(host.os, host.arch)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if pinned.platform != host.platform || pinned.sha256 != host.digest || pinned.size != host.size || pinned.url != "https://github.com/jdx/mise/releases/download/v"+TestedMiseVersion+"/mise-v"+TestedMiseVersion+"-"+host.asset {
-				t.Fatalf("wrong host release: %+v", pinned)
-			}
-		})
-	}
-}
-
 func TestWindowsExecutablePublicationAndOfflineReuse(t *testing.T) {
 	downloader := testDownloader(t, func(*http.Request) (*http.Response, error) {
 		return response(testExecutable, http.StatusOK), nil

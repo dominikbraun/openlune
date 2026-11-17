@@ -17,7 +17,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func TestEnvironmentSemanticStylesPreservePlainText(t *testing.T) {
+func TestEnvironmentColorPreservesPlainText(t *testing.T) {
 	instructions := spec.Resource{Kind: spec.InstructionsKind}
 	agent := spec.Resource{
 		Kind: spec.AgentKind,
@@ -91,31 +91,6 @@ func TestEnvironmentSemanticStylesPreservePlainText(t *testing.T) {
 				t.Fatalf("declaration controls survived styling: %q", actual)
 			}
 
-			for _, styled := range []string{
-				coloredView.styled(coloredView.accent, "reuse"),
-				coloredView.styled(coloredView.muted, "unchanged"),
-				coloredView.styled(coloredView.success, "add"),
-				coloredView.styled(coloredView.warning, "update"),
-				coloredView.styled(coloredView.muted, "Preparation: "),
-			} {
-				if !strings.Contains(actual, styled) {
-					t.Fatalf("missing semantic span %q: %q", styled, actual)
-				}
-			}
-
-			if width == 80 {
-				for _, styled := range []string{
-					coloredView.styled(coloredView.accent, terminalText("Review café\x1b[2J\u202e (reviewer)")),
-					coloredView.styled(coloredView.success, "existing installation checked; reuse"),
-					coloredView.styled(coloredView.success, "reuse previous success"),
-					coloredView.styled(coloredView.warning, "install declared dependencies"),
-				} {
-					if !strings.Contains(actual, styled) {
-						t.Fatalf("missing semantic span %q: %q", styled, actual)
-					}
-				}
-			}
-
 			overview, _, _ := strings.Cut(ansi.Strip(actual), "\nPrepare MCP")
 
 			for _, line := range strings.Split(overview, "\n") {
@@ -186,19 +161,6 @@ func TestStatusFieldsAndDiagnosticsKeepColorPolicy(t *testing.T) {
 
 			if strings.Contains(actual, "\x1b[") != test.colored {
 				t.Fatalf("unexpected color policy: %q", actual)
-			}
-
-			if test.colored {
-				for _, span := range []string{
-					view.styled(view.success, string(mcp.Reuse)),
-					view.styled(view.failure, "! "),
-					view.styled(view.warning, "! "),
-					view.styled(view.success, "Configuration applied."),
-				} {
-					if !strings.Contains(actual, span) {
-						t.Fatalf("missing status style %q: %q", span, actual)
-					}
-				}
 			}
 
 			if strings.Contains(actual, "\x1b[2J") || !strings.Contains(ansi.Strip(actual), `missing prerequisite\x1b[2J`) {

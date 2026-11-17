@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
@@ -435,9 +438,7 @@ func TestNativeAndStateContainment(t *testing.T) {
 				}
 			}
 
-			if err := os.Symlink(outsideTarget, target); err != nil {
-				t.Fatal(err)
-			}
+			symlinkOrSkip(t, outsideTarget, target)
 
 			service := application.Service{Planner: planner(t)}
 
@@ -468,9 +469,7 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 					alias = "shared"
 				}
 
-				if err := os.Symlink("config", filepath.Join(root, alias)); err != nil {
-					t.Fatal(err)
-				}
+				symlinkOrSkip(t, "config", filepath.Join(root, alias))
 
 				planner := planner(t)
 				_, err := planner.Plan(ctx, planning.Request{
@@ -597,6 +596,8 @@ func TestReviewIgnoresManifestComments(t *testing.T) {
 }
 
 func TestPermissionChangesArePreservedWithoutDrift(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX permission bits")
+
 	for _, id := range []client.ID{client.ClaudeCode, client.Copilot} {
 		t.Run(string(id), func(t *testing.T) {
 			root := fixture(t)
@@ -654,5 +655,26 @@ func TestPermissionChangesArePreservedWithoutDrift(t *testing.T) {
 				t.Fatalf("update did not preserve current permissions: %v, %v", info, err)
 			}
 		})
+	}
+}
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
+	}
+}
+
+func symlinkOrSkip(t *testing.T, target, name string) {
+	t.Helper()
+
+	if err := os.Symlink(target, name); err != nil {
+		const errorPrivilegeNotHeld = syscall.Errno(1314)
+		if errors.Is(err, errorPrivilegeNotHeld) {
+			t.Skip("symlink creation requires Windows Developer Mode or privilege")
+		}
+
+		t.Fatal(err)
 	}
 }

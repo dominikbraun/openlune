@@ -25,6 +25,8 @@ func TestLocalMetadataJSON(t *testing.T) {
 }
 
 func TestWorkspaceRestorePreservesExistingPermissionsAndEdits(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX permission and sticky bits")
+
 	root := t.TempDir()
 	workspace, err := state.OpenWorkspace(root)
 	if err != nil {
@@ -86,9 +88,7 @@ func TestWorkspaceRestoreRejectsReplacementSymlink(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := os.Symlink("user.md", filepath.Join(root, "output.md")); err != nil {
-				t.Fatal(err)
-			}
+			symlink(t, "user.md", filepath.Join(root, "output.md"))
 
 			published := state.Snapshot{
 				Exists:  true,

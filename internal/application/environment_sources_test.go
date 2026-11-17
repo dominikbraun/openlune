@@ -16,6 +16,8 @@ import (
 )
 
 func TestMCPEnvironmentSourcesResolveOnlyAtLaunch(t *testing.T) {
+	requirePOSIXFixture(t, "server fixture requires a POSIX shell")
+
 	const source = "OPENLUNE_TEST_LAUNCH_SOURCE"
 	const secondSource = "OPENLUNE_TEST_OTHER_LAUNCH_SOURCE"
 	const secret = "credential-sentinel-${literal}; $(literal)"

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/client"
@@ -662,6 +663,9 @@ func link(t *testing.T, target, name string) {
 	t.Helper()
 
 	if err := os.Symlink(target, name); err != nil {
+		if errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("symlink creation requires Windows Developer Mode or privilege")
+		}
 		t.Fatal(err)
 	}
 }

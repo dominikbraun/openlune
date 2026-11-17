@@ -13,6 +13,8 @@ import (
 )
 
 func TestCLIInitializationReviewAndExplicitDecisions(t *testing.T) {
+	requirePOSIXFixture(t, "fixture executes /bin/sh and /bin/cat")
+
 	root, app := workflow(t)
 	executable, err := os.Executable()
 	if err != nil {

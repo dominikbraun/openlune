@@ -100,6 +100,8 @@ func TestAntigravityPlanAndApplyReadFindSearch(t *testing.T) {
 }
 
 func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
+	t.Parallel()
+
 	manifest := strings.Replace(managedManifest, "    install:", "    envFrom: {TOKEN: [\"env:OPENLUNE_UNUSED_SOURCE\", \"secret:unused-token\"]}\n    initialize:\n      command: server\n      args: [--initialize]\n    install:", 1)
 	root, planner := mcpFixture(t, manifest)
 	provisioner, calls := workflowProvisioner(t, root, workflowMise)
@@ -208,6 +210,8 @@ func TestAllClientsVerifyHTTPWithoutInstalledClientOrLauncher(t *testing.T) {
 }
 
 func TestAntigravityAndCodexShareInstructionsAndSkills(t *testing.T) {
+	requirePOSIXFixture(t, "shared skill agreement includes POSIX execute bits")
+
 	const instructions = "---\nsource: literal\n---\nKeep ${NAME}, $(literal), and @guide.md unchanged.\n"
 	const skill = "---\nname: review\ndescription: Review changes.\n---\nUse ${LITERAL} and @reference.md literally.\n"
 	const script = "#!/bin/sh\nprintf '%s\\n' '${LITERAL}; $(literal)'\n"

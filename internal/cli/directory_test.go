@@ -3,10 +3,12 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/cli"
@@ -180,6 +182,9 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	if err := os.Symlink("project", filepath.Join(invocationRoot, "project-link")); err != nil {
+		if errors.Is(err, syscall.Errno(1314)) {
+			t.Skip("symlink creation requires Windows Developer Mode or privilege")
+		}
 		t.Fatal(err)
 	}
 

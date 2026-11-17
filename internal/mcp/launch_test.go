@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,6 +15,8 @@ import (
 )
 
 func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
+	requirePOSIXFixture(t, "server fixture requires a POSIX shell")
+
 	root := t.TempDir()
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -121,3 +124,11 @@ type unavailableSecrets struct{}
 func (unavailableSecrets) Get(string) (string, error) { return "", credentialstore.ErrNotFound }
 func (unavailableSecrets) Set(string, string) error   { panic("unexpected write") }
 func (unavailableSecrets) Delete(string) error        { panic("unexpected delete") }
+
+func requirePOSIXFixture(t *testing.T, reason string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
+	}
+}

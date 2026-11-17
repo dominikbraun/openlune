@@ -67,6 +67,8 @@ func TestInstallationIdentityUsesToolsAndHost(t *testing.T) {
 }
 
 func TestMovingSelectorReusesObservedLocalInstallation(t *testing.T) {
+	t.Parallel()
+
 	service, fixture := newTestService(t)
 	recipe := qualifiedRecipe()
 	recipe.Tools[0].VersionRequest = "latest"

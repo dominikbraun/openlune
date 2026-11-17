@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -45,6 +46,10 @@ func skillRepository(t *testing.T) string {
 }
 
 func TestSkillSourcesAndIndependentResolution(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture requires POSIX execute bits")
+	}
+
 	root := skillRepository(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -135,6 +140,10 @@ agents:
 }
 
 func TestSkillOnlyManifestAndSnapshotChanges(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture requires POSIX execute bits")
+	}
+
 	root := skillRepository(t)
 	document := load(t, root, "")
 	original, err := document.Resolve(client.Copilot)

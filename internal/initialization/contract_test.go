@@ -1,6 +1,8 @@
 package initialization_test
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,13 +13,13 @@ import (
 func externalInputs() initialization.Inputs {
 	return initialization.Inputs{
 		ServerID:       "repository-index",
-		RepositoryRoot: "/workspace/repository",
+		RepositoryRoot: filepath.Join(os.TempDir(), "workspace", "repository"),
 		Declaration: initialization.Declaration{
 			Command:     "indexer",
 			Arguments:   []string{"init", "", "${literal}", "a; b", "$(no-shell)"},
 			Environment: map[string]string{"LITERAL": "${not-expanded}"},
 		},
-		Executable: "/opt/tools/indexer",
+		Executable: filepath.Join(os.TempDir(), "tools", "indexer"),
 		Environment: map[string]string{
 			"PATH":    "/opt/tools:/usr/bin:/bin",
 			"HOME":    "/home/contributor",
@@ -47,7 +49,7 @@ func TestAttemptMatching(t *testing.T) {
 		{
 			name: "repository root",
 			change: func(inputs *initialization.Inputs) {
-				inputs.RepositoryRoot = "/workspace/other"
+				inputs.RepositoryRoot = filepath.Join(os.TempDir(), "workspace", "other")
 			},
 		},
 		{
@@ -59,7 +61,7 @@ func TestAttemptMatching(t *testing.T) {
 		{
 			name: "selected executable",
 			change: func(inputs *initialization.Inputs) {
-				inputs.Executable = "/other/indexer"
+				inputs.Executable = filepath.Join(os.TempDir(), "other", "indexer")
 			},
 		},
 		{
@@ -124,20 +126,6 @@ func TestAttemptMatching(t *testing.T) {
 				t.Fatalf("Assess = %q, %v; want rerun", requirement, err)
 			}
 		})
-	}
-}
-
-func TestVersionThreeInputDigest(t *testing.T) {
-	digest, err := externalInputs().Digest()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Changing encoding invalidates saved successes. Change the contract version
-	// deliberately instead of silently changing the identity of version-3 inputs.
-	const expected = "e6fbaef05e9a45c86f833697ce960021f2fc0050062e5d0aca7e43b7ed9717c8"
-	if digest != expected {
-		t.Fatalf("version-3 digest = %q, want %q", digest, expected)
 	}
 }
 

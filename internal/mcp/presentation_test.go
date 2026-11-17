@@ -13,6 +13,8 @@ import (
 )
 
 func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
+	requirePOSIXFixture(t, "fixture uses /bin/cat as the checked launcher and external command")
+
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -85,6 +87,8 @@ func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 }
 
 func TestBindingActionsMatchPersistedLaunch(t *testing.T) {
+	requirePOSIXFixture(t, "fixture uses /bin/cat as the checked launcher and external command")
+
 	for _, test := range []struct {
 		name       string
 		initialize bool

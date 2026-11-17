@@ -112,8 +112,8 @@ $env:OPENLUNE_TEST_OS_CREDENTIAL_STORE = '1'
 go test ./internal/credentialstore -run '^TestOSCredentialStore' -count=1 -v
 ```
 
-The full Windows suite still includes Unix-only fixtures. Skipped checks do not
-qualify a host.
+Unix-only fixtures are skipped on Windows with reasons. Native execution of the
+full suite remains unverified. Skipped checks do not qualify a host.
 
 For manual client discovery, apply the [example](example/README.md) in a fresh
 repository, open it in the client, select `reviewer` and explicitly invoke

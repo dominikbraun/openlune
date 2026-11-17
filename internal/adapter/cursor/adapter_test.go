@@ -307,6 +307,13 @@ func TestSkillsInstructionsAndOwnership(t *testing.T) {
 	}
 }
 
+func TestJSONCSupportIsScopedToMCPPath(t *testing.T) {
+	a := cursor.Adapter{}
+	if !a.AllowsJSONC(".cursor/mcp.json") || a.AllowsJSONC(".cursor/mcp.json.backup") || a.AllowsJSONC(".agents/mcp_config.json") || a.AllowsJSONC(".mcp.json") {
+		t.Fatal("JSONC syntax support escaped the native MCP settings path")
+	}
+}
+
 func setting(value string) *string {
 	return &value
 }

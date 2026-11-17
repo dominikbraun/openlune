@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -107,7 +108,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) error {
 	paths := make(map[string]string)
 	setFormat := func(path, format string) error {
 		if previous, found := paths[path]; found && previous != format {
@@ -174,8 +175,8 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 		if before.Exists {
 			content := before.Content
-			if format == "" && result.Compilation.Identity.Client == client.Antigravity && name == ".agents/mcp_config.json" {
-				// Antigravity accepts BOM, comments and trailing commas natively.
+			if format == "" && jsonc != nil && jsonc.AllowsJSONC(name) {
+				// These native MCP settings accept BOM, comments and trailing commas.
 				normalized, err := hujson.Standardize(append(bytes.TrimPrefix(bytes.Clone(content), []byte("\xef\xbb\xbf")), '\n'))
 				if err != nil {
 					return fmt.Errorf("read shared %s %s: %w", label, name, err)

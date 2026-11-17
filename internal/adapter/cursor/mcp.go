@@ -11,8 +11,14 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
+const mcpPath = ".cursor/mcp.json"
+
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
-	return path == ".cursor/mcp.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
+	return path == mcpPath && object == "mcpServers" && spec.ValidateNativeName(key) == nil
+}
+
+func (Adapter) AllowsJSONC(path string) bool {
+	return path == mcpPath
 }
 
 func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, map[string]adapter.MCPCompilation, error) {
@@ -62,7 +68,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, map[string
 				Kind: spec.MCPKind,
 				ID:   id,
 			},
-			Path:    ".cursor/mcp.json",
+			Path:    mcpPath,
 			Object:  "mcpServers",
 			Key:     server.Name,
 			Content: content,

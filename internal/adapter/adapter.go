@@ -105,6 +105,12 @@ type JSONAdapter interface {
 	AllowsJSONEntry(path, object, key string) bool
 }
 
+// JSONCAdapter identifies native JSON documents that accept comments and trailing
+// commas. It does not grant permission to edit entries in those documents.
+type JSONCAdapter interface {
+	AllowsJSONC(path string) bool
+}
+
 // TOMLAdapter declares shared TOML table entries the adapter may render.
 type TOMLAdapter interface {
 	AllowsTOMLEntry(path, object, key string) bool

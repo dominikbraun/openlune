@@ -379,6 +379,13 @@ func TestOwnershipPaths(t *testing.T) {
 	}
 }
 
+func TestJSONCSupportIsScopedToMCPPath(t *testing.T) {
+	a := antigravity.Adapter{}
+	if !a.AllowsJSONC(".agents/mcp_config.json") || a.AllowsJSONC(".agents/mcp_config.json.backup") || a.AllowsJSONC(".cursor/mcp.json") || a.AllowsJSONC(".mcp.json") {
+		t.Fatal("JSONC syntax support escaped the native MCP settings path")
+	}
+}
+
 func mustJSON(value any) string {
 	content, err := json.Marshal(value)
 	if err != nil {

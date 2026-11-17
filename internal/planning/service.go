@@ -258,7 +258,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	result, err := Reconcile(compilation, ownership, observed, agreements)
+	jsonc, _ := implementation.(adapter.JSONCAdapter)
+	result, err := Reconcile(compilation, ownership, observed, agreements, jsonc)
 	if err != nil {
 		return Result{}, err
 	}
@@ -298,7 +299,8 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 // an unowned file already has the desired bytes. Removed ownership records stay.
 // Agreements contains the requirements approved by every other client claiming
 // a shared output. The caller must check their manifests before reconciliation.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements) (Result, error) {
+// JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -419,7 +421,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc); err != nil {
 		return Result{}, err
 	}
 

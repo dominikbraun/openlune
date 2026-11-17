@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	adapterVersion  = "9"
+	adapterVersion  = "10"
 	instructionPath = ".github/copilot-instructions.md"
 	agentDirectory  = ".github/agents/"
 	agentSuffix     = ".agent.md"
@@ -26,7 +26,7 @@ const (
 var resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Native tool definitions and mappings are read-only after initialization.
-// Both search capabilities map to the same combined native tool.
+// Combined tools require every capability in their footprint.
 var capabilityTools = []adapter.Tool{
 	{
 		Name:         "read",
@@ -39,6 +39,22 @@ var capabilityTools = []adapter.Tool{
 	{
 		Name:         "edit",
 		Capabilities: []spec.Capability{"files.write"},
+	},
+	{
+		Name:         "web_fetch",
+		Capabilities: []spec.Capability{"web.fetch"},
+	},
+	{
+		Name:         "web",
+		Capabilities: []spec.Capability{"web.fetch", "web.search"},
+	},
+	{
+		Name:         "execute",
+		Capabilities: []spec.Capability{"shell.exec"},
+	},
+	{
+		Name:         "agent",
+		Capabilities: []spec.Capability{"agents.delegate"},
 	},
 }
 
@@ -102,7 +118,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		mapping, err := mapCapabilities(agent.Capabilities)
 		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
 		for _, name := range agent.NativeTools {
@@ -113,7 +129,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
 		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
 		if len(agent.NativeTools) != 0 {
@@ -132,7 +148,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		content, err := renderAgent(profile)
 		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
 		result.Files = append(result.Files, artifact.File{
@@ -245,12 +261,24 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		"The rendered allowlist requests tools; the client owns availability and enforcement.",
 	}
 
-	if len(tools) != 0 {
+	if slices.Contains(requested, "files.read") || slices.Contains(requested, "files.find") || slices.Contains(requested, "files.search") {
 		mapping.Disclosures = append(mapping.Disclosures, "Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.")
 	}
 
 	if slices.Contains(requested, "files.write") {
 		mapping.Disclosures = append(mapping.Disclosures, "File changes include creation and modification through the native edit group; individual edit operations cannot be isolated. Editing can reveal existing content. Client approvals and path rules still apply.")
+	}
+
+	if slices.Contains(requested, "web.fetch") {
+		mapping.Disclosures = append(mapping.Disclosures, "Web tools fetch remote content; the combined web alias also enables web search when requested. Availability, network permissions and sandbox rules remain client-owned.")
+	}
+
+	if slices.Contains(requested, "shell.exec") {
+		mapping.Disclosures = append(mapping.Disclosures, "Shell execution can read or modify files and access the network beyond the portable file and web selections. Client permissions, approvals and sandbox rules still apply.")
+	}
+
+	if slices.Contains(requested, "agents.delegate") {
+		mapping.Disclosures = append(mapping.Disclosures, "Delegation invokes agents with their own profiles and tool access, rather than restricting children to the caller's tools. The client enforces nesting depth and concurrency limits; at the depth limit children cannot spawn further agents, and at the concurrency limit new requests are rejected until an agent completes.")
 	}
 
 	return mapping, nil

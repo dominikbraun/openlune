@@ -271,7 +271,9 @@ func validName(value string) bool {
 
 func validateCapabilities(capabilities []spec.Capability, field string) error {
 	for index, capability := range capabilities {
-		if capability != "files.read" && capability != "files.find" && capability != "files.search" && capability != "files.write" {
+		switch capability {
+		case "files.read", "files.find", "files.search", "files.write", "web.fetch", "web.search", "shell.exec", "agents.delegate":
+		default:
 			return fmt.Errorf("%s[%d]: unknown or unsupported capability %q", field, index, capability)
 		}
 

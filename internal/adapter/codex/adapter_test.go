@@ -84,7 +84,7 @@ func TestInstructionsAgentsAndSkillsPreserveLiteralContent(t *testing.T) {
 }
 
 func TestAgentToolChoicesFailInsteadOfBroadening(t *testing.T) {
-	for _, capabilities := range [][]spec.Capability{{}, {"files.read"}, {"files.find", "files.search"}, {"files.write"}} {
+	for _, capabilities := range [][]spec.Capability{{}, {"files.read"}, {"files.find", "files.search"}, {"files.write"}, {"web.fetch"}, {"web.search"}, {"shell.exec"}, {"agents.delegate"}} {
 		_, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
 			"reviewer": {
 				Name:         "reviewer",

@@ -53,14 +53,28 @@ URLs or shell substitutions in source content.
 
 Omitted capabilities inherit client defaults; `[]` requests no portable tools.
 A selected client's list replaces the shared list. Model and effort retain their
-native meaning. Portable file capabilities must map without granting unrequested
-capabilities; Copilot's combined search tool requires both find and search.
+native meaning. Portable file, web, shell and delegation capabilities select only
+native tools whose full capability footprint was requested. Every requested
+capability must be covered; errors identify combined tools and their required
+capabilities. Copilot's combined file search requires both find and search, and
+its web search requires URL fetch too; URL fetch can be requested alone.
 Tool selection is not a sandbox: editing can reveal content or require prior reads.
+Shell execution can affect files and networks beyond separately selected tools.
+Claude includes Read for background command output, without requiring files.read.
+Delegated children use their own native profile's tools and permission model;
+the caller's selection does not constrain them. Mappings disclose native nesting,
+execution-context and workspace limits. Shared lifecycle tools remain explicit
+native additions rather than portable grants.
 
 Client-specific `nativeTools` add to an explicit capability selection (`[]` allows
 native-only use). Inherit-plus-additions cannot currently be represented. Let the
-client resolve native selectors. Codex and Cursor custom agents inherit parent
-tools; explicit capabilities or native additions cannot be represented faithfully
+client resolve native selectors; composition removes exact duplicates only.
+Claude rejects a portable grant that would override a parenthesized native
+selector for the same tool. Keep the selector and remove the conflicting
+capabilities. Claude's Agent(...) target list applies only to main-agent execution
+via `claude --agent`; it is ignored when the profile runs as a subagent.
+Codex and Cursor custom agents inherit parent tools; explicit capabilities or
+native additions cannot be represented faithfully
 and fail before preparation. Antigravity agent models use native tier selectors
 and have no independent effort control. Its Markdown profile uses documented
 native file tools for portable read, find, search and write selections. Explicit

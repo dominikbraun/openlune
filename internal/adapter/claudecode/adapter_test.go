@@ -201,3 +201,178 @@ func TestInvalidModelAndEffortValues(t *testing.T) {
 }
 
 func setting(value string) *string { return &value }
+
+func TestPortableToolSelections(t *testing.T) {
+	catalog := []struct {
+		capability spec.Capability
+		tools      []string
+	}{
+		{
+			capability: "files.read",
+			tools:      []string{"Read"},
+		},
+		{
+			capability: "files.find",
+			tools:      []string{"Glob"},
+		},
+		{
+			capability: "files.search",
+			tools:      []string{"Grep"},
+		},
+		{
+			capability: "files.write",
+			tools:      []string{"Edit", "Write", "NotebookEdit"},
+		},
+		{
+			capability: "web.fetch",
+			tools:      []string{"WebFetch"},
+		},
+		{
+			capability: "web.search",
+			tools:      []string{"WebSearch"},
+		},
+		{
+			capability: "shell.exec",
+			tools:      []string{"Bash", "PowerShell", "Monitor", "Read"},
+		},
+		{
+			capability: "agents.delegate",
+			tools:      []string{"Agent"},
+		},
+	}
+
+	for selection := 0; selection < 1<<len(catalog); selection++ {
+		capabilities := []spec.Capability{}
+		want := []string{}
+
+		for index, entry := range catalog {
+			if selection&(1<<index) != 0 {
+				capabilities = append(capabilities, entry.capability)
+
+				for _, tool := range entry.tools {
+					found := false
+
+					for _, existing := range want {
+						found = found || existing == tool
+					}
+
+					if !found {
+						want = append(want, tool)
+					}
+				}
+			}
+		}
+
+		compilation, err := (claudecode.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"worker": {
+			Name:         "worker",
+			Capabilities: capabilities,
+		}}})
+		if err != nil {
+			t.Fatalf("%v: %v", capabilities, err)
+		}
+
+		if got := compilation.Agents["worker"].Tools; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%v: tools %v, want %v", capabilities, got, want)
+		}
+	}
+}
+
+func TestRestrictedNativeTools(t *testing.T) {
+	for _, test := range []struct {
+		capability spec.Capability
+		selector   string
+	}{
+		{
+			capability: "shell.exec",
+			selector:   "Bash(go test *)",
+		},
+		{
+			capability: "shell.exec",
+			selector:   "PowerShell(Get-Content *)",
+		},
+		{
+			capability: "shell.exec",
+			selector:   "Read(logs/*)",
+		},
+		{
+			capability: "web.fetch",
+			selector:   "WebFetch(domain:example.com)",
+		},
+		{
+			capability: "shell.exec",
+			selector:   "Monitor(go test *)",
+		},
+		{
+			capability: "web.search",
+			selector:   "WebSearch(domain:example.com)",
+		},
+		{
+			capability: "files.read",
+			selector:   "Read(src/*)",
+		},
+		{
+			capability: "files.find",
+			selector:   "Glob(src/*)",
+		},
+		{
+			capability: "files.search",
+			selector:   "Grep(pattern)",
+		},
+		{
+			capability: "files.write",
+			selector:   "Edit(src/*)",
+		},
+		{
+			capability: "agents.delegate",
+			selector:   "Agent(worker)",
+		},
+		{
+			capability: "agents.delegate",
+			selector:   "Task(worker)",
+		},
+	} {
+		agent := spec.Agent{
+			Name:         "coordinator",
+			Capabilities: []spec.Capability{test.capability},
+			NativeTools:  []string{test.selector},
+		}
+		_, err := (claudecode.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"coordinator": agent}})
+		if err == nil || !strings.Contains(err.Error(), "coordinator") || !strings.Contains(err.Error(), test.selector) || !strings.Contains(err.Error(), "remove the capabilities") {
+			t.Fatalf("overlapping selector %q: %v", test.selector, err)
+		}
+
+		agent.Capabilities = []spec.Capability{}
+		compilation, err := (claudecode.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"coordinator": agent}})
+		if err != nil || !reflect.DeepEqual(compilation.Agents["coordinator"].Tools, []string{test.selector}) {
+			t.Fatalf("native-only selector %q changed or rejected: %v", test.selector, err)
+		}
+	}
+}
+
+func TestInheritedTools(t *testing.T) {
+	compilation, err := (claudecode.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"worker": {Name: "worker"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if agent := compilation.Agents["worker"]; agent.Tools != nil || !agent.Capabilities.Inherited || strings.Contains(string(compilation.Files[0].Content), "tools:") {
+		t.Fatalf("omitted tools lost inheritance: %#v", agent)
+	}
+}
+
+func TestRestrictedReadReportsEveryConflictingCapability(t *testing.T) {
+	_, err := (claudecode.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"worker": {
+		Name:         "worker",
+		Capabilities: []spec.Capability{"files.read", "shell.exec"},
+		NativeTools:  []string{"Read(logs/*)"},
+	}}})
+	if err == nil {
+		t.Fatal("restricted Read was broadened")
+	}
+
+	for _, context := range []string{"claude-code", "worker", "Read(logs/*)", "files.read", "shell.exec", "remove"} {
+		if !strings.Contains(err.Error(), context) {
+			t.Fatalf("missing %q context: %v", context, err)
+		}
+	}
+}

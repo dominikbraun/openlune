@@ -178,7 +178,29 @@ func TestNativeAdditionsDoNotWeakenPortableRequirements(t *testing.T) {
 			NativeTools:  []string{"search"},
 		},
 	}})
-	if err == nil || !strings.Contains(err.Error(), "unrequested capability") {
+	if err == nil || !strings.Contains(err.Error(), "requires unrequested capabilities") {
 		t.Fatal("native additions bypassed portable exact-grant validation", err)
+	}
+}
+
+func TestComposeToolsDeduplicatesSeparateCapabilityGrants(t *testing.T) {
+	mapping := adapter.CapabilityMapping{Granted: []adapter.Tool{
+		{
+			Name:         "Read",
+			Capabilities: []spec.Capability{"files.read"},
+		},
+		{
+			Name:         "Bash",
+			Capabilities: []spec.Capability{"shell.exec"},
+		},
+		{
+			Name:         "Read",
+			Capabilities: []spec.Capability{"shell.exec"},
+		},
+	}}
+	got, err := adapter.ComposeTools(mapping, []string{"Read", "Bash(npm *)", "Bash(npm *)", "read"})
+	want := []string{"Read", "Bash", "Bash(npm *)", "read"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("composition = %#v, %v; want %#v", got, err, want)
 	}
 }

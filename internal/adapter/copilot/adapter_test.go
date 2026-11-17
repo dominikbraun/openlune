@@ -2,6 +2,7 @@ package copilot_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,3 +130,113 @@ func TestInvalidSettings(t *testing.T) {
 }
 
 func setting(value string) *string { return &value }
+
+func TestPortableTools(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		capabilities []spec.Capability
+		native       []string
+		tools        []string
+		failure      string
+	}{
+		{name: "inherited"},
+		{
+			name:         "empty",
+			capabilities: []spec.Capability{},
+			tools:        []string{},
+		},
+		{
+			name:         "fetch",
+			capabilities: []spec.Capability{"web.fetch"},
+			tools:        []string{"web_fetch"},
+		},
+		{
+			name:         "search alone",
+			capabilities: []spec.Capability{"web.search"},
+			failure:      "web",
+		},
+		{
+			name:         "web combined",
+			capabilities: []spec.Capability{"web.fetch", "web.search"},
+			tools:        []string{"web_fetch", "web"},
+		},
+		{
+			name:         "shell",
+			capabilities: []spec.Capability{"shell.exec"},
+			tools:        []string{"execute"},
+		},
+		{
+			name:         "delegate",
+			capabilities: []spec.Capability{"agents.delegate"},
+			tools:        []string{"agent"},
+		},
+		{
+			name:         "all new capabilities",
+			capabilities: []spec.Capability{"web.fetch", "web.search", "shell.exec", "agents.delegate"},
+			tools:        []string{"web_fetch", "web", "execute", "agent"},
+		},
+		{
+			name:         "native only",
+			capabilities: []spec.Capability{},
+			native:       []string{"future_tool"},
+			tools:        []string{"future_tool"},
+		},
+		{
+			name:         "native addition",
+			capabilities: []spec.Capability{"web.fetch", "agents.delegate"},
+			native:       []string{"future_tool"},
+			tools:        []string{"web_fetch", "agent", "future_tool"},
+		},
+		{
+			name:         "file find alone",
+			capabilities: []spec.Capability{"files.find"},
+			failure:      "search",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compilation, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"probe": {
+				Name:         "probe",
+				Capabilities: test.capabilities,
+				NativeTools:  test.native,
+			}}})
+			if test.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), test.failure) || len(compilation.Files) != 0 {
+					t.Fatalf("expected contextual rejection, got %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			agent := compilation.Agents["probe"]
+			if !reflect.DeepEqual(agent.Tools, test.tools) || agent.Capabilities.Inherited != (test.capabilities == nil) {
+				t.Fatalf("tools = %#v, inherited = %v", agent.Tools, agent.Capabilities.Inherited)
+			}
+
+			for capability, disclosure := range map[spec.Capability]string{
+				"web.fetch":       "Web tools fetch remote content",
+				"shell.exec":      "Shell execution can read or modify files",
+				"agents.delegate": "agents with their own profiles",
+			} {
+				if slices.Contains(test.capabilities, capability) && !strings.Contains(strings.Join(agent.Capabilities.Disclosures, "\n"), disclosure) {
+					t.Fatalf("missing disclosure for %s", capability)
+				}
+			}
+
+			frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")
+
+			var metadata map[string]any
+			if err := yaml.Unmarshal([]byte(frontmatter), &metadata); err != nil {
+				t.Fatal(err)
+			}
+
+			_, present := metadata["tools"]
+			if present != (test.capabilities != nil) {
+				t.Fatal("tools omission changed")
+			}
+		})
+	}
+}

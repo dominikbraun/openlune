@@ -10,6 +10,9 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter"
 )
 
+// The Markdown loader uses reasoning-effort, despite the documented camelCase
+// field: https://github.com/github/copilot-cli/issues/4963
+//
 //go:embed agent.md.tmpl
 var agentTemplateSource string
 

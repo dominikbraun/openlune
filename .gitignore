@@ -1,10 +1,2 @@
 /bin/
 /.openlune/
-
-# Generated qualification output.
-/internal/**/qualification/**/*.json
-/internal/**/qualification/**/*.jsonl
-/internal/**/qualification/**/*.txt
-/internal/**/qualification/**/*.log
-/internal/adapter/testdata/mcp-shared/claude-code-*.jsonl
-/internal/adapter/testdata/mcp-shared/copilot-cli-*.json

@@ -1,3 +1,5 @@
+// Shared Agent Skills keep SKILL.md metadata and supporting files together:
+// https://agentskills.io/specification
 package adapter
 
 import (

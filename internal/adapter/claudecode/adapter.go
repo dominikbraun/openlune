@@ -1,4 +1,14 @@
 // Package claudecode renders project-local native configuration.
+//
+// File-based agent names and tool selectors follow the native subagent contract;
+// Agent(...) restrictions apply only to main-agent execution:
+// https://code.claude.com/docs/en/sub-agents
+// Read also retrieves background command output:
+// https://code.claude.com/docs/en/tools-reference
+// Project MCP configuration does not define tools as an exposure filter:
+// https://code.claude.com/docs/en/mcp#project-scope
+// Skills retain native names, directory aliases and client content expansion:
+// https://code.claude.com/docs/en/skills
 package claudecode
 
 import (

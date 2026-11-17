@@ -36,8 +36,7 @@ outside that claim. Cursor targets the desktop editor. Antigravity shares one
 target across its CLI and desktop App; Gemini CLI, consumer Gemini, Gemini Code
 Assist and separate Antigravity IDE/extension integrations are outside scope.
 Native interfaces and runtime qualification are distinct: see the existing
-[agent references](internal/adapter/testdata/compatibility/README.md) and
-[MCP qualification guide](internal/adapter/testdata/mcp-shared/README.md).
+[runtime qualification](QUALIFICATION.md).
 
 Agents preserve native model and effort requests where representable. Codex and
 Cursor agents inherit their parent tool surface and reject explicit tool
@@ -59,7 +58,7 @@ all clients and checkouts reuse the same per-user names.
 
 Managed provisioning is implemented for macOS arm64, Linux amd64 and Windows
 amd64. Windows still needs native runtime and client qualification; the
-[qualification guide](internal/provision/testdata/qualification/README.md) owns
+[qualification guide](QUALIFICATION.md) owns
 observed results and replay instructions.
 
 OpenLune protects unmanaged configuration and local edits. Removal and adoption

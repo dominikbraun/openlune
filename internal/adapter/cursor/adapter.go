@@ -1,4 +1,13 @@
 // Package cursor renders project-local configuration for the Cursor editor.
+//
+// Subagents inherit parent tools; readonly cannot express a tool allowlist.
+// Model selectors can include effort/context bracket parameters:
+// https://cursor.com/docs/subagents
+// Skills require matching directory/native names and permit nested discovery:
+// https://cursor.com/docs/skills
+// Desktop MCP configuration has no documented per-server exposure allowlist;
+// enablement and approval belong to the client:
+// https://cursor.com/docs/mcp
 package cursor
 
 import (

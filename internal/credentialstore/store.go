@@ -77,8 +77,9 @@ func (OS) Delete(name string) error {
 }
 
 // security -i does not use POSIX shell quoting. Encode names whose quotes or
-// backslashes it would reinterpret, and reserve the prefix to avoid collisions
-// with literal names. Other accounts retain their existing storage identity.
+// backslashes the dependency's POSIX quoting would reinterpret. Reserve the
+// encoding prefix to avoid collisions with literal names. Other accounts retain
+// their existing storage identity.
 func storageName(name string) string {
 	if runtime.GOOS == "darwin" && (strings.ContainsAny(name, "\\\"'") || strings.HasPrefix(name, keychainNamePrefix)) {
 		return keychainNamePrefix + base64.RawURLEncoding.EncodeToString([]byte(name))
@@ -87,6 +88,8 @@ func storageName(name string) string {
 	return name
 }
 
+// keychainCommandSize mirrors go-keyring's quoting and base64 payload overhead
+// so the preflight limit includes the complete security -i command.
 func keychainCommandSize(name, value string) int {
 	quotedNameSize := len(name)
 	if strings.ContainsFunc(name, func(character rune) bool {

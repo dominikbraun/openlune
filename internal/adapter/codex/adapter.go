@@ -1,4 +1,14 @@
 // Package codex renders repository configuration shared by Codex CLI and Desktop.
+//
+// Custom agents inherit parent tools; feature-disable controls cannot represent
+// portable tool allowlists or native additions:
+// https://learn.chatgpt.com/docs/agent-configuration/subagents
+// Effort availability belongs to the selected model and client:
+// https://learn.chatgpt.com/docs/config-file/config-reference
+// Trusted project MCP configuration and enabled_tools are shared by CLI/Desktop:
+// https://learn.chatgpt.com/docs/extend/mcp?surface=cli
+// Repository skills share .agents/skills and retain native invocation behavior:
+// https://learn.chatgpt.com/docs/build-skills
 package codex
 
 import (

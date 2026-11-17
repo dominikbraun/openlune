@@ -1,4 +1,18 @@
 // Package antigravity renders project configuration for Antigravity CLI and App.
+//
+// CLI/App share discovery locations and precedence:
+// https://antigravity.google/docs/customization-discovery/
+// Markdown profiles use native model tiers and explicit tools, with mandatory
+// collaboration control and optional exclusion of default components:
+// https://antigravity.google/docs/subagents/
+// https://antigravity.google/docs/build-plugins/#subagents
+// https://antigravity.google/docs/hooks/#supported-tools
+// Retired default file tools remain documented for explicit custom-agent lists:
+// https://antigravity.google/docs/changelog/
+// MCP HTTP uses serverUrl, not httpUrl; empty enabledTools exposes all tools:
+// https://antigravity.google/docs/mcp/
+// Skills use the shared .agents/skills location:
+// https://antigravity.google/docs/skills/
 package antigravity
 
 import (

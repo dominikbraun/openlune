@@ -94,8 +94,8 @@ source/output overlap that would change the next source snapshot.
 
 Publish separately owned files under the resource ID. Owning files does not grant
 ownership of the directory. Client discovery can overlap or be overridden by
-other configuration. [Skill fixtures](internal/adapter/testdata/skills/README.md)
-own native interface references and tested limits.
+other configuration. The [skill fixture](internal/adapter/testdata/skills/source/)
+supplies local skills with supporting files and distinct resource IDs/native names.
 
 ## Review and publication
 
@@ -221,11 +221,7 @@ Service without disk fallback. Provider errors are reduced to safe categories
 before presentation; arbitrary provider text must not expose credential data.
 Hidden input reuses the CLI's terminal framework and refuses its process-wide
 trace/debug switches so input diagnostics cannot persist credential keystrokes.
-Values travel in memory or private IPC, never subprocess arguments. The macOS
-adapter guards its dependency's interactive command limit before starting the
-storage subprocess. It maps names containing quotes or backslashes, and the
-encoding's reserved prefix, to distinct encoded Keychain accounts for all three
-operations; `security -i` does not implement the dependency's POSIX shell quoting.
+Values travel in memory or private IPC, never subprocess arguments.
 OS size limits and access prerequisites remain native limits.
 
 ## Initialization
@@ -265,12 +261,6 @@ navigation before claiming completion.
 
 ## Evidence
 
-Ordinary tests use temporary repositories/fake homes without network or paid model
-calls. Runtime claims require actual execution with versions, context and limits;
-offline verification does not prove client discovery or effective permissions.
-Keep history out of production metadata. Read only relevant guides:
-
-- [Provisioning and hosts](internal/provision/testdata/qualification/README.md)
-- [Shared MCP acceptance](internal/adapter/testdata/mcp-shared/README.md)
-- [Agent interfaces](internal/adapter/testdata/compatibility/README.md)
-- [Skill discovery](internal/adapter/testdata/skills/qualification/README.md)
+[QUALIFICATION.md](QUALIFICATION.md) owns observed runtime support, environments,
+limits and replay commands. Offline verification does not prove client discovery
+or effective permissions.

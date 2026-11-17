@@ -1,0 +1,124 @@
+# Runtime qualification
+
+These observations qualify only the listed versions, hosts and behavior; native
+configuration support is not runtime parity. Unlisted surfaces and versions are
+unverified.
+
+## Client surfaces
+
+macOS observations used 26.7.3, except Copilot Desktop credentials (26.7.2)
+and Copilot CLI/Claude stdio MCP (OS version unrecorded). Copilot Desktop used
+runtime `1.0.106-8.unstable.r43566476370.g869eef3`. Linux observations used
+Debian 12 under Rosetta amd64 emulation in Docker, as root.
+
+| Client surface | Instructions | Agents | Skills | stdio MCP | HTTP MCP | OS credentials |
+| --- | --- | --- | --- | --- | --- | --- |
+| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | unverified | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
+| Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
+| Claude Code | unverified | unverified | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | unverified | unverified |
+| Codex | unverified | unverified | unverified | unverified | unverified | unverified |
+| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
+| Antigravity App | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 |
+| Cursor desktop | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 |
+
+### Outcomes and limits
+
+- Copilot CLI 1.0.83: stdio discovery, connection, tool invocation, inherited
+  environment and named-tool filtering; 1.0.106-8: configuration discovery only.
+  Linux Copilot and both Claude versions: connection and tool listing only.
+  Claude accepted the shared all-tools entry; effective filtering is unverified.
+- Copilot Desktop: fresh repository stdio discovery and invocation with
+  inherited environment; Keychain-backed GitHub invocation without an inherited
+  credential source or OS prompt.
+- Antigravity CLI/App: instructions, custom-agent body and explicit skill
+  invocation; stdio and local Streamable HTTP calls with named-tool filtering;
+  Keychain fallback and rotation to an empty value on next launch. CLI also
+  preserved first-present environment precedence, including empty values.
+- Antigravity CLI agents (web/shell/delegation with Gemini 3.8 Flash High): file
+  read, file write, shell execution and child delegation succeeded; an empty
+  profile could not read. Web search failed with `no summary returned from
+  GenerateContent`; deprecated `read_url_content` had no effect and was
+  unavailable. `manage_task` remained available despite omission. App tool
+  execution beyond the reported limits, other permission modes, branch/share
+  workspaces and remaining lifecycle operations are unverified.
+- Copilot CLI agents: shell execution, URL fetch and child delegation succeeded
+  with Sonnet 5.5 in noninteractive mode. Interactive shell input, PowerShell
+  and web search are unverified.
+- Cursor: instructions, agent discovery and child invocation, explicit skill
+  invocation, stdio and local Streamable HTTP calls, environment fallback and
+  Keychain rotation to empty after native Reload. Tool inheritance, model/effort
+  resolution, filtering and explicit empty environment precedence are
+  unverified.
+- Skills qualify explicit invocation only; automatic selection and
+  supporting-script execution are unverified. Codex CLI/Desktop and Copilot IDE
+  runtime behavior are unverified.
+- HTTP observations cover local endpoints only; remote OAuth is unverified.
+  Linux Secret Service, Windows Credential Manager, locked/denied stores, OS
+  prompts and unattended credential access are unverified.
+
+## Managed provisioning
+
+| Host | Observed outcome and limits |
+| --- | --- |
+| macOS arm64 | Copilot CLI 1.0.83 and Claude Code 2.1.323: fresh installation, initialization, MCP connection, verify and unchanged reuse. Saved launches/reuse worked without mise; missing prerequisites failed without reinstalling. OS version unrecorded. |
+| Linux amd64 | Debian 12 under Rosetta amd64 emulation in Docker, root only: acquisition and managed workflows; Copilot CLI 1.0.112 and Claude Code 2.1.325 connected through saved launches. Hardware-native and unprivileged execution unverified. |
+| Windows amd64 | Unverified: native runtime, package installation, filesystem behavior and clients. WSL interoperability also unverified. |
+
+## Client behavior to know
+
+- Copilot Desktop needs repository trust and **Current checkout**.
+- Cursor requires per-project MCP enablement.
+- Antigravity App retains a same-named server from the previous checkout until
+  restarted.
+- Antigravity treats empty `enabledTools` as all tools; OpenLune rejects an
+  empty MCP tool list for Antigravity.
+- Antigravity CLI 1.5.10 and App 2.32.2 do not expose the declared list, find
+  and search tools to custom agents.
+- Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when
+  explicitly selected.
+
+## Replay
+
+From the repository root with Go and the corresponding client on PATH.
+Integration commands download and execute packages; OS-store replay accesses the
+current user's store. Client versions can differ in isolated homes; use the
+reported version.
+
+```sh
+OPENLUNE_MISE_INTEGRATION=1 go test ./internal/mise -run TestManagedReleaseIntegration -count=1 -v
+OPENLUNE_PROVISION_INTEGRATION=1 go test ./internal/provision -run 'Integration$' -count=1 -v
+OPENLUNE_MCP_INTEGRATION=1 go test ./internal/cli -run TestNativeMCPIntegration -count=1 -v
+OPENLUNE_CLAUDE_MCP_INTEGRATION=1 go test ./internal/cli -run TestClaudeMCPIntegration -count=1 -v
+OPENLUNE_TEST_OS_CREDENTIAL_STORE=1 go test ./internal/credentialstore -run '^TestOSCredentialStore' -count=1 -v
+```
+
+Set `OPENLUNE_MCP_EXTERNAL=1` with the Copilot command to use external Python.
+`OPENLUNE_TEST_MISE_BINARY` optionally supplies a digest-verified mise
+executable.
+
+On native Windows amd64 with Go, Git and clients on PATH, use PowerShell.
+Node on PATH enables batch argument checks; Developer Mode or symlink privilege
+enables link checks:
+
+```powershell
+go test ./internal/processcommand ./internal/externalcommand ./internal/processenv -count=1 -v
+go test ./internal/cli ./internal/state ./internal/manifest ./internal/initialization ./internal/provision ./internal/mise -run '^TestWindows' -count=1 -v
+$env:OPENLUNE_MISE_INTEGRATION = '1'
+$env:OPENLUNE_PROVISION_INTEGRATION = '1'
+$env:OPENLUNE_MCP_INTEGRATION = '1'
+$env:OPENLUNE_CLAUDE_MCP_INTEGRATION = '1'
+go test ./internal/mise ./internal/provision ./internal/cli -run 'Integration$' -count=1 -v
+$env:OPENLUNE_TEST_OS_CREDENTIAL_STORE = '1'
+go test ./internal/credentialstore -run '^TestOSCredentialStore' -count=1 -v
+```
+
+The full Windows suite still includes Unix-only fixtures. Skipped checks do not
+qualify a host.
+
+For manual client discovery, apply the [example](example/README.md) in a fresh
+repository, open it in the client, select `reviewer` and explicitly invoke
+`repository-notes` (for example, `/repository-notes`). Confirm the authored
+guidance enters the conversation. For MCP, invoke `runtime`; for credentials,
+set a named secret with `openlune secret set NAME`, reference it through
+`envFrom` and relaunch the server. These steps do not qualify HTTP or tool
+filtering without a suitable server and allowed/hidden tool calls.

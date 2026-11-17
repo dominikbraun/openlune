@@ -1,4 +1,17 @@
 // Package copilot renders project-local native configuration.
+//
+// Native agent aliases and settings follow:
+// https://docs.github.com/en/copilot/reference/custom-agents-configuration
+// Repository MCP root-file precedence prevents duplicate same-name registration:
+// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
+// Local MCP entries require a tools list:
+// https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#local-server-configuration-fields
+// The native VS Code harness reads root mcpServers; JetBrains CLI sessions also
+// need .github/mcp.json:
+// https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+// https://github.blog/changelog/2026-07-07-codex-as-agent-provider-and-agentic-enhancements-in-jetbrains-ides/
+// Skills preserve supporting files and native metadata:
+// https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference
 package copilot
 
 import (

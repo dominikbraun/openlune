@@ -35,8 +35,8 @@ VS Code, and Copilot CLI sessions in JetBrains; other IDE execution modes are
 outside that claim. Cursor targets the desktop editor. Antigravity shares one
 target across its CLI and desktop App; Gemini CLI, consumer Gemini, Gemini Code
 Assist and separate Antigravity IDE/extension integrations are outside scope.
-Native interfaces and runtime qualification are distinct: see the existing
-[runtime qualification](QUALIFICATION.md).
+Native interfaces and runtime qualification are distinct: see
+[QUALIFICATION.md](QUALIFICATION.md).
 
 Agents preserve native model and effort requests where representable. Codex and
 Cursor agents inherit their parent tool surface and reject explicit tool
@@ -70,7 +70,9 @@ are current limits, not permanent product rules.
 
 Next: qualify the Windows contributor journey on a native host, including fresh
 apply, initialization, client MCP launch, verify, unchanged reuse and
-meaningful failures. Choose further hosts from contributor need.
+meaningful failures. Without a native host, Windows remains unverified;
+cross-compiled checks, scripts or records do not substitute for it. Choose
+further hosts from contributor need.
 
 Planned: a homepage at `openlune.io/` and documentation at `/docs/`, maintained
 here for an identified release or development revision. The

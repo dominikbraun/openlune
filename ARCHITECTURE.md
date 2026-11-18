@@ -30,9 +30,12 @@ configuration files. Missing runtime evidence calls for disclosure, not a ban.
 Accept supported choices beyond tested examples and preserve explicit settings.
 
 Validate at the operation that needs the information. Missing preparation files
-need not break a saved launch. Record layouts and acquisition pins do not alone
-make installed packages incompatible. Compare meaningful inputs before invalidating
+need not break a saved launch. Compare meaningful inputs before invalidating
 state; do not require metadata completeness for convenience.
+
+Each local record has one current format. An unreadable record fails with its
+path and decode error. Read or convert older formats only where the brief
+promises compatibility for them.
 
 ## Manifest and sources
 
@@ -88,14 +91,13 @@ launch limits instead of substituting inherited tools.
 
 Local skill directories supply `SKILL.md` metadata and supporting files. The
 loader accepts descriptive metadata; behavior-changing frontmatter is currently
-unsupported and must not be silently stripped. Copy literal bytes and owner-execute
+unsupported and must not be silently stripped. Copy literal bytes and execute
 intent without running scripts. Links must stay within the skill. Reject
 source/output overlap that would change the next source snapshot.
 
 Publish separately owned files under the resource ID. Owning files does not grant
 ownership of the directory. Client discovery can overlap or be overridden by
-other configuration. The [skill fixture](internal/adapter/testdata/skills/source/)
-supplies local skills with supporting files and distinct resource IDs/native names.
+other configuration.
 
 ## Review and publication
 
@@ -126,8 +128,8 @@ are not guaranteed atomic. Package and initializer effects are outside rollback.
 Assume trusted local directories and one apply at a time. Output/state paths reject
 symlinks to prevent redirected writes. There is no general crash recovery,
 cross-process coordination or protection against hostile directory replacement.
-Recovery must identify affected resources and preserve ownership and attempt
-records; deleting bookkeeping is not a repair strategy.
+After a failed apply, report affected resources and keep ownership and attempt
+records; never discard them to let a retry succeed.
 
 ## Installation and launch
 
@@ -173,10 +175,9 @@ Copilot and Claude can share an all-tool exposure entry in `.mcp.json`. Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local
-sessions. Desktop/IDE discovery and feature parity need independent qualification.
-Codex uses project TOML configuration; Antigravity CLI/App and Cursor use their
-native project JSON settings. Merge and protect separately owned entries while
-preserving unrelated native settings.
+sessions. Codex uses project TOML configuration; Antigravity CLI/App and Cursor
+use their native project JSON settings. Merge and protect separately owned
+entries while preserving unrelated native settings.
 
 Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
 Copilot, Codex and Antigravity support named server tool restrictions. Antigravity
@@ -259,7 +260,7 @@ control before deployment; local work does not require DNS. Pull requests valida
 without publishing. Check getting started, links, search and mobile/desktop
 navigation before claiming completion.
 
-## Evidence
+## Runtime qualification
 
 [QUALIFICATION.md](QUALIFICATION.md) owns observed runtime support, environments,
 limits and replay commands. Offline verification does not prove client discovery

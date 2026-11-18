@@ -2,8 +2,9 @@
 
 For implementation work, read [PROJECT_BRIEF.md](PROJECT_BRIEF.md) once per task
 and relevant [ARCHITECTURE.md](ARCHITECTURE.md) sections. Reuse unchanged context;
-do not reread it each turn. Consult examples and qualification guides only for a
-task-specific question. Links are not a reading checklist.
+do not reread it each turn. Consult the example and
+[QUALIFICATION.md](QUALIFICATION.md) only for a task-specific question. Links
+are not a reading checklist.
 
 Do not modify [README.md](README.md); only humans maintain it. It is a loose
 project introduction and marketing document, not product documentation.
@@ -34,24 +35,29 @@ project introduction and marketing document, not product documentation.
   script or harness only for meaningful behavior it cannot reasonably exercise.
   Cross-platform work alone does not justify platform scripts, evidence files
   or new documents.
-- Test implementation behavior, valid alternatives and failures. Tests must catch
-  product regressions, not enforce evidence bookkeeping or restate handwritten
-  examples. Report checks and unverified limits briefly in the change summary.
+- Test implementation behavior, valid alternatives and failures at the layer that
+  owns them; higher layers test only their own wiring. Tests use production entry
+  points; do not export code only for tests. Tests must catch product regressions,
+  not enforce evidence bookkeeping or restate constants, pins, digests, styling
+  or handwritten examples. Report checks and unverified limits briefly in the
+  change summary.
 
 ## Documentation
 
 Keep product decisions in the brief, technical boundaries in the architecture,
 and working rules here. Update the owner; do not repeat contracts. Keep format
-details with code/tests. Distinguish implemented
-behavior, future work and proposals; temporary limits are not product rules.
+details with code/tests. Distinguish implemented behavior, future work and
+proposals; temporary limits are not product rules.
 
-Record routine verification in the change summary. Update an existing qualification
-guide only when runtime observations change a support claim; include versions,
-environments and limits. Keep logs ignored and runtime history out of production
-data. Commit fixtures only for behavioral tests. Do not duplicate pins, hashes or
-assertions in prose. Remove completed plans and superseded reports; Git retains
-history. Documents should not record busywork or narrate code; comments explain
-caller-relevant intent. Keep responses concise. More text or artifacts is not progress.
+Record routine verification in the change summary. Update
+[QUALIFICATION.md](QUALIFICATION.md) only when runtime observations change a
+support claim; include versions, environments and limits. Do not create other
+qualification or evidence documents. Keep logs ignored and runtime history out
+of production data. Commit fixtures only for behavioral tests. Do not duplicate
+pins, hashes or assertions in prose. Remove completed plans and superseded
+reports; Git retains history. Documents should not record busywork or narrate
+code; comments explain caller-relevant intent. Keep responses concise. More text
+or artifacts is not progress.
 
 ## Go style
 

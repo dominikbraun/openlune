@@ -6,6 +6,8 @@ Declare your instructions, agents, skills, and MCP servers in one manifest. Open
 
 **Supported clients:** Claude Code · Copilot · Cursor · Codex · Antigravity
 
+---
+
 ![OpenLune CLI Demo](assets/demo.gif)
 
 ## Features

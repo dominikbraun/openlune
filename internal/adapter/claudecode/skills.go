@@ -73,15 +73,8 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 			skill.InvocationNames = append(skill.InvocationNames, id)
 		}
 
-		skill.Disclosures = []string{
-			"User and model invocation inherit Claude Code defaults. Tools, approvals and model stay with the session; this skill grants no additional tools.",
-			"The native name and directory resource ID can both invoke the skill. Other skill locations and client settings can shadow or disable it.",
-			"Claude Code can expand argument/environment placeholders and execute dynamic-context commands in the body when invoked. OpenLune preserves that content and never executes it.",
-			"License, compatibility and metadata remain descriptive source data; OpenLune does not enforce prerequisites.",
-		}
-
 		if utf8.RuneCountInString(skill.Metadata.Description) > 1536 {
-			skill.Disclosures = append(skill.Disclosures, "Claude Code truncates the description to 1536 characters in its skill listing; the source and rendered file remain complete.")
+			skill.Disclosures = []string{"Claude Code shows only the first 1536 characters of this description in its skill listing."}
 		}
 
 		compiled[id] = skill

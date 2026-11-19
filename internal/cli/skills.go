@@ -3,9 +3,6 @@ package cli
 import (
 	"crypto/sha256"
 	"fmt"
-	"maps"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
@@ -22,68 +19,53 @@ func skillInvocationText(names []string) string {
 	return strings.Join(commands, ", ")
 }
 
-func (p *presenter) skillReview(skills map[string]adapter.SkillCompilation) {
-	for _, id := range slices.Sorted(maps.Keys(skills)) {
-		skill := skills[id]
-		p.section("Skill " + terminalText(id))
-		p.field("Native name", skill.Metadata.Name)
-		p.field("Description", skill.Metadata.Description)
-		p.field("Source dir", skill.Source+" (relative to manifest directory)")
-		p.field("Native dir", skill.Directory)
-		p.field("Invoke", skillInvocationText(skill.InvocationNames))
+// skillDetails adds source metadata and every published file.
+func skillDetails(item *entry, skill adapter.SkillCompilation) {
+	item.add("source", terminalText(skill.Source))
+	item.add("output", terminalText(skill.Directory))
 
-		if skill.Metadata.License != nil {
-			p.field("License", strconv.Quote(*skill.Metadata.License))
+	if skill.Metadata.License != nil {
+		item.add("license", terminalText(*skill.Metadata.License))
+	}
+
+	if skill.Metadata.Compatibility != nil {
+		item.add("compatibility", terminalText(*skill.Metadata.Compatibility))
+	}
+
+	if skill.Metadata.Metadata != nil {
+		item.add("metadata", terminalText(jsonText(skill.Metadata.Metadata)))
+	}
+
+	for _, file := range skill.Files {
+		name := strings.TrimPrefix(file.Output, skill.Directory+"/")
+		if file.Executable {
+			name += " (executable)"
 		}
 
-		if skill.Metadata.Compatibility != nil {
-			p.field("Compatibility", strconv.Quote(*skill.Metadata.Compatibility))
-		}
-
-		if skill.Metadata.Metadata != nil {
-			p.field("Metadata", jsonText(skill.Metadata.Metadata))
-		}
-
-		for _, file := range skill.Files {
-			mode := "0644"
-
-			if file.Executable {
-				mode = "0755"
-			}
-
-			p.field("File mapping", file.Source+" -> "+file.Output)
-			p.field("File mode", mode+" for new files")
-			p.field("Owner execute", strconv.FormatBool(file.Executable)+" required on updates")
-		}
-
-		for _, disclosure := range skill.Disclosures {
-			p.note(disclosure)
-		}
+		item.add("file", terminalText(name))
 	}
 }
 
 func (p *presenter) binarySkillChange(before, after state.Snapshot) {
-	p.field("Content", "binary supporting file; bytes preserved")
-
 	for _, entry := range []struct {
 		label    string
 		snapshot state.Snapshot
 	}{
 		{
-			label:    "Before",
+			label:    "before",
 			snapshot: before,
 		},
 		{
-			label:    "After",
+			label:    "after ",
 			snapshot: after,
 		},
 	} {
 		value := "absent"
 
 		if entry.snapshot.Exists {
-			value = fmt.Sprintf("%d bytes; sha256=%x", len(entry.snapshot.Content), sha256.Sum256(entry.snapshot.Content))
+			value = fmt.Sprintf("binary, %d bytes, sha256=%x", len(entry.snapshot.Content), sha256.Sum256(entry.snapshot.Content))
 		}
 
-		p.field(entry.label, value)
+		p.line(detailIndent+p.styled(p.muted, entry.label+"  "), value)
 	}
 }

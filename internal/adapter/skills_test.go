@@ -91,7 +91,7 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 			}
 
 			review := compilation.Skills["review-workflow"]
-			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Source != "skills/review/scripts/check.sh" || !review.Files[3].Executable || !strings.Contains(strings.Join(review.Disclosures, " "), "session") {
+			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Source != "skills/review/scripts/check.sh" || !review.Files[3].Executable {
 				t.Fatalf("missing skill review information: %#v", review)
 			}
 
@@ -121,7 +121,6 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 			review.Metadata.Metadata["author"] = "changed"
 			review.Files[0].Source = "changed"
 			review.InvocationNames[0] = "changed"
-			review.Disclosures[0] = "changed"
 			delete(compilation.Skills, "release-workflow")
 			fresh, err := implementation.Compile(setup)
 			if err != nil || !reflect.DeepEqual(fresh, repeated) {
@@ -280,7 +279,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 					t.Fatalf("valid = %v, error = %v", valid, err)
 				}
 
-				if valid && test.name == "description 1537" && !strings.Contains(strings.Join(compilation.Skills[id].Disclosures, " "), "truncates") {
+				if valid && test.name == "description 1537" && !strings.Contains(strings.Join(compilation.Skills[id].Disclosures, " "), "first 1536 characters") {
 					t.Fatal("missing native truncation disclosure")
 				}
 			})

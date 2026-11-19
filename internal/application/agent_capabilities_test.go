@@ -70,12 +70,6 @@ agents:
 				t.Fatalf("client override or native addition lost: %#v", agent)
 			}
 
-			for _, message := range []string{"shell", "permissions", "sandbox", "profile"} {
-				if !strings.Contains(strings.ToLower(strings.Join(agent.Capabilities.Disclosures, " ")), message) {
-					t.Fatalf("plan omitted %q disclosure: %v", message, agent.Capabilities.Disclosures)
-				}
-			}
-
 			service := application.Service{Planner: planner}
 			result, err := service.Apply(ctx, request(root, test.client))
 			if err != nil || result.Changed != 1 {

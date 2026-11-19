@@ -143,10 +143,6 @@ func TestNativeToolComposition(t *testing.T) {
 						t.Fatalf("rendered tools = %#v, want %#v", metadata.Tools, test.want)
 					}
 
-					if len(test.native) > 0 && !strings.Contains(strings.Join(agent.Capabilities.Disclosures, " "), "Explicit native tool requests") {
-						t.Fatal("missing native access disclosure")
-					}
-
 					repeated, err := implementation.Compile(setup)
 					if err != nil || !reflect.DeepEqual(result, repeated) {
 						t.Fatal("nondeterministic compilation", err)

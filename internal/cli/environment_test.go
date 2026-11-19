@@ -5,17 +5,48 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
+	"github.com/dominikbraun/openlune/internal/mise"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T) {
+func agentResource(id string) spec.Resource {
+	return spec.Resource{
+		Kind: spec.AgentKind,
+		ID:   id,
+	}
+}
+
+func review(result planning.Result, terminal Terminal, details bool) string {
+	var output bytes.Buffer
+	view := newPresenter(&output, terminal, "never", true)
+	view.details = details
+	view.plan("plan", ".", "openlune/manifest.yaml", result)
+
+	return output.String()
+}
+
+// words reads a review as running text, without layout or the tree's stem.
+func words(text string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(text, "│", " ")), " ")
+}
+
+func TestReviewPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T) {
+	environment := "日本語" + strings.Repeat("a", 45)
 	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{
+			agentResource("empty"):     "create",
+			agentResource("inherited"): "update",
+			agentResource("native"):    "create",
+		},
 		Compilation: adapter.Compilation{
 			Agents: map[string]adapter.AgentCompilation{
 				"empty": {
@@ -50,43 +81,94 @@ func TestCompactEnvironmentPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T)
 				Initialization: &initialization.Plan{Requirement: initialization.RetryRequired},
 			},
 			{
-				ID:     "empty",
-				Status: mcp.External,
+				ID:            "empty",
+				Status:        mcp.External,
+				LaunchChanged: true,
+				Launch: &provision.LaunchSpec{
+					Command:     "server",
+					Environment: map[string]string{"VALUE": environment},
+				},
 			},
 		}},
-		Notices: []string{"Instructions at OTHER.md may overlap discovery."},
 	}
 
 	for _, width := range []int{80, 32} {
-		var output bytes.Buffer
-		view := newPresenter(&output, Terminal{Width: width}, "never", true)
-		view.plan("plan", ".", "openlune/manifest.yaml", result)
-		actual := output.String()
+		actual := review(result, Terminal{Width: width}, false)
 
 		if strings.ContainsAny(actual, "\x1b\u202e") {
 			t.Fatalf("controls survived review: %q", actual)
 		}
 
-		if width == 80 && !strings.Contains(actual, `Native additions: Read(C:\\work\\*)`) {
+		if width == 80 && !strings.Contains(actual, `native tools  Read(C:\\work\\*)`) {
 			t.Fatalf("native selector was escaped more than once: %s", actual)
 		}
 
-		joined := strings.Join(strings.Fields(actual), " ")
-
-		for _, want := range []string{"none requested", "client defaults", "custom-model", "high", "command discovery", "--retry-init", "OTHER.md", "all advertised tools"} {
-			if !strings.Contains(joined, want) {
+		for _, want := range []string{"tools none", "custom-model", "high", "command discovery", "--retry-init"} {
+			if !strings.Contains(words(actual), want) {
 				t.Fatalf("missing %q: %s", want, actual)
 			}
 		}
 
-		// Keep the overview within the terminal. The copyable next
-		// command keeps its established unbroken suggestion contract.
-		tree, _, _ := strings.Cut(actual, "Next: ")
+		if !strings.Contains(strings.ReplaceAll(words(actual), " ", ""), environment) {
+			t.Fatalf("wrapping dropped part of a value: %s", actual)
+		}
 
-		for _, line := range strings.Split(tree, "\n") {
+		if strings.Contains(actual, "client default") {
+			t.Fatalf("review listed choices the manifest leaves to the client: %s", actual)
+		}
+
+		// The copyable next command stays unbroken; everything above it fits.
+		listing, _, _ := strings.Cut(actual, "Next: ")
+
+		for _, line := range strings.Split(listing, "\n") {
 			if ansi.StringWidth(line) > width {
 				t.Fatalf("line exceeds %d columns: %q", width, line)
 			}
+		}
+	}
+}
+
+func TestUnchangedResourcesCollapseUntilDetails(t *testing.T) {
+	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{agentResource("changed"): "update"},
+		Compilation: adapter.Compilation{
+			Agents: map[string]adapter.AgentCompilation{
+				"changed": {
+					Description:  "Changed description.",
+					Capabilities: adapter.CapabilityMapping{Inherited: true},
+				},
+				"settled": {
+					Description:  "Settled description.",
+					Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{"files.read"}},
+				},
+			},
+			Deviations: []adapter.Deviation{{
+				Resource: agentResource("settled"),
+				Message:  "accepted earlier",
+			}},
+		},
+		Notices: []string{"Instructions at OTHER.md belong to another client."},
+	}
+
+	compact := review(result, Terminal{}, false)
+
+	for _, hidden := range []string{"Settled description.", "read files", "OTHER.md"} {
+		if strings.Contains(compact, hidden) {
+			t.Fatalf("default review repeated unchanged detail %q: %s", hidden, compact)
+		}
+	}
+
+	for _, want := range []string{"Changed description.", "Agent settled", "Accepted deviation: accepted earlier", "1 to update · 1 unchanged"} {
+		if !strings.Contains(compact, want) {
+			t.Fatalf("default review omitted %q: %s", want, compact)
+		}
+	}
+
+	detailed := review(result, Terminal{}, true)
+
+	for _, want := range []string{"Settled description.", "files.read", "client default", "OTHER.md"} {
+		if !strings.Contains(detailed, want) {
+			t.Fatalf("detailed review omitted %q: %s", want, detailed)
 		}
 	}
 }
@@ -134,145 +216,192 @@ func TestInitializerOverviewStates(t *testing.T) {
 	}
 }
 
-func TestEnvironmentShowsOnlyConfiguredModelAndEffort(t *testing.T) {
+func TestLaunchOnlyChangesRemainVisibleWithoutReinstallation(t *testing.T) {
+	recipe := &provision.Recipe{Tools: []mise.ToolRequirement{{
+		Tool:           "python",
+		VersionRequest: "3.13",
+	}}}
+
 	for _, test := range []struct {
 		name   string
-		model  adapter.Setting
-		effort adapter.Setting
-		want   string
-		hidden string
+		server mcp.ServerPlan
+		want   []string
 	}{
 		{
-			name:   "inherited",
-			model:  adapter.Setting{Inherited: true},
-			effort: adapter.Setting{Inherited: true},
-			want:   "Tool access: client defaults",
-			hidden: "inherited",
+			name: "changed launch",
+			server: mcp.ServerPlan{
+				LaunchChanged: true,
+				Launch: &provision.LaunchSpec{
+					Command:     "server-command",
+					Arguments:   []string{"--literal", "a b", "${value}", ""},
+					Environment: map[string]string{"INDEX_MODE": "", "LITERAL": "$(untouched)"},
+				},
+			},
+			want: []string{`command server-command --literal "a b" "${value}" ""`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`},
 		},
 		{
-			name:   "model only",
-			model:  adapter.Setting{Value: "chosen-model"},
-			effort: adapter.Setting{Inherited: true},
-			want:   "Model: chosen-model",
-			hidden: "Effort:",
-		},
-		{
-			name:   "effort only",
-			model:  adapter.Setting{Inherited: true},
-			effort: adapter.Setting{Value: "high"},
-			want:   "Effort: high",
-			hidden: "Model:",
-		},
-		{
-			name:   "both configured",
-			model:  adapter.Setting{Value: "chosen-model"},
-			effort: adapter.Setting{Value: "high"},
-			want:   "Model: chosen-model · Effort: high",
-			hidden: "inherited",
+			name: "pending command discovery",
+			server: mcp.ServerPlan{
+				LaunchPending: true,
+				Launch:        &provision.LaunchSpec{Command: "new-command"},
+			},
+			want: []string{"discover launch command", "tools are reused", "command new-command"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{Width: 100}, "never", true)
-			view.environment(planning.Result{
-				Compilation: adapter.Compilation{
-					Agents: map[string]adapter.AgentCompilation{"reviewer": {
-						Model:        test.model,
-						Effort:       test.effort,
-						Capabilities: adapter.CapabilityMapping{Inherited: true},
-					}},
-				},
-			})
+			test.server.ID = "index"
+			test.server.Status = mcp.Reuse
+			test.server.Recipe = recipe
+			actual := words(review(planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{test.server}}}, Terminal{Width: 120}, false))
 
-			if !strings.Contains(output.String(), test.want) || strings.Contains(output.String(), test.hidden) {
-				t.Fatalf("want %q without %q: %s", test.want, test.hidden, &output)
+			for _, want := range append(test.want, "~ MCP server index", "1 to update") {
+				if !strings.Contains(actual, want) {
+					t.Fatalf("review hid %q: %s", want, actual)
+				}
+			}
+
+			if strings.Contains(actual, "python") || strings.Contains(actual, "init") {
+				t.Fatalf("launch-only review claims installation or initialization: %s", actual)
 			}
 		})
 	}
 }
 
-func TestReusedInstallationLaunchChangesRemainVisible(t *testing.T) {
-	for _, changed := range []bool{false, true} {
-		result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
-			ID:                  "index",
-			Status:              mcp.Reuse,
-			ConfigurationAction: "update",
-			LaunchChanged:       changed,
-			Launch: &provision.LaunchSpec{
-				Command:     "server-command",
-				Arguments:   []string{"--literal", "a b", "${value}", ""},
-				Environment: map[string]string{"INDEX_MODE": "", "LITERAL": "$(untouched)"},
-			},
-		}}}}
-		var output bytes.Buffer
-		view := newPresenter(&output, Terminal{Width: 120}, "never", true)
-		view.preparation(result)
-
-		if !changed {
-			if output.Len() != 0 {
-				t.Fatalf("initializer-only binding change repeated launch review: %s", &output)
-			}
-			continue
-		}
-
-		for _, want := range []string{`Command       server-command --literal "a b" "${value}" ""`, `INDEX_MODE=""`, `LITERAL="$(untouched)"`} {
-			if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
-				t.Fatalf("reused installation hid launch setting %q: %s", want, &output)
-			}
-		}
-		if strings.Contains(output.String(), "download") || strings.Contains(output.String(), "Install:") {
-			t.Fatalf("launch-only review claims installation: %s", &output)
-		}
-	}
-}
-
-func TestPendingLaunchDiscoveryShowsWorkWithoutReinstallation(t *testing.T) {
-	result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
-		ID:            "index",
-		Status:        mcp.Reuse,
-		LaunchPending: true,
-		Launch:        &provision.LaunchSpec{Command: "new-command"},
-	}}}}
-	var output bytes.Buffer
-	view := newPresenter(&output, Terminal{Width: 120}, "never", true)
-	view.preparation(result)
-	for _, want := range []string{"discover launch command", "tools are reused", "Command new-command"} {
-		if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
-			t.Fatalf("pending discovery omitted %q: %s", want, &output)
-		}
-	}
-	if strings.Contains(output.String(), "download") {
-		t.Fatalf("discovery claims package installation: %s", &output)
-	}
-}
-
-func TestManagedLaunchReversionShowsDesiredSettingsInBothViews(t *testing.T) {
-	for _, argument := range []string{"--changed", "--original"} {
-		for _, details := range []bool{false, true} {
-			result := planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
-				ID:            "index",
-				Status:        mcp.Reuse,
-				LaunchChanged: true,
-				Launch: &provision.LaunchSpec{
-					Command:     "index-server",
-					Arguments:   []string{argument},
-					Environment: map[string]string{"MODE": argument},
+func TestTreeKeepsStemAndStyleAcrossWrappedLines(t *testing.T) {
+	deviation := "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda"
+	inherited := adapter.Setting{Inherited: true}
+	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{
+			agentResource("first"):  "create",
+			agentResource("second"): "create",
+		},
+		Compilation: adapter.Compilation{
+			Agents: map[string]adapter.AgentCompilation{
+				"first": {
+					Capabilities: adapter.CapabilityMapping{Inherited: true},
+					Model:        inherited,
+					Effort:       inherited,
 				},
-			}}}}
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{Width: 120}, "never", true)
-			if details {
-				view.technicalReview(result)
-			} else {
-				view.preparation(result)
+				"second": {
+					Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{"files.read"}},
+					Model:        inherited,
+					Effort:       inherited,
+				},
+			},
+			Deviations: []adapter.Deviation{{
+				Resource: agentResource("first"),
+				Message:  deviation,
+			}},
+		},
+	}
+	result.UnacceptedDeviations = result.Compilation.Deviations
+
+	var output bytes.Buffer
+	view := newPresenter(&output, Terminal{Width: 40}, "always", false)
+	view.plan("apply", ".", "openlune/manifest.yaml", result)
+	// Blank lines separate the header, the tree and the summary.
+	tree := strings.Split(output.String(), "\n\n")[1]
+	lines := strings.Split(tree, "\n")
+	wrapped := 0
+
+	for index, line := range lines {
+		plain := ansi.Strip(line)
+		want := "  │    "
+
+		switch index {
+		case 0:
+			want = "  ├─ + Agent first"
+		case len(lines) - 2:
+			want = "  └─ + Agent second"
+		case len(lines) - 1:
+			want = "       tools  read files"
+		}
+
+		if !strings.HasPrefix(plain, want) {
+			t.Fatalf("line %d = %q, want prefix %q in:\n%s", index, plain, want, ansi.Strip(tree))
+		}
+
+		if index != 0 && index < len(lines)-2 {
+			wrapped++
+
+			if !strings.Contains(line, "\x1b[33m") || !strings.HasSuffix(line, "\x1b[m") {
+				t.Fatalf("wrapped deviation line lost its style: %q", line)
 			}
-			for _, want := range []string{"index-server", argument, "MODE"} {
-				if !strings.Contains(strings.Join(strings.Fields(output.String()), " "), strings.Join(strings.Fields(want), " ")) {
-					t.Fatalf("details=%v hid desired reversion setting %q: %s", details, want, &output)
+		}
+	}
+
+	if wrapped < 2 || !strings.Contains(words(ansi.Strip(tree)), deviation) {
+		t.Fatalf("deviation did not wrap intact: %s", ansi.Strip(tree))
+	}
+}
+
+func TestReviewColorPreservesPlainText(t *testing.T) {
+	instructions := spec.Resource{Kind: spec.InstructionsKind}
+	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{
+			instructions:              "create",
+			agentResource("reviewer"): "update",
+		},
+		Compilation: adapter.Compilation{
+			Files: []artifact.File{{Resource: instructions}},
+			Agents: map[string]adapter.AgentCompilation{"reviewer": {
+				NativeName:   "Review café\x1b[2J\u202e",
+				Description:  "Review 日本語 and literal \\n safely.",
+				Capabilities: adapter.CapabilityMapping{Inherited: true},
+				Model:        adapter.Setting{Inherited: true},
+				Effort:       adapter.Setting{Inherited: true},
+			}},
+			MCP: map[string]adapter.MCPCompilation{
+				"reuse":   {Inherited: true},
+				"install": {Inherited: true},
+			},
+		},
+		MCP: mcp.Plan{Servers: []mcp.ServerPlan{
+			{
+				ID:     "reuse",
+				Status: mcp.Reuse,
+				Initialization: &initialization.Plan{
+					Requirement: initialization.Unchanged,
+					Inputs:      &initialization.Inputs{},
+				},
+			},
+			{
+				ID:                  "install",
+				ConfigurationAction: "create",
+				Status:              mcp.Install,
+				Recipe:              &provision.Recipe{},
+			},
+		}},
+	}
+
+	for _, width := range []int{80, 32} {
+		for _, details := range []bool{false, true} {
+			var colored, plain bytes.Buffer
+			terminal := Terminal{
+				IsTerminal: true,
+				Width:      width,
+				Profile:    colorprofile.TrueColor,
+			}
+
+			coloredView := newPresenter(&colored, terminal, "auto", false)
+			plainView := newPresenter(&plain, terminal, "auto", true)
+			coloredView.details, plainView.details = details, details
+			coloredView.plan("apply", ".", "openlune/manifest.yaml", result)
+			plainView.plan("apply", ".", "openlune/manifest.yaml", result)
+			actual := colored.String()
+
+			if !strings.Contains(actual, "\x1b[") || ansi.Strip(actual) != plain.String() {
+				t.Fatalf("width %d details %v changed text under color:\ncolored: %q\nplain: %q", width, details, ansi.Strip(actual), plain.String())
+			}
+
+			if strings.Contains(actual, "\x1b[2J") || strings.ContainsRune(actual, '\u202e') {
+				t.Fatalf("declaration controls survived styling: %q", actual)
+			}
+
+			for _, line := range strings.Split(plain.String(), "\n") {
+				if ansi.StringWidth(line) > width {
+					t.Fatalf("%d-column review exceeded width: %q", width, line)
 				}
-			}
-			if strings.Contains(output.String(), "Install:") || strings.Contains(output.String(), "Init command") || !details && strings.Contains(output.String(), "download") {
-				t.Fatalf("details=%v claims unnecessary preparation: %s", details, &output)
 			}
 		}
 	}

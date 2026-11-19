@@ -55,7 +55,8 @@ type Result struct {
 	// Absence means unchanged. Shared JSON entries are compared independently
 	// of document writes. MCP binding changes are recorded by MCP.ServerPlan.
 	ResourceActions map[spec.Resource]string
-	// Notices contains discovery overlaps that also matter in compact review.
+	// Notices describes repository conditions that do not change what apply
+	// does: other clients' instruction files and outputs shared between clients.
 	Notices []string
 	// UnacceptedDeviations lists compiled deviations the client's last apply did
 	// not publish. Apply requires their explicit acceptance.
@@ -221,12 +222,10 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		observed[name] = snapshot
 	}
 
-	disclosures, err := instructionOverlapDisclosures(req.RepositoryRoot, overlap)
+	notices, err := instructionOverlapNotices(req.RepositoryRoot, overlap)
 	if err != nil {
 		return Result{}, err
 	}
-
-	compilation.Disclosures = append(compilation.Disclosures, disclosures...)
 
 	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, installationStatuses)
 	if err != nil {
@@ -262,10 +261,10 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 			users = append(users, fmt.Sprintf("%s (%s)", id, result.NextOwnership.Clients[id].ManifestPath))
 		}
 
-		result.Compilation.Disclosures = append(result.Compilation.Disclosures, fmt.Sprintf("Shared output %s is used by %s; updates require agreement.", recordIdentity(record), strings.Join(users, ", ")))
+		notices = append(notices, fmt.Sprintf("Shared output %s is used by %s; updates require agreement.", recordIdentity(record), strings.Join(users, ", ")))
 	}
 
-	result.Notices = disclosures
+	result.Notices = notices
 
 	result.Client = req.Client
 	result.Ownership = ownershipSnapshot

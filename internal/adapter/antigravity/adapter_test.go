@@ -446,36 +446,3 @@ func mustJSON(value any) string {
 
 	return string(content)
 }
-
-func TestExecutionCapabilityDisclosures(t *testing.T) {
-	for _, test := range []struct {
-		capability spec.Capability
-		want       []string
-	}{
-		{
-			capability: "shell.exec",
-			want:       []string{"read or write files", "network", "permissions", "sandbox", "mapping does not request manage_task", "Antigravity may still provide it"},
-		},
-		{
-			capability: "agents.delegate",
-			want:       []string{"selected profile's tools", "caller's portable tool selection", "parent safety permissions", "10 levels", "inherit, branch or share"},
-		},
-	} {
-		t.Run(string(test.capability), func(t *testing.T) {
-			compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": {
-				Name:         "reviewer",
-				Capabilities: []spec.Capability{test.capability},
-			}}})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			disclosures := strings.Join(compiled.Agents["review"].Capabilities.Disclosures, "\n")
-			for _, want := range test.want {
-				if !strings.Contains(disclosures, want) {
-					t.Fatalf("missing execution boundary %q in %s", want, disclosures)
-				}
-			}
-		})
-	}
-}

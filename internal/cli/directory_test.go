@@ -138,7 +138,7 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	beforeVerify := snapshot(t, invocationRoot)
-	if run("verify", "-C", "project", "--client", "claude-code") != 1 || !strings.Contains(stdout.String(), "not been applied") {
+	if run("verify", "-C", "project", "--client", "claude-code") != 1 || !strings.Contains(stdout.String(), "not applied yet") {
 		t.Fatal("target verify override failed", &stdout, &stderr)
 	}
 

@@ -148,7 +148,7 @@ mcp:
 				before = integrationMetadata(t, root)
 				repeated := success("apply", "--yes")
 
-				if !bytes.Contains(repeated, []byte("unchanged")) || !bytes.Equal(before, integrationMetadata(t, root)) {
+				if !bytes.Contains(repeated, []byte("Up to date.")) || !bytes.Equal(before, integrationMetadata(t, root)) {
 					t.Fatalf("repeat apply wrote files or reran initialization: %s", repeated)
 				}
 

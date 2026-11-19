@@ -2,7 +2,6 @@ package copilot_test
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -217,16 +216,6 @@ func TestPortableTools(t *testing.T) {
 			agent := compilation.Agents["probe"]
 			if !reflect.DeepEqual(agent.Tools, test.tools) || agent.Capabilities.Inherited != (test.capabilities == nil) {
 				t.Fatalf("tools = %#v, inherited = %v", agent.Tools, agent.Capabilities.Inherited)
-			}
-
-			for capability, disclosure := range map[spec.Capability]string{
-				"web.fetch":       "Web tools fetch remote content",
-				"shell.exec":      "Shell execution can read or modify files",
-				"agents.delegate": "agents with their own profiles",
-			} {
-				if slices.Contains(test.capabilities, capability) && !strings.Contains(strings.Join(agent.Capabilities.Disclosures, "\n"), disclosure) {
-					t.Fatalf("missing disclosure for %s", capability)
-				}
 			}
 
 			frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(compilation.Files[0].Content), "---\n"), "---\n\n")

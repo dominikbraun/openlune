@@ -64,9 +64,9 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 
 			planner := planner(t)
 			preview := plan(t, planner, root, client.Copilot)
-			disclosures := strings.Join(preview.Compilation.Disclosures, "\n")
-			if !strings.Contains(disclosures, "Instructions at "+name) || !strings.Contains(disclosures, "discovery can overlap") {
-				t.Fatal("other client's discovery path was not disclosed", disclosures)
+			notices := strings.Join(preview.Notices, "\n")
+			if !strings.Contains(notices, "Instructions at "+name) || !strings.Contains(notices, "may also load them") {
+				t.Fatal("other client's discovery path was not reported", notices)
 			}
 
 			if _, observed := preview.Observed[name]; observed {

@@ -40,27 +40,36 @@ func TestExpandedClientsPlanApplyVerifyAndSavedSelection(t *testing.T) {
 				}
 			}
 
+			name := map[string]string{
+				"copilot":     "GitHub Copilot",
+				"codex":       "Codex",
+				"claude-code": "Claude Code",
+				"antigravity": "Antigravity",
+				"cursor":      "Cursor",
+			}[id]
+
 			run("plan", "--client", id, "--manifest", "openlune/all-clients.yaml", "--plain")
-			if !strings.Contains(stdout.String(), id) {
+			if !strings.Contains(stdout.String(), "OpenLune plan · "+name) {
 				t.Fatalf("selected client missing from plan: %s", &stdout)
 			}
 
 			run("apply", "--yes", "--plain")
-			handoff := map[string]string{
-				"copilot":     "Check MCP connections in Copilot.",
-				"codex":       "Check MCP connections in Codex.",
-				"claude-code": "Use /mcp in Claude Code",
-				"antigravity": "Check MCP connections in Antigravity.",
-				"cursor":      "Open Tools & MCP in Cursor settings",
+			handoff := "Check the MCP server connections in " + name + "."
+			switch id {
+			case "claude-code":
+				handoff = "Run /mcp in Claude Code"
+			case "cursor":
+				handoff = "Open Tools & MCP in Cursor's settings"
 			}
-			if !strings.Contains(stdout.String(), handoff[id]) {
+
+			if !strings.Contains(stdout.String(), handoff) {
 				t.Fatalf("client handoff missing: %s", &stdout)
 			}
 
 			before := snapshot(t, root)
 			run("verify", "--plain")
 			run("apply", "--yes", "--plain")
-			if !strings.Contains(stdout.String(), "Declared environment configuration is unchanged.") {
+			if !strings.Contains(stdout.String(), "✓ Up to date.") {
 				t.Fatalf("unchanged client apply did not converge: %s", &stdout)
 			}
 

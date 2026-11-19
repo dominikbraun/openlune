@@ -85,11 +85,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
 		Client: a.Definition().Client,
 		Agents: make(map[string]adapter.AgentCompilation),
-		Disclosures: []string{
-			"Configuration checks do not establish client discovery or runtime behavior.",
-			"Other client configuration and invocation settings can affect discovery and execution.",
-			"Tool selection does not replace client permissions or sandboxing.",
-		},
 	}
 
 	if setup.Instructions != nil {
@@ -147,10 +142,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
-		if len(agent.NativeTools) != 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Copilot resolves aliases and ignores unknown names.")
-		}
-
 		profile := agentProfile{
 			Tools:        tools,
 			Name:         agent.Name,
@@ -183,10 +174,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Model:        model,
 			Effort:       effort,
 		}
-
-		if !model.Inherited || !effort.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model and effort requests can be overridden by the client; unavailable settings can fall back to session defaults.", agentID))
-		}
 	}
 
 	skillFiles, skills, err := compileSkills(setup.Skills)
@@ -214,13 +201,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				Inherited:  server.Tools == nil,
 			}
 		}
-	}
-
-	if len(entries) != 0 {
-		result.Disclosures = append(result.Disclosures,
-			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
-			"The client handles MCP startup, connections and authentication.",
-		)
 	}
 
 	return result, nil
@@ -261,8 +241,6 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	}
 
 	if requested == nil {
-		mapping.Disclosures = []string{"Tools inherit client/session defaults, potentially including shell, editing, and MCP access."}
-
 		return mapping, nil, nil
 	}
 
@@ -272,29 +250,6 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	}
 
 	mapping.Granted = tools
-	mapping.Disclosures = []string{
-		"The rendered allowlist requests tools; the client owns availability and enforcement.",
-	}
-
-	if slices.Contains(requested, "files.read") || slices.Contains(requested, "files.find") || slices.Contains(requested, "files.search") {
-		mapping.Disclosures = append(mapping.Disclosures, "Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.")
-	}
-
-	if slices.Contains(requested, "files.write") {
-		mapping.Disclosures = append(mapping.Disclosures, "File changes include creation and modification through the native edit group; individual edit operations cannot be isolated. Editing can reveal existing content. Client approvals and path rules still apply.")
-	}
-
-	if slices.Contains(requested, "web.fetch") {
-		mapping.Disclosures = append(mapping.Disclosures, "Web tools fetch remote content; the combined web alias also enables web search when requested. Availability, network permissions and sandbox rules remain client-owned.")
-	}
-
-	if slices.Contains(requested, "shell.exec") {
-		mapping.Disclosures = append(mapping.Disclosures, "Shell execution can read or modify files and access the network beyond the portable file and web selections. Client permissions, approvals and sandbox rules still apply.")
-	}
-
-	if slices.Contains(requested, "agents.delegate") {
-		mapping.Disclosures = append(mapping.Disclosures, "Delegation invokes agents with their own profiles and tool access, rather than restricting children to the caller's tools. The client enforces nesting depth and concurrency limits; at the depth limit children cannot spawn further agents, and at the concurrency limit new requests are rejected until an agent completes.")
-	}
 
 	return mapping, broadened, nil
 }

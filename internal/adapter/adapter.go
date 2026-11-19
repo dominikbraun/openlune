@@ -12,7 +12,7 @@ type Definition struct {
 	Client client.ID
 	// InstructionPaths lists repository-wide instruction discovery locations,
 	// including supported aliases. Several adapters may share a path. Planning
-	// discloses other-client instruction overlaps independently of ownership.
+	// reports other-client instruction overlaps independently of ownership.
 	InstructionPaths []string
 }
 
@@ -31,6 +31,10 @@ type Tool struct {
 	Capabilities []spec.Capability
 }
 
+// CapabilityMapping records requested capabilities and the native tools that
+// grant them. Disclosures name where this declaration behaves differently on
+// the client than it reads, such as a selection the client can refuse to run.
+// Client behavior that holds for every declaration belongs in documentation.
 type CapabilityMapping struct {
 	Requested   []spec.Capability
 	Inherited   bool
@@ -62,7 +66,8 @@ type AgentCompilation struct {
 
 // SkillCompilation describes a rendered skill without claiming client discovery.
 // Metadata and Files are independent copies. Source paths are relative to the
-// manifest directory; output paths are relative to the repository.
+// manifest directory; output paths are relative to the repository. Disclosures
+// follow the same rule as CapabilityMapping.
 type SkillCompilation struct {
 	Metadata        spec.SkillMetadata
 	Source          string
@@ -90,13 +95,12 @@ type MCPCompilation struct {
 // Compilation contains desired artifacts and review information. Resource maps
 // are keyed by source resource ID. It is not an executable or approved plan.
 type Compilation struct {
-	Client      client.ID
-	Files       []artifact.File
-	Entries     []artifact.Entry
-	Agents      map[string]AgentCompilation
-	Skills      map[string]SkillCompilation
-	MCP         map[string]MCPCompilation
-	Disclosures []string
+	Client  client.ID
+	Files   []artifact.File
+	Entries []artifact.Entry
+	Agents  map[string]AgentCompilation
+	Skills  map[string]SkillCompilation
+	MCP     map[string]MCPCompilation
 	// Deviations stays nil when the client expresses every declaration.
 	Deviations []Deviation
 }

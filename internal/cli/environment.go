@@ -9,74 +9,633 @@ import (
 	"unicode"
 
 	"charm.land/lipgloss/v2"
-
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/dominikbraun/openlune/internal/verification"
 )
 
+// attribute is one labeled fact about a resource. Its value is escaped and may
+// carry styling.
+type attribute struct {
+	label string
+	value string
+}
+
+// entry is one declared resource in review order.
+type entry struct {
+	resource spec.Resource
+	kind     string
+	name     string
+	// action is "create", "update", or empty when configuration is unchanged.
+	action string
+	// prepares reports installation, launch or initialization work beyond
+	// publishing configuration.
+	prepares    bool
+	description string
+	attributes  []attribute
+	notes       []string
+}
+
+func (e *entry) add(label, value string) {
+	e.attributes = append(e.attributes, attribute{
+		label: label,
+		value: value,
+	})
+}
+
+func (e entry) changes() bool {
+	return e.action != "" || e.prepares
+}
+
+// plan reviews what apply would change. Unchanged resources stay on one line;
+// --details expands every resource and adds file diffs.
 func (p *presenter) plan(command, directory, manifestPath string, result planning.Result) {
+	p.header(command, result.Client, directory, manifestPath)
+	entries := p.entries(result)
+	p.resources(entries, result, nil)
+	p.notices(result)
+
 	if p.details {
-		p.technicalPlan(command, directory, manifestPath, result)
+		p.changes(result)
+	}
+
+	p.blank()
+	pending := pendingWork(result) || slices.ContainsFunc(entries, entry.changes)
+
+	if len(entries) != 0 && !pending {
+		p.done("Up to date.")
+
 		return
 	}
 
-	p.heading(command)
+	p.hint(changeSummary(entries, result))
 
-	if directory != "" && directory != "." {
-		p.field("Directory", directory)
-	}
-
-	p.field("Client", string(result.Client))
-	p.environment(result)
-	p.preparation(result)
-	p.environmentNotices(result)
-
-	if command == "plan" {
-		fmt.Fprintln(p.output)
+	if command == "plan" && pending {
 		p.next(directory, manifestPath)
 	}
 }
 
-// treeLine escapes declaration text before rendering it without emphasis.
-func (p *presenter) treeLine(prefix, text string) {
-	p.styledTreeLine(prefix, terminalText(text))
-}
+// verification marks each resource as matching or failing and reports whether
+// the applied setup matches. Findings outside listed resources follow the list.
+func (p *presenter) verification(result verification.Result) bool {
+	entries := p.entries(result.Environment)
+	findings := make(map[spec.Resource][]string)
+	var unlisted []string
 
-// styledTreeLine wraps trusted spans whose declaration text is already escaped.
-// ANSI-aware wrapping measures visible cells and preserves styling across lines.
-func (p *presenter) styledTreeLine(prefix, text string) {
-	width := max(1, p.terminal.Width-ansi.StringWidth(prefix))
-	wrapped := ansi.Wrap(text, width, "")
-	wrapped = ansi.Hardwrap(wrapped, width, true)
-	branch := p.styled(p.muted, prefix)
-	fmt.Fprintln(p.output, branch+strings.ReplaceAll(wrapped, "\n", "\n"+strings.Repeat(" ", ansi.StringWidth(prefix))))
-}
+	for _, finding := range result.Findings {
+		message := finding.Message
 
-func (p *presenter) resourceTitle(kind, name, action string) string {
-	title := p.styled(p.accent, terminalText(name))
+		if p.details {
+			message = finding.Path + ": " + finding.Message
+		}
 
-	if kind != "" {
-		title = p.styled(p.muted, terminalText(kind)+" ") + title
+		if slices.ContainsFunc(entries, func(item entry) bool { return item.resource == finding.Resource }) {
+			if !slices.Contains(findings[finding.Resource], message) {
+				findings[finding.Resource] = append(findings[finding.Resource], message)
+			}
+
+			continue
+		}
+
+		if !p.details {
+			label := strings.TrimSpace(string(finding.Resource.Kind) + " " + finding.Resource.ID)
+
+			if finding.Resource.Kind == spec.MCPLaunchKind {
+				label = "MCP launch settings"
+			} else if label == "" {
+				label = "Local records"
+			}
+
+			message = label + ": " + message
+		}
+
+		if !slices.Contains(unlisted, message) {
+			unlisted = append(unlisted, message)
+		}
 	}
 
-	label, style := "unchanged", p.muted
+	p.resources(entries, result.Environment, findings)
+	p.notices(result.Environment)
 
-	switch action {
-	case "create":
-		label, style = "add", p.success
-	case "update":
-		label, style = "update", p.warning
+	if len(unlisted) != 0 {
+		p.blank()
 	}
 
-	return title + p.styled(p.muted, " · ") + p.styled(style, label)
+	for _, message := range unlisted {
+		p.problem(message)
+	}
+
+	p.blank()
+
+	if len(result.Findings) == 0 {
+		p.done("Setup matches the manifest.")
+
+		return true
+	}
+
+	p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
+	p.hint("Run openlune apply to bring it up to date.")
+
+	return false
 }
 
-func (p *presenter) treeField(label, value string) string {
-	return p.styled(p.muted, terminalText(label)+": ") + terminalText(value)
+// pendingWork reports whether apply would write, install, prepare or
+// initialize anything, or needs a deviation accepted.
+func pendingWork(result planning.Result) bool {
+	if len(result.Changes) != 0 || result.OwnershipChanged || len(result.UnacceptedDeviations) != 0 {
+		return true
+	}
+
+	return slices.ContainsFunc(result.MCP.Servers, prepares)
+}
+
+func prepares(server mcp.ServerPlan) bool {
+	return server.Recipe != nil && server.Status != mcp.Reuse || server.LaunchChanged || server.LaunchPending || initializes(server.Initialization)
+}
+
+func initializes(initializer *initialization.Plan) bool {
+	return initializer != nil && (initializer.Requirement != initialization.Unchanged || initializer.Decision != initialization.NoDecision)
+}
+
+func changeSummary(entries []entry, result planning.Result) string {
+	added, updated := 0, 0
+
+	for _, item := range entries {
+		if item.action == "create" {
+			added++
+		} else if item.changes() {
+			updated++
+		}
+	}
+
+	if added+updated != 0 {
+		var parts []string
+
+		for _, part := range []struct {
+			number int
+			label  string
+		}{
+			{
+				number: added,
+				label:  "to add",
+			},
+			{
+				number: updated,
+				label:  "to update",
+			},
+			{
+				number: len(entries) - added - updated,
+				label:  "unchanged",
+			},
+		} {
+			if part.number != 0 {
+				parts = append(parts, strconv.Itoa(part.number)+" "+part.label)
+			}
+		}
+
+		return strings.Join(parts, " · ")
+	}
+
+	if len(result.Changes) != 0 || result.OwnershipChanged {
+		return "No resource changes; apply updates OpenLune's local records."
+	}
+
+	if len(entries) == 0 {
+		return "No resources declared."
+	}
+
+	return "Up to date."
+}
+
+func (p *presenter) entries(result planning.Result) []entry {
+	var entries []entry
+	instructions := spec.Resource{Kind: spec.InstructionsKind}
+
+	if slices.ContainsFunc(result.Compilation.Files, func(file artifact.File) bool { return file.Resource == instructions }) {
+		item := entry{
+			resource: instructions,
+			kind:     "Instructions",
+			action:   result.ResourceActions[instructions],
+		}
+
+		for _, file := range result.Compilation.Files {
+			if p.details && file.Resource == instructions {
+				item.add("file", terminalText(file.Path))
+			}
+		}
+
+		entries = append(entries, item)
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Agents)) {
+		entries = append(entries, p.agent(result, id))
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
+		entries = append(entries, p.skill(result, id))
+	}
+
+	for _, server := range result.MCP.Servers {
+		entries = append(entries, p.server(result, server))
+	}
+
+	return entries
+}
+
+func (p *presenter) agent(result planning.Result, id string) entry {
+	agent := result.Compilation.Agents[id]
+	resource := spec.Resource{
+		Kind: spec.AgentKind,
+		ID:   id,
+	}
+	item := entry{
+		resource:    resource,
+		kind:        "Agent",
+		name:        displayName(agent.NativeName, id),
+		action:      result.ResourceActions[resource],
+		description: agent.Description,
+		notes:       agent.Capabilities.Disclosures,
+	}
+
+	for _, setting := range []struct {
+		label string
+		value adapter.Setting
+	}{
+		{
+			label: "model",
+			value: agent.Model,
+		},
+		{
+			label: "effort",
+			value: agent.Effort,
+		},
+	} {
+		if !setting.value.Inherited {
+			item.add(setting.label, terminalText(setting.value.Value))
+		} else if p.details {
+			item.add(setting.label, p.styled(p.muted, "client default"))
+		}
+	}
+
+	if !agent.Capabilities.Inherited {
+		item.add("tools", p.capabilities(agent.Capabilities.Requested))
+	} else if p.details {
+		item.add("tools", p.styled(p.muted, "client defaults"))
+	}
+
+	if len(agent.NativeTools) != 0 {
+		item.add("native tools", terminalText(strings.Join(agent.NativeTools, ", ")))
+	}
+
+	if p.details {
+		for _, tool := range agent.Capabilities.Granted {
+			capabilities := make([]string, len(tool.Capabilities))
+
+			for index, capability := range tool.Capabilities {
+				capabilities[index] = string(capability)
+			}
+
+			item.add("grants", terminalText(tool.Name+" for "+strings.Join(capabilities, ", ")))
+		}
+
+		if !agent.Capabilities.Inherited {
+			item.add("allowlist", terminalText(jsonText(agent.Tools)))
+		}
+	}
+
+	return item
+}
+
+// capabilities names requested capabilities in plain words. --details keeps
+// the declared identifiers.
+func (p *presenter) capabilities(requested []spec.Capability) string {
+	if len(requested) == 0 {
+		return "none"
+	}
+
+	labels := make([]string, len(requested))
+
+	for index, capability := range requested {
+		label := string(capability)
+
+		if !p.details {
+			switch capability {
+			case "files.read":
+				label = "read files"
+			case "files.find":
+				label = "find files"
+			case "files.search":
+				label = "search content"
+			case "files.write":
+				label = "write files"
+			case "web.fetch":
+				label = "fetch URLs"
+			case "web.search":
+				label = "search the web"
+			case "shell.exec":
+				label = "run shell commands"
+			case "agents.delegate":
+				label = "delegate to agents"
+			}
+		}
+
+		labels[index] = label
+	}
+
+	return terminalText(strings.Join(labels, ", "))
+}
+
+func (p *presenter) skill(result planning.Result, id string) entry {
+	skill := result.Compilation.Skills[id]
+	resource := spec.Resource{
+		Kind: spec.SkillKind,
+		ID:   id,
+	}
+	item := entry{
+		resource:    resource,
+		kind:        "Skill",
+		name:        displayName(skill.Metadata.Name, id),
+		action:      result.ResourceActions[resource],
+		description: skill.Metadata.Description,
+		notes:       skill.Disclosures,
+	}
+
+	item.add("invoke", terminalText(skillInvocationText(skill.InvocationNames)))
+
+	if p.details {
+		skillDetails(&item, skill)
+	}
+
+	return item
+}
+
+func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry {
+	exposure := result.Compilation.MCP[server.ID]
+	resource := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   server.ID,
+	}
+	item := entry{
+		resource: resource,
+		kind:     "MCP server",
+		name:     displayName(exposure.NativeName, server.ID),
+		action:   result.ResourceActions[resource],
+		prepares: prepares(server),
+	}
+
+	if item.action == "" {
+		item.action = server.ConfigurationAction
+	}
+
+	if server.URL != "" {
+		item.add("url", terminalText(server.URL))
+	}
+
+	if !exposure.Inherited {
+		tools := strings.Join(exposure.Tools, ", ")
+
+		switch {
+		case len(exposure.Tools) == 0:
+			tools = "none"
+		case slices.Contains(exposure.Tools, "*"):
+			tools = "all advertised"
+		}
+
+		item.add("tools", terminalText(tools))
+	} else if p.details {
+		item.add("tools", p.styled(p.muted, "all advertised, including future tools"))
+	}
+
+	if p.details {
+		item.add("status", p.styled(p.preparationStyle(server.Status), terminalText(string(server.Status))))
+	}
+
+	if server.Recipe != nil {
+		label := "install"
+		if server.Status == mcp.Reuse {
+			label = "installed"
+		}
+
+		for _, tool := range server.Recipe.Tools {
+			if server.Status != mcp.Reuse || p.details {
+				item.add(label, terminalText(tool.Tool+"@"+tool.VersionRequest))
+			}
+		}
+	}
+
+	if server.LaunchPending {
+		item.add("launch", "discover launch command in the existing installation; tools are reused")
+	}
+
+	if server.Launch != nil {
+		item.add("command", commandText(server.Launch.Command, server.Launch.Arguments))
+		declaredEnvironment(&item, "env", server.Launch.Environment)
+
+		for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
+			item.add("env from", terminalText(target+" ← "+strings.Join(server.EnvironmentFrom[target], " → ")))
+		}
+	}
+
+	if p.details && server.Installation != nil {
+		item.add("host", terminalText(server.Installation.Platform))
+		item.add("mise", terminalText(server.Installation.MiseVersion))
+	}
+
+	if initializer := server.Initialization; initializer != nil && (p.details || initializes(initializer)) {
+		status := initializerStatus(server.ID, initializer)
+		if initializer.Inputs == nil {
+			status += "; command discovery pending after installation"
+		}
+
+		command := commandText(initializer.Declaration.Command, initializer.Declaration.Arguments)
+		item.add("init", command+p.styled(p.muted, " · ")+p.styled(p.initializationStyle(initializer), terminalText(status)))
+		declaredEnvironment(&item, "init env", initializer.Declaration.Environment)
+
+		if p.details && initializer.Inputs != nil {
+			digest, _ := initializer.Inputs.Digest()
+			item.add("init path", terminalText(initializer.Inputs.Executable))
+			item.add("init dir", terminalText(initializer.Inputs.RepositoryRoot))
+			item.add("init inputs", terminalText(digest))
+
+			if initializer.Inputs.InstallationID != "" {
+				item.add("init install", terminalText(initializer.Inputs.InstallationID))
+				item.add("init context", terminalText(jsonText(initializer.Inputs.Environment)))
+			} else {
+				item.add("init context", "apply's environment, then server env, then init env")
+			}
+		}
+	}
+
+	return item
+}
+
+func declaredEnvironment(item *entry, label string, values map[string]string) {
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		item.add(label, terminalText(name)+"="+strconv.Quote(values[name]))
+	}
+}
+
+// resources draws entries as a tree in review order. Findings are verification
+// problems by resource; a non-nil map marks each resource as verified or
+// failing instead of naming the change apply would make.
+func (p *presenter) resources(entries []entry, result planning.Result, findings map[spec.Resource][]string) {
+	for index, item := range entries {
+		branch, stem := "├─ ", "│    "
+		if index == len(entries)-1 {
+			branch, stem = "└─ ", "     "
+		}
+
+		branch, stem = margin+p.styled(p.muted, branch), margin+p.styled(p.muted, stem)
+
+		// child prints one line the resource owns, keeping the stem on wraps.
+		child := func(lead, text string) {
+			p.hang(stem+lead, stem+strings.Repeat(" ", ansi.StringWidth(lead)), text)
+		}
+
+		if index == 0 {
+			p.blank()
+		} else if p.details {
+			// Expanded resources are long enough to need separation.
+			p.line(margin, p.styled(p.muted, "│"))
+		}
+
+		symbol, style := "·", p.muted
+		expanded := p.details
+
+		switch {
+		case findings != nil && (item.changes() || len(findings[item.resource]) != 0):
+			symbol, style = "✗", p.failure
+		case findings != nil:
+			symbol, style = "✓", p.success
+		case item.action == "create":
+			symbol, style, expanded = "+", p.success, true
+		case item.changes():
+			symbol, style, expanded = "~", p.warning, true
+		}
+
+		title := p.styled(p.strong, item.kind)
+		if item.name != "" {
+			title = p.styled(p.muted, item.kind+" ") + p.styled(p.strong, terminalText(item.name))
+		}
+
+		p.hang(branch+p.styled(style, symbol)+" ", stem, title)
+
+		if expanded {
+			p.expand(item, child)
+		}
+
+		for _, deviation := range result.Compilation.Deviations {
+			// Verification checks what was applied; acceptance belongs to review.
+			if deviation.Resource != item.resource || findings != nil && !p.details {
+				continue
+			}
+
+			if slices.Contains(result.UnacceptedDeviations, deviation) {
+				child(p.styled(p.warning, "! "), p.styled(p.warning, terminalText("Deviation: "+deviation.Message)))
+			} else {
+				child("", p.styled(p.muted, terminalText("Accepted deviation: "+deviation.Message)))
+			}
+		}
+
+		if findings != nil {
+			for _, problem := range unapplied(item, findings[item.resource]) {
+				child("", p.styled(p.failure, terminalText(problem)))
+			}
+		}
+	}
+}
+
+// unapplied completes a resource's findings with its pending action. Planning
+// attributes a shared document's change to one resource; the others still
+// need their state named.
+func unapplied(item entry, findings []string) []string {
+	if !item.changes() || item.action == "" && len(findings) != 0 {
+		return findings
+	}
+
+	state := "launch settings not applied yet"
+	if item.action != "" {
+		state = verification.Unapplied(item.action)
+	}
+
+	if slices.ContainsFunc(findings, func(finding string) bool { return strings.HasSuffix(finding, state) }) {
+		return findings
+	}
+
+	return append([]string{state}, findings...)
+}
+
+// expand prints a resource's description, attributes and notes through child,
+// which places each line below the resource.
+func (p *presenter) expand(item entry, child func(lead, text string)) {
+	if item.description != "" {
+		description := terminalText(item.description)
+		if !p.details {
+			description = ansi.Truncate(description, max(1, p.terminal.Width-len(margin)-5), "…")
+		}
+
+		child("", p.styled(p.muted, description))
+	}
+
+	labelWidth := 0
+
+	// Narrow terminals keep the space for values instead of aligning them.
+	if p.terminal.Width >= 60 {
+		for _, attribute := range item.attributes {
+			labelWidth = max(labelWidth, len(attribute.label))
+		}
+	}
+
+	for _, attribute := range item.attributes {
+		child(p.styled(p.muted, fmt.Sprintf("%-*s", labelWidth, attribute.label))+"  ", attribute.value)
+	}
+
+	for _, note := range item.notes {
+		child(p.styled(p.warning, "! "), terminalText(note))
+	}
+}
+
+// notices reports outputs kept after their declaration changed or went away.
+// --details adds repository conditions that do not change what apply does.
+func (p *presenter) notices(result planning.Result) {
+	var notices []string
+
+	for _, retained := range result.RetainedResources {
+		location := retained.Path
+
+		if retained.NativeName != "" {
+			location += " (" + retained.NativeName + ")"
+		}
+
+		subject := strings.TrimSpace(string(retained.Resource.Kind) + " " + retained.Resource.ID)
+
+		switch retained.Resource.Kind {
+		case spec.MCPLaunchKind:
+			notices = append(notices, "Kept saved MCP launch settings in "+location+" from an earlier declaration.")
+		case spec.SkillKind:
+			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover or run it.")
+		default:
+			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover it.")
+		}
+	}
+
+	if p.details {
+		notices = append(notices, result.Notices...)
+	}
+
+	if len(notices) != 0 {
+		p.blank()
+	}
+
+	for _, notice := range notices {
+		p.note(notice)
+	}
 }
 
 func (p *presenter) preparationStyle(status mcp.ServerStatus) lipgloss.Style {
@@ -91,206 +650,11 @@ func (p *presenter) preparationStyle(status mcp.ServerStatus) lipgloss.Style {
 }
 
 func (p *presenter) initializationStyle(initializer *initialization.Plan) lipgloss.Style {
-	if initializer.Inputs != nil && initializer.Requirement == initialization.Unchanged && initializer.Decision == initialization.NoDecision {
+	if initializer.Inputs != nil && !initializes(initializer) {
 		return p.success
 	}
 
 	return p.warning
-}
-
-func (p *presenter) environment(result planning.Result) {
-	type node struct {
-		title    string
-		children []string
-	}
-
-	var nodes []node
-
-	for _, file := range result.Compilation.Files {
-		if file.Resource.Kind == spec.InstructionsKind {
-			nodes = append(nodes, node{title: p.resourceTitle("", "Project instructions", result.ResourceActions[file.Resource])})
-			break
-		}
-	}
-
-	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Agents)) {
-		agent := result.Compilation.Agents[id]
-		name := displayName(agent.NativeName, id)
-		children := []string{}
-
-		if agent.Description != "" {
-			children = append(children, terminalText(agent.Description))
-		}
-
-		var settings []string
-
-		if !agent.Model.Inherited {
-			settings = append(settings, p.treeField("Model", agent.Model.Value))
-		}
-
-		if !agent.Effort.Inherited {
-			settings = append(settings, p.treeField("Effort", agent.Effort.Value))
-		}
-
-		if len(settings) != 0 {
-			children = append(children, strings.Join(settings, p.styled(p.muted, " · ")))
-		}
-
-		tools := "client defaults"
-
-		if !agent.Capabilities.Inherited {
-			requested := make([]string, len(agent.Capabilities.Requested))
-
-			for index, capability := range agent.Capabilities.Requested {
-				label := string(capability)
-				switch capability {
-				case "files.read":
-					label = "read files"
-				case "files.find":
-					label = "find files"
-				case "files.write":
-					label = "create and modify files"
-				case "files.search":
-					label = "search content"
-				}
-				requested[index] = label
-			}
-
-			tools = strings.Join(requested, ", ")
-			if len(requested) == 0 {
-				tools = "none requested"
-				if len(agent.NativeTools) != 0 {
-					tools = "no portable capabilities"
-				}
-			}
-		}
-
-		children = append(children, p.treeField("Tool access", tools))
-
-		if len(agent.NativeTools) != 0 {
-			children = append(children, p.treeField("Native additions", strings.Join(agent.NativeTools, ", ")))
-		}
-		resource := spec.Resource{
-			Kind: spec.AgentKind,
-			ID:   id,
-		}
-
-		for _, deviation := range resourceDeviations(result, resource) {
-			children = append(children, p.styled(p.warning, terminalText(deviation)))
-		}
-
-		nodes = append(nodes, node{
-			title:    p.resourceTitle("Agent", name, result.ResourceActions[resource]),
-			children: children,
-		})
-	}
-
-	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Skills)) {
-		skill := result.Compilation.Skills[id]
-		resource := spec.Resource{
-			Kind: spec.SkillKind,
-			ID:   id,
-		}
-
-		nodes = append(nodes, node{
-			title: p.resourceTitle("Skill", displayName(skill.Metadata.Name, id), result.ResourceActions[resource]),
-			children: []string{
-				terminalText(skill.Metadata.Description),
-				p.treeField("Invoke", skillInvocationText(skill.InvocationNames)),
-				p.treeField("Behavior", "client defaults for invocation, tools and model"),
-			},
-		})
-	}
-
-	for _, server := range result.MCP.Servers {
-		exposure := result.Compilation.MCP[server.ID]
-		resource := spec.Resource{
-			Kind: spec.MCPKind,
-			ID:   server.ID,
-		}
-		action := result.ResourceActions[resource]
-
-		if action == "" {
-			action = server.ConfigurationAction
-		}
-
-		tools := "all advertised tools (inherited)"
-
-		if !exposure.Inherited {
-			tools = strings.Join(exposure.Tools, ", ")
-			if len(exposure.Tools) == 0 {
-				tools = "none requested"
-			}
-		}
-
-		status := "external prerequisite checked; user managed"
-		switch server.Status {
-		case mcp.Install:
-			status = "install declared dependencies"
-		case mcp.Reuse:
-			status = "existing installation checked; reuse"
-		case mcp.HTTP:
-			status = "HTTP connection and authentication handled by client"
-		}
-
-		children := []string{
-			p.treeField("Server exposure", tools),
-		}
-
-		for _, deviation := range resourceDeviations(result, resource) {
-			children = append(children, p.styled(p.warning, terminalText(deviation)))
-		}
-
-		children = append(children, p.styled(p.muted, "Preparation: ")+p.styled(p.preparationStyle(server.Status), terminalText(status)))
-
-		if server.URL != "" {
-			children = append(children, p.treeField("URL", server.URL))
-		}
-
-		if server.LaunchPending {
-			children = append(children, p.treeField("Launch", "prepare command discovery in existing installation"))
-		}
-
-		if initializer := server.Initialization; initializer != nil {
-			status := initializerStatus(server.ID, initializer)
-			if initializer.Inputs == nil {
-				status += "; command discovery pending after installation"
-			}
-
-			children = append(children, p.styled(p.muted, "Initialization: ")+p.styled(p.initializationStyle(initializer), terminalText(status)))
-		}
-
-		nodes = append(nodes, node{
-			title:    p.resourceTitle("MCP server", displayName(exposure.NativeName, server.ID), action),
-			children: children,
-		})
-	}
-
-	p.section("Development environment")
-
-	for index, item := range nodes {
-		p.treeLine("│", "")
-
-		branch, stem := "├─ ", "│    "
-
-		if index == len(nodes)-1 {
-			branch, stem = "└─ ", "     "
-		}
-
-		p.styledTreeLine(branch, item.title)
-
-		for _, child := range item.children {
-			p.styledTreeLine(stem, child)
-		}
-	}
-
-	if len(nodes) == 0 {
-		p.treeLine("", "No resources declared.")
-	}
-
-	if len(result.Changes) == 0 {
-		fmt.Fprintln(p.output, "\n"+p.styled(p.muted, "No configuration changes."))
-	}
 }
 
 func initializerStatus(id string, initializer *initialization.Plan) string {
@@ -340,26 +704,8 @@ func deviatingResources(deviations []adapter.Deviation) []string {
 	return slices.Compact(names)
 }
 
-// resourceDeviations marks deviations the client's last apply already published.
-func resourceDeviations(result planning.Result, resource spec.Resource) []string {
-	var texts []string
-
-	for _, deviation := range result.Compilation.Deviations {
-		if deviation.Resource != resource {
-			continue
-		}
-
-		label := "Accepted deviation: "
-		if slices.Contains(result.UnacceptedDeviations, deviation) {
-			label = "Deviation: "
-		}
-
-		texts = append(texts, label+deviation.Message)
-	}
-
-	return texts
-}
-
+// commandText renders a command line for review. Arguments that are not plain
+// words are quoted as Go strings, which also escapes terminal controls.
 func commandText(command string, arguments []string) string {
 	parts := append([]string{command}, arguments...)
 
@@ -372,110 +718,4 @@ func commandText(command string, arguments []string) string {
 	}
 
 	return strings.Join(parts, " ")
-}
-
-func (p *presenter) declaredEnvironment(label string, values map[string]string) {
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		p.field(label, name+"="+strconv.Quote(values[name]))
-	}
-}
-
-func (p *presenter) preparation(result planning.Result) {
-	installation, initializes := false, false
-
-	for _, server := range result.MCP.Servers {
-		initializer := server.Initialization
-		install := server.Status == mcp.Install
-		launchChanged := server.LaunchChanged || server.LaunchPending
-
-		if !install && !launchChanged && (initializer == nil || initializer.Requirement == initialization.Unchanged && initializer.Decision == "") {
-			continue
-		}
-
-		p.section("Prepare MCP " + terminalText(server.ID))
-
-		if install {
-			installation = true
-
-			for _, tool := range server.Recipe.Tools {
-				p.field("Install", tool.Tool+" @ "+tool.VersionRequest)
-			}
-		}
-
-		if server.LaunchPending {
-			p.field("Preparation", "discover launch command in existing installation; tools are reused")
-		}
-
-		if (install || launchChanged) && server.Launch != nil {
-			p.field("Command", commandText(server.Launch.Command, server.Launch.Arguments))
-			p.declaredEnvironment("Launch env", server.Launch.Environment)
-			p.declaredEnvironmentSources(server.EnvironmentFrom)
-		}
-
-		if initializer == nil || initializer.Requirement == initialization.Unchanged && initializer.Decision == "" {
-			continue
-		}
-
-		initializes = true
-
-		p.field("Init command", commandText(initializer.Declaration.Command, initializer.Declaration.Arguments))
-		p.declaredEnvironment("Init env", initializer.Declaration.Environment)
-
-		if server.External != nil {
-			p.declaredEnvironment("Server env", server.External.Environment)
-		} else if server.Recipe != nil {
-			p.declaredEnvironment("Server env", server.Recipe.Launch.Environment)
-		}
-
-		if initializer.Decision != "" {
-			p.field("Init decision", string(initializer.Decision))
-		}
-
-		if initializer.Inputs != nil {
-			p.field("Executable", initializer.Inputs.Executable)
-			p.field("Working dir", initializer.Inputs.RepositoryRoot)
-			if initializer.Inputs.InstallationID == "" {
-				p.field("Environment", "apply process environment with declared overrides")
-			}
-		} else {
-			p.field("Working dir", "repository root; command discovery follows installation")
-		}
-	}
-
-	if initializes {
-		p.note("Initialization can change repository or external files; those effects remain if apply fails.")
-	}
-
-	if installation {
-		p.note("Dependency setup may download and run third-party code.")
-	}
-}
-
-func (p *presenter) environmentNotices(result planning.Result) {
-	for _, notice := range result.Notices {
-		p.note(notice)
-	}
-
-	for _, retained := range result.RetainedResources {
-		label := string(retained.Resource.Kind) + " " + retained.Resource.ID
-		location := retained.Path
-
-		if retained.NativeName != "" {
-			location += " (" + retained.NativeName + ")"
-		}
-
-		if retained.Resource.Kind == spec.MCPLaunchKind {
-			p.note("Retained MCP launch settings at " + location + "; removed declarations do not remove saved settings.")
-		} else if retained.Resource.Kind == spec.SkillKind {
-			p.note("Retained skill " + retained.Resource.ID + " at " + location + "; removed skill files can remain discoverable or affect execution.")
-		} else {
-			p.note("Retained " + strings.TrimSpace(label) + " at " + location + "; removed declarations can remain discoverable.")
-		}
-	}
-}
-
-func (p *presenter) declaredEnvironmentSources(sources map[string]spec.EnvironmentSources) {
-	for _, target := range slices.Sorted(maps.Keys(sources)) {
-		p.field("Launch envFrom", target+" ← "+strings.Join(sources[target], " → "))
-	}
 }

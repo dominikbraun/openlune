@@ -17,12 +17,12 @@ type Request struct {
 	Client         client.ID
 }
 
+// Finding states a problem relative to its Resource and Path. An empty
+// Resource concerns OpenLune's local records rather than a declaration.
 type Finding struct {
 	Resource spec.Resource
 	Path     string
 	Message  string
-	// Summary describes required work without internal bookkeeping. Empty uses Message.
-	Summary string
 }
 
 type Result struct {
@@ -32,6 +32,17 @@ type Result struct {
 }
 
 type Service struct{ Planner planning.Service }
+
+// Unapplied describes configuration whose planned action is still pending. A
+// shared document reports one finding, so callers use this for the other
+// resources that planning marks with an action.
+func Unapplied(action string) string {
+	if action == "update" {
+		return "differs from the manifest"
+	}
+
+	return "not applied yet"
+}
 
 func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	plan, err := s.Planner.Plan(ctx, planning.Request{
@@ -49,15 +60,14 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		result.Findings = append(result.Findings, Finding{
 			Resource: change.File.Resource,
 			Path:     change.File.Path,
-			Message:  "declared configuration has not been applied (" + change.Action + ")",
+			Message:  Unapplied(change.Action),
 		})
 	}
 
 	if plan.OwnershipChanged && len(plan.Changes) == 0 {
 		result.Findings = append(result.Findings, Finding{
 			Path:    planning.OwnershipPath,
-			Message: "client ownership metadata needs updating; run apply",
-			Summary: "run apply to finish recording this client’s environment configuration",
+			Message: "this client's setup is not recorded yet",
 		})
 	}
 
@@ -69,7 +79,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					ID:   server.ID,
 				},
 				Path:    server.RecordPath,
-				Message: "MCP server " + server.ID + " launch command preparation pending; run apply",
+				Message: "launch command preparation pending",
 			})
 		}
 
@@ -77,7 +87,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			path, _ := initialization.AttemptPath(server.ID)
 			message := string(initializer.Requirement)
 			if initializer.Inputs == nil {
-				message = "command preparation pending; run apply"
+				message = "command preparation pending"
 			}
 
 			result.Findings = append(result.Findings, Finding{
@@ -86,7 +96,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					ID:   server.ID,
 				},
 				Path:    path,
-				Message: "MCP server " + server.ID + " initialization: " + message,
+				Message: "initialization: " + message,
 			})
 		}
 
@@ -97,7 +107,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					ID:   server.ID,
 				},
 				Path:    server.RecordPath,
-				Message: "MCP server " + server.ID + ": " + string(server.Status),
+				Message: "declared tools are not installed",
 			})
 		}
 	}

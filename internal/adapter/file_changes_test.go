@@ -89,10 +89,6 @@ func TestFileChangeTools(t *testing.T) {
 						t.Fatalf("rendered tools = %v", profile.Tools)
 					}
 
-					if !strings.Contains(strings.Join(mapping.Disclosures, " "), "Editing can reveal existing content") {
-						t.Fatal("missing file-change limits")
-					}
-
 					repeated, err := implementation.Compile(setup)
 					if err != nil || !reflect.DeepEqual(result, repeated) {
 						t.Fatal("nondeterministic compilation", err)

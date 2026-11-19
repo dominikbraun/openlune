@@ -86,7 +86,7 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 
 			before := snapshot(t, root)
 
-			if run("verify", "--client", id) != 1 || !strings.Contains(stdout.String(), "not been applied") {
+			if run("verify", "--client", id) != 1 || !strings.Contains(stdout.String(), "not applied yet") {
 				t.Fatal("unapplied verify succeeded", &stdout, &stderr)
 			}
 
@@ -98,9 +98,9 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				t.Fatal("plan failed", &stderr)
 			}
 
-			for _, disclosure := range []string{"Native tool", "Model inherited", "Effort inherited"} {
-				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), disclosure) {
-					t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
+			for _, want := range []string{"grants", "model client default", "effort client default"} {
+				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
+					t.Fatalf("plan omitted %q: %s", want, &stdout)
 				}
 			}
 
@@ -122,8 +122,12 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 				t.Fatal("verify failed", &stderr)
 			}
 
-			if run("plan") != 0 || !strings.Contains(stdout.String(), "No configuration changes") {
+			if run("plan") != 0 || !strings.Contains(stdout.String(), "✓ Up to date.") || strings.Contains(stdout.String(), "Next:") {
 				t.Fatal("CLI did not converge", &stdout, &stderr)
+			}
+
+			if run("apply") != 0 || !strings.Contains(stdout.String(), "✓ Up to date.") {
+				t.Fatal("converged apply still asked for approval", &stdout, &stderr)
 			}
 		})
 	}
@@ -187,7 +191,11 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		})
 	}
 
-	if run("", "plan") != 0 || !strings.Contains(stdout.String(), "Deviation: Cursor cannot restrict this agent's tools") {
+	review := func() string {
+		return strings.Join(strings.Fields(stdout.String()), " ")
+	}
+
+	if run("", "plan") != 0 || !strings.Contains(review(), "! Deviation: Cursor cannot restrict this agent's tools") {
 		t.Fatalf("plan stopped or did not flag the agent: %s %s", &stdout, &stderr)
 	}
 
@@ -195,8 +203,8 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		t.Fatalf("--yes alone accepted or did not name the deviation: %s", &stderr)
 	}
 
-	if run("no\n", "apply") != 1 || !strings.Contains(stdout.String(), "Accept 1 deviation(s) and proceed?") {
-		t.Fatalf("interactive apply did not ask about the deviation: %s", &stdout)
+	if run("no\n", "apply") != 1 || !strings.Contains(stderr.String(), "Accept 1 deviation and apply?") {
+		t.Fatalf("interactive apply did not ask about the deviation: %s", &stderr)
 	}
 
 	if _, err := os.Stat(filepath.Join(root, ".cursor")); !os.IsNotExist(err) {
@@ -211,7 +219,7 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		t.Fatal("the agent was not set up without its restriction", err)
 	}
 
-	if run("", "apply", "--yes") != 0 || !strings.Contains(stdout.String(), "Accepted deviation: Cursor cannot restrict") {
+	if run("", "apply") != 0 || !strings.Contains(review(), "Accepted deviation: Cursor cannot restrict") {
 		t.Fatalf("accepted deviation asked again or disappeared from review: %s %s", &stdout, &stderr)
 	}
 }
@@ -264,16 +272,16 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 
 				var overrides strings.Builder
 				fmt.Fprintf(&overrides, "\n    clients:\n      %s:\n", clientID)
-				expectedModel, expectedEffort := "inherited", "inherited"
+				expectedModel, expectedEffort := "client default", "client default"
 
 				if test.model != "" {
 					fmt.Fprintf(&overrides, "        model: %q\n", test.model)
-					expectedModel = fmt.Sprintf("%q", test.model)
+					expectedModel = test.model
 				}
 
 				if test.effort != "" {
 					fmt.Fprintf(&overrides, "        effort: %q\n", test.effort)
-					expectedEffort = fmt.Sprintf("%q", test.effort)
+					expectedEffort = test.effort
 				}
 
 				overrides.WriteString("  inherited:\n    description: Use defaults.\n    instructions: agents/reviewer.md\n")
@@ -294,7 +302,7 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 					})
 				}
 
-				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model inherited Effort inherited") {
+				if run("plan", "--client", otherClient) != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model client default effort client default") {
 					t.Fatal("another client's settings affected planning", &stderr)
 				}
 
@@ -302,15 +310,15 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 					t.Fatal("settings plan failed", &stderr)
 				}
 
-				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model "+expectedModel+" Effort "+expectedEffort) {
+				if !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model "+expectedModel+" effort "+expectedEffort) {
 					t.Fatal("plan omitted explicit settings", &stdout)
 				}
 
-				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "Model inherited Effort inherited") {
+				if !strings.Contains(agentPlanSummary(stdout.String(), "inherited"), "model client default effort client default") {
 					t.Fatal("one agent's settings affected another agent", &stdout)
 				}
 
-				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "Model "+expectedModel+" Effort "+expectedEffort) {
+				if run("apply", "--yes") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "model "+expectedModel+" effort "+expectedEffort) {
 					t.Fatal("settings apply failed or omitted reviewed settings", &stderr, &stdout)
 				}
 
@@ -319,15 +327,16 @@ func TestCLIModelAndEffortWorkflow(t *testing.T) {
 	}
 }
 
+// agentPlanSummary returns one agent's lines up to the next resource.
 func agentPlanSummary(output, agentID string) string {
-	_, summary, found := strings.Cut(output, "\nAgent "+agentID+" ")
+	_, summary, found := strings.Cut(output, " Agent "+agentID+"\n")
 	if !found {
 		return ""
 	}
 
-	summary, _, _ = strings.Cut(summary, "\n\n")
+	summary, _, _ = strings.Cut(summary, "─ ")
 
-	return strings.Join(strings.Fields(summary), " ")
+	return strings.Join(strings.Fields(strings.ReplaceAll(summary, "│", " ")), " ")
 }
 
 func TestCLIRejectsInvalidSettingsBeforeNativeWrites(t *testing.T) {
@@ -399,10 +408,14 @@ func TestCLIPreviewEscapesControlsAndPreservesNativeBytes(t *testing.T) {
 		}
 	}
 
-	for _, visible := range []string{"Review café 日本語", `\rreplacement\x1b[2J\b\t\x7f\u009b\u202e\u2066\u2028\u2029`, `Literal \\r and \\x1b`, "+last line\n\\ No newline at end of file\n", "Proceed? [y/N]"} {
+	for _, visible := range []string{"Review café 日本語", `\rreplacement\x1b[2J\b\t\x7f\u009b\u202e\u2066\u2028\u2029`, `Literal \\r and \\x1b`, "+last line\n      \\ No newline at end of file\n"} {
 		if !strings.Contains(preview, visible) {
 			t.Fatalf("missing visible review content %q in %s", visible, preview)
 		}
+	}
+
+	if !strings.Contains(stderr.String(), "Apply this setup? [y/N]") {
+		t.Fatal("apply did not ask for approval on the diagnostic stream", &stderr)
 	}
 
 	actual, err := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
@@ -461,7 +474,7 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 		t.Fatal("custom native workflow failed", &stderr)
 	}
 
-	if run("verify", "--manifest", "openlune/instructions-only.yaml") != 0 || run("plan", "--manifest", "openlune/instructions-only.yaml") != 0 || !strings.Contains(stdout.String(), "No configuration changes.") {
+	if run("verify", "--manifest", "openlune/instructions-only.yaml") != 0 || run("plan", "--manifest", "openlune/instructions-only.yaml") != 0 || !strings.Contains(stdout.String(), "✓ Up to date.") {
 		t.Fatal("custom native workflow did not converge", &stderr, &stdout)
 	}
 

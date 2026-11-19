@@ -49,11 +49,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 
 	for id, skill := range compiled {
 		skill.InvocationNames = []string{skill.Metadata.Name}
-		skill.Disclosures = []string{
-			"User and model invocation inherit Copilot defaults. Tools, approvals and model stay with the session; this skill grants no additional tools.",
-			"Copilot also discovers .agents/skills and .claude/skills. Other locations, duplicate-name precedence and ignoredSkillsLocations can affect discovery.",
-			"License, compatibility and metadata remain descriptive source data; OpenLune does not enforce prerequisites.",
-		}
 		compiled[id] = skill
 	}
 

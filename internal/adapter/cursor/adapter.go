@@ -44,11 +44,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
 		Client: a.Definition().Client,
 		Agents: make(map[string]adapter.AgentCompilation),
-		Disclosures: []string{
-			"This setup targets the Cursor desktop editor; CLI and cloud execution are outside this adapter's support claim.",
-			"Configuration checks do not establish Cursor discovery or runtime behavior. Workspace trust, permissions, settings and invocation overrides still apply.",
-			"Cursor also discovers compatible Claude and Codex agent/skill directories; native Cursor definitions take precedence over matching agent names. Other client configuration can affect discovery.",
-		},
 	}
 
 	if setup.Instructions != nil {
@@ -90,20 +85,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Content: content,
 		})
 		result.Agents[id] = adapter.AgentCompilation{
-			NativeName:  agent.Name,
-			Description: agent.Description,
-			Capabilities: adapter.CapabilityMapping{
-				Inherited: true,
-				Disclosures: []string{
-					"Cursor subagents inherit all parent tools, including configured MCP tools. This is not a sandbox or an explicit tool allowlist.",
-				},
-			},
-			Model:  model,
-			Effort: effort,
-		}
-
-		if !model.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Cursor agent %s model parameters remain subject to model availability, plan limits and team restrictions; Cursor can fall back to a compatible model.", id))
+			NativeName:   agent.Name,
+			Description:  agent.Description,
+			Capabilities: adapter.CapabilityMapping{Inherited: true},
+			Model:        model,
+			Effort:       effort,
 		}
 	}
 
@@ -124,10 +110,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for id, skill := range skills {
 		skill.InvocationNames = []string{skill.Metadata.Name}
-		skill.Disclosures = []string{
-			"Cursor may invoke skills automatically or by /name. Skills add instructions and supporting files, not tool permissions or model settings.",
-			"Cursor recursively discovers SKILL.md files, including nested supporting directories. Other skill locations and client settings can shadow or disable skills.",
-		}
 		skills[id] = skill
 	}
 
@@ -135,10 +117,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result.Skills = skills
 	if err := compileMCP(setup.MCP, &result); err != nil {
 		return adapter.Compilation{}, err
-	}
-
-	if len(result.Entries) != 0 {
-		result.Disclosures = append(result.Disclosures, "Cursor owns MCP discovery, startup, connections, authentication and tool approval. Exposure does not grant agents MCP access; inherited subagent tools can include configured MCP tools.")
 	}
 
 	return result, nil

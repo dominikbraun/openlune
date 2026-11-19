@@ -83,49 +83,49 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"Project instructions · add", "Agent code-review (reviewer) · add", "Reviews café changes.", "Tool access: read files, create and modify files", "MCP server first-native (first) · add", "MCP server second · add", "external prerequisite checked"} {
+			for _, want := range []string{"+ Instructions", "+ Agent code-review (reviewer)", "Reviews café changes.", "tools read files, write files", "+ MCP server first-native (first)", "+ MCP server second", "command /bin/cat", "4 to add"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
 			}
 
-			nativeLabel := "Native additions: web"
+			nativeLabel := "native tools  web"
 			otherNative := "WebFetch"
 			if clientID == "claude-code" {
-				nativeLabel = "Native additions: WebFetch"
-				otherNative = "Native additions: web"
+				nativeLabel = "native tools  WebFetch"
+				otherNative = "native tools  web"
 			}
 
 			if !strings.Contains(stdout.String(), nativeLabel) || strings.Contains(stdout.String(), otherNative) {
 				t.Fatal("overview lost selected-client native additions", &stdout)
 			}
 
-			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "+++", "Model:", "Effort:", "separate from agent access", "Configuration checked offline", "Use --details"} {
+			for _, hidden := range []string{"sha256", "mcpServers", "ownership.json", "allowlist", "model", "effort", "status", "Use --details"} {
 				if strings.Contains(stdout.String(), hidden) {
 					t.Fatalf("technical detail %q leaked: %s", hidden, &stdout)
 				}
 			}
 
-			if run("verify") != 1 || !strings.Contains(stdout.String(), "not been applied") {
+			if run("verify") != 1 || !strings.Contains(stdout.String(), "not applied yet") || strings.Count(stdout.String(), "✗ MCP server") != 2 {
 				t.Fatal("verify omitted configuration findings", &stdout, &stderr)
 			}
 
-			if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "environment configuration applied") {
+			if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "✓ Setup applied for") {
 				t.Fatal(&stdout, &stderr)
 			}
 
-			if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "OpenLune has not started MCP servers") {
+			if !strings.Contains(stdout.String(), "server connections") {
 				t.Fatal("stdio apply omitted the client handoff", &stdout)
 			}
 
-			if run("verify") != 0 || !strings.Contains(stdout.String(), "matches declared inputs") {
+			if run("verify") != 0 || !strings.Contains(stdout.String(), "✓ Setup matches the manifest.") || strings.Count(stdout.String(), "✓ MCP server") != 2 {
 				t.Fatal(&stdout, &stderr)
 			}
 
 			before := snapshot(t, root)
 
-			if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "environment configuration is unchanged") || !equalSnapshots(before, snapshot(t, root)) {
-				t.Fatal("repeat apply did not converge without writes", &stdout, &stderr)
+			if run("apply") != 0 || !strings.Contains(stdout.String(), "✓ Up to date.") || strings.Contains(stdout.String(), "/bin/cat") || !equalSnapshots(before, snapshot(t, root)) {
+				t.Fatal("repeat apply did not converge quietly without writes or approval", &stdout, &stderr)
 			}
 
 			// Changing a launch binding must update only that server, even though both
@@ -138,7 +138,7 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"MCP server renamed-native (first) · add", "MCP server second · unchanged", "Retained mcp first at .mcp.json"} {
+			for _, want := range []string{"+ MCP server renamed-native (first)", "command /bin/cat changed", "· MCP server second", "Kept .mcp.json (first-native) from an earlier declaration of mcp first"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}
@@ -151,7 +151,7 @@ mcp:
 			manifest = strings.Replace(manifest, "args: [changed]", "args: [another]", 1)
 			writeManifest()
 
-			if run("plan") != 0 || !strings.Contains(stdout.String(), "MCP server renamed-native (first) · update") || !strings.Contains(stdout.String(), "MCP server second · unchanged") {
+			if run("plan") != 0 || !strings.Contains(stdout.String(), "~ MCP server renamed-native (first)") || !strings.Contains(stdout.String(), "/bin/cat another") || !strings.Contains(stdout.String(), "· MCP server second") {
 				t.Fatal("launch-only change mislabeled resources", &stdout, &stderr)
 			}
 
@@ -166,7 +166,7 @@ mcp:
 				nativeAddition = "WebFetch"
 			}
 
-			for _, want := range []string{"Added tools [" + nativeAddition + "]", "Final tools", "Explicit native tool requests", nativeWrite, "Editing can reveal existing content", "---", "+++", ".openlune/mcp.json", "Agent reviewer", "Native tool", "inherited", "separate from server exposure"} {
+			for _, want := range []string{"native tools " + nativeAddition, "allowlist", "grants " + nativeWrite + " for files.write", "~ .openlune/mcp.json", `+ "another"`, "Agent code-review (reviewer)", "model client default", "all advertised"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("details omitted %q: %s", want, &stdout)
 				}
@@ -185,7 +185,7 @@ func TestHTTPMCPClientHandoff(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				for _, command := range []string{"plan", "apply", "verify", "apply"} {
+				for index, command := range []string{"plan", "apply", "verify", "apply"} {
 					var stdout, stderr bytes.Buffer
 					args := []string{command, "--client", clientID, "--plain"}
 					if command == "apply" {
@@ -205,27 +205,25 @@ func TestHTTPMCPClientHandoff(t *testing.T) {
 					}
 
 					output := strings.Join(strings.Fields(stdout.String()), " ")
-					for _, want := range []string{"https://mcp.atlassian.com/v2/mcp", "authentication"} {
-						if !strings.Contains(output, want) {
-							t.Fatalf("%s omitted %q: %s", command, want, output)
-						}
+					next := "Check the MCP server connections in GitHub Copilot."
+					if clientID == "claude-code" {
+						next = "Run /mcp in Claude Code"
 					}
 
-					if command == "apply" {
-						next := "Check MCP connections in Copilot."
-						if clientID == "claude-code" {
-							next = "Use /mcp in Claude Code"
-						}
+					// Review names the endpoint while it is new; the handoff
+					// follows only an apply that set something up.
+					pending := index < 2
 
-						for _, want := range []string{"OpenLune has not started MCP servers", next, "project trust and sign-in"} {
-							if !strings.Contains(output, want) {
-								t.Fatalf("apply omitted handoff %q: %s", want, output)
-							}
-						}
+					if strings.Contains(output, "https://mcp.atlassian.com/v2/mcp") != (pending || details) {
+						t.Fatalf("%s showed the endpoint at the wrong time: %s", command, output)
 					}
 
-					if command == "verify" && !strings.Contains(output, "Apply writes configuration; the AI client starts local servers, connects to HTTP servers and handles authentication.") {
-						t.Fatalf("verify implied a live HTTP check: %s", output)
+					if strings.Contains(output, next) != (index == 1) {
+						t.Fatalf("%s misplaced the client handoff %q: %s", command, next, output)
+					}
+
+					if command == "verify" && !strings.Contains(output, "✓ Setup matches the manifest.") {
+						t.Fatalf("verify did not confirm the configuration: %s", output)
 					}
 				}
 			})
@@ -350,7 +348,7 @@ agents:
 
 		run("plan", "--client", "copilot")
 		preview := strings.Join(strings.Fields(stdout.String()), " ")
-		if empty && (!strings.Contains(preview, "Exposure []") || !strings.Contains(preview, "Capabilities []")) {
+		if empty && strings.Count(preview, "tools none") != 2 {
 			t.Fatalf("plan lost empty tool selections: %s", &stdout)
 		}
 

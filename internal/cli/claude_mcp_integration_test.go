@@ -38,7 +38,7 @@ func TestClaudeMCPIntegration(t *testing.T) {
 	version := fixture.run(claude, fixture.environment, "--version")
 	fixture.run(fixture.binary, fixture.environment, "plan", "--client", "claude-code", "--plain")
 	fresh := fixture.run(fixture.binary, fixture.environment, "apply", "--yes", "--plain")
-	if !bytes.Contains(fresh, []byte("Prepared dependencies: 1 environment(s) installed.")) || !bytes.Contains(fresh, []byte("Initialized 1 MCP server(s)")) {
+	if !bytes.Contains(fresh, []byte("✓ Installed MCP server")) || !bytes.Contains(fresh, []byte("will run")) || !bytes.Contains(fresh, []byte("✓ Setup applied for")) {
 		t.Fatalf("fresh apply did not install and initialize: %s", fresh)
 	}
 

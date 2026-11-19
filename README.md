@@ -83,6 +83,8 @@ On **Windows**, run:
 irm https://openlune.io/install.ps1 | iex
 ```
 
+Alternatively, download a [binary from GitHub](https://github.com/dominikbraun/openlune/releases) and install it yourself.
+
 ## Documentation
 
 Find the full OpenLune documentation at [openlune.io/docs](https://openlune.io/docs).

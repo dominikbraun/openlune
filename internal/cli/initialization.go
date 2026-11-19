@@ -69,14 +69,18 @@ func (output *initializerOutput) lines(final bool) {
 			break
 		}
 
-		output.view.field("Initializer", string(line))
+		output.print(string(line))
 		output.pending = rest
 	}
 
 	if final && len(output.pending) != 0 {
-		output.view.field("Initializer", string(output.pending))
+		output.print(string(output.pending))
 		output.pending = nil
 	}
+}
+
+func (output *initializerOutput) print(line string) {
+	output.view.line(margin+output.view.styled(output.view.muted, "│ "), terminalText(line))
 }
 
 func (output *initializerOutput) flush(failed bool) {
@@ -85,7 +89,7 @@ func (output *initializerOutput) flush(failed bool) {
 
 	if output.details || failed {
 		if output.dropped {
-			output.view.field("Initializer", "Earlier output omitted; showing up to the last 64 KiB.")
+			output.view.hint("Earlier output omitted; showing up to the last 64 KiB.")
 			_, output.pending, _ = bytes.Cut(output.pending, []byte{'\n'})
 		}
 		output.lines(true)

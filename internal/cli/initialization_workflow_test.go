@@ -54,9 +54,9 @@ mcp:
 		t.Fatal(stderr.String())
 	}
 
-	for _, disclosure := range []string{"Initialize", "fresh", "Init command", "Init args", "Init env", "EOF input", "effects remain", "Inherited environment changes alone do not require rerun", "all effective values are rechecked"} {
-		if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), disclosure) {
-			t.Fatalf("plan omitted %q: %s", disclosure, &stdout)
+	for _, want := range []string{`init /bin/sh -c "printf \"ran\\n\" >> initialized; test \"$MODE\" != fail" · will run`, `init env MODE="fail"`, "init path /bin/sh", "init dir /", "init inputs"} {
+		if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
+			t.Fatalf("plan omitted %q: %s", want, &stdout)
 		}
 	}
 
@@ -82,15 +82,15 @@ mcp:
 		t.Fatal(err)
 	}
 
-	if run("apply", "--yes", "--retry-init", "index") != 0 || !strings.Contains(stdout.String(), "Initialized 1 MCP server(s)") || !strings.Contains(stdout.String(), "Init decision") {
+	if run("apply", "--yes", "--retry-init", "index") != 0 || !strings.Contains(stdout.String(), "1 initializer run") || !strings.Contains(stdout.String(), "will retry (explicitly requested)") {
 		t.Fatal("explicit retry did not execute or show its decision", &stdout, &stderr)
 	}
 
-	if run("apply", "--yes") != 0 || !strings.Contains(stdout.String(), "reused 1 successful initialization(s)") {
+	if run("apply") != 0 || !strings.Contains(stdout.String(), "reuse previous success") || !strings.Contains(stdout.String(), "✓ Up to date.") {
 		t.Fatal("repeat CLI apply did not reuse success", &stdout, &stderr)
 	}
 
-	if run("apply", "--yes", "--rerun-init", "index") != 0 || !strings.Contains(stdout.String(), "Initialized 1 MCP server(s)") {
+	if run("apply", "--yes", "--rerun-init", "index") != 0 || !strings.Contains(stdout.String(), "1 initializer run") {
 		t.Fatal("forced rerun failed", &stdout, &stderr)
 	}
 

@@ -54,7 +54,7 @@ func TestSkillPlanApplyVerifyAndRetainedReview(t *testing.T) {
 					t.Fatalf("plan exit = %d, stdout = %s, stderr = %s", code, &stdout, &stderr)
 				}
 
-				if details && (!strings.Contains(stdout.String(), "File mapping") || !strings.Contains(stdout.String(), "0644 for new files") || !strings.Contains(stdout.String(), "session")) {
+				if details && (!strings.Contains(stdout.String(), "SKILL.md") || !strings.Contains(stdout.String(), "skills/review")) {
 					t.Fatalf("missing technical skill review: %s", &stdout)
 				}
 			}
@@ -105,7 +105,7 @@ func TestSkillPlanApplyVerifyAndRetainedReview(t *testing.T) {
 					ErrorOutput: &stderr,
 				})
 				text := strings.Join(strings.Fields(stdout.String()), " ")
-				if code != 0 || !strings.Contains(text, "Retained skill") || !strings.Contains(text, "discoverable") {
+				if code != 0 || !strings.Contains(text, "earlier declaration of skill review") || !strings.Contains(text, "still discover or run it") {
 					t.Fatalf("retained skill is missing from review: %s, %s", &stdout, &stderr)
 				}
 			}

@@ -92,7 +92,7 @@ func TestCustomManifestSelectionWorkflow(t *testing.T) {
 	}
 
 	beforeVerify := snapshot(t, root)
-	if run("verify", "--client", "claude-code", "--manifest", manifest.DefaultPath) != 1 || !strings.Contains(stdout.String(), "not been applied") {
+	if run("verify", "--client", "claude-code", "--manifest", manifest.DefaultPath) != 1 || !strings.Contains(stdout.String(), "not applied yet") {
 		t.Fatal("verify did not use explicit overrides", &stdout, &stderr)
 	}
 

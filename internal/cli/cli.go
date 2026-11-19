@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,7 +20,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
-	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/selection"
@@ -35,8 +35,10 @@ type Application interface {
 }
 
 // Options supplies caller-owned streams and whether prompts are permitted.
-// Output and ErrorOutput are required. A nil Input behaves as EOF. Terminal
-// descriptions control presentation independently of permission to prompt.
+// Output and ErrorOutput are required. Reviews and outcomes go to Output;
+// progress and failures go to ErrorOutput, as do prompts unless only Output is
+// a terminal. A nil Input behaves as EOF. Terminal descriptions control
+// presentation independently of permission to prompt.
 // Cancellation interrupts file input without closing it. For other readers,
 // callers must unblock any pending Read after cancellation before reusing Input.
 type Options struct {
@@ -58,27 +60,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	stdout, stderr := options.Output, options.ErrorOutput
 
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		view := newPresenter(stdout, options.OutputTerminal, "auto", false)
-		view.heading("help")
-		fmt.Fprintln(view.output, "Usage: openlune <command> [options]")
-		view.section("Commands")
-		view.field("plan", "Preview configuration and declared MCP work offline")
-		view.field("apply", "Review and apply; may install MCP tools and run initialization")
-		view.field("verify", "Check managed configuration and installations offline")
-		view.field("mcp run", "Launch a saved local stdio server without downloads")
-		view.field("secret set/delete", "Store or delete a named credential in your OS credential store")
-		view.section("Configuration options")
-		view.field("--directory, -C", "Target project directory (default: current directory)")
-		view.field("--client", "copilot, claude-code, codex, antigravity, or cursor; no automatic default")
-		view.field("--manifest", "Repository-relative path (saved choice, otherwise: "+manifest.DefaultPath+")")
-		view.field("--yes", "Approve reviewed apply operations without prompting")
-		view.field("--deviate", "Accept the plan's deviations where the client cannot express a declaration")
-		view.field("--retry-init", "Explicitly retry a failed/interrupted server initializer (repeatable)")
-		view.field("--rerun-init", "Explicitly rerun a successful server initializer (repeatable)")
-		view.field("--color", "auto, always, never (default: auto)")
-		view.field("--details", "Show file diffs, native mappings and compatibility details")
-		view.field("--plain", "Disable styling and animation")
-		fmt.Fprintln(view.output, "\nRun openlune <command> --help for command options.")
+		newPresenter(stdout, options.OutputTerminal, "auto", false).help()
 
 		return 0
 	}
@@ -101,38 +83,43 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.Usage = func() {}
 	var directory string
-	flags.StringVar(&directory, "directory", ".", "target project directory, relative to the invocation directory or absolute")
-	flags.StringVar(&directory, "C", ".", "alias for --directory")
-	manifestPath := flags.String("manifest", "", "repository-relative manifest (saved choice, otherwise: "+manifest.DefaultPath+")")
-	clientID := flags.String("client", "", "copilot, claude-code, codex, antigravity, or cursor (no automatic default)")
-	colorMode := flags.String("color", "auto", "color output: auto, always, never")
-	details := flags.Bool("details", false, "show file diffs, native mappings and compatibility details")
-	plain := flags.Bool("plain", false, "disable styling and animation")
+	flags.StringVar(&directory, "directory", ".", "")
+	flags.StringVar(&directory, "C", ".", "")
+	manifestPath := flags.String("manifest", "", "")
+	clientID := flags.String("client", "", "")
+	colorMode := flags.String("color", "auto", "")
+	details := flags.Bool("details", false, "")
+	plain := flags.Bool("plain", false, "")
 	var yes, deviate bool
 	var initializationFlags initializationOptions
 
 	if command == "apply" {
-		flags.BoolVar(&yes, "yes", false, "approve the reviewed operations without an interactive prompt")
-		flags.BoolVar(&deviate, "deviate", false, "accept the plan's deviations where the client cannot express a declaration")
-		flags.Func("retry-init", "retry failed/interrupted initialization for this server ID (repeatable)", func(id string) error {
+		flags.BoolVar(&yes, "yes", false, "")
+		flags.BoolVar(&deviate, "deviate", false, "")
+		flags.Func("retry-init", "", func(id string) error {
 			return initializationFlags.add(id, initialization.Retry)
 		})
-		flags.Func("rerun-init", "rerun successful initialization for this server ID (repeatable)", func(id string) error {
+		flags.Func("rerun-init", "", func(id string) error {
 			return initializationFlags.add(id, initialization.Rerun)
 		})
 	}
 
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			newPresenter(stdout, options.OutputTerminal, "auto", false).help()
+
 			return 0
 		}
+
+		fmt.Fprintln(stderr, "Run openlune --help for usage.")
 
 		return 2
 	}
 
 	if flags.NArg() != 0 {
-		fmt.Fprintln(stderr, "unexpected arguments")
+		fmt.Fprintf(stderr, "openlune %s: unexpected argument %q; run openlune --help\n", command, terminalText(flags.Arg(0)))
 
 		return 2
 	}
@@ -149,9 +136,17 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
 
+	// Prompts stay out of redirected review output, but must remain visible
+	// when only the review stream reaches a terminal.
+	prompts := diagnostics
+	if !options.ErrorTerminal.IsTerminal && options.OutputTerminal.IsTerminal {
+		prompts = view
+	}
+
 	fail := func(err error) int {
 		display.close()
-		fmt.Fprintf(diagnostics.output, "%s %s: %s\n", diagnostics.styled(diagnostics.failure, "openlune"), command, terminalText(err.Error()))
+		diagnostics.blank()
+		diagnostics.problem(err.Error())
 
 		return 1
 	}
@@ -161,26 +156,19 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		return fail(err)
 	}
 
-	reader := promptReader{input: options.Input}
+	reader := &promptReader{input: options.Input}
 	defer reader.close()
 
 	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 
 	if options.Interactive && command != "verify" {
 		resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
-			labels := make([]string, len(choices))
-
-			for index, choice := range choices {
-				labels[index] = string(choice)
+			id, err := chooseClient(ctx, prompts, reader, choices)
+			if err == nil && id.Valid() {
+				prompts.hint("Using " + clientName(id) + " for this checkout; pass --client to switch.")
 			}
 
-			fmt.Fprintf(view.output, "Choose client (%s): ", strings.Join(labels, ", "))
-			answer, err := reader.readLine(ctx)
-			if err != nil {
-				return "", fmt.Errorf("read client selection: %w", err)
-			}
-
-			return client.ID(strings.TrimSpace(answer)), ctx.Err()
+			return id, err
 		}
 	}
 
@@ -212,7 +200,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			view:    diagnostics,
 			details: *details,
 		}
-		mcpServers := 0
+		var reviewed planning.Result
 		result, err := app.Apply(ctx, application.Request{
 			RepositoryRoot:          repositoryRoot,
 			ManifestPath:            chosen.ManifestPath,
@@ -223,25 +211,26 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			InitializerErrorOutput:  initializerLogs,
 			InitializerFinished:     func(err error) { initializerLogs.flush(err != nil) },
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
-				mcpServers = len(result.MCP.Servers)
+				reviewed = result
 				display.close()
 				view.plan(command, directory, chosen.ManifestPath, result)
-				question := "Proceed? [y/N] "
 				unaccepted := len(result.UnacceptedDeviations)
 
 				if deviate {
 					unaccepted = 0
 				}
 
-				if unaccepted != 0 {
-					if yes || !options.Interactive {
-						return false, fmt.Errorf("%d deviation(s) need acceptance (%s); review them in the plan, then confirm interactively or pass --yes --deviate", unaccepted, strings.Join(deviatingResources(result.UnacceptedDeviations), ", "))
+				if unaccepted != 0 && (yes || !options.Interactive) {
+					need := " needs"
+					if unaccepted != 1 {
+						need = " need"
 					}
 
-					question = fmt.Sprintf("Accept %d deviation(s) and proceed? [y/N] ", unaccepted)
+					return false, fmt.Errorf("%s acceptance (%s); review the plan, then confirm interactively or pass --yes --deviate", count(unaccepted, "deviation")+need, strings.Join(deviatingResources(result.UnacceptedDeviations), ", "))
 				}
 
-				if yes {
+				// Nothing to write, install or run leaves nothing to approve.
+				if yes || !pendingWork(result) {
 					return true, ctx.Err()
 				}
 
@@ -249,7 +238,13 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 					return false, fmt.Errorf("noninteractive apply requires --yes")
 				}
 
-				fmt.Fprint(view.output, view.styled(view.accent, question))
+				question := "Apply this setup?"
+				if unaccepted != 0 {
+					question = "Accept " + count(unaccepted, "deviation") + " and apply?"
+				}
+
+				fmt.Fprint(prompts.output, "\n"+margin+prompts.styled(prompts.strong, question)+prompts.styled(prompts.muted, " [y/N] "))
+
 				answer, err := reader.readLine(ctx)
 				if err != nil {
 					return false, fmt.Errorf("read confirmation: %w", err)
@@ -264,39 +259,21 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		if *details {
-			style := view.success
-
-			if result.Changed == 0 {
-				style = view.muted
-			}
-
-			view.styledOutcome(fmt.Sprintf("Applied %d configuration change(s).", result.Changed), style)
-		} else if result.Changed == 0 {
-			view.styledOutcome("Declared environment configuration is unchanged.", view.muted)
-		} else {
-			view.outcome("Declared environment configuration applied.")
+		if !pendingWork(reviewed) {
+			return 0
 		}
 
-		if *details && result.OwnershipChanged {
-			fmt.Fprintln(view.output, "Client ownership updated.")
+		view.blank()
+		view.done("Setup applied for " + clientName(chosen.Client) + ".")
+
+		if summary := applySummary(result); *details && summary != "" {
+			view.hint(summary)
 		}
 
-		if result.Installed != 0 {
-			if *details {
-				fmt.Fprintf(view.output, "Installed %d environment(s).\n", result.Installed)
-			} else {
-				fmt.Fprintf(view.output, "Prepared dependencies: %d environment(s) installed.\n", result.Installed)
-			}
+		if slices.ContainsFunc(view.entries(reviewed), func(item entry) bool { return item.resource.Kind == spec.MCPKind && item.changes() }) {
+			view.hint(connectionCheck(chosen.Client))
 		}
 
-		if result.Initialized != 0 || result.InitializationReused != 0 {
-			fmt.Fprintf(view.output, "Initialized %d MCP server(s); reused %d successful initialization(s).\n", result.Initialized, result.InitializationReused)
-		}
-
-		if mcpServers != 0 {
-			view.mcpHandoff(chosen.Client)
-		}
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{
 			RepositoryRoot: repositoryRoot,
@@ -307,57 +284,67 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		view.heading(command)
-		if directory != "." {
-			view.field("Directory", directory)
-		}
+		view.header(command, chosen.Client, directory, chosen.ManifestPath)
 
-		view.field("Client", string(chosen.Client))
-		view.environment(result.Environment)
-		view.environmentNotices(result.Environment)
-
-		if *details {
-			view.technicalReview(result.Environment)
-		}
-
-		for _, finding := range result.Findings {
-			label := string(finding.Resource.Kind)
-
-			if finding.Resource.ID != "" {
-				label += " " + finding.Resource.ID
-			}
-
-			if label == "" {
-				label = "Environment configuration"
-			}
-
-			message := finding.Message
-
-			if finding.Resource.Kind == spec.MCPLaunchKind {
-				label = "MCP server configuration"
-			}
-
-			if *details {
-				label = finding.Path
-			} else if finding.Summary != "" {
-				message = finding.Summary
-			}
-
-			view.problem(label + ": " + message)
-		}
-
-		if len(result.Findings) != 0 {
+		if !view.verification(result) {
 			return 1
-		}
-
-		view.outcome("Managed configuration matches declared inputs.")
-		if len(result.Environment.MCP.Servers) != 0 {
-			view.field("MCP status", "Apply writes configuration; the AI client starts local servers,")
-			view.field("", "connects to HTTP servers and handles authentication.")
 		}
 	}
 
 	return 0
+}
+
+func applySummary(result application.Result) string {
+	var parts []string
+
+	for _, part := range []struct {
+		number int
+		noun   string
+		suffix string
+	}{
+		{
+			number: result.Changed,
+			noun:   "file",
+			suffix: " written",
+		},
+		{
+			number: result.Installed,
+			noun:   "installation",
+		},
+		{
+			number: result.Initialized,
+			noun:   "initializer",
+			suffix: " run",
+		},
+		{
+			number: result.InitializationReused,
+			noun:   "initialization",
+			suffix: " reused",
+		},
+	} {
+		if part.number != 0 {
+			parts = append(parts, count(part.number, part.noun)+part.suffix)
+		}
+	}
+
+	if result.OwnershipChanged {
+		parts = append(parts, "client ownership updated")
+	}
+
+	return strings.Join(parts, " · ")
+}
+
+// connectionCheck says where the client reports MCP connections. The client,
+// not apply, starts local servers, connects to HTTP servers and signs in.
+func connectionCheck(id client.ID) string {
+	switch id {
+	case client.ClaudeCode:
+		return "Run /mcp in Claude Code to check the server connections."
+	case client.Cursor:
+		return "Open Tools & MCP in Cursor's settings to check the server connections."
+	default:
+		return "Check the MCP server connections in " + clientName(id) + "."
+	}
 }
 
 func jsonText(value any) string {

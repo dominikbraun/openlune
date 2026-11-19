@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dominikbraun/openlune/internal/application"
@@ -41,22 +39,21 @@ func (d *progressDisplay) close() {
 
 func (d *progressDisplay) observe(event application.ProvisioningProgress) {
 	d.close()
-	label := operationLabel(event)
 
 	if event.Done {
-		marker, style := "OK", d.view.success
-
 		if event.Err != nil {
-			marker, style = "FAILED", d.view.failure
+			d.view.problem("Installing MCP server " + event.ServerID + " failed")
+		} else {
+			d.view.done("Installed MCP server " + event.ServerID + position(event.Completed, event.Total))
 		}
-
-		fmt.Fprintf(d.view.output, "%s  %s · %d/%d complete\n", d.view.styled(style, marker), label, event.Completed, event.Total)
 
 		return
 	}
 
+	label := "Installing MCP server " + terminalText(event.ServerID) + position(event.Completed+1, event.Total)
+
 	if !d.animate {
-		fmt.Fprintf(d.view.output, "... %s · %d/%d complete\n", label, event.Completed, event.Total)
+		d.view.line(margin+d.view.styled(d.view.muted, "·")+" ", label)
 
 		return
 	}
@@ -77,14 +74,10 @@ func (d *progressDisplay) observe(event application.ProvisioningProgress) {
 		}
 
 		model := activityModel{
-			spinner: spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-			bar: progress.New(
-				progress.WithColors(lipgloss.Color("#8785DB")),
-				progress.WithoutPercentage(),
-			),
-			event: event,
-			width: d.view.terminal.Width,
-			stop:  stop,
+			spinner: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(d.view.accent)),
+			label:   label,
+			width:   d.view.terminal.Width,
+			stop:    stop,
 		}
 		program := tea.NewProgram(model,
 			tea.WithInput(nil),
@@ -93,7 +86,7 @@ func (d *progressDisplay) observe(event application.ProvisioningProgress) {
 			tea.WithColorProfile(d.view.terminal.Profile),
 			tea.WithEnvironment([]string{}),
 			tea.WithoutSignalHandler(),
-			tea.WithWindowSize(d.view.terminal.Width, 4),
+			tea.WithWindowSize(d.view.terminal.Width, 2),
 		)
 		_, err := program.Run()
 		finished <- err
@@ -108,16 +101,20 @@ func (d *progressDisplay) observe(event application.ProvisioningProgress) {
 	}
 }
 
-func operationLabel(event application.ProvisioningProgress) string {
-	return "Installing MCP server " + terminalText(event.ServerID)
+// position numbers an installation only when apply runs several.
+func position(number, total int) string {
+	if total < 2 {
+		return ""
+	}
+
+	return fmt.Sprintf(" (%d of %d)", number, total)
 }
 
 type activityFinished struct{}
 
 type activityModel struct {
 	spinner spinner.Model
-	bar     progress.Model
-	event   application.ProvisioningProgress
+	label   string
 	width   int
 	stop    <-chan struct{}
 	done    bool
@@ -151,15 +148,5 @@ func (m activityModel) View() tea.View {
 		return tea.NewView("")
 	}
 
-	label := m.spinner.View() + " " + operationLabel(m.event)
-	count := fmt.Sprintf("%d/%d environments complete", m.event.Completed, m.event.Total)
-	content := ansi.Hardwrap(label, max(1, m.width), true) + "\n" + count
-	barWidth := min(24, m.width-ansi.StringWidth(count)-3)
-
-	if m.event.Total > 1 && barWidth >= 4 {
-		m.bar.SetWidth(barWidth)
-		content = ansi.Hardwrap(label, max(1, m.width), true) + "\n" + m.bar.ViewAs(float64(m.event.Completed)/float64(m.event.Total)) + " " + count
-	}
-
-	return tea.NewView(ansi.Hardwrap(content, max(1, m.width), true))
+	return tea.NewView(ansi.Hardwrap(margin+m.spinner.View()+" "+m.label, max(1, m.width), true))
 }

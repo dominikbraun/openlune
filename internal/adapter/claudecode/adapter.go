@@ -104,11 +104,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
 		Client: a.Definition().Client,
 		Agents: make(map[string]adapter.AgentCompilation),
-		Disclosures: []string{
-			"Configuration checks do not establish client discovery or runtime behavior.",
-			"Other client configuration and invocation settings can affect discovery and execution.",
-			"Tool selection does not replace client permissions or sandboxing.",
-		},
 	}
 
 	if setup.Instructions != nil {
@@ -190,17 +185,13 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if tools != nil && len(tools) == 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit empty tools render tools: []; Claude Code can refuse to launch a subagent whose tool list resolves to no tools.")
-		}
-
-		if len(agent.NativeTools) != 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit native tool requests can add access beyond portable capabilities. Claude resolves selectors and filters unavailable tools; a selection resolving to no tools can prevent subagent launch.")
+			mapping.Disclosures = append(mapping.Disclosures, "Claude Code can refuse to launch a subagent whose tool list is empty.")
 		}
 
 		for _, selector := range agent.NativeTools {
 			name, _, restricted := strings.Cut(strings.TrimSpace(selector), "(")
 			if restricted && (name == "Agent" || name == "Task") {
-				mapping.Disclosures = append(mapping.Disclosures, "Agent(...) restrictions apply only to the main thread launched with claude --agent; Claude ignores the parenthesized agent type list when this profile runs as a subagent.")
+				mapping.Disclosures = append(mapping.Disclosures, "Claude Code applies the Agent(...) list only when this agent runs as the main thread (claude --agent); it ignores the list when the agent runs as a subagent.")
 				break
 			}
 		}
@@ -213,10 +204,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Model:        model,
 			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
-		}
-
-		if !model.Inherited || !effort.Inherited {
-			result.Disclosures = append(result.Disclosures, fmt.Sprintf("Agent %s model and effort requests remain subject to client overrides, model availability and organization limits.", agentID))
 		}
 
 		content, err := renderAgent(profile)
@@ -278,13 +265,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 	}
 
-	if len(entries) != 0 {
-		result.Disclosures = append(result.Disclosures,
-			"MCP exposure does not grant agents access. Client trust, approvals, other configuration and invocation overrides still apply.",
-			"The client handles MCP startup, connections and authentication.",
-		)
-	}
-
 	return result, nil
 }
 
@@ -320,8 +300,6 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	}
 
 	if requested == nil {
-		mapping.Disclosures = []string{"Tools inherit client/session defaults, potentially including shell, editing, and MCP access."}
-
 		return mapping, nil, nil
 	}
 
@@ -331,24 +309,6 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	}
 
 	mapping.Granted = tools
-	mapping.Disclosures = []string{
-		"Read includes supported file formats (including notebook/image content); search can disclose matching content and filenames.",
-		"The rendered allowlist requests tools; the client owns availability and enforcement.",
-	}
-
-	mapping.Disclosures = append(mapping.Disclosures, "Glob/Grep availability depends on Claude Code's execution context; this profile assumes project-local subagent execution, not forks or teammates.")
-
-	if slices.Contains(requested, "files.write") {
-		mapping.Disclosures = append(mapping.Disclosures, "File changes use Edit (text replacement), Write (creation/overwrite), and NotebookEdit (cell changes, not execution). Editing can reveal existing content. Existing-file changes may require prior reads; request files.read separately. Native approvals, path and format rules still apply.")
-	}
-
-	if slices.Contains(requested, "shell.exec") {
-		mapping.Disclosures = append(mapping.Disclosures, "Shell execution uses Bash, PowerShell and Monitor where available, with Read for background output files. These tools can read or modify files and access the network beyond separate file or web capabilities; client permissions and sandboxing govern execution. Read also permits supported file reads.")
-	}
-
-	if slices.Contains(requested, "agents.delegate") {
-		mapping.Disclosures = append(mapping.Disclosures, "Agent delegates with the selected agent profile's own tools and permissions; the caller's tool list does not bound delegated access. Claude defaults to three subagent layers, configurable by the client, and withholds Agent at the depth limit. In interactive sessions with agent teams enabled, named main-thread calls can launch teammates instead. Nested result delivery depends on interactive versus noninteractive execution and fork mode.")
-	}
 
 	return mapping, broadened, nil
 }

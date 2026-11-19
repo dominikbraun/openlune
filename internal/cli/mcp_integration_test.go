@@ -67,12 +67,12 @@ func TestNativeMCPIntegration(t *testing.T) {
 
 	version := run(copilot, baseEnvironment, "--version")
 	preview := run(binary, baseEnvironment, "plan", "--client", "copilot")
-	if managed && !bytes.Contains(preview, []byte("install declared dependencies")) {
+	if managed && !bytes.Contains(preview, []byte("python@3.13.9")) {
 		t.Fatal("fresh offline plan did not report pending installation")
 	}
 
 	fresh := run(binary, baseEnvironment, "apply", "--yes")
-	if managed && !bytes.Contains(fresh, []byte("Prepared dependencies: 1 environment(s) installed.")) || !bytes.Contains(fresh, []byte("Initialized 1 MCP server(s)")) {
+	if managed && !bytes.Contains(fresh, []byte("✓ Installed MCP server")) || !bytes.Contains(fresh, []byte("will run")) || !bytes.Contains(fresh, []byte("✓ Setup applied for")) {
 		t.Fatalf("fresh apply did not install and initialize: %s", fresh)
 	}
 
@@ -369,7 +369,7 @@ func (f *nativeMCPFixture) checkReuse() {
 	f.t.Helper()
 	before := integrationMetadata(f.t, f.root)
 	repeat := f.run(f.binary, f.environment, "apply", "--yes")
-	if !bytes.Contains(repeat, []byte("Declared environment configuration is unchanged.")) || bytes.Contains(repeat, []byte("Prepared dependencies:")) || !bytes.Contains(repeat, []byte("Initialized 0 MCP server(s); reused 1")) {
+	if !bytes.Contains(repeat, []byte("✓ Up to date.")) || bytes.Contains(repeat, []byte("Installed MCP server")) || bytes.Contains(repeat, []byte("will run")) {
 		f.t.Fatalf("repeat apply was not unchanged: %s", repeat)
 	}
 

@@ -54,11 +54,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
 		Client: a.Definition().Client,
 		Agents: make(map[string]adapter.AgentCompilation),
-		Disclosures: []string{
-			"Configuration checks do not establish Codex CLI or Desktop discovery or runtime behavior.",
-			"Codex loads project configuration only for trusted projects; parent configuration, managed policies and invocation settings can affect discovery and execution.",
-			"AGENTS.override.md takes precedence over AGENTS.md; nested instructions and the configured instruction-size limit can affect the loaded content.",
-		},
 	}
 
 	if setup.Instructions != nil {
@@ -116,16 +111,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Content: content,
 		})
 		result.Agents[id] = adapter.AgentCompilation{
-			NativeName:  agent.Name,
-			Description: agent.Description,
-			Capabilities: adapter.CapabilityMapping{
-				Inherited: true,
-				Disclosures: []string{
-					"Codex custom agents inherit parent tools, permissions, provider, skills and MCP servers; this profile does not restrict that access.",
-				},
-			},
-			Model:  model,
-			Effort: effort,
+			NativeName:   agent.Name,
+			Description:  agent.Description,
+			Capabilities: adapter.CapabilityMapping{Inherited: true},
+			Model:        model,
+			Effort:       effort,
 		}
 	}
 
@@ -136,10 +126,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for id, skill := range skills {
 		skill.InvocationNames = []string{skill.Metadata.Name}
-		skill.Disclosures = []string{
-			"Codex discovers .agents/skills from the working directory through the repository root; other clients can discover the same directory.",
-			"Skills inherit session tools, model, permissions and invocation defaults. Codex owns skill selection and content interpretation.",
-		}
 		skills[id] = skill
 	}
 
@@ -219,10 +205,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Tools:      slices.Clone(server.Tools),
 			Inherited:  server.Tools == nil,
 		}
-	}
-
-	if len(result.Entries) != 0 {
-		result.Disclosures = append(result.Disclosures, "Codex owns MCP startup, trust, connections, OAuth and server tool availability; server exposure does not grant agent access.")
 	}
 
 	return result, nil

@@ -177,6 +177,12 @@ func TestSecretInputFailuresDoNotStoreOrExposeValues(t *testing.T) {
 			if test.storeError == nil && store.calls != 0 {
 				t.Fatal("input failure reached credential store")
 			}
+
+			// A rejected argument list is never echoed; every later failure
+			// names the operation and credential.
+			if named := strings.Contains(diagnostics.String(), `secret set "github-token": `); named != (len(test.args) == 2) {
+				t.Fatalf("failure context: %q", &diagnostics)
+			}
 		})
 	}
 }

@@ -26,7 +26,8 @@ initialization and publication separate where their inputs and effects differ.
 Every rejection must protect declared intent, contributor files or an execution
 boundary, or identify an actual dependency/implementation limit. Check the
 applicable native interface before narrowing inputs; CLI syntax need not govern
-configuration files. Missing runtime evidence calls for disclosure, not a ban.
+configuration files. Missing runtime evidence is a [qualification](QUALIFICATION.md)
+limit, not a ban.
 Accept supported choices beyond tested examples and preserve explicit settings.
 A valid declaration the selected client cannot express is a
 [deviation](#review-and-publication), not a rejection.
@@ -69,8 +70,8 @@ Tool selection is not a sandbox: editing can reveal content or require prior rea
 Shell execution can affect files and networks beyond separately selected tools.
 Claude includes Read for background command output, without requiring files.read.
 Delegated children use their own native profile's tools and permission model;
-the caller's selection does not constrain them. Mappings disclose native nesting,
-execution-context and workspace limits. Shared lifecycle tools remain explicit
+the caller's selection does not constrain them. Native nesting, execution-context
+and workspace limits stay with the client. Shared lifecycle tools remain explicit
 native additions rather than portable grants.
 
 Client-specific `nativeTools` add to an explicit capability selection (`[]` allows
@@ -118,12 +119,20 @@ Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
 so only new or changed ones are asked again.
 
-Default output shows resource changes, commands, literal arguments and declared
-overrides, including launch-only edits. Retained resources and actionable failures
-remain visible. Full diffs, hashes and diagnostic details belong behind `--details`.
-Presentation flags never alter authorization. Escape terminal controls without
-changing source content; never print inherited environment values. MCP stdout is
-reserved for protocol traffic.
+Default review expands only the resources apply would change, with their
+commands, literal arguments and declared overrides, including launch-only edits.
+Unchanged resources stay on one line. Deviations, retained outputs and actionable
+failures always remain visible. Unchanged resources in full, file diffs, hashes
+and repository notices belong behind `--details`. A note is printed only where a
+declaration behaves differently on the selected client than it reads, such as a
+tool list the client can refuse to run; behavior that holds for every
+declaration belongs in documentation, not in each review. Apply asks for
+approval only when it would write, install, prepare or initialize something.
+Review goes to standard output. Progress and failures go to standard error, as
+do prompts unless only standard output is a terminal. Presentation flags never
+alter authorization. Escape terminal controls without changing source content;
+never print inherited environment values. MCP stdout is reserved for protocol
+traffic.
 
 Protect unmanaged destinations and local edits. Shared files and native configuration entries require
 agreement among participating clients; private outputs stay independent. Preserve

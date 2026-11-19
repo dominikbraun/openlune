@@ -82,8 +82,8 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 				}
 
 				if !details {
-					if !strings.Contains(joined, "client defaults") || strings.Contains(actual, "File mapping") || strings.Contains(actual, "sha256=") {
-						t.Fatalf("compact view lost behavior or leaked technical fields: %s", actual)
+					if !strings.Contains(joined, "invoke /Review Changes") || strings.Contains(actual, "source") || strings.Contains(actual, "sha256=") {
+						t.Fatalf("compact view lost invocation or leaked technical fields: %s", actual)
 					}
 
 					tree, _, _ := strings.Cut(actual, "Next: ")
@@ -97,7 +97,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 					continue
 				}
 
-				for _, want := range []string{"Source dir", "Native dir", "MIT", "Git required.", "Metadata", "File mapping", "0755 for new files", "0644 for new files", "Owner execute", "binary supporting file", "session"} {
+				for _, want := range []string{"source skills/source", "output .", "MIT", "Git required.", "metadata", "scripts/check.sh (executable)", "binary, 3 bytes"} {
 					if !strings.Contains(joined, want) {
 						t.Fatalf("missing %q in skill review: %s", want, actual)
 					}

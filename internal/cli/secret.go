@@ -29,27 +29,32 @@ func runSecret(ctx context.Context, args []string, options Options) int {
 	}
 
 	operation, name := args[0], args[1]
+	view := newPresenter(options.ErrorOutput, options.ErrorTerminal, "auto", false)
 	secrets := options.Secrets
 	if secrets == nil {
 		secrets = credentialstore.OS{}
 	}
 
-	fail := func(err error) int {
-		fmt.Fprintf(options.ErrorOutput, "openlune secret %s %q: %s\n", operation, name, credentialstore.SafeError(err))
+	// Every failure names the operation and credential, as store errors do.
+	fail := func(reason string) int {
+		view.problem(fmt.Sprintf("secret %s %q: %s", operation, name, reason))
 		return 1
 	}
 
+	storeFailure := func(err error) int {
+		return fail(credentialstore.SafeError(err).Error())
+	}
+
 	if ctx.Err() != nil {
-		fmt.Fprintln(options.ErrorOutput, "openlune secret: canceled")
-		return 1
+		return fail("canceled")
 	}
 
 	if operation == "delete" {
 		if err := secrets.Delete(name); err != nil {
-			return fail(err)
+			return storeFailure(err)
 		}
 
-		fmt.Fprintf(options.ErrorOutput, "Deleted secret %q.\n", name)
+		view.done(fmt.Sprintf("Deleted secret %q.", name))
 		return 0
 	}
 
@@ -58,20 +63,17 @@ func runSecret(ctx context.Context, args []string, options Options) int {
 	// reader. Refuse tracing rather than allow credential keystrokes onto disk.
 	debug, _ := strconv.ParseBool(os.Getenv("TEA_DEBUG"))
 	if os.Getenv("TEA_TRACE") != "" || debug {
-		fmt.Fprintln(options.ErrorOutput, "openlune secret set: disable TEA_TRACE and TEA_DEBUG before entering a credential; no value stored")
-		return 1
+		return fail("disable TEA_TRACE and TEA_DEBUG before entering a credential; no value stored")
 	}
 
 	if !options.Interactive {
-		fmt.Fprintln(options.ErrorOutput, "openlune secret set requires hidden terminal input; run it in a terminal without a value argument or pipe")
-		return 1
+		return fail("hidden terminal input is required; run it in a terminal without a value argument or pipe")
 	}
 
 	if read == nil {
 		input, ok := options.Input.(*os.File)
 		if !ok || !term.IsTerminal(input.Fd()) {
-			fmt.Fprintln(options.ErrorOutput, "openlune secret set requires hidden terminal input")
-			return 1
+			return fail("hidden terminal input is required")
 		}
 
 		read = func() ([]byte, error) { return readSecret(ctx, input, options.ErrorOutput) }
@@ -82,28 +84,25 @@ func runSecret(ctx context.Context, args []string, options Options) int {
 	defer clear(value)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			fmt.Fprintln(options.ErrorOutput, "openlune secret set: canceled; no value stored")
-		} else {
-			fmt.Fprintln(options.ErrorOutput, "openlune secret set: could not read hidden terminal input; no value stored")
+			return fail("canceled; no value stored")
 		}
-		return 1
+
+		return fail("could not read hidden terminal input; no value stored")
 	}
 
 	if ctx.Err() != nil {
-		fmt.Fprintln(options.ErrorOutput, "openlune secret set: canceled; no value stored")
-		return 1
+		return fail("canceled; no value stored")
 	}
 
 	if !utf8.Valid(value) || strings.ContainsRune(string(value), '\x00') {
-		fmt.Fprintln(options.ErrorOutput, "openlune secret set: value must contain UTF-8 without NUL; no value stored")
-		return 1
+		return fail("value must contain UTF-8 without NUL; no value stored")
 	}
 
 	if err := secrets.Set(name, string(value)); err != nil {
-		return fail(err)
+		return storeFailure(err)
 	}
 
-	fmt.Fprintf(options.ErrorOutput, "Stored secret %q.\n", name)
+	view.done(fmt.Sprintf("Stored secret %q.", name))
 	return 0
 }
 
@@ -160,5 +159,5 @@ func (model secretInput) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (secretInput) View() tea.View {
-	return tea.NewView("Paste secret value (input hidden), then press Enter:\n> ")
+	return tea.NewView(margin + "Paste secret value (input hidden), then press Enter:\n" + margin + "› ")
 }

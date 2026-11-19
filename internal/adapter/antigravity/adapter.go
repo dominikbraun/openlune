@@ -32,7 +32,7 @@ import (
 const skillDirectory = ".agents/skills"
 
 // Native selectors keep portable capabilities separate; shell and delegation
-// retain their broader execution semantics through disclosures.
+// reach beyond the files and agents a profile otherwise names.
 var capabilityTools = []adapter.Tool{
 	{
 		Name:         "view_file",
@@ -99,11 +99,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
 		Client: a.Definition().Client,
 		Agents: make(map[string]adapter.AgentCompilation),
-		Disclosures: []string{
-			"Configuration checks do not establish Antigravity CLI or App discovery or runtime behavior. Workspace trust, settings, policies and invocation overrides still apply.",
-			"Tool selection does not replace client permissions or sandboxing. Antigravity owns model availability and subagent execution.",
-			"Antigravity loads both AGENTS.md and GEMINI.md and workspace customization aliases. Other rules, discovery manifests and personal configuration can change the loaded setup.",
-		},
 	}
 
 	if setup.Instructions != nil {
@@ -167,30 +162,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
 		}
 
-		mapping.Disclosures = []string{
-			"Antigravity resolves native tool names and availability. Read/search/edit operations can reveal existing content; editing may need separately requested reads.",
-			"Antigravity always includes its send_message collaboration tool, even with an explicit built-in tool selection.",
-		}
-		if mapping.Inherited {
-			mapping.Disclosures = append(mapping.Disclosures, "Omitted tools retain Antigravity defaults, potentially including shell, editing and MCP access.")
-		} else {
-			mapping.Disclosures = append(mapping.Disclosures, "Explicit tools exclude default prompt components and built-in tools, and disable workspace MCP inheritance. Native hooks and permissions still apply.")
-		}
-
 		if slices.Contains(agent.Capabilities, "web.fetch") {
-			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not expose read_url_content to custom agents; see OpenLune's agent compatibility guide.")
-		}
-
-		if slices.Contains(agent.Capabilities, "shell.exec") {
-			mapping.Disclosures = append(mapping.Disclosures, "Shell execution can read or write files and access the network beyond named portable capabilities, subject to Antigravity permissions and sandbox settings. The shell.exec mapping does not request manage_task; Antigravity may still provide it to custom agents.")
-		}
-
-		if slices.Contains(agent.Capabilities, "agents.delegate") {
-			mapping.Disclosures = append(mapping.Disclosures, "Delegated agents use their selected profile's tools, not the caller's portable tool selection; Antigravity inherits parent safety permissions and sandbox settings. Native nesting is limited to 10 levels, with inherit, branch or share workspace options; parent agents retain access to child workspaces.")
-		}
-
-		if len(agent.NativeTools) != 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Native tool requests can add access beyond portable capabilities. Antigravity documents that unknown or misspelled tools can prevent subagent execution.")
+			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not offer read_url_content to custom agents, leaving this agent unable to fetch URLs.")
 		}
 
 		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\nsubagent: true\n")
@@ -230,10 +203,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for id, skill := range skills {
 		skill.InvocationNames = []string{skill.Metadata.Name}
-		skill.Disclosures = []string{
-			"Antigravity owns skill activation and permissions. Skills add instructions and supporting files, not tools or model settings.",
-			"CLI and App share .agents/skills discovery. Other clients can discover the same directory; discovery manifests, customization aliases and personal skills can shadow or disable skills.",
-		}
 		skills[id] = skill
 	}
 
@@ -241,13 +210,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result.Skills = skills
 	if err := compileMCP(setup.MCP, &result); err != nil {
 		return adapter.Compilation{}, err
-	}
-
-	if len(result.Entries) != 0 {
-		result.Disclosures = append(result.Disclosures,
-			"Antigravity owns MCP discovery, startup, connections and authentication. Exposure does not grant agents MCP access.",
-			"Stdio env: sources can only resolve values the launching surface passes to OpenLune. Named OS credentials remain resolved by OpenLune at launch.",
-		)
 	}
 
 	return result, nil

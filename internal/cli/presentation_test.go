@@ -36,9 +36,9 @@ func TestPlanNextCommandPreservesManifest(t *testing.T) {
 		t.Run(manifestPath, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", "", manifestPath, planning.Result{})
+			view.plan("plan", "", manifestPath, planning.Result{OwnershipChanged: true})
 			_, command, found := strings.Cut(output.String(), "Next: ")
-			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			command = strings.TrimSuffix(command, "\n")
 			if !found {
 				t.Fatal("plan omitted next command", output.String())
 			}
@@ -67,9 +67,8 @@ func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
 		t.Run(manifestPath, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", "", manifestPath, planning.Result{})
-			_, instruction, found := strings.Cut(output.String(), "Next: ")
-			instruction = strings.TrimSuffix(instruction, "\n")
+			view.plan("plan", "", manifestPath, planning.Result{OwnershipChanged: true})
+			_, instruction, found := strings.Cut(words(output.String()), "Next: ")
 			if !found || !strings.Contains(instruction, "run openlune apply with the same --manifest argument") || !strings.Contains(instruction, "nonprinting characters") {
 				t.Fatal("plan omitted accurate manifest guidance", output.String())
 			}
@@ -94,9 +93,9 @@ func TestPlanNextCommandPreservesDirectoryAndManifest(t *testing.T) {
 			manifestPath := "team's config/manifest.yaml"
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", directory, manifestPath, planning.Result{})
+			view.plan("plan", directory, manifestPath, planning.Result{OwnershipChanged: true})
 			_, command, found := strings.Cut(output.String(), "Next: ")
-			command, _, _ = strings.Cut(command, " (reviews a fresh plan)")
+			command = strings.TrimSuffix(command, "\n")
 			if !found {
 				t.Fatal("plan omitted next command", output.String())
 			}
@@ -117,9 +116,8 @@ func TestPlanNextInstructionDisclosesNonprintingDirectory(t *testing.T) {
 		t.Run(directory, func(t *testing.T) {
 			var output bytes.Buffer
 			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", directory, "openlune/manifest.yaml", planning.Result{})
-			_, instruction, found := strings.Cut(output.String(), "Next: ")
-			instruction = strings.TrimSuffix(instruction, "\n")
+			view.plan("plan", directory, "openlune/manifest.yaml", planning.Result{OwnershipChanged: true})
+			_, instruction, found := strings.Cut(words(output.String()), "Next: ")
 			if !found || !strings.Contains(instruction, "same --directory and --manifest arguments") || !strings.Contains(instruction, "nonprinting characters") {
 				t.Fatal("plan omitted accurate directory guidance", output.String())
 			}
@@ -188,9 +186,9 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 			view := newPresenter(&output, test.terminal, test.mode, test.plain)
 			view.details = true
 			view.plan("plan", "", "openlune/manifest.yaml", planning.Result{
-				Client: client.ClaudeCode,
+				Client:  client.ClaudeCode,
+				Notices: []string{"warning\x1b[2J\u202e"},
 				Compilation: adapter.Compilation{
-					Disclosures: []string{"warning\x1b[2J\u202e"},
 					Agents: map[string]adapter.AgentCompilation{
 						"reviewer": {
 							Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{}},
@@ -221,7 +219,7 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 
 			plain := strings.Join(strings.Fields(ansi.Strip(actual)), " ")
 
-			for _, want := range []string{"OpenLune / PLAN", "Capabilities []", "Capabilities inherited", "Effort inherited", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line \\ No newline at end of file", "1 to create · 0 to update · 1 retained"} {
+			for _, want := range []string{"OpenLune plan · Claude Code", "tools none", "tools client defaults", "effort client default", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line \\ No newline at end of file", "= old.md kept; no longer declared", "Next: openlune apply"} {
 				if !strings.Contains(plain, want) {
 					t.Fatalf("missing %q in %s", want, plain)
 				}
@@ -231,28 +229,6 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 				t.Fatal("agent review order is unstable")
 			}
 		})
-	}
-}
-
-func TestNarrowPresentationPreservesValues(t *testing.T) {
-	var output bytes.Buffer
-	view := newPresenter(&output, Terminal{Width: 28}, "never", false)
-	view.section("MCP server")
-	value := "日本語" + strings.Repeat("a", 45)
-	view.field("Environment", value)
-	view.note(strings.Repeat("warning ", 10))
-
-	for _, line := range strings.Split(output.String(), "\n") {
-		if width := ansi.StringWidth(line); width > 28 {
-			t.Fatalf("line occupies %d cells: %q", width, line)
-		}
-	}
-
-	joined := strings.ReplaceAll(output.String(), "\n", "")
-	joined = strings.ReplaceAll(joined, " ", "")
-
-	if !strings.Contains(joined, value) {
-		t.Fatal("narrow rendering dropped content", output.String())
 	}
 }
 
@@ -273,7 +249,7 @@ func TestProgressLeavesHonestPermanentStatus(t *testing.T) {
 
 	actual := output.String()
 
-	if strings.ContainsAny(actual, "\x1b\r") || strings.Contains(actual, "OK") || !strings.Contains(actual, "FAILED") || !strings.Contains(actual, "1/3 complete") {
+	if strings.ContainsAny(actual, "\x1b\r") || strings.Contains(actual, "✓") || !strings.Contains(actual, "✗ Installing MCP server server\\x1b[2J failed") || !strings.Contains(actual, "(2 of 3)") {
 		t.Fatal("failed operation produced misleading or animated output", actual)
 	}
 }
@@ -305,7 +281,7 @@ func TestProgressStopsRendererBeforeReturning(t *testing.T) {
 	display.close()
 	fmtOutput := ansi.Strip(output.String())
 
-	if !strings.Contains(fmtOutput, "Installing MCP server reviewer") || !strings.HasSuffix(fmtOutput, "1/2 complete\n") {
+	if !strings.Contains(fmtOutput, "Installing MCP server reviewer (1 of 2)") || !strings.HasSuffix(fmtOutput, "✓ Installed MCP server reviewer (1 of 2)\n") {
 		t.Fatalf("renderer cleanup lost final status: %q", output.String())
 	}
 
@@ -326,7 +302,7 @@ type renderingOutput struct {
 func (w *renderingOutput) Write(content []byte) (int, error) {
 	written, err := w.Buffer.Write(content)
 
-	if bytes.Contains(content, []byte("environments complete")) {
+	if bytes.Contains(content, []byte("Installing MCP server")) {
 		w.once.Do(func() { close(w.rendered) })
 	}
 

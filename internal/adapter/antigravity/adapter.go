@@ -121,7 +121,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if agent.Effort != nil {
-			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q effort: Antigravity custom subagent frontmatter has no effort setting", id)
+			result.Deviate(spec.AgentKind, id, "Antigravity custom agents have no effort setting; the declared effort is not applied.")
 		}
 
 		model := adapter.Setting{Inherited: agent.Model == nil}
@@ -147,12 +147,13 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if !mapping.Inherited {
-			tools, err := adapter.MapTools(agent.Capabilities, capabilityTools)
+			tools, broadened, err := adapter.MapTools(agent.Capabilities, capabilityTools)
 			if err != nil {
 				return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
 			}
 
 			mapping.Granted = tools
+			result.Deviate(spec.AgentKind, id, broadened...)
 		}
 
 		for _, tool := range agent.NativeTools {
@@ -238,14 +239,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	result.Files = append(result.Files, files...)
 	result.Skills = skills
-	entries, mcp, err := compileMCP(setup.MCP)
-	if err != nil {
+	if err := compileMCP(setup.MCP, &result); err != nil {
 		return adapter.Compilation{}, err
 	}
 
-	result.Entries = entries
-	result.MCP = mcp
-	if len(entries) != 0 {
+	if len(result.Entries) != 0 {
 		result.Disclosures = append(result.Disclosures,
 			"Antigravity owns MCP discovery, startup, connections and authentication. Exposure does not grant agents MCP access.",
 			"Stdio env: sources can only resolve values the launching surface passes to OpenLune. Named OS credentials remain resolved by OpenLune at launch.",

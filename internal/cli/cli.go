@@ -70,6 +70,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.field("--client", "copilot, claude-code, codex, antigravity, or cursor; no automatic default")
 		view.field("--manifest", "Repository-relative path (saved choice, otherwise: "+manifest.DefaultPath+")")
 		view.field("--yes", "Approve reviewed apply operations without prompting")
+		view.field("--deviate", "Accept the plan's deviations where the client cannot express a declaration")
 		view.field("--retry-init", "Explicitly retry a failed/interrupted server initializer (repeatable)")
 		view.field("--rerun-init", "Explicitly rerun a successful server initializer (repeatable)")
 		view.field("--color", "auto, always, never (default: auto)")
@@ -106,11 +107,12 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	colorMode := flags.String("color", "auto", "color output: auto, always, never")
 	details := flags.Bool("details", false, "show file diffs, native mappings and compatibility details")
 	plain := flags.Bool("plain", false, "disable styling and animation")
-	var yes bool
+	var yes, deviate bool
 	var initializationFlags initializationOptions
 
 	if command == "apply" {
 		flags.BoolVar(&yes, "yes", false, "approve the reviewed operations without an interactive prompt")
+		flags.BoolVar(&deviate, "deviate", false, "accept the plan's deviations where the client cannot express a declaration")
 		flags.Func("retry-init", "retry failed/interrupted initialization for this server ID (repeatable)", func(id string) error {
 			return initializationFlags.add(id, initialization.Retry)
 		})
@@ -222,6 +224,20 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 				mcpServers = len(result.MCP.Servers)
 				display.close()
 				view.plan(command, directory, chosen.ManifestPath, result)
+				question := "Proceed? [y/N] "
+				unaccepted := len(result.UnacceptedDeviations)
+
+				if deviate {
+					unaccepted = 0
+				}
+
+				if unaccepted != 0 {
+					if yes || !options.Interactive {
+						return false, fmt.Errorf("%d deviation(s) need acceptance (%s); review them in the plan, then confirm interactively or pass --yes --deviate", unaccepted, strings.Join(deviatingResources(result.UnacceptedDeviations), ", "))
+					}
+
+					question = fmt.Sprintf("Accept %d deviation(s) and proceed? [y/N] ", unaccepted)
+				}
 
 				if yes {
 					return true, ctx.Err()
@@ -231,7 +247,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 					return false, fmt.Errorf("noninteractive apply requires --yes")
 				}
 
-				fmt.Fprint(view.output, view.styled(view.accent, "Proceed? [y/N] "))
+				fmt.Fprint(view.output, view.styled(view.accent, question))
 				answer, err := reader.readLine(ctx)
 				if err != nil {
 					return false, fmt.Errorf("read confirmation: %w", err)

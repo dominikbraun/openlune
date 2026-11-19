@@ -53,8 +53,11 @@ func (r Record) requirements() OutputRequirements {
 
 // AppliedClient records which manifest to load when checking a shared output.
 // Each apply still targets one client; this is separate from local selection.
+// AcceptedDeviations holds the deviations its last apply published, so only new
+// or changed ones need acceptance again.
 type AppliedClient struct {
-	ManifestPath string
+	ManifestPath       string
+	AcceptedDeviations []adapter.Deviation `json:",omitempty"`
 }
 
 type Ownership struct {

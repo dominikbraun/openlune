@@ -3,7 +3,7 @@ package adapter_test
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
@@ -100,49 +100,31 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 					}
 				}
 
+				// Claude Code does not filter by tools; it renders the same shareable
+				// entry as Copilot and names the unrestricted exposure.
 				server.Tools = []string{"one"}
 				setup.MCP["stable-id"] = server
 				explicit, err := implementation.Compile(setup)
-				if copilot {
-					if err != nil || !bytes.Contains(explicit.Entries[0].Content, []byte(`"tools":["one"]`)) {
-						t.Fatalf("explicit exposure: %#v %v", explicit, err)
-					}
-				} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
-					t.Fatalf("Claude silently broadened explicit exposure: %v", err)
+				if err != nil || !bytes.Contains(explicit.Entries[0].Content, []byte(`"tools":["one"]`)) || copilot != (explicit.Deviations == nil) {
+					t.Fatalf("explicit exposure: %#v %v", explicit, err)
 				}
 
 				server.Tools = []string{}
 				setup.MCP["stable-id"] = server
 				empty, err := implementation.Compile(setup)
-				if copilot {
-					if err != nil || !bytes.Contains(empty.Entries[0].Content, []byte(`"tools":[]`)) {
-						t.Fatalf("empty exposure was lost: %#v %v", empty, err)
-					}
+				if err != nil || !bytes.Contains(empty.Entries[0].Content, []byte(`"tools":[]`)) || copilot != (empty.Deviations == nil) {
+					t.Fatalf("empty exposure was lost: %#v %v", empty, err)
+				}
 
-					exposure := empty.MCP["stable-id"]
-					if exposure.Inherited || exposure.Tools == nil || len(exposure.Tools) != 0 {
-						t.Fatalf("empty exposure inherited tools: %#v", exposure)
-					}
-				} else if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
-					t.Fatalf("Claude silently broadened empty exposure: %v", err)
+				exposed := []string{}
+				if !copilot {
+					exposed = []string{"*"}
+				}
+
+				if exposure := empty.MCP["stable-id"]; exposure.Inherited || !reflect.DeepEqual(exposure.Tools, exposed) {
+					t.Fatalf("review does not show the effective exposure: %#v", exposure)
 				}
 			})
-		}
-	}
-}
-
-func TestClaudeRejectsRestrictedExposureLists(t *testing.T) {
-	for _, tools := range [][]string{{}, {"one"}, {" * "}} {
-		result, err := (claudecode.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{
-			"server": {
-				Name:      "server",
-				Transport: "stdio",
-				Launcher:  spec.MCPLauncher{Command: "/openlune"},
-				Tools:     tools,
-			},
-		}})
-		if err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") || len(result.Entries) != 0 {
-			t.Fatalf("unsupported exposure %v returned native entries: %#v %v", tools, result, err)
 		}
 	}
 }

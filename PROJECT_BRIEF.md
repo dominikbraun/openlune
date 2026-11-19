@@ -8,6 +8,8 @@ Contributors choose an AI client, review the setup and apply it.
 
 - Preserve authored content, version requests and explicit tool choices. Use
   native features faithfully; never silently broaden access or substitute intent.
+  Where a client cannot express a declaration, name the deviation and set it up
+  only once the contributor accepts it.
 - Make `plan → apply → verify` predictable. Plan previews without execution;
   apply prepares and publishes the reviewed setup; verify checks local
   configuration and prerequisites without claiming actual client discovery.
@@ -16,8 +18,8 @@ Contributors choose an AI client, review the setup and apply it.
 - Keep package resolution with mise and discovery, permissions, authentication
   and server lifecycle with the AI client. Contributors should not need to repair
   internal records or learn package-resolution internals for ordinary use.
-- Review meaningful changes, commands, declared overrides and effects. Ask again
-  only when approved work changes materially. Keep internal details behind
+- Review meaningful changes, commands, declared overrides, deviations and effects.
+  Ask again only when approved work changes materially. Keep internal details behind
   `--details`, while retaining actionable failures and resource-removal notices.
 - Make complexity earn its cost. Restrictions and bookkeeping must protect a
   concrete outcome. Metadata completeness, dependency-graph reproduction and
@@ -39,14 +41,22 @@ Native interfaces and runtime qualification are distinct: see
 [QUALIFICATION.md](QUALIFICATION.md).
 
 Agents preserve native model and effort requests where representable. Codex and
-Cursor agents inherit their parent tool surface and reject explicit tool
-restrictions. Antigravity custom profiles support portable file read, find, search
-and write selections through documented native tools. Copilot, Claude Code and
-Antigravity also map web fetch, web search, shell execution and agent delegation.
-Antigravity models use native tiers, with no independent effort setting; its
-mandatory collaboration tool remains available. Antigravity rejects
-empty MCP exposure because its native empty allowlist exposes all tools.
-Concrete capability limits fail before preparation or publication.
+Cursor agents inherit their parent tool surface. Antigravity custom profiles
+support portable file read, find, search and write selections through documented
+native tools. Copilot, Claude Code and Antigravity also map web fetch, web
+search, shell execution and agent delegation. Antigravity models use native
+tiers, with no independent effort setting; its mandatory collaboration tool
+remains available.
+
+A valid declaration the selected client cannot express is a deviation, not a
+failure: agent tool restrictions on Codex and Cursor, a capability Copilot
+offers only through a broader tool, agent effort on Antigravity, restricted MCP
+exposure on Claude Code and Cursor, and empty MCP exposure on Antigravity, whose
+empty allowlist exposes all tools. Plan names each deviation and what the client
+does instead. Apply sets up the complete environment once the contributor
+accepts them; `--yes` alone does not. Accepted deviations are remembered per
+client until they change.
+
 Compatible MCP declarations share native entries where clients use the same path.
 MCP installation and direct initialization are reused across all clients. HTTP
 connections and sign-in belong to the client; successful apply does not depend on

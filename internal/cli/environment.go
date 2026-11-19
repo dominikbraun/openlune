@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -174,6 +175,10 @@ func (p *presenter) environment(result planning.Result) {
 			ID:   id,
 		}
 
+		for _, deviation := range resourceDeviations(result, resource) {
+			children = append(children, p.styled(p.warning, terminalText(deviation)))
+		}
+
 		nodes = append(nodes, node{
 			title:    p.resourceTitle("Agent", name, result.ResourceActions[resource]),
 			children: children,
@@ -199,10 +204,11 @@ func (p *presenter) environment(result planning.Result) {
 
 	for _, server := range result.MCP.Servers {
 		exposure := result.Compilation.MCP[server.ID]
-		action := result.ResourceActions[spec.Resource{
+		resource := spec.Resource{
 			Kind: spec.MCPKind,
 			ID:   server.ID,
-		}]
+		}
+		action := result.ResourceActions[resource]
 
 		if action == "" {
 			action = server.ConfigurationAction
@@ -229,8 +235,13 @@ func (p *presenter) environment(result planning.Result) {
 
 		children := []string{
 			p.treeField("Server exposure", tools),
-			p.styled(p.muted, "Preparation: ") + p.styled(p.preparationStyle(server.Status), terminalText(status)),
 		}
+
+		for _, deviation := range resourceDeviations(result, resource) {
+			children = append(children, p.styled(p.warning, terminalText(deviation)))
+		}
+
+		children = append(children, p.styled(p.muted, "Preparation: ")+p.styled(p.preparationStyle(server.Status), terminalText(status)))
 
 		if server.URL != "" {
 			children = append(children, p.treeField("URL", server.URL))
@@ -316,6 +327,37 @@ func displayName(name, id string) string {
 	}
 
 	return name + " (" + id + ")"
+}
+
+// deviatingResources names each affected declaration once, in plan order.
+func deviatingResources(deviations []adapter.Deviation) []string {
+	names := make([]string, len(deviations))
+
+	for index, deviation := range deviations {
+		names[index] = string(deviation.Resource.Kind) + " " + deviation.Resource.ID
+	}
+
+	return slices.Compact(names)
+}
+
+// resourceDeviations marks deviations the client's last apply already published.
+func resourceDeviations(result planning.Result, resource spec.Resource) []string {
+	var texts []string
+
+	for _, deviation := range result.Compilation.Deviations {
+		if deviation.Resource != resource {
+			continue
+		}
+
+		label := "Accepted deviation: "
+		if slices.Contains(result.UnacceptedDeviations, deviation) {
+			label = "Deviation: "
+		}
+
+		texts = append(texts, label+deviation.Message)
+	}
+
+	return texts
 }
 
 func commandText(command string, arguments []string) string {

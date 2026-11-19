@@ -129,10 +129,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q effort: %w", agentID, err)
 		}
 
-		mapping, err := mapCapabilities(agent.Capabilities)
+		mapping, broadened, err := mapCapabilities(agent.Capabilities)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
+
+		result.Deviate(spec.AgentKind, agentID, broadened...)
 
 		for _, name := range agent.NativeTools {
 			if strings.Contains(name, "/") {
@@ -252,7 +254,7 @@ func effortSetting(value *string) (adapter.Setting, error) {
 	return adapter.Setting{Value: *value}, nil
 }
 
-func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, error) {
+func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []string, error) {
 	mapping := adapter.CapabilityMapping{
 		Requested: slices.Clone(requested),
 		Inherited: requested == nil,
@@ -261,12 +263,12 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	if requested == nil {
 		mapping.Disclosures = []string{"Tools inherit client/session defaults, potentially including shell, editing, and MCP access."}
 
-		return mapping, nil
+		return mapping, nil, nil
 	}
 
-	tools, err := adapter.MapTools(requested, capabilityTools)
+	tools, broadened, err := adapter.MapTools(requested, capabilityTools)
 	if err != nil {
-		return mapping, err
+		return mapping, nil, err
 	}
 
 	mapping.Granted = tools
@@ -294,7 +296,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		mapping.Disclosures = append(mapping.Disclosures, "Delegation invokes agents with their own profiles and tool access, rather than restricting children to the caller's tools. The client enforces nesting depth and concurrency limits; at the depth limit children cannot spawn further agents, and at the concurrency limit new requests are rejected until an agent completes.")
 	}
 
-	return mapping, nil
+	return mapping, broadened, nil
 }
 
 // AllowsNativePath accepts this adapter's instruction file, agent profiles and

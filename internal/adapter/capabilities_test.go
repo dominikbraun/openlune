@@ -25,43 +25,24 @@ func TestMapToolsUsesCatalogOrderAndFullFootprints(t *testing.T) {
 	catalog := []adapter.Tool{scan, view, preview}
 	requested := []spec.Capability{"files.search", "files.read", "files.find", "files.read"}
 	want := []adapter.Tool{scan, view, preview}
-	granted, err := adapter.MapTools(requested, catalog)
-	if err != nil || !reflect.DeepEqual(granted, want) {
-		t.Fatalf("lookup, deduplication, or native ordering failed: %#v %v", granted, err)
+	granted, deviations, err := adapter.MapTools(requested, catalog)
+	if err != nil || deviations != nil || !reflect.DeepEqual(granted, want) {
+		t.Fatalf("lookup, deduplication, or native ordering failed: %#v %v %v", granted, deviations, err)
 	}
 
 	granted[0].Capabilities[0] = "changed"
-	repeated, err := adapter.MapTools(requested, catalog)
+	repeated, _, err := adapter.MapTools(requested, catalog)
 	if err != nil || !reflect.DeepEqual(repeated, want) {
 		t.Fatal("returned tool metadata aliases the catalog", err)
 	}
 
-	for _, test := range []struct {
-		requested []spec.Capability
-		message   string
-	}{
-		{
-			requested: []spec.Capability{"files.read", "shell.execute"},
-			message:   "unsupported capability \"shell.execute\"",
-		},
-		{
-			requested: []spec.Capability{"files.find"},
-			message:   "native tool \"scan\" requires [files.find files.search]",
-		},
-		{
-			requested: []spec.Capability{"files.read", "files.search"},
-			message:   "native tool \"scan\" requires [files.find files.search]",
-		},
-	} {
-		granted, err := adapter.MapTools(test.requested, catalog)
-
-		if err == nil || !strings.Contains(err.Error(), test.message) || granted != nil {
-			t.Fatalf("invalid request returned grants or lacked context: %#v %v", granted, err)
-		}
+	granted, _, err = adapter.MapTools([]spec.Capability{"files.read", "shell.execute"}, catalog)
+	if err == nil || !strings.Contains(err.Error(), "unsupported capability \"shell.execute\"") || granted != nil {
+		t.Fatalf("invalid request returned grants or lacked context: %#v %v", granted, err)
 	}
 }
 
-func TestMapToolsSkipsBroaderToolsWhenNarrowerToolsCoverRequest(t *testing.T) {
+func TestMapToolsNamesGrantsBeyondTheRequest(t *testing.T) {
 	fetch := adapter.Tool{
 		Name:         "fetch",
 		Capabilities: []spec.Capability{"web.fetch"},
@@ -77,8 +58,9 @@ func TestMapToolsSkipsBroaderToolsWhenNarrowerToolsCoverRequest(t *testing.T) {
 	catalog := []adapter.Tool{{Name: "unscoped"}, web, fetch, browse}
 
 	for _, test := range []struct {
-		requested []spec.Capability
-		want      []adapter.Tool
+		requested  []spec.Capability
+		want       []adapter.Tool
+		deviations []string
 	}{
 		{
 			requested: []spec.Capability{"web.fetch"},
@@ -92,21 +74,19 @@ func TestMapToolsSkipsBroaderToolsWhenNarrowerToolsCoverRequest(t *testing.T) {
 			requested: []spec.Capability{},
 			want:      []adapter.Tool{},
 		},
+		{
+			requested:  []spec.Capability{"web.search"},
+			want:       []adapter.Tool{web},
+			deviations: []string{`No native tool grants web.search alone; "web" also grants web.fetch.`},
+		},
+		{
+			requested: []spec.Capability{"files.read", "web.search"},
+			want:      []adapter.Tool{browse},
+		},
 	} {
-		got, err := adapter.MapTools(test.requested, catalog)
-		if err != nil || !reflect.DeepEqual(got, test.want) {
-			t.Fatalf("request %v: tools = %#v, error = %v", test.requested, got, err)
-		}
-	}
-
-	got, err := adapter.MapTools([]spec.Capability{"web.search"}, catalog)
-	if got != nil || err == nil {
-		t.Fatalf("uncovered search returned tools: %#v, %v", got, err)
-	}
-
-	for _, alternative := range []string{`native tool "web" requires [web.fetch web.search]`, `native tool "browse" requires [web.search files.read]`} {
-		if !strings.Contains(err.Error(), alternative) {
-			t.Fatalf("missing alternative %s in %v", alternative, err)
+		got, deviations, err := adapter.MapTools(test.requested, catalog)
+		if err != nil || !reflect.DeepEqual(got, test.want) || !reflect.DeepEqual(deviations, test.deviations) {
+			t.Fatalf("request %v: tools = %#v, deviations = %#v, error = %v", test.requested, got, deviations, err)
 		}
 	}
 }

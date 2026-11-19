@@ -172,6 +172,50 @@ func TestCLIInteractiveSelectionAndConfirmation(t *testing.T) {
 	}
 }
 
+func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
+	root, app := workflow(t)
+	var stdout, stderr bytes.Buffer
+	run := func(input string, arguments ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+
+		return cli.Run(context.Background(), append(arguments, "--client", "cursor"), root, app, cli.Options{
+			Input:       strings.NewReader(input),
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+			Interactive: input != "",
+		})
+	}
+
+	if run("", "plan") != 0 || !strings.Contains(stdout.String(), "Deviation: Cursor cannot restrict this agent's tools") {
+		t.Fatalf("plan stopped or did not flag the agent: %s %s", &stdout, &stderr)
+	}
+
+	if run("", "apply", "--yes") != 1 || !strings.Contains(stderr.String(), "agent reviewer") || !strings.Contains(stderr.String(), "--deviate") {
+		t.Fatalf("--yes alone accepted or did not name the deviation: %s", &stderr)
+	}
+
+	if run("no\n", "apply") != 1 || !strings.Contains(stdout.String(), "Accept 1 deviation(s) and proceed?") {
+		t.Fatalf("interactive apply did not ask about the deviation: %s", &stdout)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".cursor")); !os.IsNotExist(err) {
+		t.Fatal("unaccepted deviation wrote configuration")
+	}
+
+	if run("", "apply", "--yes", "--deviate") != 0 {
+		t.Fatalf("accepted deviation did not apply: %s", &stderr)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".cursor/agents/reviewer.md")); err != nil {
+		t.Fatal("the agent was not set up without its restriction", err)
+	}
+
+	if run("", "apply", "--yes") != 0 || !strings.Contains(stdout.String(), "Accepted deviation: Cursor cannot restrict") {
+		t.Fatalf("accepted deviation asked again or disappeared from review: %s %s", &stdout, &stderr)
+	}
+}
+
 func TestCLIModelAndEffortWorkflow(t *testing.T) {
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, test := range []struct {

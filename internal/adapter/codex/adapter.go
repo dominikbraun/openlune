@@ -76,7 +76,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
-			return adapter.Compilation{}, fmt.Errorf("Codex agent %q: explicit capabilities and nativeTools cannot be represented by Codex's custom-agent feature controls; omit capabilities to inherit the parent tool surface", id)
+			result.Deviate(spec.AgentKind, id, "Codex cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
 		}
 
 		model, err := nativeSetting(agent.Model)

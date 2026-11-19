@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -193,19 +194,29 @@ func TestNativeModelRequests(t *testing.T) {
 	}
 }
 
-func TestUnsupportedAgentSemantics(t *testing.T) {
+func TestEffortDeviatesToClientDefault(t *testing.T) {
 	effort := "high"
+	compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": {
+		Name:   "reviewer",
+		Effort: &effort,
+	}}})
+	want := []adapter.Deviation{{
+		Resource: spec.Resource{
+			Kind: spec.AgentKind,
+			ID:   "reviewer",
+		},
+		Message: "Antigravity custom agents have no effort setting; the declared effort is not applied.",
+	}}
+	if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !compiled.Agents["reviewer"].Effort.Inherited || bytes.Contains(compiled.Files[0].Content, []byte("high")) {
+		t.Fatalf("unsupported effort was rejected, rendered or left unnamed: %#v %v", compiled.Deviations, err)
+	}
+}
+
+func TestUnsupportedAgentSemantics(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		agent spec.Agent
 	}{
-		{
-			name: "effort",
-			agent: spec.Agent{
-				Name:   "reviewer",
-				Effort: &effort,
-			},
-		},
 		{
 			name:  "invalid name",
 			agent: spec.Agent{Name: ""},
@@ -339,7 +350,7 @@ func TestMCPTransportsExposureAndLaunchBoundary(t *testing.T) {
 	}
 }
 
-func TestEmptyMCPExposureFailsBeforeRendering(t *testing.T) {
+func TestEmptyMCPExposureDeviatesToAllTools(t *testing.T) {
 	for _, transport := range []string{"stdio", "http"} {
 		t.Run(transport, func(t *testing.T) {
 			compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": {
@@ -349,8 +360,12 @@ func TestEmptyMCPExposureFailsBeforeRendering(t *testing.T) {
 				Tools:     []string{},
 				Launcher:  spec.MCPLauncher{Command: "/absolute/openlune"},
 			}}})
-			if err == nil || !strings.Contains(err.Error(), "antigravity MCP server \"server\" tools") || !strings.Contains(err.Error(), "exposes all") || len(compiled.Entries) != 0 {
-				t.Fatalf("empty exposure was silently broadened or lacked context: %#v %v", compiled, err)
+			if err != nil || len(compiled.Deviations) != 1 || compiled.Deviations[0].Resource.ID != "server" || !strings.Contains(compiled.Deviations[0].Message, "every tool") {
+				t.Fatalf("empty exposure was rejected or silently broadened: %#v %v", compiled.Deviations, err)
+			}
+
+			if bytes.Contains(compiled.Entries[0].Content, []byte("enabledTools")) || !reflect.DeepEqual(compiled.MCP["server"].Tools, []string{"*"}) {
+				t.Fatalf("review or native entry hides the all-tool exposure: %s %#v", compiled.Entries[0].Content, compiled.MCP)
 			}
 		})
 	}

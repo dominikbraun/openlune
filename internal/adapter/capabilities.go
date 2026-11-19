@@ -9,48 +9,61 @@ import (
 )
 
 // MapTools selects tools in catalog order. Each tool lists its full capability
-// footprint; only tools whose entire footprint was requested are selected.
-// Every requested capability must be covered by a selected tool.
+// footprint. Tools whose entire footprint was requested are selected first. A
+// requested capability they leave uncovered selects the first catalog tool
+// granting it; each returned deviation names what that tool grants beyond the
+// request. A capability no tool grants is an error.
 // Inputs stay unchanged; returned capability slices are independent copies.
-func MapTools(requested []spec.Capability, catalog []Tool) ([]Tool, error) {
-	tools := make([]Tool, 0, len(catalog))
+func MapTools(requested []spec.Capability, catalog []Tool) ([]Tool, []string, error) {
+	selected := make([]bool, len(catalog))
 
-	for _, tool := range catalog {
-		selected := len(tool.Capabilities) != 0
-
-		for _, capability := range tool.Capabilities {
-			selected = selected && slices.Contains(requested, capability)
-		}
-
-		if !selected {
-			continue
-		}
-
-		tool.Capabilities = slices.Clone(tool.Capabilities)
-		tools = append(tools, tool)
+	for index, tool := range catalog {
+		selected[index] = len(tool.Capabilities) != 0 && !slices.ContainsFunc(tool.Capabilities, func(capability spec.Capability) bool {
+			return !slices.Contains(requested, capability)
+		})
 	}
 
+	var deviations []string
+
 	for _, capability := range requested {
-		if slices.ContainsFunc(tools, func(tool Tool) bool {
+		grants := func(tool Tool) bool {
 			return slices.Contains(tool.Capabilities, capability)
-		}) {
+		}
+		covered := false
+
+		for index, tool := range catalog {
+			covered = covered || selected[index] && grants(tool)
+		}
+
+		if covered {
 			continue
 		}
 
-		var alternatives []string
+		index := slices.IndexFunc(catalog, grants)
+		if index < 0 {
+			return nil, nil, fmt.Errorf("unsupported capability %q", capability)
+		}
 
-		for _, tool := range catalog {
-			if slices.Contains(tool.Capabilities, capability) {
-				alternatives = append(alternatives, fmt.Sprintf("native tool %q requires %v", tool.Name, tool.Capabilities))
+		selected[index] = true
+		var unrequested []string
+
+		for _, granted := range catalog[index].Capabilities {
+			if !slices.Contains(requested, granted) {
+				unrequested = append(unrequested, string(granted))
 			}
 		}
 
-		if len(alternatives) == 0 {
-			return nil, fmt.Errorf("unsupported capability %q", capability)
-		}
-
-		return nil, fmt.Errorf("capability %q requires unrequested capabilities: %s. Request a full capability set or choose another client", capability, strings.Join(alternatives, "; "))
+		deviations = append(deviations, fmt.Sprintf("No native tool grants %s alone; %q also grants %s.", capability, catalog[index].Name, strings.Join(unrequested, ", ")))
 	}
 
-	return tools, nil
+	tools := make([]Tool, 0, len(catalog))
+
+	for index, tool := range catalog {
+		if selected[index] {
+			tool.Capabilities = slices.Clone(tool.Capabilities)
+			tools = append(tools, tool)
+		}
+	}
+
+	return tools, deviations, nil
 }

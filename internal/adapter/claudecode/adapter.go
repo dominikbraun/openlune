@@ -14,6 +14,7 @@ package claudecode
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -147,10 +148,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q effort: %w", agentID, err)
 		}
 
-		mapping, err := mapCapabilities(agent.Capabilities)
+		mapping, broadened, err := mapCapabilities(agent.Capabilities)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: %w", agentID, err)
 		}
+
+		result.Deviate(spec.AgentKind, agentID, broadened...)
 
 		for _, name := range agent.NativeTools {
 			if strings.HasPrefix(strings.TrimSpace(name), "mcp__") {
@@ -258,12 +261,20 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	if len(setup.MCP) != 0 {
 		result.MCP = make(map[string]adapter.MCPCompilation, len(setup.MCP))
 
-		for id, server := range setup.MCP {
-			result.MCP[id] = adapter.MCPCompilation{
+		for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
+			server := setup.MCP[id]
+			exposure := adapter.MCPCompilation{
 				NativeName: server.Name,
 				Tools:      slices.Clone(server.Tools),
 				Inherited:  server.Tools == nil,
 			}
+
+			if server.Tools != nil && !slices.Contains(server.Tools, "*") {
+				exposure.Tools = []string{"*"}
+				result.Deviate(spec.MCPKind, id, "Claude Code cannot limit this server's tools; every tool the server advertises is exposed.")
+			}
+
+			result.MCP[id] = exposure
 		}
 	}
 
@@ -302,7 +313,7 @@ func effortSetting(value *string) (adapter.Setting, error) {
 	}
 }
 
-func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, error) {
+func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []string, error) {
 	mapping := adapter.CapabilityMapping{
 		Requested: slices.Clone(requested),
 		Inherited: requested == nil,
@@ -311,12 +322,12 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 	if requested == nil {
 		mapping.Disclosures = []string{"Tools inherit client/session defaults, potentially including shell, editing, and MCP access."}
 
-		return mapping, nil
+		return mapping, nil, nil
 	}
 
-	tools, err := adapter.MapTools(requested, capabilityTools)
+	tools, broadened, err := adapter.MapTools(requested, capabilityTools)
 	if err != nil {
-		return mapping, err
+		return mapping, nil, err
 	}
 
 	mapping.Granted = tools
@@ -339,7 +350,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, er
 		mapping.Disclosures = append(mapping.Disclosures, "Agent delegates with the selected agent profile's own tools and permissions; the caller's tool list does not bound delegated access. Claude defaults to three subagent layers, configurable by the client, and withholds Agent at the depth limit. In interactive sessions with agent teams enabled, named main-thread calls can launch teammates instead. Nested result delivery depends on interactive versus noninteractive execution and fork mode.")
 	}
 
-	return mapping, nil
+	return mapping, broadened, nil
 }
 
 // AllowsNativePath accepts this adapter's instruction file, agent profiles and

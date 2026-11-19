@@ -70,8 +70,8 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Cursor requires per-project MCP enablement.
 - Antigravity App retains a same-named server from the previous checkout until
   restarted.
-- Antigravity treats empty `enabledTools` as all tools; OpenLune rejects an
-  empty MCP tool list for Antigravity.
+- Antigravity treats empty `enabledTools` as all tools; OpenLune reports an
+  empty MCP tool list for Antigravity as a deviation.
 - Antigravity CLI 1.5.10 and App 2.32.2 do not expose the declared list, find
   and search tools to custom agents.
 - Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when

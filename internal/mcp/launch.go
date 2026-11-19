@@ -174,7 +174,7 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 		return fmt.Errorf("external MCP server %s: %w; restore the prerequisite and run openlune apply", id, err)
 	}
 
-	command, err := processcommand.CommandContext(ctx, repositoryRoot, launch.External.Command, launch.External.Arguments...)
+	command, err := processcommand.Command(repositoryRoot, launch.External.Command, launch.External.Arguments...)
 	if err != nil {
 		return fmt.Errorf("prepare external MCP server %s: %w", id, err)
 	}
@@ -190,11 +190,7 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 	command.Stdout = output
 	command.Stderr = errorOutput
 
-	if err := command.Run(); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("run external MCP server %s: %w", id, ctx.Err())
-		}
-
+	if err := processcommand.RunForwardingSignals(ctx, command); err != nil {
 		return fmt.Errorf("run external MCP server %s: %w", id, err)
 	}
 

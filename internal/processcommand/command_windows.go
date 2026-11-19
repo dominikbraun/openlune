@@ -3,6 +3,7 @@ package processcommand
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,10 @@ import (
 
 	"golang.org/x/sys/windows"
 )
+
+// Windows cannot deliver signals to another process. Console control events
+// reach every process attached to the console, including the child.
+var forwardedSignals []os.Signal
 
 func commandContext(ctx context.Context, directory, executable string, args []string) (*exec.Cmd, error) {
 	extension := filepath.Ext(executable)

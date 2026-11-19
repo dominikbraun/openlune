@@ -1,12 +1,16 @@
 package cli_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
@@ -95,5 +99,97 @@ func TestMCPDirectoryErrors(t *testing.T) {
 		if code == 0 || output.Len() != 0 || !strings.Contains(errorOutput.String(), test.want) {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", test.args, code, &output, &errorOutput)
 		}
+	}
+}
+
+func TestMCPServerSignalsAndExitStatus(t *testing.T) {
+	requirePOSIXFixture(t, "fixture uses /bin/sh and POSIX signals")
+
+	for _, test := range []struct {
+		name   string
+		script string
+		signal syscall.Signal
+		code   int
+		output string
+	}{
+		{
+			name:   "graceful shutdown",
+			script: `trap 'echo stopped; exit 0' HUP; echo ready; while :; do sleep 0.05; done`,
+			signal: syscall.SIGHUP,
+			code:   0,
+			output: "stopped\n",
+		},
+		{
+			name:   "server exit status",
+			script: `echo ready; exit 3`,
+			code:   3,
+		},
+		{
+			name:   "ended by signal",
+			script: `echo ready; exec sleep 60`,
+			signal: syscall.SIGTERM,
+			code:   128 + int(syscall.SIGTERM),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.Mkdir(filepath.Join(root, ".openlune"), 0700); err != nil {
+				t.Fatal(err)
+			}
+
+			script, err := json.Marshal(test.script)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			content := fmt.Sprintf(`{"version":1,"repositoryRoot":%q,"servers":{"server":{"external":{"command":"/bin/sh","args":["-c",%s]}}}}`, root, script)
+			if err := os.WriteFile(filepath.Join(root, ".openlune/mcp.json"), []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			reader, writer := io.Pipe()
+			var errorOutput bytes.Buffer
+			codes := make(chan int, 1)
+			go func() {
+				code := cli.Run(context.Background(), []string{"mcp", "run", "--root", root, "--server", "server"}, root, nil, cli.Options{
+					Output:      writer,
+					ErrorOutput: &errorOutput,
+				})
+				writer.Close()
+				codes <- code
+			}()
+
+			lines := bufio.NewReader(reader)
+			if ready, err := lines.ReadString('\n'); ready != "ready\n" {
+				t.Fatalf("server did not report readiness: %q, %v", ready, err)
+			}
+
+			// Signal only after readiness: forwarding is registered before the
+			// server starts, so the default action cannot end the test process.
+			if test.signal != 0 {
+				process, err := os.FindProcess(os.Getpid())
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if err := process.Signal(test.signal); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			output, err := io.ReadAll(lines)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			code := <-codes
+			if code != test.code || string(output) != test.output || errorOutput.Len() != 0 {
+				t.Fatalf("code=%d stdout=%q stderr=%q; want code=%d stdout=%q", code, output, &errorOutput, test.code, test.output)
+			}
+		})
 	}
 }

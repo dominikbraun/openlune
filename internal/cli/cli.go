@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
@@ -445,7 +447,20 @@ func runMCP(ctx context.Context, args []string, invocationDirectory string, opti
 		*root = resolvedRoot
 	}
 
-	if err := (mcp.Runner{Secrets: options.Secrets}).Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput); err != nil {
+	// The server's own exit status is the result, as if it had been launched
+	// directly; the server owns any diagnostics about it.
+	var exitError *exec.ExitError
+
+	err := (mcp.Runner{Secrets: options.Secrets}).Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput)
+	if errors.As(err, &exitError) {
+		if status, ok := exitError.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			return 128 + int(status.Signal())
+		}
+
+		return exitError.ExitCode()
+	}
+
+	if err != nil {
 		fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
 		return 1
 	}

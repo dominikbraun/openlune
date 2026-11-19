@@ -178,8 +178,9 @@ project root/absolute paths; invalid explicit paths never fall back. They may us
 executable symlinks. Windows uses effective PATHEXT and native drive-relative
 resolution. Arguments and environment receive no implicit shell expansion. Batch
 wrappers use the system command interpreter with checked argument encoding;
-unsupported forms fail before execution. Cancellation stops the direct child,
-without descendant supervision. [Process commands](internal/processcommand) and
+unsupported forms fail before execution. Initializer cancellation stops the
+direct child, without descendant supervision.
+[Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
 Copilot and Claude can share an exposure entry in `.mcp.json`; Claude renders
@@ -222,8 +223,16 @@ equivalent. Resolved values stay in memory in the child environment; they never
 enter recipes, saved state or review output. Reference edits are launch-only and
 obey the same host aliases and managed isolation rules as literal targets. They
 do not affect executable discovery or initializer inputs.
-Clients own server lifecycle; OpenLune is not a supervisor. Relocation currently
-requires inspection and reapply.
+Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
+before the server starts aborts the launch. Afterwards, `mcp run` forwards every
+SIGINT, SIGTERM, SIGHUP and SIGQUIT to the direct child and waits for it to exit,
+without grace period or kill. A signal ignored on entry, such as SIGHUP under
+`nohup`, stays ignored. SIGKILL cannot be forwarded: a client that kills
+`mcp run` leaves the server running. `mcp run` exits with the server's status,
+or 128 plus the signal number when a signal ended the server. Windows has no
+signal delivery to another process: console events reach the server directly,
+and OpenLune neither forwards nor kills but waits.
+Relocation currently requires inspection and reapply.
 
 The credential-store boundary also serves `secret set/delete`. Its fixed per-user
 OS namespace is independent of clients, repositories and executable paths.

@@ -99,20 +99,6 @@ func TestFileChangeTools(t *testing.T) {
 					}
 				})
 			}
-
-			_, err := implementation.Compile(spec.Setup{Agents: map[string]spec.Agent{
-				"editor": {
-					Name:         "editor",
-					Description:  "Change files.",
-					Capabilities: []spec.Capability{"files.write", "files.find"},
-				},
-			}})
-			if id == client.Copilot && (err == nil || !strings.Contains(err.Error(), "requires unrequested capabilities")) {
-				t.Fatal("editing bypassed combined search check", err)
-			}
-			if id == client.ClaudeCode && err != nil {
-				t.Fatal("independent find and write should work", err)
-			}
 		})
 	}
 }

@@ -66,7 +66,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
-			return adapter.Compilation{}, fmt.Errorf("cursor agent %q tools: Cursor editor subagents inherit parent tools; explicit capabilities or nativeTools cannot be represented by its readonly setting. Omit them or choose another client", id)
+			result.Deviate(spec.AgentKind, id, "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
 		}
 
 		model, effort, nativeModel, err := modelSettings(agent.Model, agent.Effort)
@@ -98,9 +98,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 					"Cursor subagents inherit all parent tools, including configured MCP tools. This is not a sandbox or an explicit tool allowlist.",
 				},
 			},
-			NativeTools: slices.Clone(agent.NativeTools),
-			Model:       model,
-			Effort:      effort,
+			Model:  model,
+			Effort: effort,
 		}
 
 		if !model.Inherited {
@@ -134,14 +133,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	result.Files = append(result.Files, files...)
 	result.Skills = skills
-	entries, mcp, err := compileMCP(setup.MCP)
-	if err != nil {
+	if err := compileMCP(setup.MCP, &result); err != nil {
 		return adapter.Compilation{}, err
 	}
 
-	result.Entries = entries
-	result.MCP = mcp
-	if len(entries) != 0 {
+	if len(result.Entries) != 0 {
 		result.Disclosures = append(result.Disclosures, "Cursor owns MCP discovery, startup, connections, authentication and tool approval. Exposure does not grant agents MCP access; inherited subagent tools can include configured MCP tools.")
 	}
 

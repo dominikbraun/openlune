@@ -177,6 +177,13 @@ func (p *presenter) technicalReview(result planning.Result) {
 		p.field("Exposure", tools)
 		p.field("Agent access", "separate from server exposure")
 
+		for _, deviation := range resourceDeviations(result, spec.Resource{
+			Kind: spec.MCPKind,
+			ID:   server.ID,
+		}) {
+			p.note(deviation)
+		}
+
 		if server.URL != "" {
 			p.field("URL", server.URL)
 		}
@@ -283,6 +290,13 @@ func (p *presenter) technicalReview(result planning.Result) {
 
 		for _, disclosure := range agent.Capabilities.Disclosures {
 			p.note(disclosure)
+		}
+
+		for _, deviation := range resourceDeviations(result, spec.Resource{
+			Kind: spec.AgentKind,
+			ID:   id,
+		}) {
+			p.note(deviation)
 		}
 	}
 

@@ -28,6 +28,8 @@ boundary, or identify an actual dependency/implementation limit. Check the
 applicable native interface before narrowing inputs; CLI syntax need not govern
 configuration files. Missing runtime evidence calls for disclosure, not a ban.
 Accept supported choices beyond tested examples and preserve explicit settings.
+A valid declaration the selected client cannot express is a
+[deviation](#review-and-publication), not a rejection.
 
 Validate at the operation that needs the information. Missing preparation files
 need not break a saved launch. Compare meaningful inputs before invalidating
@@ -57,11 +59,12 @@ URLs or shell substitutions in source content.
 
 Omitted capabilities inherit client defaults; `[]` requests no portable tools.
 A selected client's list replaces the shared list. Model and effort retain their
-native meaning. Portable file, web, shell and delegation capabilities select only
-native tools whose full capability footprint was requested. Every requested
-capability must be covered; errors identify combined tools and their required
-capabilities. Copilot's combined file search requires both find and search, and
-its web search requires URL fetch too; URL fetch can be requested alone.
+native meaning. Portable file, web, shell and delegation capabilities select
+native tools whose full capability footprint was requested. A requested
+capability available only through a broader tool selects that tool as a
+[deviation](#review-and-publication) naming what it also grants. Copilot's file
+search combines find and search, and its web tool combines search with URL
+fetch; URL fetch can be requested alone.
 Tool selection is not a sandbox: editing can reveal content or require prior reads.
 Shell execution can affect files and networks beyond separately selected tools.
 Claude includes Read for background command output, without requiring files.read.
@@ -78,14 +81,15 @@ selector for the same tool. Keep the selector and remove the conflicting
 capabilities. Claude's Agent(...) target list applies only to main-agent execution
 via `claude --agent`; it is ignored when the profile runs as a subagent.
 Codex and Cursor custom agents inherit parent tools; explicit capabilities or
-native additions cannot be represented faithfully
-and fail before preparation. Antigravity agent models use native tier selectors
-and have no independent effort control. Its Markdown profile uses documented
-native file tools for portable read, find, search and write selections. Explicit
-agent tools replace native defaults and exclude inherited MCP; its mandatory
-collaboration control remains available. Agent MCP grants and all-tool additions
-remain outside the current scope. Preserve empty selections and disclose client
-launch limits instead of substituting inherited tools.
+native additions cannot be represented and are a deviation to inherited tools.
+Antigravity agent models use native tier selectors and have no independent
+effort control; a declared effort is a deviation. Its Markdown profile uses
+documented native file tools for portable read, find, search and write
+selections. Explicit agent tools replace native defaults and exclude inherited
+MCP; its mandatory collaboration control remains available. Agent MCP grants and
+all-tool additions remain outside the current scope. Where a client can express
+them, preserve empty selections and disclose client launch limits instead of
+substituting inherited tools.
 
 ### Skills
 
@@ -104,8 +108,15 @@ other configuration.
 Plan executes no package, initializer or client code. Apply reviews declarations,
 rechecks inputs, prepares dependencies, initializes and publishes. Command discovery
 inside approved managed tools needs no extra review. Material changes outside that
-approval stop apply. `--yes` does not bypass conflicts or authorize initialization
-retry/rerun.
+approval stop apply. `--yes` does not bypass conflicts, accept deviations or
+authorize initialization retry/rerun.
+
+A deviation is a valid declaration the selected client cannot express. The
+adapter renders the client's closest behavior and reports the resource and the
+outcome; invalid input still fails. Plan flags each deviation on its resource.
+Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
+or `--deviate`. Ownership records each client's accepted deviations by outcome,
+so only new or changed ones are asked again.
 
 Default output shows resource changes, commands, literal arguments and declared
 overrides, including launch-only edits. Retained resources and actionable failures
@@ -171,7 +182,8 @@ unsupported forms fail before execution. Cancellation stops the direct child,
 without descendant supervision. [Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
-Copilot and Claude can share an all-tool exposure entry in `.mcp.json`. Copilot
+Copilot and Claude can share an exposure entry in `.mcp.json`; Claude renders
+the declared tool list there although it does not filter by it. Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local
@@ -180,13 +192,13 @@ use their native project JSON settings. Merge and protect separately owned
 entries while preserving unrelated native settings.
 
 Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
-Copilot, Codex and Antigravity support named server tool restrictions. Antigravity
-rejects empty server exposure because its native empty allowlist exposes all
-tools. Claude and Cursor accept omission or a list containing `"*"` and reject
-restricted lists because their native configuration cannot preserve that
-restriction. Server exposure does not grant agent MCP access. Verify checks files
-and declared executable prerequisites offline; it does not require an installed
-AI CLI to check desktop configuration.
+Copilot, Codex and Antigravity support named server tool restrictions.
+Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
+have no exposure filter beyond omission or a list containing `"*"`. Those
+declarations are deviations that expose every server tool. Server exposure does
+not grant agent MCP access. Verify checks files and declared executable
+prerequisites offline; it does not require an installed AI CLI to check desktop
+configuration.
 
 HTTP MCP declares a URL, emitted unchanged into native client configuration.
 Clients own URL interpretation, connections, authentication and credential storage.

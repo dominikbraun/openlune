@@ -137,7 +137,7 @@ func TestPortableTools(t *testing.T) {
 		capabilities []spec.Capability
 		native       []string
 		tools        []string
-		failure      string
+		deviation    string
 	}{
 		{name: "inherited"},
 		{
@@ -153,7 +153,8 @@ func TestPortableTools(t *testing.T) {
 		{
 			name:         "search alone",
 			capabilities: []spec.Capability{"web.search"},
-			failure:      "web",
+			tools:        []string{"web"},
+			deviation:    `No native tool grants web.search alone; "web" also grants web.fetch.`,
 		},
 		{
 			name:         "web combined",
@@ -190,7 +191,8 @@ func TestPortableTools(t *testing.T) {
 		{
 			name:         "file find alone",
 			capabilities: []spec.Capability{"files.find"},
-			failure:      "search",
+			tools:        []string{"search"},
+			deviation:    `No native tool grants files.find alone; "search" also grants files.search.`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -199,16 +201,17 @@ func TestPortableTools(t *testing.T) {
 				Capabilities: test.capabilities,
 				NativeTools:  test.native,
 			}}})
-			if test.failure != "" {
-				if err == nil || !strings.Contains(err.Error(), test.failure) || len(compilation.Files) != 0 {
-					t.Fatalf("expected contextual rejection, got %v", err)
-				}
-
-				return
-			}
-
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			var deviation string
+			if len(compilation.Deviations) != 0 {
+				deviation = compilation.Deviations[0].Message
+			}
+
+			if deviation != test.deviation || len(compilation.Deviations) > 1 {
+				t.Fatalf("deviations = %#v, want %q", compilation.Deviations, test.deviation)
 			}
 
 			agent := compilation.Agents["probe"]

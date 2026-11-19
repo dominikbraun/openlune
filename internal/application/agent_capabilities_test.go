@@ -127,6 +127,40 @@ agents:
 	}
 }
 
+func TestAcceptedDeviationsAreRememberedUntilTheyChange(t *testing.T) {
+	root := t.TempDir()
+	manifest := "version: '0.1'\nagents:\n  worker:\n    description: Work.\n    instructions: worker.md\n    capabilities: [%s]\n"
+	write(t, root, "openlune/manifest.yaml", fmt.Appendf(nil, manifest, "files.read"))
+	write(t, root, "openlune/worker.md", []byte("Work.\n"))
+	planner := planner(t)
+	service := application.Service{Planner: planner}
+
+	if unaccepted := plan(t, planner, root, client.Cursor).UnacceptedDeviations; len(unaccepted) != 1 || unaccepted[0].Resource.ID != "worker" {
+		t.Fatalf("unrestrictable agent was not flagged before apply: %#v", unaccepted)
+	}
+
+	if _, err := service.Apply(ctx, request(root, client.Cursor)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The agent still inherits every tool, so the accepted outcome is unchanged.
+	write(t, root, "openlune/manifest.yaml", fmt.Appendf(nil, manifest, "files.read, files.write"))
+	unchanged := plan(t, planner, root, client.Cursor)
+	if len(unchanged.Compilation.Deviations) != 1 || unchanged.UnacceptedDeviations != nil || unchanged.OwnershipChanged || len(unchanged.Changes) != 0 {
+		t.Fatalf("accepted deviation asks again or was forgotten: %#v", unchanged.UnacceptedDeviations)
+	}
+
+	if unaccepted := plan(t, planner, root, client.Codex).UnacceptedDeviations; len(unaccepted) != 1 {
+		t.Fatalf("acceptance for Cursor carried over to Codex: %#v", unaccepted)
+	}
+
+	write(t, root, "openlune/manifest.yaml", fmt.Appendf(nil, manifest+"mcp:\n  docs:\n    transport: http\n    url: https://example.invalid/mcp\n    tools: [search]\n", "files.read"))
+	added := plan(t, planner, root, client.Cursor)
+	if len(added.Compilation.Deviations) != 2 || len(added.UnacceptedDeviations) != 1 || added.UnacceptedDeviations[0].Resource.ID != "docs" {
+		t.Fatalf("new deviation was not the only one needing acceptance: %#v", added.UnacceptedDeviations)
+	}
+}
+
 func TestUnrepresentableAgentCapabilitiesFailBeforeEffects(t *testing.T) {
 	for _, test := range []struct {
 		client       client.ID
@@ -134,11 +168,6 @@ func TestUnrepresentableAgentCapabilitiesFailBeforeEffects(t *testing.T) {
 		native       string
 		message      string
 	}{
-		{
-			client:       client.Copilot,
-			capabilities: "web.search",
-			message:      `native tool "web" requires [web.fetch web.search]`,
-		},
 		{
 			client:       client.ClaudeCode,
 			capabilities: "agents.delegate",
@@ -150,16 +179,6 @@ func TestUnrepresentableAgentCapabilitiesFailBeforeEffects(t *testing.T) {
 			capabilities: "shell.exec",
 			native:       "Bash(npm *)",
 			message:      "remove",
-		},
-		{
-			client:       client.Codex,
-			capabilities: "web.fetch, web.search, shell.exec, agents.delegate",
-			message:      "inherit",
-		},
-		{
-			client:       client.Cursor,
-			capabilities: "web.fetch, web.search, shell.exec, agents.delegate",
-			message:      "inherit",
 		},
 	} {
 		t.Run(string(test.client)+"/"+test.capabilities, func(t *testing.T) {

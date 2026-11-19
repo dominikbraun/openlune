@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/pelletier/go-toml/v2"
@@ -83,32 +84,29 @@ func TestInstructionsAgentsAndSkillsPreserveLiteralContent(t *testing.T) {
 	}
 }
 
-func TestAgentToolChoicesFailInsteadOfBroadening(t *testing.T) {
-	for _, capabilities := range [][]spec.Capability{{}, {"files.read"}, {"files.find", "files.search"}, {"files.write"}, {"web.fetch"}, {"web.search"}, {"shell.exec"}, {"agents.delegate"}} {
-		_, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
-			"reviewer": {
-				Name:         "reviewer",
-				Capabilities: capabilities,
+func TestAgentToolChoicesDeviateToInheritance(t *testing.T) {
+	for _, agent := range []spec.Agent{
+		{Capabilities: []spec.Capability{}},
+		{Capabilities: []spec.Capability{"files.read"}},
+		{NativeTools: []string{"shell"}},
+	} {
+		agent.Name = "reviewer"
+		compiled, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"reviewer": agent}})
+		want := []adapter.Deviation{{
+			Resource: spec.Resource{
+				Kind: spec.AgentKind,
+				ID:   "reviewer",
 			},
-		}})
-		if err == nil || !strings.Contains(err.Error(), "Codex agent \"reviewer\"") || !strings.Contains(err.Error(), "cannot be represented") {
-			t.Fatalf("explicit tools %v accepted or missing resource context: %v", capabilities, err)
+			Message: "Codex cannot restrict this agent's tools; the agent inherits every tool of the parent session.",
+		}}
+		if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !compiled.Agents["reviewer"].Capabilities.Inherited {
+			t.Fatalf("tool choice %#v was rejected or inherited without a named deviation: %#v %v", agent, compiled.Deviations, err)
 		}
 	}
 
-	_, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
-		"native": {
-			Name:        "native",
-			NativeTools: []string{"shell"},
-		},
-	}})
-	if err == nil || !strings.Contains(err.Error(), "nativeTools") {
-		t.Fatalf("native tool addition silently ignored: %v", err)
-	}
-
 	compiled, err := (codex.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"inherited": {Name: "inherited"}}})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || compiled.Deviations != nil {
+		t.Fatal(compiled.Deviations, err)
 	}
 
 	var native map[string]any

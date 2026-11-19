@@ -169,8 +169,8 @@ func TestNativeToolComposition(t *testing.T) {
 	}
 }
 
-func TestNativeAdditionsDoNotWeakenPortableRequirements(t *testing.T) {
-	_, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
+func TestNativeAdditionsDoNotHidePortableDeviations(t *testing.T) {
+	compiled, err := (copilot.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
 		"worker": {
 			Name:         "worker",
 			Description:  "Find files.",
@@ -178,8 +178,8 @@ func TestNativeAdditionsDoNotWeakenPortableRequirements(t *testing.T) {
 			NativeTools:  []string{"search"},
 		},
 	}})
-	if err == nil || !strings.Contains(err.Error(), "requires unrequested capabilities") {
-		t.Fatal("native additions bypassed portable exact-grant validation", err)
+	if err != nil || len(compiled.Deviations) != 1 || !reflect.DeepEqual(compiled.Agents["worker"].Tools, []string{"search"}) {
+		t.Fatalf("native addition hid the broader portable grant: %#v %v", compiled.Deviations, err)
 	}
 }
 

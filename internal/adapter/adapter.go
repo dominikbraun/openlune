@@ -16,8 +16,16 @@ type Definition struct {
 	InstructionPaths []string
 }
 
+// Deviation names declared intent the client cannot express and what the
+// rendered configuration does instead. Apply publishes it only once accepted.
+// Message describes the outcome, so a declaration change that leaves the
+// outcome unchanged needs no new acceptance.
+type Deviation struct {
+	Resource spec.Resource
+	Message  string
+}
+
 // Tool lists every capability a native tool grants in a portable mapping.
-// Mapping rejects tools that grant capabilities the user did not request.
 type Tool struct {
 	Name         string
 	Capabilities []spec.Capability
@@ -89,6 +97,21 @@ type Compilation struct {
 	Skills      map[string]SkillCompilation
 	MCP         map[string]MCPCompilation
 	Disclosures []string
+	// Deviations stays nil when the client expresses every declaration.
+	Deviations []Deviation
+}
+
+// Deviate records what the client does instead for one declared resource.
+func (c *Compilation) Deviate(kind spec.ResourceKind, id string, messages ...string) {
+	for _, message := range messages {
+		c.Deviations = append(c.Deviations, Deviation{
+			Resource: spec.Resource{
+				Kind: kind,
+				ID:   id,
+			},
+			Message: message,
+		})
+	}
 }
 
 // JSONAdapter declares the shared-document locations supported by an adapter.
@@ -115,7 +138,8 @@ type SkillAdapter interface {
 }
 
 // Adapter renders validated, already-loaded settings with repeatable output.
-// Unknown or unsupported requirements must return an error. Implementations must
+// Invalid input must return an error. Valid declarations the client cannot
+// express render its closest behavior and report a Deviation. Implementations must
 // leave inputs unchanged and copy any mutable data they return. Callers may
 // inspect or change the slices returned by Definition.
 type Adapter interface {

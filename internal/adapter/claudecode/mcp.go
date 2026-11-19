@@ -23,13 +23,16 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			return nil, fmt.Errorf("MCP server %s name: %w", id, err)
 		}
 
-		if server.Tools != nil && !slices.Contains(server.Tools, "*") {
-			return nil, fmt.Errorf("MCP server %s: Claude Code has no supported per-server exposure allowlist; omit tools or use [\"*\"] to expose all server tools", id)
+		// Claude Code does not filter by tools. The declared list still renders
+		// so the entry stays shareable with Copilot, which enforces it.
+		tools := server.Tools
+		if tools == nil || slices.Contains(tools, "*") {
+			tools = []string{"*"}
 		}
 
 		native := map[string]any{
 			"type":  server.Transport,
-			"tools": []string{"*"},
+			"tools": tools,
 		}
 
 		switch server.Transport {

@@ -108,22 +108,27 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 	}
 }
 
-func TestSharedMCPDoesNotBroadenExplicitExposure(t *testing.T) {
+func TestClaudeSharesRestrictedExposureEntryWithCopilot(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
-	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n")
+	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n    tools: [visible]\n")
 	service := application.Service{Planner: planner}
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
 	}
 
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n    tools: [visible]\n"))
-	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err == nil || !strings.Contains(err.Error(), "no supported per-server exposure") {
-		t.Fatalf("explicit exposure was broadened for Claude: %v", err)
+	shared := read(t, root, ".mcp.json")
+	if unaccepted := plan(t, planner, root, client.ClaudeCode).UnacceptedDeviations; len(unaccepted) != 1 || unaccepted[0].Resource.ID != "echo" {
+		t.Fatalf("Claude's unfiltered exposure was not flagged: %#v", unaccepted)
 	}
 
-	assertMetadata(t, before, fileMetadata(t, root))
+	if _, err := service.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
+		t.Fatal("restricted exposure blocked the shared entry", err)
+	}
+
+	if !bytes.Equal(read(t, root, ".mcp.json"), shared) {
+		t.Fatal("Claude changed the restriction Copilot enforces")
+	}
 }
 
 func TestDistinctMCPEntriesShareLaunchBookkeeping(t *testing.T) {

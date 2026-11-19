@@ -17,6 +17,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
+// Confirmation reviews a plan. Approval also accepts its UnacceptedDeviations.
 type Confirmation func(context.Context, planning.Result) (bool, error)
 
 type Request struct {

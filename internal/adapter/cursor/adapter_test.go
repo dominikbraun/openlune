@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/cursor"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -107,39 +108,33 @@ func TestNativeAgentModelsEffortAndPrompt(t *testing.T) {
 	}
 }
 
+func TestAgentToolChoicesDeviateToInheritance(t *testing.T) {
+	for _, agent := range []spec.Agent{
+		{Capabilities: []spec.Capability{}},
+		{Capabilities: []spec.Capability{"files.read", "files.find", "files.search"}},
+		{NativeTools: []string{"read"}},
+	} {
+		agent.Name = "reviewer"
+		compiled, err := (cursor.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": agent}})
+		want := []adapter.Deviation{{
+			Resource: spec.Resource{
+				Kind: spec.AgentKind,
+				ID:   "review",
+			},
+			Message: "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.",
+		}}
+		metadata := compiled.Agents["review"]
+		if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !metadata.Capabilities.Inherited || metadata.NativeTools != nil || strings.Contains(string(compiled.Files[0].Content), "tools") {
+			t.Fatalf("tool choice %#v was rejected or inherited without a named deviation: %#v %v", agent, compiled.Deviations, err)
+		}
+	}
+}
+
 func TestUnsupportedAgentSettings(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		agent spec.Agent
 	}{
-		{
-			name:  "explicit empty tools",
-			agent: spec.Agent{Capabilities: []spec.Capability{}},
-		},
-		{
-			name:  "portable readonly is not a tool allowlist",
-			agent: spec.Agent{Capabilities: []spec.Capability{"files.read", "files.find", "files.search"}},
-		},
-		{
-			name:  "web.fetch inherits parent tools",
-			agent: spec.Agent{Capabilities: []spec.Capability{"web.fetch"}},
-		},
-		{
-			name:  "web.search inherits parent tools",
-			agent: spec.Agent{Capabilities: []spec.Capability{"web.search"}},
-		},
-		{
-			name:  "shell.exec inherits parent tools",
-			agent: spec.Agent{Capabilities: []spec.Capability{"shell.exec"}},
-		},
-		{
-			name:  "agents.delegate inherits parent tools",
-			agent: spec.Agent{Capabilities: []spec.Capability{"agents.delegate"}},
-		},
-		{
-			name:  "native tools",
-			agent: spec.Agent{NativeTools: []string{"read"}},
-		},
 		{
 			name:  "effort with inherited model",
 			agent: spec.Agent{Effort: setting("high")},
@@ -238,7 +233,7 @@ func TestMCPTransportsAndSavedLaunch(t *testing.T) {
 	}
 }
 
-func TestMCPExposureFailures(t *testing.T) {
+func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 	for _, transport := range []string{"stdio", "http"} {
 		for _, tools := range [][]string{{}, {"read"}} {
 			server := spec.MCPServer{
@@ -248,8 +243,16 @@ func TestMCPExposureFailures(t *testing.T) {
 				Tools:     tools,
 				Launcher:  spec.MCPLauncher{Command: "/absolute/openlune"},
 			}
-			if _, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "cursor MCP server \"server\" tools") {
-				t.Fatalf("unsupported exposure changed tools: %v", err)
+			compiled, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
+			want := []adapter.Deviation{{
+				Resource: spec.Resource{
+					Kind: spec.MCPKind,
+					ID:   "server",
+				},
+				Message: "Cursor cannot limit this server's tools; every tool the server advertises is exposed.",
+			}}
+			if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !reflect.DeepEqual(compiled.MCP["server"].Tools, []string{"*"}) {
+				t.Fatalf("restricted exposure %v was rejected or broadened without a named deviation: %#v %v", tools, compiled.Deviations, err)
 			}
 		}
 	}

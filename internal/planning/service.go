@@ -56,16 +56,19 @@ type Result struct {
 	// of document writes. MCP binding changes are recorded by MCP.ServerPlan.
 	ResourceActions map[spec.Resource]string
 	// Notices contains discovery overlaps that also matter in compact review.
-	Notices          []string
-	Client           client.ID
-	Compilation      adapter.Compilation
-	Ownership        state.Snapshot
-	Observed         map[string]state.Snapshot
-	Changes          []Change
-	NextOwnership    Ownership
-	OwnershipChanged bool
-	Retained         []string
-	MCP              mcp.Plan
+	Notices []string
+	// UnacceptedDeviations lists compiled deviations the client's last apply did
+	// not publish. Apply requires their explicit acceptance.
+	UnacceptedDeviations []adapter.Deviation
+	Client               client.ID
+	Compilation          adapter.Compilation
+	Ownership            state.Snapshot
+	Observed             map[string]state.Snapshot
+	Changes              []Change
+	NextOwnership        Ownership
+	OwnershipChanged     bool
+	Retained             []string
+	MCP                  mcp.Plan
 }
 
 type Service struct {
@@ -236,8 +239,17 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	result.NextOwnership.Clients[req.Client] = AppliedClient{ManifestPath: manifestPath}
+	result.NextOwnership.Clients[req.Client] = AppliedClient{
+		ManifestPath:       manifestPath,
+		AcceptedDeviations: compilation.Deviations,
+	}
 	result.OwnershipChanged = !reflect.DeepEqual(ownership, result.NextOwnership)
+
+	for _, deviation := range compilation.Deviations {
+		if !slices.Contains(ownership.Clients[req.Client].AcceptedDeviations, deviation) {
+			result.UnacceptedDeviations = append(result.UnacceptedDeviations, deviation)
+		}
+	}
 
 	for _, record := range result.NextOwnership.Records {
 		if _, used := record.Claims[req.Client]; !used || len(record.Claims) < 2 {

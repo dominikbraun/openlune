@@ -311,10 +311,6 @@ func TestMappingFailuresAndInheritance(t *testing.T) {
 			compilation, err := implementation.Compile(setup)
 			bad := len(capabilities) == 1 && capabilities[0] == "shell.execute"
 
-			if implementation.Definition().Client == client.Copilot && len(capabilities) == 1 && (capabilities[0] == "files.find" || capabilities[0] == "files.search") {
-				bad = true
-			}
-
 			if (err != nil) != bad {
 				t.Fatalf("%s %v: %v", implementation.Definition().Client, capabilities, err)
 			}

@@ -15,8 +15,9 @@ Apply may download mise/Python and run backend code; plan/verify stay offline.
 The final plan should show no changes; repeat apply should write nothing.
 Keep the binary available for MCP launches. Use `--details` for generated diffs.
 Use `claude-code` for Claude; for `codex`, `antigravity` or `cursor`, select
-`openlune/all-clients.yaml`. For a separate project, copy a fresh `example/`
-and use that path with `-C`.
+`openlune/all-clients.yaml`. With the default manifest, `codex` and `cursor`
+report the reviewer's tool restriction as a deviation to accept. For a separate
+project, copy a fresh `example/` and use that path with `-C`.
 
 ## Alternative manifests
 

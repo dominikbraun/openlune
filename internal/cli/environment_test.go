@@ -103,7 +103,7 @@ func TestReviewPreservesChoicesAndEscapesAtNarrowWidth(t *testing.T) {
 			t.Fatalf("native selector was escaped more than once: %s", actual)
 		}
 
-		for _, want := range []string{"tools none", "custom-model", "high", "command discovery", "--retry-init"} {
+		for _, want := range []string{"tools none", "custom-model", "high", "--retry-init"} {
 			if !strings.Contains(words(actual), want) {
 				t.Fatalf("missing %q: %s", want, actual)
 			}

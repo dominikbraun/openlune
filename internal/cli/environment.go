@@ -445,10 +445,6 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 
 	if initializer := server.Initialization; initializer != nil && (p.details || initializes(initializer)) {
 		status := initializerStatus(server.ID, initializer)
-		if initializer.Inputs == nil {
-			status += "; command discovery pending after installation"
-		}
-
 		command := commandText(initializer.Declaration.Command, initializer.Declaration.Arguments)
 		item.add("init", command+p.styled(p.muted, " · ")+p.styled(p.initializationStyle(initializer), terminalText(status)))
 		declaredEnvironment(&item, "init env", initializer.Declaration.Environment)

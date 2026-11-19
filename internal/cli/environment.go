@@ -202,15 +202,11 @@ func changeSummary(entries []entry, result planning.Result) string {
 		return strings.Join(parts, " · ")
 	}
 
-	if len(result.Changes) != 0 || result.OwnershipChanged {
-		return "No resource changes; apply updates OpenLune's local records."
-	}
-
-	if len(entries) == 0 {
+	if len(entries) == 0 && !pendingWork(result) {
 		return "No resources declared."
 	}
 
-	return "Up to date."
+	return "No resource changes; apply updates OpenLune's local records."
 }
 
 func (p *presenter) entries(result planning.Result) []entry {

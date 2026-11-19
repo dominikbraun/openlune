@@ -35,13 +35,14 @@ func runSecret(ctx context.Context, args []string, options Options) int {
 		secrets = credentialstore.OS{}
 	}
 
-	fail := func(message string) int {
-		view.problem(message)
+	// Every failure names the operation and credential, as store errors do.
+	fail := func(reason string) int {
+		view.problem(fmt.Sprintf("secret %s %q: %s", operation, name, reason))
 		return 1
 	}
 
 	storeFailure := func(err error) int {
-		return fail(fmt.Sprintf("secret %s %q: %s", operation, name, credentialstore.SafeError(err)))
+		return fail(credentialstore.SafeError(err).Error())
 	}
 
 	if ctx.Err() != nil {
@@ -66,13 +67,13 @@ func runSecret(ctx context.Context, args []string, options Options) int {
 	}
 
 	if !options.Interactive {
-		return fail("secret set requires hidden terminal input; run it in a terminal without a value argument or pipe")
+		return fail("hidden terminal input is required; run it in a terminal without a value argument or pipe")
 	}
 
 	if read == nil {
 		input, ok := options.Input.(*os.File)
 		if !ok || !term.IsTerminal(input.Fd()) {
-			return fail("secret set requires hidden terminal input")
+			return fail("hidden terminal input is required")
 		}
 
 		read = func() ([]byte, error) { return readSecret(ctx, input, options.ErrorOutput) }

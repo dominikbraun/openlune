@@ -1,0 +1,30 @@
+Output openlune.gif
+
+Require openlune
+
+Set Shell "bash"
+Set FontSize 28
+Set Width 1200
+Set Rows 24
+Set WaitTimeout 120s
+
+Type "openlune plan --client copilot"
+Sleep 1s
+Enter
+Wait
+Sleep 7s
+
+Hide
+Type "clear"
+Enter
+Sleep 500ms
+Show
+
+Type "openlune apply --yes"
+Sleep 1s
+Enter
+Sleep 3s
+Hide
+Wait
+Show
+Sleep 4s

@@ -9,7 +9,7 @@ Declare your instructions, agents, skills, and MCP servers in one manifest. Open
 ## Features
 
 - **Shared manifest:** One declarative file defines your AI setup, and developers apply it to their preferred client.
-- **MCP provisioning:** OpenLune automatically installs MCP servers and configures your client to launch them.
+- **MCP provisioning:** OpenLune installs MCP servers and their runtimes, and configures your client to use them.
 - **Secrets management:** Credentials stay in your OS credential store, never in the manifest or generated config.
 - **Portable agents:** Declare capabilities once, with client-specific models and reasoning effort where needed.
 - **Reviewable changes:** See what will be installed and configured. None of it happens without your approval.

@@ -226,10 +226,12 @@ do not affect executable discovery or initializer inputs.
 Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
 before the server starts aborts the launch. Afterwards, `mcp run` forwards every
 SIGINT, SIGTERM, SIGHUP and SIGQUIT to the direct child and waits for it to exit,
-without grace period or kill. It exits with the server's status, or 128 plus the
-signal number when a signal ended the server. Windows has no signal delivery to
-another process: console events reach the server directly, and OpenLune neither
-forwards nor kills but waits.
+without grace period or kill. A signal ignored on entry, such as SIGHUP under
+`nohup`, stays ignored. SIGKILL cannot be forwarded: a client that kills
+`mcp run` leaves the server running. `mcp run` exits with the server's status,
+or 128 plus the signal number when a signal ended the server. Windows has no
+signal delivery to another process: console events reach the server directly,
+and OpenLune neither forwards nor kills but waits.
 Relocation currently requires inspection and reapply.
 
 The credential-store boundary also serves `secret set/delete`. Its fixed per-user

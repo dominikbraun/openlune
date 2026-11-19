@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -636,6 +638,23 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				t.Fatalf("failure published a launch record: %v", err)
 			}
 		})
+	}
+}
+
+func TestRunLaunchReportsServerExitStatus(t *testing.T) {
+	t.Parallel()
+	requirePOSIXFixture(t, "fixture uses /bin/sh")
+
+	launch := Launch{
+		Command:   "/bin/sh",
+		Arguments: []string{"-c", "exit 3"},
+	}
+
+	var exitError *exec.ExitError
+
+	err := RunLaunch(context.Background(), launch, t.TempDir(), nil, io.Discard, io.Discard)
+	if !errors.As(err, &exitError) || exitError.ExitCode() != 3 {
+		t.Fatalf("server exit status was not reported: %v", err)
 	}
 }
 

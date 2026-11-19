@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 )
 
 // CommandContext prepares a command in directory without starting it. Windows batch wrappers
@@ -27,11 +28,16 @@ func Command(directory, executable string, args ...string) (*exec.Cmd, error) {
 // RunForwardingSignals starts command unless ctx is already done, forwards the
 // signals this process receives to it and waits for it to exit, however long
 // that takes. Forwarding is registered before the final context check, so a
-// signal arriving after that check reaches the started process.
+// signal arriving after that check reaches the started process. A signal
+// ignored on entry stays ignored, by this process and the started one.
 func RunForwardingSignals(ctx context.Context, command *exec.Cmd) error {
-	signals := make(chan os.Signal, len(forwardedSignals))
-	if len(forwardedSignals) > 0 {
-		signal.Notify(signals, forwardedSignals...)
+	// Notify would stop ignoring an inherited ignored signal, such as SIGHUP
+	// under nohup, and the started process would no longer inherit that.
+	forwarded := slices.DeleteFunc(slices.Clone(forwardedSignals), signal.Ignored)
+
+	signals := make(chan os.Signal, len(forwarded))
+	if len(forwarded) > 0 {
+		signal.Notify(signals, forwarded...)
 		defer signal.Stop(signals)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -106,15 +107,16 @@ func TestMCPServerSignalsAndExitStatus(t *testing.T) {
 	requirePOSIXFixture(t, "fixture uses /bin/sh and POSIX signals")
 
 	for _, test := range []struct {
-		name   string
-		script string
-		signal syscall.Signal
-		code   int
-		output string
+		name    string
+		script  string
+		signal  syscall.Signal
+		ignored bool
+		code    int
+		output  string
 	}{
 		{
 			name:   "graceful shutdown",
-			script: `trap 'echo stopped; exit 0' HUP; echo ready; while :; do sleep 0.05; done`,
+			script: `trap 'echo stopped; exit 0' HUP; echo ready; i=0; while [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done; exit 1`,
 			signal: syscall.SIGHUP,
 			code:   0,
 			output: "stopped\n",
@@ -130,8 +132,28 @@ func TestMCPServerSignalsAndExitStatus(t *testing.T) {
 			signal: syscall.SIGTERM,
 			code:   128 + int(syscall.SIGTERM),
 		},
+		{
+			// The pause gives a wrongly forwarded signal time to end the server.
+			name:    "ignored on entry",
+			script:  `echo ready; sleep 0.3; echo survived`,
+			signal:  syscall.SIGHUP,
+			ignored: true,
+			code:    0,
+			output:  "survived\n",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.ignored {
+				signal.Ignore(test.signal)
+
+				// Reset leaves an ignored signal ignored; a registration ends it.
+				defer func() {
+					restored := make(chan os.Signal, 1)
+					signal.Notify(restored, test.signal)
+					signal.Stop(restored)
+				}()
+			}
+
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)

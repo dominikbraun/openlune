@@ -119,13 +119,14 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	return record, nil
 }
 
-// RunLaunch executes a previously checked launch with literal arguments and environment.
+// RunLaunch executes a previously checked launch with literal arguments and
+// environment, forwarding received signals until it exits.
 func RunLaunch(ctx context.Context, launch Launch, repositoryRoot string, input io.Reader, output, errorOutput io.Writer) error {
 	if !filepath.IsAbs(repositoryRoot) {
 		return fmt.Errorf("managed launch requires an absolute repository root")
 	}
 
-	command, err := processcommand.CommandContext(ctx, repositoryRoot, launch.Command, launch.Arguments...)
+	command, err := processcommand.Command(repositoryRoot, launch.Command, launch.Arguments...)
 	if err != nil {
 		return fmt.Errorf("prepare managed command %s: %w", launch.Command, err)
 	}
@@ -135,11 +136,7 @@ func RunLaunch(ctx context.Context, launch Launch, repositoryRoot string, input 
 	command.Stdout = output
 	command.Stderr = errorOutput
 
-	if err := command.Run(); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("run applied MCP server: %w", ctx.Err())
-		}
-
+	if err := processcommand.RunForwardingSignals(ctx, command); err != nil {
 		return fmt.Errorf("run applied MCP server: %w", err)
 	}
 

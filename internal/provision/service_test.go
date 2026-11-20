@@ -348,6 +348,20 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 	if client.calls != operations {
 		t.Fatal("launch invoked mise")
 	}
+
+	// Reinstalling after moving an installation aside must not reuse its tool state.
+	if err := os.Rename(filepath.Dir(recordPath), filepath.Dir(recordPath)+"-aside"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.Install(ctx, installation); err != nil {
+		t.Fatal(err)
+	}
+
+	reinstalled, err := loadRecord(ctx, recordPath)
+	if err != nil || reinstalled.Home == record.Home {
+		t.Fatalf("reinstallation reused managed HOME %s: %v", record.Home, err)
+	}
 }
 
 func treeMetadata(t *testing.T, directory string) map[string]string {

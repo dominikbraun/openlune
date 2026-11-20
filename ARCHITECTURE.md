@@ -167,10 +167,11 @@ prepared without reinstalling. Installations for other tool sets stay in place
 for reuse.
 The pinned mise download is verified acquisition provenance, not a reuse policy.
 Private checkout storage isolates managed execution from personal mise settings.
-Each installation's managed HOME lives in the user cache directory, keyed by
-installation path and saved in its launch record. Managed tools run from the
-repository root, and tools that refuse a root containing HOME would otherwise
-reject it. Deleting a checkout leaves its managed HOME behind.
+Each installation gets a fresh managed HOME in the user configuration directory,
+saved in its launch record. Managed tools run from the repository root, and tools
+that refuse a root containing HOME would otherwise reject it. Tool state there is
+not disposable cache. Deleting a checkout leaves its managed HOMEs behind,
+including any credentials tools stored there.
 
 Use mise's supported `ls`, `where`, `which` and `env` interfaces. Preserve reported
 roots, runtime variables and PATH order. Managed commands stay within checked

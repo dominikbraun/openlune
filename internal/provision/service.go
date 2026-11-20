@@ -2,8 +2,6 @@ package provision
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,13 +111,20 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", fmt.Errorf("acquire mise before installing %s: %w; retry openlune apply", directory, err)
 	}
 
+	// Each installation gets a fresh HOME, so moving a failed installation aside
+	// and applying again also discards the state its tools left in HOME.
+	if err := os.MkdirAll(service.homeStorage, 0700); err != nil {
+		return "", fmt.Errorf("create managed HOME storage %s: %w", service.homeStorage, err)
+	}
+
+	home, err := os.MkdirTemp(service.homeStorage, "")
+	if err != nil {
+		return "", fmt.Errorf("create managed HOME in %s: %w", service.homeStorage, err)
+	}
+
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
-
-	// Home storage is shared by checkouts, so the name includes the checkout's path.
-	digest := sha256.Sum256([]byte(directory))
-	home := filepath.Join(service.homeStorage, hex.EncodeToString(digest[:16]))
 
 	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, installation.Recipe.Launch.Command)
 	if err != nil {

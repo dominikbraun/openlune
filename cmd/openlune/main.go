@@ -88,12 +88,13 @@ func run() int {
 					return nil, err
 				}
 
-				cache, err := os.UserCacheDir()
+				// Tool state in HOME must survive cache cleanup.
+				configuration, err := os.UserConfigDir()
 				if err != nil {
 					return nil, fmt.Errorf("locate managed HOME storage: %w", err)
 				}
 
-				return provision.NewService(storage, filepath.Join(cache, "openlune", "homes"), integration)
+				return provision.NewService(storage, filepath.Join(configuration, "openlune", "homes"), integration)
 			},
 		},
 		Verifier: verification.Service{Planner: planner},

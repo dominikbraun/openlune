@@ -49,7 +49,7 @@ mcp:
           version: "1.6.0"
     initialize:
       command: codegraph
-      args: [init, --yes, --force]
+      args: [init, --yes]
 ```
 
 Choose your AI client and preview the development environment:

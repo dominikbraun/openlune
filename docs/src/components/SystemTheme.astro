@@ -1,0 +1,12 @@
+<!-- Apply the system theme before painting, and follow later preference changes. -->
+<script is:inline>
+	(() => {
+		const preference = window.matchMedia('(prefers-color-scheme: light)');
+		const updateTheme = () => {
+			document.documentElement.dataset.theme = preference.matches ? 'light' : 'dark';
+		};
+
+		updateTheme();
+		preference.addEventListener('change', updateTheme);
+	})();
+</script>

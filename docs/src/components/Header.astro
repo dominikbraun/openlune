@@ -1,0 +1,53 @@
+---
+import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
+import Search from '@astrojs/starlight/components/Search.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+---
+
+<div class="site-header">
+	<SiteTitle />
+	<div class="header-actions">
+		<div class="header-search"><Search /></div>
+		<div class="header-social"><SocialIcons /></div>
+	</div>
+</div>
+
+<style>
+	.site-header,
+	.header-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.5rem;
+		min-width: 0;
+		height: 100%;
+	}
+
+	.header-actions {
+		gap: clamp(0.75rem, 2vw, 1.75rem);
+	}
+
+	.header-social {
+		display: flex;
+		align-items: center;
+	}
+
+	@media (min-width: 50rem) {
+		.header-search {
+			width: 12rem;
+		}
+	}
+
+	@media (max-width: 49.999rem) {
+		.header-social {
+			display: none;
+		}
+	}
+
+	@media (max-width: 26rem) {
+		.site-header,
+		.header-actions {
+			gap: 0.625rem;
+		}
+	}
+</style>

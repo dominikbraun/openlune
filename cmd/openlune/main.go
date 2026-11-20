@@ -88,7 +88,12 @@ func run() int {
 					return nil, err
 				}
 
-				return provision.NewService(storage, integration)
+				cache, err := os.UserCacheDir()
+				if err != nil {
+					return nil, fmt.Errorf("locate managed HOME storage: %w", err)
+				}
+
+				return provision.NewService(storage, filepath.Join(cache, "openlune", "homes"), integration)
 			},
 		},
 		Verifier: verification.Service{Planner: planner},

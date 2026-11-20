@@ -101,7 +101,7 @@ func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, se
 
 	values := processenv.Values(serverEnvironment, overrides)
 
-	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, values)
+	environment, err := mise.LaunchEnvironment(record.Directory, record.Home, record.MiseEnvironment, values)
 	if err != nil {
 		return Launch{}, err
 	}
@@ -141,7 +141,7 @@ func (service *Service) PrepareCommand(ctx context.Context, recordPath, name str
 		return err
 	}
 
-	command, err := service.client.Which(ctx, record.Directory, record.Installation.Recipe.Tools, name)
+	command, err := service.client.Which(ctx, record.Directory, record.Home, record.Installation.Recipe.Tools, name)
 	if err != nil {
 		return err
 	}

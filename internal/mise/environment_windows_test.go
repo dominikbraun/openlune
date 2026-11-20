@@ -10,7 +10,7 @@ import (
 
 func TestWindowsManagedEnvironment(t *testing.T) {
 	directory := t.TempDir()
-	environment := processenv.Values(entriesMap(controlledEnvironment(directory)))
+	environment := processenv.Values(entriesMap(controlledEnvironment(directory, filepath.Join(directory, "home"))))
 	for _, key := range []string{"HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "SYSTEMROOT", "COMSPEC", "PATHEXT", "PATH"} {
 		if environment[key] == "" {
 			t.Errorf("missing %s", key)
@@ -22,7 +22,7 @@ func TestWindowsManagedEnvironment(t *testing.T) {
 			t.Errorf("accepted reserved alias %s", key)
 		}
 	}
-	launch, err := LaunchEnvironment(directory, map[string]string{"Path": environment["PATH"], "TOOL_SETTING": "yes"}, map[string]string{"tool_setting": "override", "TEMP": `D:\scratch`, "PATHEXT": ".EXE;.CMD", "COMSPEC": `D:\custom\cmd.exe`})
+	launch, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), map[string]string{"Path": environment["PATH"], "TOOL_SETTING": "yes"}, map[string]string{"tool_setting": "override", "TEMP": `D:\scratch`, "PATHEXT": ".EXE;.CMD", "COMSPEC": `D:\custom\cmd.exe`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,27 +97,27 @@ func TestWindowsReportedInstallationPaths(t *testing.T) {
 func TestWindowsDiscoveredAliases(t *testing.T) {
 	directory := t.TempDir()
 	path := strings.Join(SystemDirectories(), ";")
-	if _, err := LaunchEnvironment(directory, map[string]string{"PATH": path, "Path": path + ";elsewhere"}, nil); err == nil {
+	if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), map[string]string{"PATH": path, "Path": path + ";elsewhere"}, nil); err == nil {
 		t.Fatal("conflicting discovered PATH aliases accepted")
 	}
 
-	if _, err := LaunchEnvironment(directory, map[string]string{"PATH": path, "Path": path}, nil); err != nil {
+	if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), map[string]string{"PATH": path, "Path": path}, nil); err != nil {
 		t.Fatalf("equivalent discovered PATH aliases rejected: %v", err)
 	}
 
-	if _, err := LaunchEnvironment(directory, map[string]string{"PATH": path}, map[string]string{"SETTING": "one", "setting": "two"}); err == nil {
+	if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), map[string]string{"PATH": path}, map[string]string{"SETTING": "one", "setting": "two"}); err == nil {
 		t.Fatal("conflicting override aliases accepted")
 	}
 }
 
 func TestWindowsControlledDirectoryAliases(t *testing.T) {
 	directory := t.TempDir()
-	discovered := entriesMap(controlledEnvironment(directory))
+	discovered := entriesMap(controlledEnvironment(directory, filepath.Join(directory, "home")))
 	for _, key := range []string{"HOME", "USERPROFILE", "SYSTEMROOT", "HOMEDRIVE", "HOMEPATH", "MISE_DATA_DIR"} {
 		discovered[key] = strings.ToUpper(filepath.ToSlash(discovered[key]))
 	}
 
-	if _, err := LaunchEnvironment(directory, discovered, nil); err != nil {
+	if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), discovered, nil); err != nil {
 		t.Fatalf("equivalent managed directory spelling rejected: %v", err)
 	}
 
@@ -128,13 +128,13 @@ func TestWindowsControlledDirectoryAliases(t *testing.T) {
 		}
 
 		changed[key] += "-redirected"
-		if _, err := LaunchEnvironment(directory, changed, nil); err == nil {
+		if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), changed, nil); err == nil {
 			t.Errorf("managed %s redirect accepted", key)
 		}
 	}
 
 	discovered["MISE_AUTO_INSTALL"] = "FALSE"
-	if _, err := LaunchEnvironment(directory, discovered, nil); err == nil {
+	if _, err := LaunchEnvironment(directory, filepath.Join(directory, "home"), discovered, nil); err == nil {
 		t.Fatal("non-path mise setting was normalized")
 	}
 }

@@ -122,7 +122,7 @@ func (record launchRecord) appliedSettings() (Launch, error) {
 		return Launch{}, err
 	}
 
-	environment, err := mise.LaunchEnvironment(record.Directory, record.MiseEnvironment, record.Installation.Recipe.Launch.Environment)
+	environment, err := mise.LaunchEnvironment(record.Directory, record.Home, record.MiseEnvironment, record.Installation.Recipe.Launch.Environment)
 	if err != nil {
 		return Launch{}, err
 	}

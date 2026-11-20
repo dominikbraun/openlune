@@ -31,7 +31,7 @@ func configuration(tools []ToolRequirement) string {
 	return configuration.String()
 }
 
-func prepareEnvironment(directory string, tools []ToolRequirement) error {
+func prepareEnvironment(directory, home string, tools []ToolRequirement) error {
 	if runtime.GOOS == "windows" && windowsRoot() == "" {
 		return fmt.Errorf("locate Windows system directory for managed environment")
 	}
@@ -40,7 +40,11 @@ func prepareEnvironment(directory string, tools []ToolRequirement) error {
 		return fmt.Errorf("mise environment directory must be absolute and clean")
 	}
 
-	if err := privateDirectories(directory, "home", "config", "system", "data", "cache", "state", "managed"); err != nil {
+	if err := privateHome(home); err != nil {
+		return err
+	}
+
+	if err := privateDirectories(directory, "config", "system", "data", "cache", "state", "managed"); err != nil {
 		return err
 	}
 
@@ -77,10 +81,12 @@ func prepareEnvironment(directory string, tools []ToolRequirement) error {
 
 // Give mise its own storage and configuration without inheriting the caller's
 // environment. Launch later adds the checked values from mise and caller settings.
-func controlledEnvironment(directory string) []string {
+// HOME lies outside the checkout because some tools refuse to work in a directory
+// that contains HOME, and managed tools run from the repository root.
+func controlledEnvironment(directory, home string) []string {
 	environment := []string{
 		"PATH=" + strings.Join(SystemDirectories(), string(os.PathListSeparator)),
-		"HOME=" + filepath.Join(directory, "home"),
+		"HOME=" + home,
 		"MISE_CONFIG_DIR=" + filepath.Join(directory, "config"),
 		"MISE_SYSTEM_CONFIG_DIR=" + filepath.Join(directory, "system"),
 		"MISE_GLOBAL_CONFIG_FILE=" + filepath.Join(directory, "empty.toml"),
@@ -97,7 +103,6 @@ func controlledEnvironment(directory string) []string {
 	}
 
 	if runtime.GOOS == "windows" {
-		home := filepath.Join(directory, "home")
 		volume := filepath.VolumeName(home)
 		environment = append(environment,
 			"USERPROFILE="+home, "HOMEDRIVE="+volume, "HOMEPATH="+strings.TrimPrefix(home, volume),
@@ -128,6 +133,29 @@ func safeRelative(name string) bool {
 
 func savedRelative(name string) bool {
 	return name != "." && filepath.IsLocal(filepath.FromSlash(name)) && path.Clean(name) == name && !strings.ContainsAny(name, "\\:\x00")
+}
+
+// privateHome creates the managed HOME and its parents. The directory itself must
+// not redirect managed execution through a symlink.
+func privateHome(home string) error {
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
+		return fmt.Errorf("managed HOME %q must be an absolute clean path", home)
+	}
+
+	if err := os.MkdirAll(home, 0700); err != nil {
+		return fmt.Errorf("create managed HOME %s: %w", home, err)
+	}
+
+	info, err := os.Lstat(home)
+	if err != nil {
+		return fmt.Errorf("inspect managed HOME %s: %w", home, err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("managed HOME %s must be a directory, not a symlink", home)
+	}
+
+	return nil
 }
 
 func privateDirectories(directory string, names ...string) error {
@@ -179,7 +207,7 @@ func CheckEnvironment(directory string, tools []ToolRequirement) error {
 		return err
 	}
 
-	for _, name := range []string{"home", "config", "system", "data", "cache", "state", "managed"} {
+	for _, name := range []string{"config", "system", "data", "cache", "state", "managed"} {
 		info, err := os.Lstat(filepath.Join(directory, name))
 		if err != nil {
 			return fmt.Errorf("inspect applied environment %s: %w", name, err)
@@ -256,7 +284,7 @@ func reservedEnvironmentKey(key string) bool {
 // LaunchEnvironment combines the controlled base, mise's discovered changes and
 // literal caller settings. It preserves PATH order and rejects changes to managed
 // values. It does not check PATH directories or read or write files.
-func LaunchEnvironment(directory string, discovered, overrides map[string]string) ([]string, error) {
+func LaunchEnvironment(directory, home string, discovered, overrides map[string]string) ([]string, error) {
 	if runtime.GOOS == "windows" && windowsRoot() == "" {
 		return nil, fmt.Errorf("locate Windows system directory for managed launch")
 	}
@@ -271,7 +299,7 @@ func LaunchEnvironment(directory string, discovered, overrides map[string]string
 
 	environment := make(map[string]string)
 
-	for _, entry := range controlledEnvironment(directory) {
+	for _, entry := range controlledEnvironment(directory, home) {
 		key, value, _ := strings.Cut(entry, "=")
 		environment[processenv.Key(key)] = value
 	}

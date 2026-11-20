@@ -10,14 +10,14 @@ import (
 	"strings"
 )
 
-func runProcess(ctx context.Context, executable, directory string, arguments ...string) ([]byte, error) {
+func runProcess(ctx context.Context, executable, directory, home string, arguments ...string) ([]byte, error) {
 	if !filepath.IsAbs(executable) {
 		return nil, fmt.Errorf("managed mise executable must be absolute")
 	}
 
 	command := exec.CommandContext(ctx, executable, arguments...)
 	command.Dir = filepath.Join(directory, "managed")
-	command.Env = controlledEnvironment(directory)
+	command.Env = controlledEnvironment(directory, home)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -31,12 +31,13 @@ func runProcess(ctx context.Context, executable, directory string, arguments ...
 }
 
 // Client installs tools through managed mise. It owns configuration, commands
-// and response decoding. Callers supply an absolute private directory with
-// trusted parents and set context deadlines.
+// and response decoding. Callers supply an absolute private directory and a
+// private HOME outside the repository, both with trusted parents, and set
+// context deadlines.
 // Run one operation at a time per directory. Failed installs may leave files.
 type Client struct {
 	acquire func(context.Context) (string, error)
-	run     func(context.Context, string, string, ...string) ([]byte, error)
+	run     func(context.Context, string, string, string, ...string) ([]byte, error)
 }
 
 // NewClient creates an integration without reading files or using the network.
@@ -56,13 +57,17 @@ func NewClient(acquire func(context.Context) (string, error)) (*Client, error) {
 // Install installs declared tools and discovers the command, installations and
 // environment. It does not save an OpenLune launch record or audit installed
 // file contents.
-func (client *Client) Install(ctx context.Context, directory string, tools []ToolRequirement, command string) (Discovery, error) {
+func (client *Client) Install(ctx context.Context, directory, home string, tools []ToolRequirement, command string) (Discovery, error) {
 	if err := CheckPlatform(); err != nil {
 		return Discovery{}, err
 	}
 
 	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
 		return Discovery{}, fmt.Errorf("mise environment directory must be absolute and clean")
+	}
+
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home {
+		return Discovery{}, fmt.Errorf("managed HOME %q must be an absolute clean path", home)
 	}
 
 	if err := ValidateTools(tools); err != nil {
@@ -82,15 +87,15 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 		return Discovery{}, err
 	}
 
-	if err := prepareEnvironment(directory, tools); err != nil {
+	if err := prepareEnvironment(directory, home, tools); err != nil {
 		return Discovery{}, err
 	}
 
-	if _, err := client.run(ctx, executable, directory, "install"); err != nil {
+	if _, err := client.run(ctx, executable, directory, home, "install"); err != nil {
 		return Discovery{}, fmt.Errorf("install managed tools (partial files may remain in %s): %w", directory, err)
 	}
 
-	discovered, err := client.discover(ctx, executable, directory, tools, command)
+	discovered, err := client.discover(ctx, executable, directory, home, tools, command)
 	if err != nil {
 		return Discovery{}, err
 	}
@@ -106,7 +111,7 @@ func (client *Client) Install(ctx context.Context, directory string, tools []Too
 // acquire managed mise but does not install tools or execute the chosen command.
 // Missing preparation files are restored. Existing edited files fail without
 // replacement. Configuration is checked before and after the query.
-func (client *Client) Which(ctx context.Context, directory string, tools []ToolRequirement, command string) (string, error) {
+func (client *Client) Which(ctx context.Context, directory, home string, tools []ToolRequirement, command string) (string, error) {
 	if err := CheckPlatform(); err != nil {
 		return "", err
 	}
@@ -119,7 +124,7 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 		return "", err
 	}
 
-	if err := prepareEnvironment(directory, tools); err != nil {
+	if err := prepareEnvironment(directory, home, tools); err != nil {
 		return "", err
 	}
 
@@ -128,7 +133,7 @@ func (client *Client) Which(ctx context.Context, directory string, tools []ToolR
 		return "", err
 	}
 
-	output, err := client.run(ctx, executable, directory, "which", command)
+	output, err := client.run(ctx, executable, directory, home, "which", command)
 	if err != nil {
 		return "", fmt.Errorf("discover managed executable: %w", err)
 	}

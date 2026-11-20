@@ -104,7 +104,7 @@ func workflowProvisioner(t *testing.T, root, script string) (application.Provisi
 		t.Fatal(err)
 	}
 
-	service, err := provision.NewService(mcp.Storage(root), integration)
+	service, err := provision.NewService(mcp.Storage(root), t.TempDir(), integration)
 	if err != nil {
 		t.Fatal(err)
 	}

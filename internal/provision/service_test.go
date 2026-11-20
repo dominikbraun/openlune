@@ -117,7 +117,8 @@ func TestMiseHelperProcess(t *testing.T) {
 	}
 
 	root := filepath.Dir(directory)
-	if os.Getenv("HOME") != filepath.Join(root, "home") || os.Getenv("MISE_DATA_DIR") != filepath.Join(root, "data") || os.Getenv("NODE_OPTIONS") != "" || os.Getenv("OPENLUNE_UNRELATED") != "" {
+	home, err := filepath.Rel(root, os.Getenv("HOME"))
+	if err != nil || filepath.IsLocal(home) || os.Getenv("MISE_DATA_DIR") != filepath.Join(root, "data") || os.Getenv("NODE_OPTIONS") != "" || os.Getenv("OPENLUNE_UNRELATED") != "" {
 		t.Fatal("mise process inherited an uncontrolled environment")
 	}
 
@@ -283,7 +284,7 @@ func newTestService(t *testing.T) (*Service, *fakeMiseProcess) {
 		t.Fatal(err)
 	}
 
-	service, err := NewService(t.TempDir(), integration)
+	service, err := NewService(t.TempDir(), t.TempDir(), integration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +331,17 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 		t.Fatalf("launch: %v: %s", err, &errorOutput)
 	}
 
-	if !strings.Contains(output.String(), filepath.Join(filepath.Dir(recordPath), "home")+"\nunset\nunset\n") || !strings.Contains(output.String(), "serve\n--mcp\nstdio request\n") {
+	record, err := loadRecord(ctx, recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Tools that refuse a root containing HOME must accept the repository root.
+	if filepath.Dir(record.Home) != service.homeStorage {
+		t.Fatalf("managed HOME %s is not in home storage %s", record.Home, service.homeStorage)
+	}
+
+	if !strings.Contains(output.String(), record.Home+"\nunset\nunset\n") || !strings.Contains(output.String(), "serve\n--mcp\nstdio request\n") {
 		t.Fatalf("unexpected launch environment/arguments/stdio: %s", &output)
 	}
 
@@ -453,7 +464,8 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			name: "redirected fake home",
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
-				name := filepath.Join(directory, "home")
+				var name string
+				editRecord(t, directory, func(record *launchRecord) { name = record.Home })
 				if err := os.Rename(name, name+"-original"); err != nil {
 					t.Fatal(err)
 				}

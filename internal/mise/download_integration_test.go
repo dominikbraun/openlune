@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -38,10 +39,10 @@ func TestManagedReleaseIntegration(t *testing.T) {
 
 	command := exec.CommandContext(ctx, executable, "--no-config", "version")
 	command.Dir = t.TempDir()
-	if err := prepareEnvironment(storage, nil); err != nil {
+	if err := prepareEnvironment(storage, filepath.Join(storage, "home"), nil); err != nil {
 		t.Fatal(err)
 	}
-	command.Env = controlledEnvironment(storage)
+	command.Env = controlledEnvironment(storage, filepath.Join(storage, "home"))
 	output, err := command.CombinedOutput()
 	if err != nil || !strings.HasPrefix(string(output), TestedMiseVersion+" ") {
 		t.Fatalf("pinned mise version: %q, %v", output, err)

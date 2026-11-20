@@ -2,6 +2,8 @@ package provision
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +17,10 @@ import (
 )
 
 // Service installs tools in private storage supplied by the caller.
-// The storage path must be absolute, and its parent directories must be trusted.
+// Each installation's managed HOME lives beneath homeStorage, which must be
+// outside the repository: tools that refuse to work in a directory containing
+// HOME would otherwise reject the repository root.
+// Both paths must be absolute, and their parent directories must be trusted.
 // Callers must run one operation at a time per storage directory.
 //
 // Failed installations may leave files behind. Inspect and move or remove an
@@ -23,16 +28,18 @@ import (
 // writes no files and makes no network requests.
 type Service struct {
 	storageDirectory string
+	homeStorage      string
 	client           *mise.Client
 }
 
-func NewService(storageDirectory string, client *mise.Client) (*Service, error) {
-	if !filepath.IsAbs(storageDirectory) || client == nil {
-		return nil, fmt.Errorf("provisioning requires absolute private storage and a mise client")
+func NewService(storageDirectory, homeStorage string, client *mise.Client) (*Service, error) {
+	if !filepath.IsAbs(storageDirectory) || !filepath.IsAbs(homeStorage) || client == nil {
+		return nil, fmt.Errorf("provisioning requires absolute private storage, managed HOME storage and a mise client")
 	}
 
 	return &Service{
 		storageDirectory: filepath.Clean(storageDirectory),
+		homeStorage:      filepath.Clean(homeStorage),
 		client:           client,
 	}, nil
 }
@@ -110,15 +117,20 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
 
-	discovered, err := preparedClient.Install(ctx, directory, installation.Recipe.Tools, installation.Recipe.Launch.Command)
+	// Home storage is shared by checkouts, so the name includes the checkout's path.
+	digest := sha256.Sum256([]byte(directory))
+	home := filepath.Join(service.homeStorage, hex.EncodeToString(digest[:16]))
+
+	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, installation.Recipe.Launch.Command)
 	if err != nil {
 		return "", installationRecoveryError(recordPath, err)
 	}
 
 	record := launchRecord{
-		FormatVersion:   5,
+		FormatVersion:   6,
 		Installation:    installation,
 		Directory:       directory,
+		Home:            home,
 		Installations:   discovered.Installations,
 		Requirements:    discovered.Requirements,
 		Command:         discovered.Command,

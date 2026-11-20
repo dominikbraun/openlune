@@ -14,7 +14,7 @@ Type "openlune plan --client copilot"
 Sleep 1s
 Enter
 Wait
-Sleep 7s
+Sleep 4s
 
 Hide
 Type "clear"
@@ -25,8 +25,8 @@ Show
 Type "openlune apply --yes"
 Sleep 1s
 Enter
-Sleep 3s
+Sleep 2s
 Hide
 Wait
 Show
-Sleep 4s
+Sleep 6s

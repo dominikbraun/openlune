@@ -24,7 +24,7 @@ const canonicalURL = new URL('/', Astro.site);
 			<div class="intro">
 				<h1><img src={wordmark.src} width={wordmark.width} height={wordmark.height} alt="OpenLune" /></h1>
 				<p>AI Development Environments as Code</p>
-				<div class="actions">
+				<div class="actions hidden-until-launch">
 					<a class="primary-link" href="/docs/">Documentation</a>
 					<a class="secondary-link" href="https://github.com/dominikbraun/openlune">GitHub</a>
 				</div>
@@ -83,6 +83,10 @@ const canonicalURL = new URL('/', Astro.site);
 		flex-wrap: wrap;
 		gap: 0.75rem;
 		margin-top: 3rem;
+	}
+
+	.actions.hidden-until-launch {
+		display: none;
 	}
 
 	.actions a {

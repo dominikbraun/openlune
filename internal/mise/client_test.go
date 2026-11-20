@@ -68,7 +68,7 @@ type fakeCommands struct {
 	listingOutput     []byte
 }
 
-func (runner *fakeCommands) Run(_ context.Context, executable, directory string, arguments ...string) ([]byte, error) {
+func (runner *fakeCommands) Run(_ context.Context, executable, directory, home string, arguments ...string) ([]byte, error) {
 	runner.t.Helper()
 	runner.calls = append(runner.calls, append([]string(nil), arguments...))
 	root := directory
@@ -76,6 +76,10 @@ func (runner *fakeCommands) Run(_ context.Context, executable, directory string,
 
 	if executable != "/managed/mise" {
 		runner.t.Fatal("mise did not receive the explicit executable")
+	}
+
+	if info, err := os.Lstat(home); err != nil || !info.IsDir() {
+		runner.t.Fatalf("mise ran without its prepared HOME %s: %v", home, err)
 	}
 
 	configured, err := os.ReadFile(filepath.Join(directory, "openlune.mise.toml"))
@@ -237,7 +241,10 @@ func TestClientInstallAndDiscover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	discovered, err := client.Install(ctx, installation, runner.recipe.Tools, runner.recipe.Launch.Command)
+	// HOME stays outside the installation so the repository root never contains it.
+	home := filepath.Join(t.TempDir(), "homes", "installation")
+
+	discovered, err := client.Install(ctx, installation, home, runner.recipe.Tools, runner.recipe.Launch.Command)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +270,8 @@ func TestClientInstallAndDiscover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	environment, err := LaunchEnvironment(installation, discovered.Environment, runner.recipe.Launch.Environment)
-	if err != nil || !slices.Contains(environment, "CODEGRAPH_NO_DOWNLOAD=1") {
+	environment, err := LaunchEnvironment(installation, home, discovered.Environment, runner.recipe.Launch.Environment)
+	if err != nil || !slices.Contains(environment, "CODEGRAPH_NO_DOWNLOAD=1") || !slices.Contains(environment, "HOME="+home) {
 		t.Fatalf("launch environment: %v, %v", environment, err)
 	}
 
@@ -312,7 +319,7 @@ func TestClientInstallFailures(t *testing.T) {
 				cancel()
 			}
 
-			if _, err := client.Install(ctx, installation, runner.recipe.Tools, runner.recipe.Launch.Command); err == nil {
+			if _, err := client.Install(ctx, installation, filepath.Join(installation, "home"), runner.recipe.Tools, runner.recipe.Launch.Command); err == nil {
 				t.Fatal("invalid mise operation succeeded")
 			}
 
@@ -330,13 +337,17 @@ func TestClientRejectsInvalidRequestsBeforeEffects(t *testing.T) {
 	}
 
 	for _, tools := range [][]ToolRequirement{nil, {{Tool: "node"}}, {{Tool: "node", VersionRequest: "1"}, {Tool: "node", VersionRequest: "2"}}} {
-		if _, err := client.Install(context.Background(), directory, tools, "server"); err == nil {
+		if _, err := client.Install(context.Background(), directory, filepath.Join(directory, "home"), tools, "server"); err == nil {
 			t.Fatal("invalid tools accepted")
 		}
 	}
 
-	if _, err := client.Install(context.Background(), "relative", runner.recipe.Tools, "server"); err == nil {
+	if _, err := client.Install(context.Background(), "relative", filepath.Join(directory, "home"), runner.recipe.Tools, "server"); err == nil {
 		t.Fatal("relative environment accepted")
+	}
+
+	if _, err := client.Install(context.Background(), directory, "relative-home", runner.recipe.Tools, "server"); err == nil {
+		t.Fatal("relative HOME accepted")
 	}
 
 	if acquirer.calls != 0 || len(runner.calls) != 0 {
@@ -422,7 +433,7 @@ func TestClientForwardsDynamicTools(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			discovered, err := client.Install(context.Background(), installation, test.tools, "server")
+			discovered, err := client.Install(context.Background(), installation, filepath.Join(installation, "home"), test.tools, "server")
 			if err != nil {
 				t.Fatal(err)
 			}

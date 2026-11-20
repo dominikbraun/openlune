@@ -18,7 +18,7 @@ func TestLaunchEnvironmentPreservesProcessVariableNames(t *testing.T) {
 		"feature-flag": "enabled",
 		"选项":           "literal value",
 	}
-	environment, err := LaunchEnvironment(t.TempDir(), discovered, overrides)
+	environment, err := LaunchEnvironment(t.TempDir(), "/managed/home", discovered, overrides)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,12 +41,12 @@ func TestLaunchEnvironmentRejectsMalformedEntries(t *testing.T) {
 		{"valid": "bad\x00value"},
 		{"valid": "\xff"},
 	} {
-		if _, err := LaunchEnvironment(t.TempDir(), map[string]string{"PATH": "/usr/bin"}, values); err == nil {
+		if _, err := LaunchEnvironment(t.TempDir(), "/managed/home", map[string]string{"PATH": "/usr/bin"}, values); err == nil {
 			t.Fatalf("accepted malformed caller environment: %q", values)
 		}
 
 		values["PATH"] = "/usr/bin"
-		if _, err := LaunchEnvironment(t.TempDir(), values, nil); err == nil {
+		if _, err := LaunchEnvironment(t.TempDir(), "/managed/home", values, nil); err == nil {
 			t.Fatalf("accepted malformed discovered environment: %q", values)
 		}
 	}

@@ -32,8 +32,8 @@ type Discovery struct {
 
 // Query mise with the same configuration used for installation.
 // Passing tool versions here can select a different installation or download tools.
-func (client *Client) discover(ctx context.Context, executable, directory string, tools []ToolRequirement, commandName string) (Discovery, error) {
-	content, err := client.run(ctx, executable, directory, "ls", "--json")
+func (client *Client) discover(ctx context.Context, executable, directory, home string, tools []ToolRequirement, commandName string) (Discovery, error) {
+	content, err := client.run(ctx, executable, directory, home, "ls", "--json")
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover managed installations: %w", err)
 	}
@@ -49,7 +49,7 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 	}
 
 	for _, requirement := range tools {
-		output, err := client.run(ctx, executable, directory, "where", requirement.Tool)
+		output, err := client.run(ctx, executable, directory, home, "where", requirement.Tool)
 		if err != nil {
 			return Discovery{}, fmt.Errorf("locate required tool %s: %w", requirement.Tool, err)
 		}
@@ -62,7 +62,7 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 		record.Requirements[requirement.Tool] = name
 	}
 
-	command, err := client.run(ctx, executable, directory, "which", commandName)
+	command, err := client.run(ctx, executable, directory, home, "which", commandName)
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover executable: %w", err)
 	}
@@ -71,7 +71,7 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 	if filepath.IsAbs(record.Command) {
 		record.Command = filepath.Clean(record.Command)
 	}
-	content, err = client.run(ctx, executable, directory, "env", "--json")
+	content, err = client.run(ctx, executable, directory, home, "env", "--json")
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover launch environment: %w", err)
 	}
@@ -84,7 +84,7 @@ func (client *Client) discover(ctx context.Context, executable, directory string
 		return Discovery{}, err
 	}
 
-	if _, err := LaunchEnvironment(directory, record.Environment, nil); err != nil {
+	if _, err := LaunchEnvironment(directory, home, record.Environment, nil); err != nil {
 		return Discovery{}, err
 	}
 

@@ -15,7 +15,10 @@ import (
 )
 
 // Service installs tools in private storage supplied by the caller.
-// The storage path must be absolute, and its parent directories must be trusted.
+// Each installation's managed HOME lives beneath homeStorage, which must be
+// outside the repository: tools that refuse to work in a directory containing
+// HOME would otherwise reject the repository root.
+// Both paths must be absolute, and their parent directories must be trusted.
 // Callers must run one operation at a time per storage directory.
 //
 // Failed installations may leave files behind. Inspect and move or remove an
@@ -23,16 +26,18 @@ import (
 // writes no files and makes no network requests.
 type Service struct {
 	storageDirectory string
+	homeStorage      string
 	client           *mise.Client
 }
 
-func NewService(storageDirectory string, client *mise.Client) (*Service, error) {
-	if !filepath.IsAbs(storageDirectory) || client == nil {
-		return nil, fmt.Errorf("provisioning requires absolute private storage and a mise client")
+func NewService(storageDirectory, homeStorage string, client *mise.Client) (*Service, error) {
+	if !filepath.IsAbs(storageDirectory) || !filepath.IsAbs(homeStorage) || client == nil {
+		return nil, fmt.Errorf("provisioning requires absolute private storage, managed HOME storage and a mise client")
 	}
 
 	return &Service{
 		storageDirectory: filepath.Clean(storageDirectory),
+		homeStorage:      filepath.Clean(homeStorage),
 		client:           client,
 	}, nil
 }
@@ -106,11 +111,22 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", fmt.Errorf("acquire mise before installing %s: %w; retry openlune apply", directory, err)
 	}
 
+	// Each installation gets a fresh HOME, so moving a failed installation aside
+	// and applying again also discards the state its tools left in HOME.
+	if err := os.MkdirAll(service.homeStorage, 0700); err != nil {
+		return "", fmt.Errorf("create managed HOME storage %s: %w", service.homeStorage, err)
+	}
+
+	home, err := os.MkdirTemp(service.homeStorage, "")
+	if err != nil {
+		return "", fmt.Errorf("create managed HOME in %s: %w", service.homeStorage, err)
+	}
+
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
 
-	discovered, err := preparedClient.Install(ctx, directory, installation.Recipe.Tools, installation.Recipe.Launch.Command)
+	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, installation.Recipe.Launch.Command)
 	if err != nil {
 		return "", installationRecoveryError(recordPath, err)
 	}
@@ -119,6 +135,7 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		FormatVersion:   5,
 		Installation:    installation,
 		Directory:       directory,
+		Home:            home,
 		Installations:   discovered.Installations,
 		Requirements:    discovered.Requirements,
 		Command:         discovered.Command,

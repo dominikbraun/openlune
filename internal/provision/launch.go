@@ -19,6 +19,7 @@ type launchRecord struct {
 	FormatVersion   int                     `json:"version"`
 	Installation    Installation            `json:"installation"`
 	Directory       string                  `json:"directory"`
+	Home            string                  `json:"home"`
 	Installations   []mise.ToolInstallation `json:"installations"`
 	Requirements    map[string]string       `json:"requirements"`
 	Command         string                  `json:"command"`
@@ -102,13 +103,16 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 
 	// HOME is a runtime directory. Its absence or redirection changes private
 	// managed execution, unlike disposable package-manager preparation files.
-	home := filepath.Join(directory, "home")
-	info, err := os.Lstat(home)
+	if !filepath.IsAbs(record.Home) || filepath.Clean(record.Home) != record.Home {
+		return launchRecord{}, fmt.Errorf("decode %s: launch HOME must be an absolute clean path", recordPath)
+	}
+
+	info, err := os.Lstat(record.Home)
 	if err != nil {
-		return launchRecord{}, fmt.Errorf("inspect launch HOME %s: %w", home, err)
+		return launchRecord{}, fmt.Errorf("inspect launch HOME %s: %w", record.Home, err)
 	}
 	if !info.IsDir() {
-		return launchRecord{}, fmt.Errorf("launch HOME %s must be a directory, not a symlink", home)
+		return launchRecord{}, fmt.Errorf("launch HOME %s must be a directory, not a symlink", record.Home)
 	}
 
 	_, err = record.appliedSettings()

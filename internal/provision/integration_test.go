@@ -75,7 +75,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 		t.Fatal(err)
 	}
 
-	service, err := NewService(storage, client)
+	service, err := NewService(storage, t.TempDir(), client)
 	if err != nil {
 		t.Fatal(err)
 	}

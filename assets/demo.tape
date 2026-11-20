@@ -7,6 +7,7 @@ Set Theme "GitHub Dark"
 Set FontSize 22
 Set Width 1000
 Set Rows 23
+Set Padding 30
 Set WaitTimeout 120s
 
 Type "openlune plan --client copilot"

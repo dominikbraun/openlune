@@ -6,10 +6,6 @@ Declare your instructions, agents, skills, and MCP servers in one manifest. Open
 
 **Supported clients:** Claude Code · Copilot · Cursor · Codex · Antigravity
 
----
-
-![OpenLune CLI Demo](assets/demo.gif)
-
 ## Features
 
 - **Shared manifest:** One declarative file defines your AI setup, and developers apply it to their preferred client.
@@ -17,6 +13,8 @@ Declare your instructions, agents, skills, and MCP servers in one manifest. Open
 - **Secrets management:** Credentials stay in your OS credential store, never in the manifest or generated config.
 - **Portable agents:** Declare capabilities once, with client-specific models and reasoning effort where needed.
 - **Reviewable changes:** See what will be installed and configured. None of it happens without your approval.
+
+![OpenLune CLI Demo](assets/demo.gif)
 
 ## Example
 

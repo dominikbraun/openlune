@@ -167,7 +167,8 @@ prepared without reinstalling. Installations for other tool sets stay in place
 for reuse.
 The pinned mise download is verified acquisition provenance, not a reuse policy.
 Private checkout storage isolates managed execution from personal mise settings.
-Each installation gets a fresh managed HOME in the user configuration directory,
+Each installation gets a fresh managed HOME in machine-local user state
+(`$XDG_STATE_HOME` or `~/.local/state` on Unix, `%LocalAppData%` on Windows),
 saved in its launch record. Managed tools run from the repository root, and tools
 that refuse a root containing HOME would otherwise reject it. Tool state there is
 not disposable cache. Deleting a checkout leaves its managed HOMEs behind,

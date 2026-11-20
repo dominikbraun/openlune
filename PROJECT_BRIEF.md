@@ -74,7 +74,7 @@ observed results and replay instructions.
 OpenLune protects unmanaged configuration and local edits. Removal and adoption
 are not implemented: removed resources retain their outputs and may remain
 discoverable. Package and initializer effects can remain after failure.
-Managed tools keep their home directory in the user configuration directory;
+Managed tools keep their home directory in machine-local user state;
 deleting a checkout leaves it, and any credentials tools saved there, in place.
 These are current limits, not permanent product rules.
 

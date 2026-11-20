@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -88,13 +89,12 @@ func run() int {
 					return nil, err
 				}
 
-				// Tool state in HOME must survive cache cleanup.
-				configuration, err := os.UserConfigDir()
+				state, err := userStateDirectory()
 				if err != nil {
 					return nil, fmt.Errorf("locate managed HOME storage: %w", err)
 				}
 
-				return provision.NewService(storage, filepath.Join(configuration, "openlune", "homes"), integration)
+				return provision.NewService(storage, filepath.Join(state, "openlune", "homes"), integration)
 			},
 		},
 		Verifier: verification.Service{Planner: planner},
@@ -108,6 +108,33 @@ func run() int {
 		OutputTerminal: outputTerminal(os.Stdout),
 		ErrorTerminal:  outputTerminal(os.Stderr),
 	})
+}
+
+// userStateDirectory locates persistent, machine-local user state. Tool state
+// in managed HOMEs must survive cache cleanup and must not roam with Windows
+// profiles. The Unix default also avoids the space in macOS Application Support,
+// which breaks unquoted $HOME use and shebangs.
+func userStateDirectory() (string, error) {
+	if runtime.GOOS == "windows" {
+		directory := os.Getenv("LOCALAPPDATA")
+		if !filepath.IsAbs(directory) {
+			return "", fmt.Errorf("%%LocalAppData%% is not an absolute path")
+		}
+
+		return directory, nil
+	}
+
+	// XDG requires ignoring relative paths.
+	if directory := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(directory) {
+		return directory, nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(home, ".local", "state"), nil
 }
 
 func outputTerminal(output *os.File) cli.Terminal {

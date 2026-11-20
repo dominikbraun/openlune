@@ -3,6 +3,7 @@ Output openlune.gif
 Require openlune
 
 Set Shell "bash"
+Set Theme "GitHub Dark"
 Set FontSize 22
 Set Width 1000
 Set Rows 23

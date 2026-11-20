@@ -113,8 +113,7 @@ process raster images. Astro may still install it as a transitive dependency.
 `astro.config.mjs` sets `site: 'https://openlune.io'`, static output and
 `trailingSlash: 'always'`. It intentionally leaves `base` unset. The pages provide
 language and viewport metadata, descriptive titles,
-canonical URLs, a sitemap and a skip link. All pages carry `noindex` metadata;
-revisit this before publishing real content. Starlight supplies the documentation
+canonical URLs, a sitemap and a skip link. Starlight supplies the documentation
 shell without a separate UI framework.
 
 ## Visual shell
@@ -161,7 +160,7 @@ disabled during validation with `ASTRO_TELEMETRY_DISABLED=1` to avoid writing
 personal Astro preferences.
 
 The production preview served `/`, `/docs/` and `/docs/scaffold/` directly in the
-browser. HTTP checks confirmed status 200, canonical URLs and `noindex` metadata.
+browser. HTTP checks confirmed status 200 and canonical URLs.
 An unknown route returned status 404 with the custom error page. The generated
 favicon matched the master SVG byte for byte. Temporary generated fixtures
 confirmed that link checks accept a valid cross-page anchor, skip an unreachable

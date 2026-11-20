@@ -34,7 +34,6 @@ export default defineConfig({
 			pagination: false,
 			credits: false,
 			disable404Route: true,
-			head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, follow' } }],
 		}),
 	],
 });

@@ -127,7 +127,7 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 	}
 
 	record := launchRecord{
-		FormatVersion:   6,
+		FormatVersion:   5,
 		Installation:    installation,
 		Directory:       directory,
 		Home:            home,

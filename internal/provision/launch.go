@@ -88,7 +88,7 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("decode %s: %w", recordPath, err)
 	}
 
-	if record.FormatVersion != 6 {
+	if record.FormatVersion != 5 {
 		return launchRecord{}, fmt.Errorf("decode %s: unsupported launch record version %d", recordPath, record.FormatVersion)
 	}
 

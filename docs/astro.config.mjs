@@ -16,6 +16,13 @@ export default defineConfig({
 				alt: '',
 				replacesTitle: true,
 			},
+			head: [
+				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://openlune.io/og-image.png' } },
+				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+				{ tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
+				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+				{ tag: 'meta', attrs: { name: 'twitter:image', content: 'https://openlune.io/og-image.png' } },
+			],
 			customCss: ['./src/styles/custom.css'],
 			components: {
 				Header: './src/components/Header.astro',

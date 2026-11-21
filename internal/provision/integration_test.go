@@ -83,9 +83,10 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 	return service, &acquisitions, storage
 }
 
-// integrationStorage keeps real package paths within Windows' 260-character
-// limit. t.TempDir adds the test name to a path that already carries the
-// installation identity and each package manager's own layout.
+// integrationStorage sits where Windows installations really live, so package
+// paths meet the same 260-character limit as a contributor's. t.TempDir would
+// add the test name to every path. The longest installed path is logged because
+// that limit is the host's tightest constraint.
 func integrationStorage(t *testing.T) string {
 	t.Helper()
 
@@ -93,12 +94,22 @@ func integrationStorage(t *testing.T) string {
 		return t.TempDir()
 	}
 
-	storage, err := os.MkdirTemp("", "ol")
+	storage, err := os.MkdirTemp(os.Getenv("LOCALAPPDATA"), "openlune")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() {
+		longest := ""
+		_ = filepath.WalkDir(filepath.Join(storage, "installations"), func(name string, _ os.DirEntry, _ error) error {
+			if len(name) > len(longest) {
+				longest = name
+			}
+
+			return nil
+		})
+		t.Logf("longest installed path: %d characters, %d below storage %s: %s", len(longest), len(longest)-len(storage), storage, longest)
+
 		if err := os.RemoveAll(storage); err != nil {
 			t.Logf("remove integration storage: %v", err)
 		}

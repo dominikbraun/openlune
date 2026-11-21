@@ -164,7 +164,10 @@ type Overrides struct {
 // Prepare reads external prerequisites and installation metadata. It
 // returns a new server map with stable launcher commands and shares the remaining
 // caller-owned server data without changing it.
-func Prepare(ctx context.Context, repositoryRoot, executable string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
+//
+// Storage is the absolute directory that holds managed installations. Empty
+// selects the checkout's own Storage.
+func Prepare(ctx context.Context, repositoryRoot, executable, storage string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
 	workspace, err := state.OpenWorkspace(repositoryRoot)
 	if err != nil {
 		return Plan{}, nil, err
@@ -189,13 +192,17 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 		return Plan{}, nil, err
 	}
 
+	if storage == "" {
+		storage = Storage(root)
+	}
+
 	hasStdio := false
 	for _, server := range servers {
 		hasStdio = hasStdio || server.Transport == "stdio"
 	}
 
 	if hasStdio {
-		if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
+		if err := checkRepositoryPath(workspace, root, filepath.Join(storage, ".path-check")); err != nil {
 			return Plan{}, nil, err
 		}
 
@@ -220,14 +227,14 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 	}
 
 	if snapshot.Exists {
-		launches, err = decodeLaunches(snapshot.Content, root)
+		launches, err = decodeLaunches(snapshot.Content, root, storage)
 		if err != nil {
 			return Plan{}, nil, err
 		}
 	}
 
 	if overrides.LaunchState != nil {
-		proposed, err := decodeLaunches(overrides.LaunchState.Content, root)
+		proposed, err := decodeLaunches(overrides.LaunchState.Content, root, storage)
 		if err != nil {
 			return Plan{}, nil, err
 		}
@@ -311,12 +318,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			}
 
 			operation.Installation = &installation
-			operation.RecordPath, err = provision.FindRecordPath(ctx, Storage(root), installation, launches.Servers[id].RecordPath)
-			if err != nil {
-				return Plan{}, nil, err
-			}
-
-			relative, err := filepath.Rel(root, operation.RecordPath)
+			operation.RecordPath, err = provision.FindRecordPath(ctx, storage, installation, launches.Servers[id].RecordPath)
 			if err != nil {
 				return Plan{}, nil, err
 			}
@@ -324,7 +326,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, servers map
 			if status, checked := installationStatuses[operation.RecordPath]; checked {
 				operation.Status = status
 			} else {
-				if _, err := workspace.Read(filepath.ToSlash(relative)); err != nil {
+				if err := checkRepositoryPath(workspace, root, operation.RecordPath); err != nil {
 					return Plan{}, nil, err
 				}
 
@@ -429,7 +431,22 @@ func SameRecipe(left, right provision.Recipe) bool {
 	return string(leftBytes) == string(rightBytes)
 }
 
-// Storage is repository-local and is never shared with contributor mise state.
+// Storage is the checkout's own installation storage, never shared with
+// contributor mise state. Windows callers supply per-user storage instead,
+// because nested package paths below a checkout exceed its path limit.
 func Storage(repositoryRoot string) string {
 	return filepath.Join(repositoryRoot, ".openlune", "provision")
+}
+
+// checkRepositoryPath rejects a path redirected through a symlink inside the
+// checkout. Storage outside the checkout is checked by provision when loaded.
+func checkRepositoryPath(workspace *state.Workspace, repositoryRoot, name string) error {
+	relative, err := filepath.Rel(repositoryRoot, name)
+	if err != nil || !filepath.IsLocal(relative) {
+		return nil
+	}
+
+	_, err = workspace.Read(filepath.ToSlash(relative))
+
+	return err
 }

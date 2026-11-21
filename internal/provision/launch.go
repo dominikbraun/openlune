@@ -97,7 +97,7 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 		return launchRecord{}, fmt.Errorf("decode %s: %w", recordPath, err)
 	}
 
-	if record.Directory != directory || filepath.Base(directory) != identity {
+	if record.Directory != directory || filepath.Base(directory) != directoryName(identity) {
 		return launchRecord{}, fmt.Errorf("decode %s: launch record location or installation identity mismatch", recordPath)
 	}
 

@@ -40,7 +40,7 @@ type ExternalLaunch struct {
 	Environment map[string]string `json:"env,omitempty"`
 }
 
-func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
+func decodeLaunches(content []byte, repositoryRoot, storage string) (launches, error) {
 	var saved launches
 
 	if err := state.DecodeJSON(content, &saved); err != nil {
@@ -81,9 +81,9 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 		}
 
 		if launch.RecordPath != "" {
-			relative, err := filepath.Rel(Storage(repositoryRoot), launch.RecordPath)
+			relative, err := filepath.Rel(storage, launch.RecordPath)
 			components := strings.Split(filepath.ToSlash(relative), "/")
-			if err != nil || !filepath.IsAbs(launch.RecordPath) || len(components) != 3 || components[0] != "installations" || len(components[1]) != 64 || components[2] != "launch.json" || filepath.Clean(launch.RecordPath) != launch.RecordPath {
+			if err != nil || !filepath.IsAbs(launch.RecordPath) || len(components) != 3 || components[0] != "installations" || !filepath.IsLocal(components[1]) || components[2] != "launch.json" || filepath.Clean(launch.RecordPath) != launch.RecordPath {
 				return launches{}, fmt.Errorf("decode %s: invalid managed launch path for MCP server %s", LaunchPath, id)
 			}
 		} else {
@@ -106,8 +106,11 @@ func decodeLaunches(content []byte, repositoryRoot string) (launches, error) {
 }
 
 // Runner allows credential storage to be supplied without changing launch state.
+// Storage is the absolute directory that holds managed installations. Empty
+// selects the checkout's own Storage.
 type Runner struct {
 	Secrets credentialstore.Store
+	Storage string
 }
 
 func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output, errorOutput io.Writer) error {
@@ -135,7 +138,12 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 		return fmt.Errorf("missing saved MCP launches; run openlune apply")
 	}
 
-	saved, err := decodeLaunches(snapshot.Content, repositoryRoot)
+	storage := runner.Storage
+	if storage == "" {
+		storage = Storage(repositoryRoot)
+	}
+
+	saved, err := decodeLaunches(snapshot.Content, repositoryRoot, storage)
 	if err != nil {
 		return err
 	}
@@ -146,12 +154,7 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 	}
 
 	if launch.RecordPath != "" {
-		relative, err := filepath.Rel(repositoryRoot, launch.RecordPath)
-		if err != nil {
-			return err
-		}
-
-		if _, err := workspace.Read(filepath.ToSlash(relative)); err != nil {
+		if err := checkRepositoryPath(workspace, repositoryRoot, launch.RecordPath); err != nil {
 			return err
 		}
 

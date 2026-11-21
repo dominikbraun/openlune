@@ -64,10 +64,27 @@ func run() int {
 		return 1
 	}
 
+	// Windows keeps installations in per-user state: nested package paths
+	// below a checkout exceed its 260-character path limit.
+	installationStorage := ""
+	if runtime.GOOS == "windows" {
+		state, err := userStateDirectory()
+		if err == nil {
+			state, err = filepath.EvalSymlinks(state)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "openlune: locate installation storage: %v\n", err)
+			return 1
+		}
+
+		installationStorage = filepath.Join(state, "openlune")
+	}
+
 	planner := planning.Service{
-		Loader:     manifest.FileLoader{},
-		Registry:   registry,
-		Executable: executable,
+		Loader:              manifest.FileLoader{},
+		Registry:            registry,
+		Executable:          executable,
+		InstallationStorage: installationStorage,
 	}
 	app := &openlune.OpenLune{
 		Planner: planner,
@@ -79,7 +96,11 @@ func run() int {
 					return nil, err
 				}
 
-				storage := mcp.Storage(root)
+				storage := installationStorage
+				if storage == "" {
+					storage = mcp.Storage(root)
+				}
+
 				downloader, err := mise.NewDownloader(storage, &http.Client{Timeout: 2 * time.Minute})
 				if err != nil {
 					return nil, err
@@ -102,13 +123,14 @@ func run() int {
 	}
 
 	return cli.Run(ctx, os.Args[1:], repositoryRoot, app, cli.Options{
-		Input:          os.Stdin,
-		Output:         os.Stdout,
-		ErrorOutput:    os.Stderr,
-		Interactive:    term.IsTerminal(os.Stdin.Fd()),
-		OutputTerminal: outputTerminal(os.Stdout),
-		ErrorTerminal:  outputTerminal(os.Stderr),
-		Version:        buildVersion(),
+		Input:               os.Stdin,
+		Output:              os.Stdout,
+		ErrorOutput:         os.Stderr,
+		Interactive:         term.IsTerminal(os.Stdin.Fd()),
+		OutputTerminal:      outputTerminal(os.Stdout),
+		ErrorTerminal:       outputTerminal(os.Stderr),
+		Version:             buildVersion(),
+		InstallationStorage: installationStorage,
 	})
 }
 

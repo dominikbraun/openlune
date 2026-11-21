@@ -169,7 +169,7 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		}
 	}
 
-	prepared, servers, err := mcp.Prepare(ctx, repositoryRoot, s.Executable, setup.MCP, overrides)
+	prepared, servers, err := mcp.Prepare(ctx, repositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
 	if err != nil {
 		return nil, err
 	}

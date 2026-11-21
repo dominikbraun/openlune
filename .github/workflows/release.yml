@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir dist
 
-          for target in darwin/arm64 linux/amd64 windows/amd64; do
+          for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
             export GOOS="${target%/*}" GOARCH="${target#*/}"
             name="openlune_${VERSION}_${GOOS}_${GOARCH}"
 

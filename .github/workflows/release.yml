@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the release
+      id-token: write # keyless signing identity
+      attestations: write # store signed provenance
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Run unit tests
+        run: go test ./...
+
+      - name: Build archives
+        env:
+          CGO_ENABLED: '0'
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir dist
+
+          for target in darwin/arm64 linux/amd64 windows/amd64; do
+            export GOOS="${target%/*}" GOARCH="${target#*/}"
+            name="openlune_${VERSION}_${GOOS}_${GOARCH}"
+
+            mkdir -p "build/$name"
+            cp LICENSE "build/$name/"
+            go build -trimpath -ldflags '-s -w' -o "build/$name/" ./cmd/openlune
+
+            if [ "$GOOS" = windows ]; then
+              (cd "build/$name" && zip -q "../../dist/$name.zip" *)
+            else
+              tar -czf "dist/$name.tar.gz" -C "build/$name" .
+            fi
+          done
+
+          (cd dist && sha256sum * > checksums.txt)
+
+      - name: Sign build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag

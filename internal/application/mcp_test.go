@@ -225,7 +225,8 @@ func fileMetadata(t *testing.T, root string) map[string]string {
 			return err
 		}
 
-		info, err := entry.Info()
+		// Windows directory listings can lag behind an entry's own metadata.
+		info, err := os.Lstat(name)
 		if err != nil {
 			return err
 		}
@@ -242,9 +243,20 @@ func fileMetadata(t *testing.T, root string) map[string]string {
 
 func assertMetadata(t *testing.T, before, after map[string]string) {
 	t.Helper()
-	left, _ := json.Marshal(before)
-	right, _ := json.Marshal(after)
-	if !bytes.Equal(left, right) {
+
+	for name, metadata := range after {
+		if before[name] != metadata {
+			t.Errorf("%s: mode/size/time %q, was %q", name, metadata, before[name])
+		}
+	}
+
+	for name := range before {
+		if _, found := after[name]; !found {
+			t.Errorf("%s: removed", name)
+		}
+	}
+
+	if t.Failed() {
 		t.Fatal("unchanged apply wrote files or directories")
 	}
 }

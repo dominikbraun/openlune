@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -484,7 +485,13 @@ func TestUnsafePathsAndSourceContents(t *testing.T) {
 				Path:           unsafe,
 			})
 
-			if err == nil || !strings.Contains(err.Error(), "manifest path") {
+			// A backslash separates path components on Windows, so this is a missing file there.
+			expected := "manifest path"
+			if runtime.GOOS == "windows" && unsafe == `dir\guide.md` {
+				expected = `manifest "dir/guide.md"`
+			}
+
+			if err == nil || !strings.Contains(err.Error(), expected) {
 				t.Fatalf("unsafe manifest accepted: %v", err)
 			}
 		})

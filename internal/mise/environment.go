@@ -304,12 +304,14 @@ func LaunchEnvironment(directory, home string, discovered, overrides map[string]
 		environment[processenv.Key(key)] = value
 	}
 
-	for key, value := range processenv.Values(discovered) {
-		key = processenv.Key(key)
+	// Check the discovered spelling: Windows key folding replaces invalid UTF-8.
+	for key, value := range discovered {
 		if !validEnvironmentKey(key) || !literalValue(value) {
 			return nil, fmt.Errorf("invalid discovered environment variable %q", key)
 		}
+	}
 
+	for key, value := range processenv.Values(discovered) {
 		if key != "PATH" && reservedEnvironmentKey(key) {
 			if expected, controlled := environment[key]; controlled && !equivalentControlledValue(key, expected, value) {
 				return nil, fmt.Errorf("discovered environment overrides managed %s", key)

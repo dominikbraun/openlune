@@ -70,9 +70,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 
 	// Removing mise proves that saved launch, reuse and missing-state checks do
 	// not need a package manager. The acquisition counter also detects any attempt.
-	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
-		t.Fatal(err)
-	}
+	makeMiseUnavailable(t, storage)
 
 	repository := t.TempDir()
 	var output, errorOutput bytes.Buffer

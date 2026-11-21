@@ -107,6 +107,26 @@ func integrationStorage(t *testing.T) string {
 	return storage
 }
 
+// makeMiseUnavailable renames the acquired mise away. Windows can keep the
+// directory of an executable that has just exited busy for a moment.
+func makeMiseUnavailable(t *testing.T, storage string) {
+	t.Helper()
+	started := time.Now()
+
+	for {
+		err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable"))
+		if err == nil {
+			return
+		}
+
+		if runtime.GOOS != "windows" || time.Since(started) > 10*time.Second {
+			t.Fatal(err)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func TestProvisionIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
@@ -140,9 +160,7 @@ func TestProvisionIntegration(t *testing.T) {
 
 	// Discovery must be complete at installation time. Launch and reuse must
 	// work even when the managed mise executable is no longer available.
-	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
-		t.Fatal(err)
-	}
+	makeMiseUnavailable(t, storage)
 
 	launch, err := loadSavedLaunch(ctx, recordPath)
 	if err != nil {
@@ -263,9 +281,7 @@ func TestNativeToolIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
-		t.Fatal(err)
-	}
+	makeMiseUnavailable(t, storage)
 
 	var output, errorOutput bytes.Buffer
 

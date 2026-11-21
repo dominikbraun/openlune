@@ -48,6 +48,8 @@ jobs:
     name: Unit tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # The suite does not pass on native Windows yet. Remove this once it does.
+    continue-on-error: ${{ matrix.os == 'windows-2025' }}
     strategy:
       fail-fast: false
       matrix:

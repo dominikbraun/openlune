@@ -179,7 +179,10 @@ use the first 16 characters of their identity: package files nested below a
 checkout would exceed the 260-character path limit. A shared directory serves
 every checkout with the same installation inputs; a different installation at
 the same shortened name fails as a requirements mismatch. Deleting a Windows
-checkout leaves its installations in place.
+checkout leaves its installations in place. An executable Windows starts still
+needs a full path under 260 characters: with a 20-character user name, at most
+176 characters below its installation directory. Deeper data files work where
+the tool reads them with long-path access.
 Each installation gets a fresh managed HOME in machine-local user state
 (`$XDG_STATE_HOME` or `~/.local/state` on Unix, `%LocalAppData%` on Windows),
 saved in its launch record. Managed tools run from the repository root, and tools

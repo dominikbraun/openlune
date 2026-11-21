@@ -85,8 +85,16 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 
 // integrationStorage sits where Windows installations really live, so package
 // paths meet the same 260-character limit as a contributor's. t.TempDir would
-// add the test name to every path. The longest installed path is logged because
-// that limit is the host's tightest constraint.
+// add the test name to every path.
+//
+// Before adding a package or MCP server to these tests: on Windows, every
+// executable that gets started needs a full path under 260 characters. With the
+// longest Windows user name, 20 characters, that leaves 176 characters below
+// the installation directory, counted from the backslash after its name.
+// Data files may lie deeper, because mise and Node read them with long-path
+// access. A package whose started executable lies deeper fails on Windows only,
+// with a not-found error such as ENOENT that does not mention path length.
+// Each test logs its longest installed path to help tell the two apart.
 func integrationStorage(t *testing.T) string {
 	t.Helper()
 

@@ -155,6 +155,18 @@ func privateHome(home string) error {
 		return fmt.Errorf("managed HOME %s must be a directory, not a symlink", home)
 	}
 
+	if runtime.GOOS == "windows" {
+		// Windows resolves a profile's application-data folders from USERPROFILE
+		// and reports none while they are missing. mise's attestation verifier
+		// keeps its trust root there and cannot verify without one.
+		for _, name := range []string{"Local", "Roaming"} {
+			directory := filepath.Join(home, "AppData", name)
+			if err := os.MkdirAll(directory, 0700); err != nil {
+				return fmt.Errorf("create managed HOME folder %s: %w", directory, err)
+			}
+		}
+	}
+
 	return nil
 }
 

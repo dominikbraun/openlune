@@ -38,7 +38,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 		t.Skip(err)
 	}
 
-	storage := t.TempDir()
+	storage := integrationStorage(t)
 	// Neither the renamed config nor early .miserc settings in an ancestor
 	// may affect resolution/installation, even when storage is under a repo.
 	writeTestFile(t, filepath.Join(storage, "openlune.mise.toml"), "[tools]\npython = '0.0.0'\n", 0600)
@@ -81,6 +81,30 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 	}
 
 	return service, &acquisitions, storage
+}
+
+// integrationStorage keeps real package paths within Windows' 260-character
+// limit. t.TempDir adds the test name to a path that already carries the
+// installation identity and each package manager's own layout.
+func integrationStorage(t *testing.T) string {
+	t.Helper()
+
+	if runtime.GOOS != "windows" {
+		return t.TempDir()
+	}
+
+	storage, err := os.MkdirTemp("", "ol")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if err := os.RemoveAll(storage); err != nil {
+			t.Logf("remove integration storage: %v", err)
+		}
+	})
+
+	return storage
 }
 
 func TestProvisionIntegration(t *testing.T) {

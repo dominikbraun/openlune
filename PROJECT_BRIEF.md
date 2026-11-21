@@ -76,8 +76,9 @@ are not implemented: removed resources retain their outputs and may remain
 discoverable. Package and initializer effects can remain after failure.
 Managed tools keep their home directory in machine-local user state;
 deleting a checkout leaves it, and any credentials tools saved there, in place.
-On Windows the installations live there too and also remain, and a package
-that nests its executable too deeply for the Windows path limit cannot launch.
+On Windows each checkout's installations live there too and also remain, and a
+package that nests its executable too deeply for the Windows path limit cannot
+launch.
 These are current limits, not permanent product rules.
 
 ## Priorities

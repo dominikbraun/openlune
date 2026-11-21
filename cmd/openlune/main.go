@@ -67,23 +67,23 @@ func run() int {
 
 	// Windows keeps installations in per-user state: nested package paths
 	// below a checkout exceed its 260-character path limit.
-	installationStorage := ""
+	var installationStorage mcp.StorageLocator
 	if runtime.GOOS == "windows" {
-		state, err := userStateDirectory()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "openlune: locate installation storage: %v\n", err)
-			return 1
-		}
+		installationStorage = func(string) (string, error) {
+			state, err := userStateDirectory()
+			if err != nil {
+				return "", err
+			}
 
-		// Planning and installation must name storage by the same canonical path.
-		if resolved, err := filepath.EvalSymlinks(state); err == nil {
-			state = resolved
-		} else if !errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "openlune: locate installation storage: %v\n", err)
-			return 1
-		}
+			// Planning and installation must name storage by the same canonical path.
+			if resolved, err := filepath.EvalSymlinks(state); err == nil {
+				state = resolved
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
 
-		installationStorage = filepath.Join(filepath.Clean(state), "openlune")
+			return filepath.Join(filepath.Clean(state), "openlune"), nil
+		}
 	}
 
 	planner := planning.Service{
@@ -102,9 +102,12 @@ func run() int {
 					return nil, err
 				}
 
-				storage := installationStorage
-				if storage == "" {
-					storage = mcp.Storage(root)
+				storage := mcp.Storage(root)
+				if installationStorage != nil {
+					storage, err = installationStorage(root)
+					if err != nil {
+						return nil, fmt.Errorf("locate installation storage: %w", err)
+					}
 				}
 
 				downloader, err := mise.NewDownloader(storage, &http.Client{Timeout: 2 * time.Minute})

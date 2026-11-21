@@ -49,9 +49,9 @@ type Options struct {
 	OutputTerminal Terminal
 	ErrorTerminal  Terminal
 	Secrets        credentialstore.Store
-	// InstallationStorage is the absolute directory that holds managed
-	// installations. Empty selects each checkout's own storage.
-	InstallationStorage string
+	// InstallationStorage locates managed installations. Nil selects each
+	// checkout's own storage.
+	InstallationStorage mcp.StorageLocator
 	// ReadSecret, when supplied, must read hidden terminal input without echo.
 	ReadSecret func() ([]byte, error)
 	// Version identifies the running build for the version command.

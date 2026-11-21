@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/externalcommand"
@@ -40,7 +41,7 @@ type ExternalLaunch struct {
 	Environment map[string]string `json:"env,omitempty"`
 }
 
-func decodeLaunches(content []byte, repositoryRoot, storage string) (launches, error) {
+func decodeLaunches(content []byte, repositoryRoot string, storage func() (string, error)) (launches, error) {
 	var saved launches
 
 	if err := state.DecodeJSON(content, &saved); err != nil {
@@ -81,9 +82,14 @@ func decodeLaunches(content []byte, repositoryRoot, storage string) (launches, e
 		}
 
 		if launch.RecordPath != "" {
-			relative, err := filepath.Rel(storage, launch.RecordPath)
+			directory, err := storage()
+			if err != nil {
+				return launches{}, fmt.Errorf("decode %s: MCP server %s: %w", LaunchPath, id, err)
+			}
+
+			relative, err := filepath.Rel(directory, launch.RecordPath)
 			components := strings.Split(filepath.ToSlash(relative), "/")
-			if err != nil || !filepath.IsAbs(launch.RecordPath) || len(components) != 3 || components[0] != "installations" || !filepath.IsLocal(components[1]) || components[2] != "launch.json" || filepath.Clean(launch.RecordPath) != launch.RecordPath {
+			if err != nil || !filepath.IsAbs(launch.RecordPath) || len(components) != 3 || components[0] != "installations" || components[2] != "launch.json" || filepath.Clean(launch.RecordPath) != launch.RecordPath {
 				return launches{}, fmt.Errorf("decode %s: invalid managed launch path for MCP server %s", LaunchPath, id)
 			}
 		} else {
@@ -106,11 +112,11 @@ func decodeLaunches(content []byte, repositoryRoot, storage string) (launches, e
 }
 
 // Runner allows credential storage to be supplied without changing launch state.
-// Storage is the absolute directory that holds managed installations. Empty
-// selects the checkout's own Storage.
+// A nil Storage selects the checkout's own Storage. It runs only when a managed
+// launch is saved.
 type Runner struct {
 	Secrets credentialstore.Store
-	Storage string
+	Storage StorageLocator
 }
 
 func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input io.Reader, output, errorOutput io.Writer) error {
@@ -138,12 +144,9 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 		return fmt.Errorf("missing saved MCP launches; run openlune apply")
 	}
 
-	storage := runner.Storage
-	if storage == "" {
-		storage = Storage(repositoryRoot)
-	}
-
-	saved, err := decodeLaunches(snapshot.Content, repositoryRoot, storage)
+	saved, err := decodeLaunches(snapshot.Content, repositoryRoot, sync.OnceValues(func() (string, error) {
+		return runner.Storage.storage(repositoryRoot)
+	}))
 	if err != nil {
 		return err
 	}

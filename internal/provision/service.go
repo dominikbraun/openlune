@@ -65,8 +65,8 @@ func RecordPath(storageDirectory string, installation Installation) (string, err
 // keeps the first 16 hexadecimal characters, 64 bits, because every character
 // counts against its path limit for the package files nested below. Two
 // installations sharing that prefix are not mixed up: the saved record holds
-// the full inputs, and a mismatch fails as an installation requirements
-// mismatch at that directory.
+// the full inputs, including the checkout, and a mismatch fails as an
+// installation requirements mismatch at that directory.
 func directoryName(identity string) string {
 	if runtime.GOOS == "windows" {
 		return identity[:16]

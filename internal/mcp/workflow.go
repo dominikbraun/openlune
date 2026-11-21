@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
@@ -165,9 +166,9 @@ type Overrides struct {
 // returns a new server map with stable launcher commands and shares the remaining
 // caller-owned server data without changing it.
 //
-// Storage is the absolute directory that holds managed installations. Empty
-// selects the checkout's own Storage.
-func Prepare(ctx context.Context, repositoryRoot, executable, storage string, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
+// A nil locator selects the checkout's own Storage. The locator runs only when
+// a managed installation is declared or saved.
+func Prepare(ctx context.Context, repositoryRoot, executable string, locate StorageLocator, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
 	workspace, err := state.OpenWorkspace(repositoryRoot)
 	if err != nil {
 		return Plan{}, nil, err
@@ -192,9 +193,9 @@ func Prepare(ctx context.Context, repositoryRoot, executable, storage string, se
 		return Plan{}, nil, err
 	}
 
-	if storage == "" {
-		storage = Storage(root)
-	}
+	storage := sync.OnceValues(func() (string, error) {
+		return locate.storage(root)
+	})
 
 	hasStdio := false
 	for _, server := range servers {
@@ -202,8 +203,10 @@ func Prepare(ctx context.Context, repositoryRoot, executable, storage string, se
 	}
 
 	if hasStdio {
-		if err := checkRepositoryPath(workspace, root, filepath.Join(storage, ".path-check")); err != nil {
-			return Plan{}, nil, err
+		if locate == nil {
+			if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
+				return Plan{}, nil, err
+			}
 		}
 
 		if !filepath.IsAbs(executable) || strings.Contains(root, "${") || strings.Contains(executable, "${") {
@@ -317,8 +320,19 @@ func Prepare(ctx context.Context, repositoryRoot, executable, storage string, se
 				return Plan{}, nil, err
 			}
 
+			directory, err := storage()
+			if err != nil {
+				return Plan{}, nil, err
+			}
+
+			// Storage shared between checkouts keeps each checkout's installations
+			// and managed HOMEs apart, as the checkout's own storage does.
+			if directory != Storage(root) {
+				installation.Checkout = root
+			}
+
 			operation.Installation = &installation
-			operation.RecordPath, err = provision.FindRecordPath(ctx, storage, installation, launches.Servers[id].RecordPath)
+			operation.RecordPath, err = provision.FindRecordPath(ctx, directory, installation, launches.Servers[id].RecordPath)
 			if err != nil {
 				return Plan{}, nil, err
 			}
@@ -432,10 +446,28 @@ func SameRecipe(left, right provision.Recipe) bool {
 }
 
 // Storage is the checkout's own installation storage, never shared with
-// contributor mise state. Windows callers supply per-user storage instead,
-// because nested package paths below a checkout exceed its path limit.
+// contributor mise state.
 func Storage(repositoryRoot string) string {
 	return filepath.Join(repositoryRoot, ".openlune", "provision")
+}
+
+// StorageLocator returns the absolute, canonical directory that holds a
+// checkout's managed installations when it is not the checkout's own Storage.
+// Windows uses per-user storage, because nested package paths below a checkout
+// exceed its path limit.
+type StorageLocator func(repositoryRoot string) (string, error)
+
+func (locate StorageLocator) storage(repositoryRoot string) (string, error) {
+	if locate == nil {
+		return Storage(repositoryRoot), nil
+	}
+
+	directory, err := locate(repositoryRoot)
+	if err != nil {
+		return "", fmt.Errorf("locate installation storage: %w", err)
+	}
+
+	return directory, nil
 }
 
 // checkRepositoryPath rejects a path redirected through a symlink inside the

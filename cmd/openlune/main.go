@@ -115,11 +115,11 @@ func run() int {
 // buildVersion reports the version the Go toolchain stamped into the binary:
 // the release tag for a build from a clean tagged checkout, otherwise a
 // pseudo-version naming the commit, with +dirty for uncommitted changes.
-// Builds without version control information, such as go run, are "(devel)".
+// Builds without version control information, such as go run, are "dev".
 func buildVersion() string {
 	info, ok := debug.ReadBuildInfo()
-	if !ok || info.Main.Version == "" {
-		return "(devel)"
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return "dev"
 	}
 
 	return info.Main.Version

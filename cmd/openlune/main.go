@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -69,15 +70,20 @@ func run() int {
 	installationStorage := ""
 	if runtime.GOOS == "windows" {
 		state, err := userStateDirectory()
-		if err == nil {
-			state, err = filepath.EvalSymlinks(state)
-		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "openlune: locate installation storage: %v\n", err)
 			return 1
 		}
 
-		installationStorage = filepath.Join(state, "openlune")
+		// Planning and installation must name storage by the same canonical path.
+		if resolved, err := filepath.EvalSymlinks(state); err == nil {
+			state = resolved
+		} else if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "openlune: locate installation storage: %v\n", err)
+			return 1
+		}
+
+		installationStorage = filepath.Join(filepath.Clean(state), "openlune")
 	}
 
 	planner := planning.Service{

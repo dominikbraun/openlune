@@ -12,14 +12,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// Recipe declares tools and how to launch a command. Tools keep their order in
-// mise configuration. NewInstallation copies slices and maps so callers can change
-// their declarations without changing the saved installation inputs.
+// Recipe declares tools, their installation environment and how to launch a
+// command. Tools keep their order in mise configuration. EnvironmentFrom holds
+// only references; their values are resolved for each install and never saved.
+// NewInstallation copies slices and maps so callers can change their
+// declarations without changing the saved installation inputs.
 type Recipe struct {
-	Tools  []mise.ToolRequirement `json:"tools"`
-	Launch LaunchSpec             `json:"launch"`
+	Tools           []mise.ToolRequirement             `json:"tools"`
+	Environment     map[string]string                  `json:"environment,omitempty"`
+	EnvironmentFrom map[string]spec.EnvironmentSources `json:"environmentFrom,omitempty"`
+	Launch          LaunchSpec                         `json:"launch"`
 }
 
 // LaunchSpec names an installed command, its arguments and environment values.
@@ -38,6 +44,10 @@ func (recipe Recipe) Validate() error {
 		return err
 	}
 
+	if err := mise.ValidateEnvironment(recipe.Environment); err != nil {
+		return fmt.Errorf("install %w", err)
+	}
+
 	return recipe.Launch.Validate()
 }
 
@@ -53,7 +63,11 @@ func (launch LaunchSpec) Validate() error {
 		}
 	}
 
-	return mise.ValidateEnvironment(launch.Environment)
+	if err := mise.ValidateEnvironment(launch.Environment); err != nil {
+		return fmt.Errorf("launch %w", err)
+	}
+
+	return nil
 }
 
 func literalValue(value string) bool {
@@ -62,6 +76,8 @@ func literalValue(value string) bool {
 
 func (recipe Recipe) clone() Recipe {
 	recipe.Tools = slices.Clone(recipe.Tools)
+	recipe.Environment = maps.Clone(recipe.Environment)
+	recipe.EnvironmentFrom = spec.CloneEnvironmentFrom(recipe.EnvironmentFrom)
 	recipe.Launch.Arguments = slices.Clone(recipe.Launch.Arguments)
 	recipe.Launch.Environment = maps.Clone(recipe.Launch.Environment)
 
@@ -69,7 +85,8 @@ func (recipe Recipe) clone() Recipe {
 }
 
 // Installation records declared inputs, host and acquisition provenance.
-// Format 2 identity uses only ordered tool requirements and host. Acquisition
+// Format 2 identity uses ordered tool requirements, install environment
+// declarations and host. Acquisition
 // provenance is informational. Moving version requests reuse an existing valid
 // environment until explicit manual replacement.
 type Installation struct {
@@ -112,16 +129,44 @@ func (installation Installation) Identity() (string, error) {
 		return "", err
 	}
 
-	content, err := json.Marshal(struct {
-		Platform string                 `json:"platform"`
-		Tools    []mise.ToolRequirement `json:"tools"`
-	}{
-		Platform: installation.Platform,
-		Tools:    installation.Recipe.Tools,
-	})
+	content, err := installation.identityInputs()
 	if err != nil {
 		return "", err
 	}
 
 	return digest(content), nil
+}
+
+// identityInputs encodes what selects an installation. Install environment
+// keys, envFrom targets and env: sources use host key semantics, so a
+// case-only rename on Windows keeps the installation. Omitted install
+// environment keeps the identity of tool-only installations.
+func (installation Installation) identityInputs() ([]byte, error) {
+	sources := make(map[string]spec.EnvironmentSources, len(installation.Recipe.EnvironmentFrom))
+
+	for target, references := range installation.Recipe.EnvironmentFrom {
+		keyed := make(spec.EnvironmentSources, 0, len(references))
+
+		for _, reference := range references {
+			if source, isEnvironment := strings.CutPrefix(reference, "env:"); isEnvironment {
+				reference = "env:" + processenv.Key(source)
+			}
+
+			keyed = append(keyed, reference)
+		}
+
+		sources[processenv.Key(target)] = keyed
+	}
+
+	return json.Marshal(struct {
+		Platform        string                             `json:"platform"`
+		Tools           []mise.ToolRequirement             `json:"tools"`
+		Environment     map[string]string                  `json:"environment,omitempty"`
+		EnvironmentFrom map[string]spec.EnvironmentSources `json:"environmentFrom,omitempty"`
+	}{
+		Platform:        installation.Platform,
+		Tools:           installation.Recipe.Tools,
+		Environment:     processenv.Values(installation.Recipe.Environment),
+		EnvironmentFrom: sources,
+	})
 }

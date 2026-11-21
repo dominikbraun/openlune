@@ -48,7 +48,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(ctx, installation)
+	recordPath, err := service.Install(ctx, installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 
 	before := treeMetadata(t, storage)
 	beforeAcquisitions := *acquisitions
-	reused, err := service.Install(ctx, installation)
+	reused, err := service.Install(ctx, installation, nil)
 	if err != nil || reused != recordPath || *acquisitions != beforeAcquisitions || !reflect.DeepEqual(treeMetadata(t, storage), before) {
 		t.Fatalf("unchanged reuse performed work or failed: path=%s error=%v", reused, err)
 	}
@@ -113,7 +113,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 		output.Reset()
 		errorOutput.Reset()
 		launchErr := runSavedLaunch(ctx, recordPath, repository, nil, &output, &errorOutput)
-		_, reuseErr := service.Install(ctx, installation)
+		_, reuseErr := service.Install(ctx, installation, nil)
 		unchanged := reflect.DeepEqual(treeMetadata(t, storage), before)
 		restoreErr := os.Rename(hidden, path)
 		if launchErr == nil || reuseErr == nil || restoreErr != nil || !unchanged || *acquisitions != beforeAcquisitions || output.Len() != 0 {
@@ -150,7 +150,7 @@ func TestTypeScriptInitializationIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(ctx, installation)
+	recordPath, err := service.Install(ctx, installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

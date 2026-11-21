@@ -75,6 +75,9 @@ func Recipe(server spec.MCPServer) provision.Recipe {
 				VersionRequest: tool.Version,
 			})
 		}
+
+		recipe.Environment = maps.Clone(server.Install.Environment)
+		recipe.EnvironmentFrom = spec.CloneEnvironmentFrom(server.Install.EnvironmentFrom)
 	}
 
 	return recipe
@@ -132,6 +135,10 @@ func Validate(server spec.MCPServer) error {
 	}
 
 	if server.Install != nil {
+		if err := validateEnvironmentFrom(server.Install.Environment, server.Install.EnvironmentFrom, true); err != nil {
+			return fmt.Errorf("install %w", err)
+		}
+
 		return Recipe(server).Validate()
 	}
 

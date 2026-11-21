@@ -92,11 +92,11 @@ func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, se
 	}
 
 	if err := mise.ValidateEnvironment(serverEnvironment); err != nil {
-		return Launch{}, err
+		return Launch{}, fmt.Errorf("launch %w", err)
 	}
 
 	if err := mise.ValidateEnvironment(overrides); err != nil {
-		return Launch{}, err
+		return Launch{}, fmt.Errorf("launch %w", err)
 	}
 
 	values := processenv.Values(serverEnvironment, overrides)

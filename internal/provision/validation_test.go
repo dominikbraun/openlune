@@ -53,7 +53,7 @@ func TestManagedToolSets(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			recordPath, err := service.Install(ctx, installation)
+			recordPath, err := service.Install(ctx, installation, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,7 @@ func TestManagedToolSets(t *testing.T) {
 			}
 
 			operations := client.calls
-			if _, err := service.Install(ctx, installation); err != nil || client.calls != operations {
+			if _, err := service.Install(ctx, installation, nil); err != nil || client.calls != operations {
 				t.Fatalf("tool recipe could not reuse installation: %v", err)
 			}
 		})
@@ -151,7 +151,7 @@ func TestDiscoveryFailuresPublishNoRecord(t *testing.T) {
 			installation := testInstallation(t, service)
 			test.change(client)
 
-			if _, err := service.Install(context.Background(), installation); err == nil {
+			if _, err := service.Install(context.Background(), installation, nil); err == nil {
 				t.Fatal("unsafe/failed discovery published an installation")
 			}
 
@@ -234,7 +234,7 @@ func TestLaunchWithoutArguments(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		recordPath, err := service.Install(context.Background(), installation)
+		recordPath, err := service.Install(context.Background(), installation, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

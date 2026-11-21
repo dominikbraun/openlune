@@ -73,9 +73,22 @@ func validateEnvironmentFrom(environment map[string]string, sources map[string]s
 	return nil
 }
 
+// ResolveInstallEnvironment resolves install envFrom references from apply's
+// environment immediately before mise install. Returned values belong to that
+// process environment, never to installation records or review output.
+func ResolveInstallEnvironment(id string, sources map[string]spec.EnvironmentSources, secrets credentialstore.Store) (map[string]string, error) {
+	return resolveSources(id, "install envFrom", "the environment that runs openlune apply", sources, secrets)
+}
+
 // Resolve only for execution. Returned values belong to the child environment,
 // never to declarations, installation records or saved launch state.
 func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSources, secrets credentialstore.Store) (map[string]string, error) {
+	return resolveSources(id, "envFrom", "the inherited launcher process environment", sources, secrets)
+}
+
+// resolveSources names the declaring field and the environment env: references
+// read in errors, so contributors know where to supply a missing value.
+func resolveSources(id, field, origin string, sources map[string]spec.EnvironmentSources, secrets credentialstore.Store) (map[string]string, error) {
 	resolved := make(map[string]string, len(sources))
 
 	for _, target := range slices.Sorted(maps.Keys(sources)) {
@@ -94,7 +107,7 @@ func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSource
 						continue
 					}
 
-					return nil, fmt.Errorf("read secret for MCP server %s envFrom target %q, source %q: %s", id, target, reference, safe)
+					return nil, fmt.Errorf("read secret for MCP server %s %s target %q, source %q: %s", id, field, target, reference, safe)
 				}
 			} else {
 				var exists bool
@@ -105,7 +118,7 @@ func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSource
 			}
 
 			if !literal(value) {
-				return nil, fmt.Errorf("MCP server %s envFrom target %q: source %q must contain UTF-8 without NUL", id, target, reference)
+				return nil, fmt.Errorf("MCP server %s %s target %q: source %q must contain UTF-8 without NUL", id, field, target, reference)
 			}
 
 			resolved[target] = value
@@ -118,13 +131,13 @@ func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSource
 			for _, reference := range references {
 				kind, source, _ := strings.Cut(reference, ":")
 				if kind == "env" {
-					remedies = append(remedies, fmt.Sprintf("set %q in the inherited launcher process environment", source))
+					remedies = append(remedies, fmt.Sprintf("set %q in %s", source, origin))
 				} else {
 					remedies = append(remedies, fmt.Sprintf("run openlune secret set %q", source))
 				}
 			}
 
-			return nil, fmt.Errorf("MCP server %s envFrom target %q: all sources are missing or unset; attempted %q; %s", id, target, references, strings.Join(remedies, "; or "))
+			return nil, fmt.Errorf("MCP server %s %s target %q: all sources are missing or unset; attempted %q; %s", id, field, target, references, strings.Join(remedies, "; or "))
 		}
 	}
 

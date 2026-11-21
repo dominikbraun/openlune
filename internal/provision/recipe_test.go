@@ -78,7 +78,7 @@ func TestMovingSelectorReusesObservedLocalInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(context.Background(), installation)
+	recordPath, err := service.Install(context.Background(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestMovingSelectorReusesObservedLocalInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reused, err := service.Install(context.Background(), repeated)
+	reused, err := service.Install(context.Background(), repeated, nil)
 	if err != nil || reused != recordPath || fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
 		t.Fatalf("moving selector upgraded or wrote local environment: %v", err)
 	}

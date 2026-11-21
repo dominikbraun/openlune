@@ -56,6 +56,8 @@ type fakeMiseProcess struct {
 	Environment        map[string]string
 	EmptyInstallations bool
 	MissingRequirement bool
+	// InstallEnvironment must reach mise install and no other mise command.
+	InstallEnvironment map[string]string
 }
 
 func (fixture *fakeMiseProcess) acquire(context.Context) (string, error) {
@@ -120,6 +122,14 @@ func TestMiseHelperProcess(t *testing.T) {
 	home, err := filepath.Rel(root, os.Getenv("HOME"))
 	if err != nil || filepath.IsLocal(home) || os.Getenv("MISE_DATA_DIR") != filepath.Join(root, "data") || os.Getenv("NODE_OPTIONS") != "" || os.Getenv("OPENLUNE_UNRELATED") != "" {
 		t.Fatal("mise process inherited an uncontrolled environment")
+	}
+
+	for key, value := range fixture.InstallEnvironment {
+		observed, exists := os.LookupEnv(key)
+		if arguments[1] == "install" && observed != value || arguments[1] != "install" && exists {
+			fmt.Fprintf(os.Stderr, "mise %s observed install environment %s=%q\n", arguments[1], key, observed)
+			os.Exit(1)
+		}
 	}
 
 	output, err := fixture.run(directory, arguments[1:])
@@ -309,14 +319,14 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 	ctx := context.Background()
 	installation := testInstallation(t, service)
 
-	recordPath, err := service.Install(ctx, installation)
+	recordPath, err := service.Install(ctx, installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	before := treeMetadata(t, service.storageDirectory)
 	operations := client.calls
-	reused, err := service.Install(ctx, installation)
+	reused, err := service.Install(ctx, installation, nil)
 	if err != nil || reused != recordPath || client.calls != operations {
 		t.Fatalf("unchanged reuse ran mise or failed: %s, %v", reused, err)
 	}
@@ -354,7 +364,7 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := service.Install(ctx, installation); err != nil {
+	if _, err := service.Install(ctx, installation, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -495,7 +505,7 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
-			recordPath, err := service.Install(context.Background(), installation)
+			recordPath, err := service.Install(context.Background(), installation, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -509,7 +519,7 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 				t.Fatalf("invalid installation launch: %v", err)
 			}
 
-			if _, err := service.Install(context.Background(), installation); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
+			if _, err := service.Install(context.Background(), installation, nil); err == nil || test.decodeError && !strings.Contains(err.Error(), "decode "+recordPath+":") {
 				t.Fatalf("invalid installation reuse: %v", err)
 			}
 
@@ -539,7 +549,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 			case "installations":
 				name = filepath.Join(name, redirect)
 			case "installation", "record":
-				if _, err := service.Install(context.Background(), installation); err != nil {
+				if _, err := service.Install(context.Background(), installation, nil); err != nil {
 					t.Fatal(err)
 				}
 
@@ -560,7 +570,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 			}
 
 			operations := client.calls
-			_, err = service.Install(context.Background(), installation)
+			_, err = service.Install(context.Background(), installation, nil)
 
 			if err == nil || client.calls != operations {
 				t.Fatalf("symlink accepted or executed mise: %v", err)
@@ -580,15 +590,22 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 		installation := testInstallation(t, service)
 		client.InstallError = "interrupted install"
 
-		if _, err := service.Install(context.Background(), installation); err == nil {
+		if _, err := service.Install(context.Background(), installation, nil); err == nil {
 			t.Fatal("failed installation succeeded")
 		}
 
 		operations := client.calls
 		client.InstallError = ""
 
-		if _, err := service.Install(context.Background(), installation); err == nil || !strings.Contains(err.Error(), "incomplete") {
-			t.Fatalf("partial installation automatically retried: %v", err)
+		identity, err := installation.Identity()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The retry names the directory to inspect, such as after a rejected install credential.
+		_, err = service.Install(context.Background(), installation, nil)
+		if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move only this installation directory aside") {
+			t.Fatalf("partial installation automatically retried or lacks recovery: %v", err)
 		}
 
 		if client.calls != operations {
@@ -651,7 +668,7 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				cancel()
 			}
 
-			if _, err := service.Install(ctx, installation); err == nil {
+			if _, err := service.Install(ctx, installation, nil); err == nil {
 				t.Fatal("installation unexpectedly succeeded")
 			}
 
@@ -664,6 +681,25 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				t.Fatalf("failure published a launch record: %v", err)
 			}
 		})
+	}
+}
+
+func TestInstallErrorsRedactResolvedValues(t *testing.T) {
+	t.Parallel()
+
+	const secret = "resolved-install-token"
+	service, fixture := newTestService(t)
+	installation := testInstallation(t, service)
+	fixture.InstallError = "npm ERR! token " + secret + " rejected by https://npm.example.test"
+	resolved := map[string]string{
+		"NPM_TOKEN":   secret,
+		"TOKEN_SCOPE": "resolved",
+		"EMPTY":       "",
+	}
+
+	_, err := service.Install(t.Context(), installation, resolved)
+	if err == nil || !strings.Contains(err.Error(), "npm ERR! token [redacted] rejected by https://npm.example.test") {
+		t.Fatalf("install error exposed a resolved value: %v", err)
 	}
 }
 

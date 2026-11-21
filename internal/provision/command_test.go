@@ -14,7 +14,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	recordPath, err := service.Install(t.Context(), installation)
+	recordPath, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestManagedCommandRejectsOutsideExecutableAndQueryFailure(t *testing.T) {
 		t.Run(map[bool]string{false: "outside installation", true: "mise query failure"}[failQuery], func(t *testing.T) {
 			service, fixture := newTestService(t)
 			installation := testInstallation(t, service)
-			recordPath, err := service.Install(t.Context(), installation)
+			recordPath, err := service.Install(t.Context(), installation, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

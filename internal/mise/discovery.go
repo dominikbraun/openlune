@@ -33,7 +33,7 @@ type Discovery struct {
 // Query mise with the same configuration used for installation.
 // Passing tool versions here can select a different installation or download tools.
 func (client *Client) discover(ctx context.Context, executable, directory, home string, tools []ToolRequirement, commandName string) (Discovery, error) {
-	content, err := client.run(ctx, executable, directory, home, "ls", "--json")
+	content, err := client.run(ctx, executable, directory, home, nil, "ls", "--json")
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover managed installations: %w", err)
 	}
@@ -49,7 +49,7 @@ func (client *Client) discover(ctx context.Context, executable, directory, home 
 	}
 
 	for _, requirement := range tools {
-		output, err := client.run(ctx, executable, directory, home, "where", requirement.Tool)
+		output, err := client.run(ctx, executable, directory, home, nil, "where", requirement.Tool)
 		if err != nil {
 			return Discovery{}, fmt.Errorf("locate required tool %s: %w", requirement.Tool, err)
 		}
@@ -62,7 +62,7 @@ func (client *Client) discover(ctx context.Context, executable, directory, home 
 		record.Requirements[requirement.Tool] = name
 	}
 
-	command, err := client.run(ctx, executable, directory, home, "which", commandName)
+	command, err := client.run(ctx, executable, directory, home, nil, "which", commandName)
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover executable: %w", err)
 	}
@@ -71,7 +71,7 @@ func (client *Client) discover(ctx context.Context, executable, directory, home 
 	if filepath.IsAbs(record.Command) {
 		record.Command = filepath.Clean(record.Command)
 	}
-	content, err = client.run(ctx, executable, directory, home, "env", "--json")
+	content, err = client.run(ctx, executable, directory, home, nil, "env", "--json")
 	if err != nil {
 		return Discovery{}, fmt.Errorf("discover launch environment: %w", err)
 	}

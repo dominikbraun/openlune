@@ -9,6 +9,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestMCPToolExposurePreservesNativeChoices(t *testing.T) {
@@ -71,6 +72,8 @@ mcp:
         - {tool: runtime-one, version: candidate}
         - {tool: runtime-two, version: '>=3'}
         - {tool: 'future:package', version: latest}
+      env: {NPM_CONFIG_REGISTRY: '${not-expanded}', EMPTY: ''}
+      envFrom: {NPM_TOKEN: [env:ACME_NPM_TOKEN, secret:acme-npm]}
   external:
     transport: stdio
     command: user-command
@@ -91,12 +94,19 @@ mcp:
 	managed.Arguments[1] = "changed"
 	managed.Environment["LITERAL"] = "changed"
 	managed.EnvironmentFrom["TOKEN"][0] = "env:CHANGED"
+	managed.Install.Environment["NPM_CONFIG_REGISTRY"] = "changed"
+	managed.Install.EnvironmentFrom["NPM_TOKEN"][0] = "env:CHANGED"
 	managed.Initialize.Arguments[0] = "changed"
 	managed.Initialize.Environment["MODE"] = "changed"
 	setup.MCP["external"] = managed
 	fresh, err := document.Resolve(client.ClaudeCode)
 	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["managed"].Environment["SOURCE_LIKE"] != "env:foo" || fresh.MCP["external"].Install != nil || fresh.MCP["managed"].EnvironmentFrom["TOKEN"][0] != "env:OPENLUNE_SOURCE" {
 		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
+	}
+
+	install := fresh.MCP["managed"].Install
+	if install.Environment["NPM_CONFIG_REGISTRY"] != "${not-expanded}" || install.Environment["EMPTY"] != "" || len(install.Environment) != 2 || !reflect.DeepEqual(install.EnvironmentFrom["NPM_TOKEN"], spec.EnvironmentSources{"env:ACME_NPM_TOKEN", "secret:acme-npm"}) {
+		t.Fatalf("install environment lost or aliases manifest data: %#v", install)
 	}
 
 	if fresh.MCP["managed"].Initialize.Arguments[0] != "init" || fresh.MCP["managed"].Initialize.Environment["MODE"] != "${literal}" || fresh.MCP["external"].Initialize != nil {
@@ -361,6 +371,64 @@ func TestInvalidMCPEnvironmentSources(t *testing.T) {
 			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: stdio\n    command: server\n    "+test.field+"\n")
 			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "mcp.server") && test.want != "cannot unmarshal" {
+				t.Fatalf("error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestInvalidMCPInstallEnvironment(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		field string
+		want  string
+	}{
+		{
+			name:  "reserved HOME",
+			field: "env: {HOME: /personal}",
+			want:  "reserved",
+		},
+		{
+			name:  "reserved PATH",
+			field: "env: {PATH: /personal/bin}",
+			want:  "reserved",
+		},
+		{
+			name:  "reserved mise setting",
+			field: "env: {MISE_DATA_DIR: /personal}",
+			want:  "reserved",
+		},
+		{
+			name:  "invalid name",
+			field: "env: {'NOT=NAME': value}",
+			want:  "invalid",
+		},
+		{
+			name:  "reserved reference target",
+			field: "envFrom: {MISE_URL: env:SOURCE}",
+			want:  "reserved",
+		},
+		{
+			name:  "overlap",
+			field: "env: {NPM_TOKEN: literal}\n      envFrom: {NPM_TOKEN: secret:acme-npm}",
+			want:  "both env and envFrom",
+		},
+		{
+			name:  "empty reference list",
+			field: "envFrom: {NPM_TOKEN: []}",
+			want:  "nonempty list",
+		},
+		{
+			name:  "unknown provider",
+			field: "envFrom: {NPM_TOKEN: command:vault}",
+			want:  "env:SOURCE reference",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, manifest.DefaultPath, "version: '0.1'\nmcp:\n  server:\n    transport: stdio\n    command: server\n    install:\n      tools: [{tool: fixture, version: latest}]\n      "+test.field+"\n")
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "mcp.server: install") {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
 		})

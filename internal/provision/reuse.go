@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,8 +18,15 @@ func FindRecordPath(ctx context.Context, storage string, installation Installati
 		return "", err
 	}
 
+	declared, err := installation.identityInputs()
+	if err != nil {
+		return "", err
+	}
+
 	matches := func(record launchRecord) bool {
-		return record.Installation.Platform == installation.Platform && slices.Equal(record.Installation.Recipe.Tools, installation.Recipe.Tools)
+		saved, err := record.Installation.identityInputs()
+
+		return err == nil && bytes.Equal(saved, declared)
 	}
 
 	if preferred != "" {
@@ -43,7 +51,7 @@ func FindRecordPath(ctx context.Context, storage string, installation Installati
 	if _, err := os.Lstat(filepath.Dir(defaultPath)); err == nil {
 		record, err := loadRecord(ctx, defaultPath)
 		if err != nil {
-			return "", err
+			return "", installationRecoveryError(defaultPath, err)
 		}
 
 		if !matches(record) {

@@ -225,7 +225,8 @@ func fileMetadata(t *testing.T, root string) map[string]string {
 			return err
 		}
 
-		info, err := entry.Info()
+		// Windows directory listings can lag behind an entry's own metadata.
+		info, err := os.Lstat(name)
 		if err != nil {
 			return err
 		}

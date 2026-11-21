@@ -382,7 +382,8 @@ func treeMetadata(t *testing.T, directory string) map[string]string {
 			return walkErr
 		}
 
-		info, err := entry.Info()
+		// Windows directory listings can lag behind an entry's own metadata.
+		info, err := os.Lstat(name)
 		if err != nil {
 			return err
 		}

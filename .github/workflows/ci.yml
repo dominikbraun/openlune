@@ -72,9 +72,7 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      # The suite does not pass on native Windows yet. Remove this once it does.
       - name: Run unit tests
-        continue-on-error: ${{ runner.os == 'Windows' }}
         run: go test ./...
 
   integration:

@@ -519,7 +519,7 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 				t.Fatalf("invalid installation launch: %v", err)
 			}
 
-			if _, err := service.Install(context.Background(), installation, nil); err == nil || test.decodeError && !strings.HasPrefix(err.Error(), "decode "+recordPath+":") {
+			if _, err := service.Install(context.Background(), installation, nil); err == nil || test.decodeError && !strings.Contains(err.Error(), "decode "+recordPath+":") {
 				t.Fatalf("invalid installation reuse: %v", err)
 			}
 
@@ -597,8 +597,15 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 		operations := client.calls
 		client.InstallError = ""
 
-		if _, err := service.Install(context.Background(), installation, nil); err == nil || !strings.Contains(err.Error(), "incomplete") {
-			t.Fatalf("partial installation automatically retried: %v", err)
+		identity, err := installation.Identity()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The retry names the directory to inspect, such as after a rejected install credential.
+		_, err = service.Install(context.Background(), installation, nil)
+		if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move only this installation directory aside") {
+			t.Fatalf("partial installation automatically retried or lacks recovery: %v", err)
 		}
 
 		if client.calls != operations {
@@ -674,6 +681,25 @@ func TestInstallFailuresPublishNoLaunchRecord(t *testing.T) {
 				t.Fatalf("failure published a launch record: %v", err)
 			}
 		})
+	}
+}
+
+func TestInstallErrorsRedactResolvedValues(t *testing.T) {
+	t.Parallel()
+
+	const secret = "resolved-install-token"
+	service, fixture := newTestService(t)
+	installation := testInstallation(t, service)
+	fixture.InstallError = "npm ERR! token " + secret + " rejected by https://npm.example.test"
+	resolved := map[string]string{
+		"NPM_TOKEN":   secret,
+		"TOKEN_SCOPE": "resolved",
+		"EMPTY":       "",
+	}
+
+	_, err := service.Install(t.Context(), installation, resolved)
+	if err == nil || !strings.Contains(err.Error(), "npm ERR! token [redacted] rejected by https://npm.example.test") {
+		t.Fatalf("install error exposed a resolved value: %v", err)
 	}
 }
 

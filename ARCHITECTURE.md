@@ -237,7 +237,8 @@ Only `mcp run` resolves launch `env:` references from its inherited environment 
 `secret:` references through the injectable `credentialstore.Store` boundary,
 after checking the saved executable and immediately before starting the child.
 Apply resolves install references the same way from its own environment,
-immediately before running `mise install` for an installation; plan never does.
+immediately before running `mise install` for an installation, after checking
+that every pending installation's references resolve; plan never does.
 Resolve each target in order to its first present value, including an empty value;
 only unset environment variables and credential not-found fall through. Other store
 errors and invalid values abort; all-missing errors identify the attempted

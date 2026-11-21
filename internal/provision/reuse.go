@@ -1,15 +1,13 @@
 package provision
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 // FindRecordPath finds a compatible local installation without changing files.
@@ -20,13 +18,15 @@ func FindRecordPath(ctx context.Context, storage string, installation Installati
 		return "", err
 	}
 
-	matches := func(record launchRecord) bool {
-		saved, declared := record.Installation.Recipe, installation.Recipe
+	declared, err := installation.identityInputs()
+	if err != nil {
+		return "", err
+	}
 
-		return record.Installation.Platform == installation.Platform &&
-			slices.Equal(saved.Tools, declared.Tools) &&
-			maps.Equal(saved.Environment, declared.Environment) &&
-			maps.EqualFunc(saved.EnvironmentFrom, declared.EnvironmentFrom, slices.Equal[spec.EnvironmentSources])
+	matches := func(record launchRecord) bool {
+		saved, err := record.Installation.identityInputs()
+
+		return err == nil && bytes.Equal(saved, declared)
 	}
 
 	if preferred != "" {
@@ -51,7 +51,7 @@ func FindRecordPath(ctx context.Context, storage string, installation Installati
 	if _, err := os.Lstat(filepath.Dir(defaultPath)); err == nil {
 		record, err := loadRecord(ctx, defaultPath)
 		if err != nil {
-			return "", err
+			return "", installationRecoveryError(defaultPath, err)
 		}
 
 		if !matches(record) {

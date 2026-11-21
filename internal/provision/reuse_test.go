@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -158,6 +159,39 @@ func TestInstallEnvironmentJoinsReuseIdentityWithoutResolvedValues(t *testing.T)
 		if err != nil || reinstalled == path || fixture.calls != calls+1 {
 			t.Fatalf("%s change reused the installation: %s %v", name, reinstalled, err)
 		}
+	}
+}
+
+func TestInstallEnvironmentIdentityFollowsHostKeyCase(t *testing.T) {
+	t.Parallel()
+
+	identity := func(environment map[string]string, sources map[string]spec.EnvironmentSources) string {
+		t.Helper()
+		recipe := qualifiedRecipe()
+		recipe.Environment = environment
+		recipe.EnvironmentFrom = sources
+		installation, err := NewInstallation(recipe)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		identity, err := installation.Identity()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return identity
+	}
+
+	upper := identity(map[string]string{"NPM_CONFIG_REGISTRY": "https://npm.example.test"}, map[string]spec.EnvironmentSources{"NPM_TOKEN": {"env:ACME_TOKEN", "secret:Acme"}})
+	renamed := identity(map[string]string{"Npm_Config_Registry": "https://npm.example.test"}, map[string]spec.EnvironmentSources{"Npm_Token": {"env:acme_token", "secret:Acme"}})
+	if (upper == renamed) != (runtime.GOOS == "windows") {
+		t.Fatalf("case-only rename identity equal=%t on %s", upper == renamed, runtime.GOOS)
+	}
+
+	// Secret names are credential-store names, not environment keys.
+	if upper == identity(map[string]string{"NPM_CONFIG_REGISTRY": "https://npm.example.test"}, map[string]spec.EnvironmentSources{"NPM_TOKEN": {"env:ACME_TOKEN", "secret:acme"}}) {
+		t.Fatal("secret name case did not change the identity")
 	}
 }
 

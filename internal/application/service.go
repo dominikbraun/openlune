@@ -154,6 +154,11 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
+	secrets := s.Secrets
+	if secrets == nil {
+		secrets = credentialstore.OS{}
+	}
+
 	installed := make(map[string]bool)
 	installationTotal := 0
 
@@ -161,6 +166,14 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		if server.Recipe != nil && server.Status != mcp.Reuse && !installed[server.RecordPath] {
 			installed[server.RecordPath] = true
 			installationTotal++
+
+			// Report unresolvable references before any installation runs. The
+			// values are discarded and resolved again right before each install.
+			if server.Installation != nil {
+				if _, err := mcp.ResolveInstallEnvironment(server.ID, server.Installation.Recipe.EnvironmentFrom, secrets); err != nil {
+					return result, fmt.Errorf("install MCP server %s environment: %w; no installations started; no native configuration published", server.ID, err)
+				}
+			}
 		}
 	}
 
@@ -185,11 +198,6 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			Total:     installationTotal,
 		}
 		req.report(progress)
-
-		secrets := s.Secrets
-		if secrets == nil {
-			secrets = credentialstore.OS{}
-		}
 
 		resolved, err := mcp.ResolveInstallEnvironment(server.ID, server.Installation.Recipe.EnvironmentFrom, secrets)
 		if err != nil {

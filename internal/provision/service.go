@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
@@ -132,7 +134,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	environment := processenv.Values(installation.Recipe.Environment, resolved)
 	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, environment, installation.Recipe.Launch.Command)
 	if err != nil {
-		return "", installationRecoveryError(recordPath, err)
+		return "", installationRecoveryError(recordPath, redactResolved(err, resolved))
 	}
 
 	record := launchRecord{
@@ -169,6 +171,26 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	}
 
 	return recordPath, nil
+}
+
+// redactResolved removes resolved install values from an install error, which
+// can carry output from package code that echoes its environment. Literal
+// install settings are already shown in review and stay visible.
+func redactResolved(err error, resolved map[string]string) error {
+	values := slices.DeleteFunc(slices.Collect(maps.Values(resolved)), func(value string) bool { return value == "" })
+	if len(values) == 0 {
+		return err
+	}
+
+	// Longer values first, so a value containing another is redacted whole.
+	slices.SortFunc(values, func(first, second string) int { return len(second) - len(first) })
+	replacements := make([]string, 0, 2*len(values))
+
+	for _, value := range values {
+		replacements = append(replacements, value, "[redacted]")
+	}
+
+	return errors.New(strings.NewReplacer(replacements...).Replace(err.Error()))
 }
 
 func safeRelative(name string) bool {

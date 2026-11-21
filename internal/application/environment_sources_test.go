@@ -345,3 +345,37 @@ case "$1" in
 		t.Fatalf("reference change apply = %#v / %v", changed, err)
 	}
 }
+
+func TestUnresolvableInstallReferenceFailsBeforeAnyInstallation(t *testing.T) {
+	requirePOSIXFixture(t, "mise fixture requires a POSIX shell")
+
+	manifestContent := `version: "0.1"
+mcp:
+  alpha:
+    transport: stdio
+    command: server
+    install: {tools: [{tool: fixture, version: candidate-channel}]}
+  zeta:
+    transport: stdio
+    command: server
+    install:
+      tools: [{tool: fixture, version: candidate-channel}]
+      envFrom: {NPM_TOKEN: secret:github-token}
+`
+	root, planner := mcpFixture(t, manifestContent)
+	provisioner, calls := workflowProvisioner(t, root, workflowMise)
+	service := application.Service{
+		Planner:        planner,
+		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
+		Secrets:        &launchSecrets{err: credentialstore.ErrNotFound},
+	}
+
+	if servers := plan(t, planner, root, client.Copilot).MCP.Servers; servers[0].ID != "alpha" {
+		t.Fatalf("installation order = %#v", servers)
+	}
+
+	_, err := service.Apply(ctx, request(root, client.Copilot))
+	if err == nil || !strings.Contains(err.Error(), "zeta") || *calls != 0 {
+		t.Fatalf("later missing install reference = %v (acquisitions %d)", err, *calls)
+	}
+}

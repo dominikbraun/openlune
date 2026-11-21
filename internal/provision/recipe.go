@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -128,8 +129,36 @@ func (installation Installation) Identity() (string, error) {
 		return "", err
 	}
 
-	// Omitted install environment keeps the identity of tool-only installations.
-	content, err := json.Marshal(struct {
+	content, err := installation.identityInputs()
+	if err != nil {
+		return "", err
+	}
+
+	return digest(content), nil
+}
+
+// identityInputs encodes what selects an installation. Install environment
+// keys, envFrom targets and env: sources use host key semantics, so a
+// case-only rename on Windows keeps the installation. Omitted install
+// environment keeps the identity of tool-only installations.
+func (installation Installation) identityInputs() ([]byte, error) {
+	sources := make(map[string]spec.EnvironmentSources, len(installation.Recipe.EnvironmentFrom))
+
+	for target, references := range installation.Recipe.EnvironmentFrom {
+		keyed := make(spec.EnvironmentSources, 0, len(references))
+
+		for _, reference := range references {
+			if source, isEnvironment := strings.CutPrefix(reference, "env:"); isEnvironment {
+				reference = "env:" + processenv.Key(source)
+			}
+
+			keyed = append(keyed, reference)
+		}
+
+		sources[processenv.Key(target)] = keyed
+	}
+
+	return json.Marshal(struct {
 		Platform        string                             `json:"platform"`
 		Tools           []mise.ToolRequirement             `json:"tools"`
 		Environment     map[string]string                  `json:"environment,omitempty"`
@@ -137,12 +166,7 @@ func (installation Installation) Identity() (string, error) {
 	}{
 		Platform:        installation.Platform,
 		Tools:           installation.Recipe.Tools,
-		Environment:     installation.Recipe.Environment,
-		EnvironmentFrom: installation.Recipe.EnvironmentFrom,
+		Environment:     processenv.Values(installation.Recipe.Environment),
+		EnvironmentFrom: sources,
 	})
-	if err != nil {
-		return "", err
-	}
-
-	return digest(content), nil
 }

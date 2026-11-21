@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -64,10 +65,32 @@ func run() int {
 		return 1
 	}
 
+	// Windows keeps installations in per-user state: nested package paths
+	// below a checkout exceed its 260-character path limit.
+	var installationStorage mcp.StorageLocator
+	if runtime.GOOS == "windows" {
+		installationStorage = func(string) (string, error) {
+			state, err := userStateDirectory()
+			if err != nil {
+				return "", err
+			}
+
+			// Planning and installation must name storage by the same canonical path.
+			if resolved, err := filepath.EvalSymlinks(state); err == nil {
+				state = resolved
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+
+			return filepath.Join(filepath.Clean(state), "openlune"), nil
+		}
+	}
+
 	planner := planning.Service{
-		Loader:     manifest.FileLoader{},
-		Registry:   registry,
-		Executable: executable,
+		Loader:              manifest.FileLoader{},
+		Registry:            registry,
+		Executable:          executable,
+		InstallationStorage: installationStorage,
 	}
 	app := &openlune.OpenLune{
 		Planner: planner,
@@ -80,6 +103,13 @@ func run() int {
 				}
 
 				storage := mcp.Storage(root)
+				if installationStorage != nil {
+					storage, err = installationStorage(root)
+					if err != nil {
+						return nil, fmt.Errorf("locate installation storage: %w", err)
+					}
+				}
+
 				downloader, err := mise.NewDownloader(storage, &http.Client{Timeout: 2 * time.Minute})
 				if err != nil {
 					return nil, err
@@ -102,13 +132,14 @@ func run() int {
 	}
 
 	return cli.Run(ctx, os.Args[1:], repositoryRoot, app, cli.Options{
-		Input:          os.Stdin,
-		Output:         os.Stdout,
-		ErrorOutput:    os.Stderr,
-		Interactive:    term.IsTerminal(os.Stdin.Fd()),
-		OutputTerminal: outputTerminal(os.Stdout),
-		ErrorTerminal:  outputTerminal(os.Stderr),
-		Version:        buildVersion(),
+		Input:               os.Stdin,
+		Output:              os.Stdout,
+		ErrorOutput:         os.Stderr,
+		Interactive:         term.IsTerminal(os.Stdin.Fd()),
+		OutputTerminal:      outputTerminal(os.Stdout),
+		ErrorTerminal:       outputTerminal(os.Stderr),
+		Version:             buildVersion(),
+		InstallationStorage: installationStorage,
 	})
 }
 

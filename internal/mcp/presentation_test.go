@@ -59,7 +59,7 @@ func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, _, err := Prepare(context.Background(), root, "/bin/cat", servers, Overrides{})
+	result, _, err := Prepare(context.Background(), root, "/bin/cat", nil, servers, Overrides{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 		}
 	}
 
-	proposed, err := decodeLaunches(result.LaunchFile.Content, root)
+	proposed, err := decodeLaunches(result.LaunchFile.Content, root, func() (string, error) { return Storage(root), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestBindingActionsMatchPersistedLaunch(t *testing.T) {
 			prepare := func() Plan {
 				t.Helper()
 
-				result, _, err := Prepare(context.Background(), root, "/bin/cat", map[string]spec.MCPServer{"external": server}, Overrides{})
+				result, _, err := Prepare(context.Background(), root, "/bin/cat", nil, map[string]spec.MCPServer{"external": server}, Overrides{})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -49,6 +49,13 @@ func TestWindowsCLIExternalWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Only managed installations need %LocalAppData%.
+	version := exec.CommandContext(ctx, binary, "version")
+	version.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot")}
+	if output, err := version.CombinedOutput(); err != nil {
+		t.Fatalf("version without LocalAppData: %v: %s", err, output)
+	}
+
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, executable := range []string{helper, wrapper} {
 			t.Run(clientID+"/"+filepath.Ext(executable), func(t *testing.T) {

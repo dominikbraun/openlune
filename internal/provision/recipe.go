@@ -89,10 +89,15 @@ func (recipe Recipe) clone() Recipe {
 // declarations and host. Acquisition
 // provenance is informational. Moving version requests reuse an existing valid
 // environment until explicit manual replacement.
+//
+// Checkout is the canonical repository root when storage is shared between
+// checkouts. It is part of the identity, so each checkout keeps its own
+// installation and managed HOME, and a moved checkout installs again.
 type Installation struct {
 	FormatVersion int    `json:"version"`
 	MiseVersion   string `json:"miseVersion"`
 	Platform      string `json:"platform"`
+	Checkout      string `json:"checkout,omitempty"`
 	Recipe        Recipe `json:"recipe"`
 }
 
@@ -160,11 +165,13 @@ func (installation Installation) identityInputs() ([]byte, error) {
 
 	return json.Marshal(struct {
 		Platform        string                             `json:"platform"`
+		Checkout        string                             `json:"checkout,omitempty"`
 		Tools           []mise.ToolRequirement             `json:"tools"`
 		Environment     map[string]string                  `json:"environment,omitempty"`
 		EnvironmentFrom map[string]spec.EnvironmentSources `json:"environmentFrom,omitempty"`
 	}{
 		Platform:        installation.Platform,
+		Checkout:        installation.Checkout,
 		Tools:           installation.Recipe.Tools,
 		Environment:     processenv.Values(installation.Recipe.Environment),
 		EnvironmentFrom: sources,

@@ -38,7 +38,7 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 		t.Skip(err)
 	}
 
-	storage := t.TempDir()
+	storage := integrationStorage(t)
 	// Neither the renamed config nor early .miserc settings in an ancestor
 	// may affect resolution/installation, even when storage is under a repo.
 	writeTestFile(t, filepath.Join(storage, "openlune.mise.toml"), "[tools]\npython = '0.0.0'\n", 0600)
@@ -83,6 +83,69 @@ func newIntegrationService(t *testing.T) (*Service, *int, string) {
 	return service, &acquisitions, storage
 }
 
+// integrationStorage sits where Windows installations really live, so package
+// paths meet the same 260-character limit as a contributor's. t.TempDir would
+// add the test name to every path.
+//
+// Before adding a package or MCP server to these tests: on Windows, every
+// executable that gets started needs a full path under 260 characters. With the
+// longest Windows user name, 20 characters, that leaves 176 characters below
+// the installation directory, counted from the backslash after its name.
+// Data files may lie deeper, because mise and Node read them with long-path
+// access. A package whose started executable lies deeper fails on Windows only,
+// with a not-found error such as ENOENT that does not mention path length.
+// Each test logs its longest installed path to help tell the two apart.
+func integrationStorage(t *testing.T) string {
+	t.Helper()
+
+	if runtime.GOOS != "windows" {
+		return t.TempDir()
+	}
+
+	storage, err := os.MkdirTemp(os.Getenv("LOCALAPPDATA"), "openlune")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		longest := ""
+		_ = filepath.WalkDir(filepath.Join(storage, "installations"), func(name string, _ os.DirEntry, _ error) error {
+			if len(name) > len(longest) {
+				longest = name
+			}
+
+			return nil
+		})
+		t.Logf("longest installed path: %d characters, %d below storage %s: %s", len(longest), len(longest)-len(storage), storage, longest)
+
+		if err := os.RemoveAll(storage); err != nil {
+			t.Logf("remove integration storage: %v", err)
+		}
+	})
+
+	return storage
+}
+
+// makeMiseUnavailable renames the acquired mise away. Windows can keep the
+// directory of an executable that has just exited busy for a moment.
+func makeMiseUnavailable(t *testing.T, storage string) {
+	t.Helper()
+	started := time.Now()
+
+	for {
+		err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable"))
+		if err == nil {
+			return
+		}
+
+		if runtime.GOOS != "windows" || time.Since(started) > 10*time.Second {
+			t.Fatal(err)
+		}
+
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func TestProvisionIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
@@ -116,9 +179,7 @@ func TestProvisionIntegration(t *testing.T) {
 
 	// Discovery must be complete at installation time. Launch and reuse must
 	// work even when the managed mise executable is no longer available.
-	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
-		t.Fatal(err)
-	}
+	makeMiseUnavailable(t, storage)
 
 	launch, err := loadSavedLaunch(ctx, recordPath)
 	if err != nil {
@@ -239,9 +300,7 @@ func TestNativeToolIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.Rename(filepath.Join(storage, "mise"), filepath.Join(storage, "mise.unavailable")); err != nil {
-		t.Fatal(err)
-	}
+	makeMiseUnavailable(t, storage)
 
 	var output, errorOutput bytes.Buffer
 

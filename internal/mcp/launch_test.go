@@ -92,7 +92,7 @@ func TestInvalidSavedLaunches(t *testing.T) {
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",true]}}}}`,
 		`{"version":1,"repositoryRoot":"/repo","servers":{"server":{"external":{"command":"/bin/cat"},"envFrom":{"TOKEN":["env:SOURCE",{}]}}}}`,
 	} {
-		if _, err := decodeLaunches([]byte(content), "/repo"); err == nil {
+		if _, err := decodeLaunches([]byte(content), "/repo", func() (string, error) { return Storage("/repo"), nil }); err == nil {
 			t.Fatalf("accepted invalid launch state: %s", content)
 		}
 	}

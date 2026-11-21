@@ -77,16 +77,22 @@ func mcpFixture(t *testing.T, manifestContent string) (string, planning.Service)
 }
 
 func workflowProvisioner(t *testing.T, root, script string) (application.Provisioner, *int) {
+	t.Helper()
+
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return storageProvisioner(t, mcp.Storage(root), script)
+}
+
+func storageProvisioner(t *testing.T, storage, script string) (application.Provisioner, *int) {
 	requirePOSIXFixture(t, "offline mise fixture requires a POSIX shell")
 
 	t.Helper()
 	if err := mise.CheckPlatform(); err != nil {
 		t.Skip(err)
-	}
-
-	root, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	directory := t.TempDir()
@@ -104,12 +110,137 @@ func workflowProvisioner(t *testing.T, root, script string) (application.Provisi
 		t.Fatal(err)
 	}
 
-	service, err := provision.NewService(mcp.Storage(root), t.TempDir(), integration)
+	service, err := provision.NewService(storage, t.TempDir(), integration)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return service, &calls
+}
+
+// Windows keeps installations in per-user storage. Supplying storage outside
+// the checkout exercises the same rules on every host.
+func TestInstallationStorageOutsideCheckout(t *testing.T) {
+	storage, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	locate := func(string) (string, error) { return storage, nil }
+	provisioner, calls := storageProvisioner(t, storage, workflowMise)
+	checkout := func() (string, application.Service) {
+		root, planner := mcpFixture(t, managedManifest)
+		planner.InstallationStorage = locate
+		root, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return root, application.Service{
+			Planner: planner,
+			ProvisionerFor: func(string) (application.Provisioner, error) {
+				return provisioner, nil
+			},
+		}
+	}
+	recordPath := func(root string, service application.Service) string {
+		t.Helper()
+
+		return plan(t, service.Planner, root, client.Copilot).MCP.Servers[0].RecordPath
+	}
+
+	first, firstService := checkout()
+	if result, err := firstService.Apply(ctx, request(first, client.Copilot)); err != nil || result.Installed != 1 || *calls != 1 {
+		t.Fatalf("apply with outside storage: %#v calls=%d: %v", result, *calls, err)
+	}
+
+	firstRecord := recordPath(first, firstService)
+	if relative, err := filepath.Rel(filepath.Join(storage, "installations"), firstRecord); err != nil || !filepath.IsLocal(relative) {
+		t.Fatalf("launch record %s is outside supplied storage %s", firstRecord, storage)
+	}
+
+	if _, err := os.Lstat(mcp.Storage(first)); !os.IsNotExist(err) {
+		t.Fatalf("checkout storage was used beside supplied storage: %v", err)
+	}
+
+	var output, errorOutput bytes.Buffer
+
+	runner := mcp.Runner{
+		Secrets: &launchSecrets{},
+		Storage: locate,
+	}
+	if err := runner.Run(ctx, first, "managed", strings.NewReader("protocol\n"), &output, &errorOutput); err != nil || !strings.HasSuffix(output.String(), first+"\nprotocol\n") {
+		t.Fatalf("saved launch from outside storage: %q / %s: %v", &output, &errorOutput, err)
+	}
+
+	// The saved launch names supplied storage, so the checkout's own is not accepted for it.
+	if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, first, "managed", nil, &output, &errorOutput); err == nil {
+		t.Fatal("saved launch was accepted for different storage")
+	}
+
+	if result, err := firstService.Apply(ctx, request(first, client.Copilot)); err != nil || result != (application.Result{}) || *calls != 1 {
+		t.Fatalf("unchanged reuse from outside storage: %#v calls=%d: %v", result, *calls, err)
+	}
+
+	// The same installation inputs in another checkout get their own installation.
+	second, secondService := checkout()
+	if result, err := secondService.Apply(ctx, request(second, client.Copilot)); err != nil || result.Installed != 1 || *calls != 2 {
+		t.Fatalf("second checkout did not install separately: %#v calls=%d: %v", result, *calls, err)
+	}
+
+	if secondRecord := recordPath(second, secondService); secondRecord == firstRecord {
+		t.Fatalf("checkouts share installation %s", firstRecord)
+	}
+
+	// Another checkout's record at this checkout's directory must not be reused.
+	third, thirdService := checkout()
+	record, err := os.ReadFile(firstRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	thirdRecord := recordPath(third, thirdService)
+	if err := os.Mkdir(filepath.Dir(thirdRecord), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(thirdRecord, record, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := thirdService.Apply(ctx, request(third, client.Copilot)); err == nil || !strings.Contains(err.Error(), "mismatch") || *calls != 2 {
+		t.Fatalf("foreign installation was reused: calls=%d: %v", *calls, err)
+	}
+}
+
+func TestSymlinkedInstallationStorageFailsBeforeAcquisition(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	storage := filepath.Join(filepath.Dir(target), "linked-storage")
+	symlinkOrSkip(t, target, storage)
+	t.Cleanup(func() { os.Remove(storage) })
+
+	root, planner := mcpFixture(t, managedManifest)
+	planner.InstallationStorage = func(string) (string, error) { return storage, nil }
+	provisioner, calls := storageProvisioner(t, storage, workflowMise)
+	service := application.Service{
+		Planner: planner,
+		ProvisionerFor: func(string) (application.Provisioner, error) {
+			return provisioner, nil
+		},
+	}
+
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "symlink") || *calls != 0 {
+		t.Fatalf("symlinked storage was used: calls=%d: %v", *calls, err)
+	}
+
+	entries, err := os.ReadDir(target)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("symlink target was modified: %v %v", entries, err)
+	}
 }
 
 func TestManagedMCPReviewInstallLaunchAndRepeat(t *testing.T) {

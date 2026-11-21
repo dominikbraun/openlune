@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -57,7 +58,21 @@ func RecordPath(storageDirectory string, installation Installation) (string, err
 		return "", err
 	}
 
-	return filepath.Join(storageDirectory, "installations", identity, "launch.json"), nil
+	return filepath.Join(storageDirectory, "installations", directoryName(identity), "launch.json"), nil
+}
+
+// directoryName names an installation's directory after its identity. Windows
+// keeps the first 16 hexadecimal characters, 64 bits, because every character
+// counts against its path limit for the package files nested below. Two
+// installations sharing that prefix are not mixed up: the saved record holds
+// the full inputs, including the checkout, and a mismatch fails as an
+// installation requirements mismatch at that directory.
+func directoryName(identity string) string {
+	if runtime.GOOS == "windows" {
+		return identity[:16]
+	}
+
+	return identity
 }
 
 // Install asks mise to install declared tools and saves a launch record.

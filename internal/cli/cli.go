@@ -49,6 +49,9 @@ type Options struct {
 	OutputTerminal Terminal
 	ErrorTerminal  Terminal
 	Secrets        credentialstore.Store
+	// InstallationStorage locates managed installations. Nil selects each
+	// checkout's own storage.
+	InstallationStorage mcp.StorageLocator
 	// ReadSecret, when supplied, must read hidden terminal input without echo.
 	ReadSecret func() ([]byte, error)
 	// Version identifies the running build for the version command.
@@ -452,7 +455,10 @@ func runMCP(ctx context.Context, args []string, invocationDirectory string, opti
 	// directly; the server owns any diagnostics about it.
 	var exitError *exec.ExitError
 
-	err := (mcp.Runner{Secrets: options.Secrets}).Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput)
+	err := (mcp.Runner{
+		Secrets: options.Secrets,
+		Storage: options.InstallationStorage,
+	}).Run(ctx, *root, *id, options.Input, options.Output, options.ErrorOutput)
 	if errors.As(err, &exitError) {
 		if status, ok := exitError.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 			return 128 + int(status.Signal())

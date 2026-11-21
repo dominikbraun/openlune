@@ -172,7 +172,19 @@ launch-only edits reuse tools and missing command lookups can be prepared
 without reinstalling. Installations for other tool sets stay in place
 for reuse.
 The pinned mise download is verified acquisition provenance, not a reuse policy.
-Private checkout storage isolates managed execution from personal mise settings.
+Private storage isolates managed execution from personal mise settings. It is
+the checkout's `.openlune/provision` on Unix. On Windows it is
+`%LocalAppData%\openlune`, and installation directories use the first 16
+characters of their identity: package files nested below a checkout would
+exceed the 260-character path limit. Installations stay separate per checkout
+there too: the canonical checkout root is part of the identity, so checkouts
+never share an installation or its managed HOME, and a moved checkout installs
+again. A different installation at the same shortened name fails as a
+requirements mismatch. The acquired mise executable is shared. Deleting a
+Windows checkout leaves its installations in place. An executable Windows starts still
+needs a full path under 260 characters: with a 20-character user name, at most
+176 characters below its installation directory. Deeper data files work where
+the tool reads them with long-path access.
 Each installation gets a fresh managed HOME in machine-local user state
 (`$XDG_STATE_HOME` or `~/.local/state` on Unix, `%LocalAppData%` on Windows),
 saved in its launch record. Managed tools run from the repository root, and tools

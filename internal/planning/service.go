@@ -78,6 +78,9 @@ type Service struct {
 	// Executable is the absolute installed OpenLune binary used by MCP clients.
 	// It is required only when the manifest declares stdio MCP servers.
 	Executable string
+	// InstallationStorage locates managed installations. Nil selects each
+	// checkout's own storage.
+	InstallationStorage mcp.StorageLocator
 }
 
 func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
@@ -108,7 +111,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	installationStatuses := make(map[string]mcp.ServerStatus)
-	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, setup.MCP, mcp.Overrides{
+	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, mcp.Overrides{
 		InstallationStatuses: installationStatuses,
 	})
 	if err != nil {

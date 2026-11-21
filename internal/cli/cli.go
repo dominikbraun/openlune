@@ -51,6 +51,8 @@ type Options struct {
 	Secrets        credentialstore.Store
 	// ReadSecret, when supplied, must read hidden terminal input without echo.
 	ReadSecret func() ([]byte, error)
+	// Version identifies the running build for the version command.
+	Version string
 }
 
 // Run handles a command relative to the supplied invocation directory. A
@@ -66,6 +68,18 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	command := args[0]
+
+	if command == "version" {
+		if len(args) != 1 {
+			fmt.Fprintf(stderr, "openlune version: unexpected argument %q; run openlune --help\n", terminalText(args[1]))
+
+			return 2
+		}
+
+		fmt.Fprintln(stdout, options.Version)
+
+		return 0
+	}
 
 	if command == "secret" {
 		return runSecret(ctx, args[1:], options)

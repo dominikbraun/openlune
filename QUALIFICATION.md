@@ -62,7 +62,7 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 | --- | --- |
 | macOS arm64 | Copilot CLI 1.0.83 and Claude Code 2.1.323: fresh installation, initialization, MCP connection, verify and unchanged reuse. Saved launches/reuse worked without mise; missing prerequisites failed without reinstalling. OS version unrecorded. |
 | Linux amd64 | Debian 12 under Rosetta amd64 emulation in Docker, root only: acquisition and managed workflows; Copilot CLI 1.0.112 and Claude Code 2.1.325 connected through saved launches. Hardware-native and unprivileged execution unverified. |
-| Windows amd64 | Unverified: native runtime, package installation, filesystem behavior and clients. WSL interoperability also unverified. |
+| Windows amd64 | GitHub Actions `windows-2025-vs2026` image 20261116.315.1 as administrator, Go 1.27.3: mise acquisition; Node/npm, Python/uv and native jq installation; TypeScript initialization; MCP initialize and tool listing against a provisioned server; saved launches and zero-write reuse without mise; missing installation roots rejected. Installed paths reached 310 characters. Clients, apply/verify, OS credential store, unprivileged execution and WSL interoperability unverified. |
 
 ## Client behavior to know
 
@@ -112,8 +112,9 @@ $env:OPENLUNE_TEST_OS_CREDENTIAL_STORE = '1'
 go test ./internal/credentialstore -run '^TestOSCredentialStore' -count=1 -v
 ```
 
-Unix-only fixtures are skipped on Windows with reasons. Native execution of the
-full suite remains unverified. Skipped checks do not qualify a host.
+Unix-only fixtures are skipped on Windows with reasons. The client MCP and
+credential-store commands remain unverified on native Windows. Skipped checks do
+not qualify a host.
 
 For manual client discovery, apply the [example](example/README.md) in a fresh
 repository, open it in the client, select `reviewer` and explicitly invoke

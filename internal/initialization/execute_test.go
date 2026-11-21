@@ -179,6 +179,7 @@ func TestExecuteLiteralInputsAndReuse(t *testing.T) {
 		expectedEnvironment = append(expectedEnvironment, name+"="+value)
 	}
 
+	evidence.Environment = withoutWindowsSystemRoot(evidence.Environment)
 	slices.Sort(expectedEnvironment)
 	slices.Sort(evidence.Environment)
 	if !slices.Equal(evidence.Environment, expectedEnvironment) {
@@ -435,9 +436,21 @@ func TestExecuteEmptyEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(evidence.Environment) != 0 {
-		t.Fatalf("empty environment inherited process values: %q", evidence.Environment)
+	if environment := withoutWindowsSystemRoot(evidence.Environment); len(environment) != 0 {
+		t.Fatalf("empty environment inherited process values: %q", environment)
 	}
+}
+
+// Go's os/exec adds SYSTEMROOT to every Windows child because programs cannot
+// start reliably without it. It is not an inherited or declared value.
+func withoutWindowsSystemRoot(environment []string) []string {
+	if runtime.GOOS != "windows" {
+		return environment
+	}
+
+	return slices.DeleteFunc(environment, func(entry string) bool {
+		return strings.HasPrefix(entry, "SYSTEMROOT=")
+	})
 }
 
 func TestExecuteRerunReplacesPreviousSuccess(t *testing.T) {

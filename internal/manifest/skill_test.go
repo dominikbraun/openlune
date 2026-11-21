@@ -333,6 +333,10 @@ func TestSkillTreeContainment(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "unsafe supporting path":
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows file names cannot contain a backslash")
+				}
+
 				write(t, root, "openlune/skills/review/back\\slash.bin", "data")
 			}
 

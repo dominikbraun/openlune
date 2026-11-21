@@ -437,7 +437,7 @@ func skillOutputSnapshot(t *testing.T, root string) map[string]initializationFil
 			t.Fatal(err)
 		}
 
-		if strings.HasPrefix(relative, "openlune/") {
+		if strings.HasPrefix(filepath.ToSlash(relative), "openlune/") {
 			delete(files, name)
 		}
 	}

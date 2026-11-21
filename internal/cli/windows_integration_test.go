@@ -127,8 +127,10 @@ mcp:
 					t.Fatal(err)
 				}
 
-				before := integrationMetadata(t, root)
+				// Choosing a client saves it under .openlune; later plans must write nothing.
 				success("plan", "--client", clientID, "--plain")
+				before := integrationMetadata(t, root)
+				success("plan", "--plain")
 
 				if !bytes.Equal(before, integrationMetadata(t, root)) {
 					t.Fatal("plan wrote repository files")

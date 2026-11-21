@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -58,6 +59,10 @@ func TestOtherClientInstructionDiscoveryDoesNotAuthorizeReadsOrWrites(t *testing
 				name = ".claude/CLAUDE.md"
 				symlinkOrSkip(t, outside, filepath.Join(root, ".claude"))
 			case "non-directory parent":
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows reports a path below a regular file as missing, so nothing can be loaded or reported")
+				}
+
 				name = ".claude/CLAUDE.md"
 				write(t, root, ".claude", []byte("A regular file.\n"))
 			}

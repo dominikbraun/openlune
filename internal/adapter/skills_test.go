@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -90,8 +91,10 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 				t.Fatal("compilation is unordered or mutated its input")
 			}
 
+			// Windows has no execute bit for the loader to record.
+			executable := runtime.GOOS != "windows"
 			review := compilation.Skills["review-workflow"]
-			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Source != "skills/review/scripts/check.sh" || !review.Files[3].Executable {
+			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Source != "skills/review/scripts/check.sh" || review.Files[3].Executable != executable {
 				t.Fatalf("missing skill review information: %#v", review)
 			}
 

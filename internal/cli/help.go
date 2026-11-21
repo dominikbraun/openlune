@@ -25,6 +25,7 @@ func (p *presenter) help() {
 				{"secret set <name>", "Store a credential in the OS credential store"},
 				{"secret delete <name>", "Delete a stored credential"},
 				{"mcp run", "Launch a saved MCP server; AI clients call this"},
+				{"version", "Print the version of this OpenLune build"},
 			},
 		},
 		{

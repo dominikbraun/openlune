@@ -61,6 +61,7 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"apply", "--plan", "review.json"}, 2},
 		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
+		{[]string{"version", "extra"}, 2},
 		{[]string{"plan", "--color", "rainbow"}, 2},
 		{[]string{"plan", "--directory"}, 2},
 		{[]string{"apply", "-C"}, 2},
@@ -78,6 +79,21 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 				t.Fatalf("code=%d calls=%v stdout=%q stderr=%q", code, services.calls, &stdout, &stderr)
 			}
 		})
+	}
+}
+
+func TestVersionPrintsTheSuppliedBuildVersion(t *testing.T) {
+	services := &recordingServices{}
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(context.Background(), []string{"version"}, t.TempDir(), services, cli.Options{
+		Output:      &stdout,
+		ErrorOutput: &stderr,
+		Version:     "v1.2.3",
+	})
+
+	if code != 0 || stdout.String() != "v1.2.3\n" || stderr.Len() != 0 || len(services.calls) != 0 {
+		t.Fatalf("code=%d calls=%v stdout=%q stderr=%q", code, services.calls, &stdout, &stderr)
 	}
 }
 

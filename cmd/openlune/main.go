@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -107,7 +108,21 @@ func run() int {
 		Interactive:    term.IsTerminal(os.Stdin.Fd()),
 		OutputTerminal: outputTerminal(os.Stdout),
 		ErrorTerminal:  outputTerminal(os.Stderr),
+		Version:        buildVersion(),
 	})
+}
+
+// buildVersion reports the version the Go toolchain stamped into the binary:
+// the release tag for a build from a clean tagged checkout, otherwise a
+// pseudo-version naming the commit, with +dirty for uncommitted changes.
+// Builds without version control information, such as go run, are "(devel)".
+func buildVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return "(devel)"
+	}
+
+	return info.Main.Version
 }
 
 // userStateDirectory locates persistent, machine-local user state. Tool state

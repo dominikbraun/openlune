@@ -16,7 +16,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 
 			service, client := newTestService(t)
 			installation := testInstallation(t, service)
-			recordPath, err := service.Install(context.Background(), installation)
+			recordPath, err := service.Install(context.Background(), installation, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,7 +40,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 				t.Fatalf("installed-file change triggered an audit: %v", err)
 			}
 
-			if reused, err := service.Install(context.Background(), installation); err != nil || reused != recordPath {
+			if reused, err := service.Install(context.Background(), installation, nil); err != nil || reused != recordPath {
 				t.Fatalf("reuse after installed-file change: %s, %v", reused, err)
 			}
 

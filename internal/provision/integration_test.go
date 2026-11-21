@@ -103,7 +103,7 @@ func TestProvisionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(ctx, installation)
+	recordPath, err := service.Install(ctx, installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestProvisionIntegration(t *testing.T) {
 
 	before := treeMetadata(t, storage)
 	beforeAcquisitions := *acquisitions
-	reused, err := service.Install(ctx, installation)
+	reused, err := service.Install(ctx, installation, nil)
 	if err != nil || reused != recordPath || *acquisitions != beforeAcquisitions {
 		t.Fatalf("unchanged reuse: %s, %v (mise acquisitions %d -> %d)", reused, err, beforeAcquisitions, *acquisitions)
 	}
@@ -234,7 +234,7 @@ func TestNativeToolIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(ctx, installation)
+	recordPath, err := service.Install(ctx, installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestNativeToolIntegration(t *testing.T) {
 
 	before := treeMetadata(t, storage)
 	beforeAcquisitions := *acquisitions
-	if _, err := service.Install(ctx, installation); err != nil || *acquisitions != beforeAcquisitions || !reflect.DeepEqual(treeMetadata(t, storage), before) {
+	if _, err := service.Install(ctx, installation, nil); err != nil || *acquisitions != beforeAcquisitions || !reflect.DeepEqual(treeMetadata(t, storage), before) {
 		t.Fatalf("native unchanged reuse failed or performed work: %v", err)
 	}
 

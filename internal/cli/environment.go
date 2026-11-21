@@ -418,10 +418,13 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 			label = "installed"
 		}
 
-		for _, tool := range server.Recipe.Tools {
-			if server.Status != mcp.Reuse || p.details {
+		if server.Status != mcp.Reuse || p.details {
+			for _, tool := range server.Recipe.Tools {
 				item.add(label, terminalText(tool.Tool+"@"+tool.VersionRequest))
 			}
+
+			declaredEnvironment(&item, label+" env", server.Recipe.Environment)
+			environmentSources(&item, label+" env from", server.Recipe.EnvironmentFrom)
 		}
 	}
 
@@ -433,9 +436,7 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 		item.add("command", commandText(server.Launch.Command, server.Launch.Arguments))
 		declaredEnvironment(&item, "env", server.Launch.Environment)
 
-		for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-			item.add("env from", terminalText(target+" ← "+strings.Join(server.EnvironmentFrom[target], " → ")))
-		}
+		environmentSources(&item, "env from", server.EnvironmentFrom)
 	}
 
 	if p.details && server.Installation != nil {
@@ -470,6 +471,13 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 func declaredEnvironment(item *entry, label string, values map[string]string) {
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		item.add(label, terminalText(name)+"="+strconv.Quote(values[name]))
+	}
+}
+
+// environmentSources shows reference names only; values are resolved at execution.
+func environmentSources(item *entry, label string, sources map[string]spec.EnvironmentSources) {
+	for _, target := range slices.Sorted(maps.Keys(sources)) {
+		item.add(label, terminalText(target+" ← "+strings.Join(sources[target], " → ")))
 	}
 }
 

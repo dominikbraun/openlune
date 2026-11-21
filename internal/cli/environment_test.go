@@ -267,6 +267,42 @@ func TestLaunchOnlyChangesRemainVisibleWithoutReinstallation(t *testing.T) {
 	}
 }
 
+func TestInstallEnvironmentIsReviewedWithReinstallation(t *testing.T) {
+	recipe := &provision.Recipe{
+		Tools: []mise.ToolRequirement{{
+			Tool:           "npm:@acme/internal-mcp",
+			VersionRequest: "2.1.0",
+		}},
+		Environment:     map[string]string{"NPM_CONFIG_REGISTRY": "https://npm.example.test"},
+		EnvironmentFrom: map[string]spec.EnvironmentSources{"NPM_TOKEN": {"env:ACME_NPM_TOKEN", "secret:acme-npm"}},
+	}
+	server := mcp.ServerPlan{
+		ID:     "internal",
+		Status: mcp.Install,
+		Recipe: recipe,
+		Launch: &provision.LaunchSpec{Command: "internal-mcp"},
+	}
+	installed := []string{`install env NPM_CONFIG_REGISTRY="https://npm.example.test"`, "install env from NPM_TOKEN ← env:ACME_NPM_TOKEN → secret:acme-npm"}
+
+	actual := words(review(planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{server}}}, Terminal{Width: 120}, false))
+	for _, want := range installed {
+		if !strings.Contains(actual, want) {
+			t.Fatalf("installation review hid %q: %s", want, actual)
+		}
+	}
+
+	server.Status = mcp.Reuse
+	actual = words(review(planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{server}}}, Terminal{Width: 120}, false))
+	if strings.Contains(actual, "NPM_") {
+		t.Fatalf("reused installation repeated its environment: %s", actual)
+	}
+
+	actual = words(review(planning.Result{MCP: mcp.Plan{Servers: []mcp.ServerPlan{server}}}, Terminal{Width: 120}, true))
+	if !strings.Contains(actual, `installed env NPM_CONFIG_REGISTRY="https://npm.example.test"`) || !strings.Contains(actual, "installed env from NPM_TOKEN ←") {
+		t.Fatalf("detailed review hid the installation environment: %s", actual)
+	}
+}
+
 func TestTreeKeepsStemAndStyleAcrossWrappedLines(t *testing.T) {
 	deviation := "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda"
 	inherited := adapter.Setting{Inherited: true}

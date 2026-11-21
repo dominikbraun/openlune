@@ -158,12 +158,18 @@ environment or OS credential-store references (one reference or an ordered list
 per target) and optional ordered `install.tools` requirements. Pass
 tool/version text unchanged to normal `mise install`. Do not add a backend
 allowlist, dependency lock or resolver graph.
+`install.env` and `install.envFrom` declare installation settings, such as a
+registry or proxy, with the same syntax and reserved names as launch settings.
+Only `mise install` receives them, because it runs package code; discovery and
+launch do not. Nothing is inherited implicitly from the contributor's shell.
 Fresh installations can resolve different transitive versions; unchanged reuse
 never upgrades packages.
 
-Installation reuse depends on tool requirements and host. Server launch settings
-are independent; launch-only edits reuse tools and missing command lookups can be
-prepared without reinstalling. Installations for other tool sets stay in place
+Installation reuse depends on tool requirements, literal install environment,
+install reference lists and host; resolved reference values do not, so rotating
+a credential does not reinstall. Server launch settings are independent;
+launch-only edits reuse tools and missing command lookups can be prepared
+without reinstalling. Installations for other tool sets stay in place
 for reuse.
 The pinned mise download is verified acquisition provenance, not a reuse policy.
 Private checkout storage isolates managed execution from personal mise settings.
@@ -227,17 +233,20 @@ installed files. This prevents an obsolete local process from being launched.
 repository root. It never reads the manifest, initializes, resolves packages or
 downloads.
 Launch bindings save environment references separately from installation inputs.
-Only `mcp run` resolves `env:` references from its inherited environment and
+Only `mcp run` resolves launch `env:` references from its inherited environment and
 `secret:` references through the injectable `credentialstore.Store` boundary,
 after checking the saved executable and immediately before starting the child.
+Apply resolves install references the same way from its own environment,
+immediately before running `mise install` for an installation; plan never does.
 Resolve each target in order to its first present value, including an empty value;
 only unset environment variables and credential not-found fall through. Other store
 errors and invalid values abort; all-missing errors identify the attempted
 references and applicable setup commands. Scalar and singleton declarations are
-equivalent. Resolved values stay in memory in the child environment; they never
-enter recipes, saved state or review output. Reference edits are launch-only and
-obey the same host aliases and managed isolation rules as literal targets. They
-do not affect executable discovery or initializer inputs.
+equivalent. Resolved values stay in memory in the child or install process
+environment; they never enter recipes, saved state or review output. Launch
+reference edits are launch-only and obey the same host aliases and managed
+isolation rules as literal targets. They do not affect executable discovery or
+initializer inputs.
 Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
 before the server starts aborts the launch. Afterwards, `mcp run` forwards every
 SIGINT, SIGTERM, SIGHUP and SIGQUIT to the direct child and waits for it to exit,

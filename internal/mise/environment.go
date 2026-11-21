@@ -254,11 +254,11 @@ func ValidateEnvironment(values map[string]string) error {
 
 	for key, value := range values {
 		if !validEnvironmentKey(key) || reservedEnvironmentKey(key) {
-			return fmt.Errorf("launch environment variable %q is invalid or reserved for the managed environment", key)
+			return fmt.Errorf("environment variable %q is invalid or reserved for the managed environment", key)
 		}
 
 		if !literalValue(value) {
-			return fmt.Errorf("launch environment variable %s must be UTF-8 without NUL", key)
+			return fmt.Errorf("environment variable %s must be UTF-8 without NUL", key)
 		}
 	}
 
@@ -290,7 +290,7 @@ func LaunchEnvironment(directory, home string, discovered, overrides map[string]
 	}
 
 	if err := ValidateEnvironment(overrides); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("launch %w", err)
 	}
 
 	if err := processenv.ValidateAliases(discovered); err != nil {

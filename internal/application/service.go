@@ -10,6 +10,7 @@ import (
 	"io"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -73,15 +74,18 @@ type Result struct {
 	OwnershipChanged     bool
 }
 
-// Provisioner owns installation. Planning and launch never use it.
+// Provisioner owns installation. Planning and launch never use it. Resolved
+// holds the installation's envFrom values for this install only.
 type Provisioner interface {
-	Install(context.Context, provision.Installation) (string, error)
+	Install(ctx context.Context, installation provision.Installation, resolved map[string]string) (string, error)
 }
 
 type Service struct {
 	Planner planning.Service
 	// ProvisionerFor constructs repository-local provisioning only after review.
 	ProvisionerFor func(repositoryRoot string) (Provisioner, error)
+	// Secrets resolves install envFrom secret references; nil uses the OS store.
+	Secrets credentialstore.Store
 }
 
 func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
@@ -182,7 +186,19 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 		req.report(progress)
 
-		recordPath, err := provisioner.Install(ctx, *server.Installation)
+		secrets := s.Secrets
+		if secrets == nil {
+			secrets = credentialstore.OS{}
+		}
+
+		resolved, err := mcp.ResolveInstallEnvironment(server.ID, server.Installation.Recipe.EnvironmentFrom, secrets)
+		if err != nil {
+			req.finish(progress, err)
+
+			return result, fmt.Errorf("install MCP server %s environment: %w; completed installations are kept; no native configuration published", server.ID, err)
+		}
+
+		recordPath, err := provisioner.Install(ctx, *server.Installation, resolved)
 		if err != nil {
 			req.finish(progress, err)
 

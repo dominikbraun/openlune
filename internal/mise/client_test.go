@@ -60,6 +60,7 @@ type fakeCommands struct {
 	recipe            recipeFixture
 	extraTools        []ToolRequirement
 	calls             [][]string
+	environments      []map[string]string
 	installErr        error
 	editConfiguration bool
 	outsidePath       bool
@@ -68,9 +69,10 @@ type fakeCommands struct {
 	listingOutput     []byte
 }
 
-func (runner *fakeCommands) Run(_ context.Context, executable, directory, home string, arguments ...string) ([]byte, error) {
+func (runner *fakeCommands) Run(_ context.Context, executable, directory, home string, environment map[string]string, arguments ...string) ([]byte, error) {
 	runner.t.Helper()
 	runner.calls = append(runner.calls, append([]string(nil), arguments...))
+	runner.environments = append(runner.environments, environment)
 	root := directory
 	directory = filepath.Join(directory, "managed")
 
@@ -244,9 +246,18 @@ func TestClientInstallAndDiscover(t *testing.T) {
 	// HOME stays outside the installation so the repository root never contains it.
 	home := filepath.Join(t.TempDir(), "homes", "installation")
 
-	discovered, err := client.Install(ctx, installation, home, runner.recipe.Tools, runner.recipe.Launch.Command)
+	installEnvironment := map[string]string{
+		"NPM_CONFIG_REGISTRY": "https://npm.example.test",
+		"EMPTY":               "",
+	}
+	discovered, err := client.Install(ctx, installation, home, runner.recipe.Tools, installEnvironment, runner.recipe.Launch.Command)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// Only mise install runs package code; discovery output feeds saved launch state.
+	if !reflect.DeepEqual(runner.environments[0], installEnvironment) || slices.ContainsFunc(runner.environments[1:], func(environment map[string]string) bool { return environment != nil }) {
+		t.Fatalf("install environment reached the wrong mise operations: %v", runner.environments)
 	}
 
 	expected := [][]string{
@@ -319,7 +330,7 @@ func TestClientInstallFailures(t *testing.T) {
 				cancel()
 			}
 
-			if _, err := client.Install(ctx, installation, filepath.Join(installation, "home"), runner.recipe.Tools, runner.recipe.Launch.Command); err == nil {
+			if _, err := client.Install(ctx, installation, filepath.Join(installation, "home"), runner.recipe.Tools, nil, runner.recipe.Launch.Command); err == nil {
 				t.Fatal("invalid mise operation succeeded")
 			}
 
@@ -337,17 +348,23 @@ func TestClientRejectsInvalidRequestsBeforeEffects(t *testing.T) {
 	}
 
 	for _, tools := range [][]ToolRequirement{nil, {{Tool: "node"}}, {{Tool: "node", VersionRequest: "1"}, {Tool: "node", VersionRequest: "2"}}} {
-		if _, err := client.Install(context.Background(), directory, filepath.Join(directory, "home"), tools, "server"); err == nil {
+		if _, err := client.Install(context.Background(), directory, filepath.Join(directory, "home"), tools, nil, "server"); err == nil {
 			t.Fatal("invalid tools accepted")
 		}
 	}
 
-	if _, err := client.Install(context.Background(), "relative", filepath.Join(directory, "home"), runner.recipe.Tools, "server"); err == nil {
+	if _, err := client.Install(context.Background(), "relative", filepath.Join(directory, "home"), runner.recipe.Tools, nil, "server"); err == nil {
 		t.Fatal("relative environment accepted")
 	}
 
-	if _, err := client.Install(context.Background(), directory, "relative-home", runner.recipe.Tools, "server"); err == nil {
+	if _, err := client.Install(context.Background(), directory, "relative-home", runner.recipe.Tools, nil, "server"); err == nil {
 		t.Fatal("relative HOME accepted")
+	}
+
+	for _, environment := range []map[string]string{{"HOME": "/personal"}, {"MISE_DATA_DIR": "/personal"}, {"PATH": "/personal"}, {"": "value"}} {
+		if _, err := client.Install(context.Background(), directory, filepath.Join(directory, "home"), runner.recipe.Tools, environment, "server"); err == nil {
+			t.Fatalf("reserved install environment %v accepted", environment)
+		}
 	}
 
 	if acquirer.calls != 0 || len(runner.calls) != 0 {
@@ -433,7 +450,7 @@ func TestClientForwardsDynamicTools(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			discovered, err := client.Install(context.Background(), installation, filepath.Join(installation, "home"), test.tools, "server")
+			discovered, err := client.Install(context.Background(), installation, filepath.Join(installation, "home"), test.tools, nil, "server")
 			if err != nil {
 				t.Fatal(err)
 			}

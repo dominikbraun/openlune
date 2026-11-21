@@ -95,8 +95,12 @@ type MCPServer struct {
 	Launcher MCPLauncher
 }
 
+// MCPInstallation declares managed tools and the environment for installing
+// them. Environment settings do not reach the server's launch environment.
 type MCPInstallation struct {
-	Tools []MCPToolRequirement `yaml:"tools"`
+	Tools           []MCPToolRequirement          `yaml:"tools"`
+	Environment     map[string]string             `yaml:"env"`
+	EnvironmentFrom map[string]EnvironmentSources `yaml:"envFrom"`
 }
 
 // MCPToolRequirement passes the tool identifier and version request to mise.

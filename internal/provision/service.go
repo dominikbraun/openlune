@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -61,7 +62,9 @@ func RecordPath(storageDirectory string, installation Installation) (string, err
 // It returns the record's path. If the installation is already valid, it returns
 // without acquiring or running mise or writing files. Failed installation may
 // leave partial files and never publishes a launch record.
-func (service *Service) Install(ctx context.Context, installation Installation) (string, error) {
+// Resolved holds the installation's EnvironmentFrom values. They are added to
+// the literal install environment for mise install only and are never saved.
+func (service *Service) Install(ctx context.Context, installation Installation, resolved map[string]string) (string, error) {
 	if err := mise.CheckPlatform(); err != nil {
 		return "", err
 	}
@@ -126,7 +129,8 @@ func (service *Service) Install(ctx context.Context, installation Installation) 
 		return "", fmt.Errorf("create installation %s: %w", directory, err)
 	}
 
-	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, installation.Recipe.Launch.Command)
+	environment := processenv.Values(installation.Recipe.Environment, resolved)
+	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, environment, installation.Recipe.Launch.Command)
 	if err != nil {
 		return "", installationRecoveryError(recordPath, err)
 	}

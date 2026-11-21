@@ -320,10 +320,10 @@ func TestMCPFailuresPublishNoConfiguration(t *testing.T) {
 	}
 }
 
-type installFunc func(context.Context, provision.Installation) (string, error)
+type installFunc func(context.Context, provision.Installation, map[string]string) (string, error)
 
-func (install installFunc) Install(ctx context.Context, installation provision.Installation) (string, error) {
-	return install(ctx, installation)
+func (install installFunc) Install(ctx context.Context, installation provision.Installation, resolved map[string]string) (string, error) {
+	return install(ctx, installation, resolved)
 }
 
 func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
@@ -345,7 +345,7 @@ func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
 			service := application.Service{
 				Planner: planner,
 				ProvisionerFor: func(string) (application.Provisioner, error) {
-					return installFunc(func(installContext context.Context, _ provision.Installation) (string, error) {
+					return installFunc(func(installContext context.Context, _ provision.Installation, _ map[string]string) (string, error) {
 						called = true
 						deadline, limited := installContext.Deadline()
 						want, wantLimited := applyContext.Deadline()
@@ -379,8 +379,8 @@ type mutatingProvisioner struct {
 	mutate func()
 }
 
-func (service mutatingProvisioner) Install(ctx context.Context, installation provision.Installation) (string, error) {
-	result, err := service.Provisioner.Install(ctx, installation)
+func (service mutatingProvisioner) Install(ctx context.Context, installation provision.Installation, resolved map[string]string) (string, error) {
+	result, err := service.Provisioner.Install(ctx, installation, resolved)
 	service.mutate()
 
 	return result, err
@@ -685,7 +685,7 @@ func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	if _, err := provisioner.Install(ctx, installation); err != nil {
+	if _, err := provisioner.Install(ctx, installation, nil); err != nil {
 		t.Fatal(err)
 	}
 

@@ -22,7 +22,7 @@ func TestAllMiseReportedInstallationRootsAreChecked(t *testing.T) {
 	}
 	client.ExtraTools = []mise.ToolRequirement{helper}
 	installation := testInstallation(t, service)
-	recordPath, err := service.Install(context.Background(), installation)
+	recordPath, err := service.Install(context.Background(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestToolCountAndSelectorsAreDelegated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recordPath, err := service.Install(context.Background(), installation)
+	recordPath, err := service.Install(context.Background(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestRuntimeEnvironmentIsData(t *testing.T) {
 		"NODE_PATH":   "mise-provided value",
 	}
 
-	recordPath, err := service.Install(context.Background(), installation)
+	recordPath, err := service.Install(context.Background(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

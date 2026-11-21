@@ -8,7 +8,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// EnvironmentSources is an ordered, nonempty list of launch-time alternatives.
+// EnvironmentSources is an ordered, nonempty list of alternatives resolved at
+// execution time.
 // Manifest scalars decode as singleton lists; saved state uses lists.
 type EnvironmentSources []string
 

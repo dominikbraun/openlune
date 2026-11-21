@@ -239,7 +239,11 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 			}
 
 			if server.Install != nil {
-				server.Install = &spec.MCPInstallation{Tools: slices.Clone(server.Install.Tools)}
+				server.Install = &spec.MCPInstallation{
+					Tools:           slices.Clone(server.Install.Tools),
+					Environment:     maps.Clone(server.Install.Environment),
+					EnvironmentFrom: spec.CloneEnvironmentFrom(server.Install.EnvironmentFrom),
+				}
 			}
 
 			setup.MCP[id] = server

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/mise"
+	"github.com/dominikbraun/openlune/internal/processenv"
+	"github.com/dominikbraun/openlune/internal/spec"
 )
 
 func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
@@ -19,7 +21,7 @@ func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	path, err := service.Install(t.Context(), installation)
+	path, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +33,7 @@ func TestOfflineReuseDoesNotRequireAcquisitionProvenance(t *testing.T) {
 	before := treeMetadata(t, service.storageDirectory)
 	calls := fixture.calls
 	fixture.DiscoveryError = "mise is unavailable"
-	if reused, err := service.Install(t.Context(), installation); err != nil || reused != path {
+	if reused, err := service.Install(t.Context(), installation, nil); err != nil || reused != path {
 		t.Fatalf("reuse without provenance: %s %v", reused, err)
 	}
 
@@ -54,7 +56,7 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	path, err := service.Install(t.Context(), installation)
+	path, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 	changed.Recipe.Launch.Environment["MODE"] = "other"
 	changed.MiseVersion = "later-mise"
 	before := treeMetadata(t, service.storageDirectory)
-	reused, err := service.Install(t.Context(), changed)
+	reused, err := service.Install(t.Context(), changed, nil)
 	if err != nil || reused != path || calls != fixture.calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
 		t.Fatalf("launch change installed tools: %s %v", reused, err)
 	}
@@ -85,12 +87,86 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 	}
 }
 
+func TestInstallEnvironmentJoinsReuseIdentityWithoutResolvedValues(t *testing.T) {
+	t.Parallel()
+
+	const sentinel = "resolved-install-token-sentinel"
+	service, fixture := newTestService(t)
+	recipe := qualifiedRecipe()
+	recipe.Environment = map[string]string{"NPM_CONFIG_REGISTRY": "https://npm.example.test"}
+	recipe.EnvironmentFrom = map[string]spec.EnvironmentSources{"NPM_TOKEN": {"env:ACME_NPM_TOKEN", "secret:acme-npm"}}
+	installation, err := NewInstallation(recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fixture.InstallEnvironment = map[string]string{
+		"NPM_CONFIG_REGISTRY": "https://npm.example.test",
+		"NPM_TOKEN":           sentinel,
+	}
+	path, err := service.Install(t.Context(), installation, map[string]string{"NPM_TOKEN": sentinel})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	toolsOnly, err := NewInstallation(qualifiedRecipe())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if other, err := RecordPath(service.storageDirectory, toolsOnly); err != nil || other == path {
+		t.Fatalf("install environment did not join the identity: %s %v", other, err)
+	}
+
+	err = filepath.WalkDir(service.storageDirectory, func(name string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+
+		content, err := os.ReadFile(name)
+		if err == nil && bytes.Contains(content, []byte(sentinel)) {
+			t.Errorf("resolved install value saved in %s", name)
+		}
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A rotated credential reuses the installation without running mise.
+	calls := fixture.calls
+	if reused, err := service.Install(t.Context(), installation, map[string]string{"NPM_TOKEN": "rotated"}); err != nil || reused != path || fixture.calls != calls {
+		t.Fatalf("resolved value change reinstalled: %s %v", reused, err)
+	}
+
+	for name, change := range map[string]func(*Recipe){
+		"literal value":  func(recipe *Recipe) { recipe.Environment["NPM_CONFIG_REGISTRY"] = "https://mirror.example.test" },
+		"literal key":    func(recipe *Recipe) { recipe.Environment["HTTPS_PROXY"] = "http://proxy.example.test" },
+		"reference list": func(recipe *Recipe) { recipe.EnvironmentFrom["NPM_TOKEN"] = spec.EnvironmentSources{"secret:acme-npm"} },
+		"reference name": func(recipe *Recipe) { recipe.EnvironmentFrom["NODE_AUTH_TOKEN"] = recipe.EnvironmentFrom["NPM_TOKEN"] },
+	} {
+		changed, err := NewInstallation(installation.Recipe)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		change(&changed.Recipe)
+		fixture.InstallEnvironment = processenv.Values(changed.Recipe.Environment)
+		calls := fixture.calls
+		reinstalled, err := service.Install(t.Context(), changed, nil)
+		if err != nil || reinstalled == path || fixture.calls != calls+1 {
+			t.Fatalf("%s change reused the installation: %s %v", name, reinstalled, err)
+		}
+	}
+}
+
 func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
 	t.Parallel()
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	path, err := service.Install(t.Context(), installation)
+	path, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +183,7 @@ func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := service.Install(t.Context(), installation); err != nil {
+	if _, err := service.Install(t.Context(), installation, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -151,7 +227,7 @@ func TestAcquisitionFailureAndCancellationRetryWithoutInstallationState(t *testi
 			}
 
 			service.client = client
-			if _, err := service.Install(t.Context(), installation); err == nil {
+			if _, err := service.Install(t.Context(), installation, nil); err == nil {
 				t.Fatal("acquisition succeeded")
 			}
 
@@ -165,7 +241,7 @@ func TestAcquisitionFailureAndCancellationRetryWithoutInstallationState(t *testi
 			}
 
 			fail = false
-			if _, err := service.Install(t.Context(), installation); err != nil {
+			if _, err := service.Install(t.Context(), installation, nil); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -177,7 +253,7 @@ func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	path, err := service.Install(t.Context(), installation)
+	path, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +281,7 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 
 	service, fixture := newTestService(t)
 	installation := testInstallation(t, service)
-	path, err := service.Install(t.Context(), installation)
+	path, err := service.Install(t.Context(), installation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +311,7 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 		t.Fatalf("second launch depends on unused original executable: %+v %v", launch, err)
 	}
 
-	if reused, err := service.Install(t.Context(), selected); err != nil || reused != path {
+	if reused, err := service.Install(t.Context(), selected, nil); err != nil || reused != path {
 		t.Fatalf("second command reuse: %s %v", reused, err)
 	}
 

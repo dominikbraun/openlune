@@ -331,10 +331,10 @@ per-user path outside user state: `~/.local/bin/openlune` or
 `%LocalAppData%\Programs\OpenLune\openlune.exe`. The path stays fixed because
 applied client configurations launch MCP servers by the absolute executable
 path. A binary that serves MCP can be replaced while it runs: by
-rename on Unix, and on Windows by moving it aside to `openlune.exe.old`, which
-the next run removes. The scripts print a PATH hint rather than edit shell
-profiles or the user PATH, and do not verify build provenance. Website CI lints
-them; the release workflow runs each on every release platform after publishing.
+rename on Unix, and on Windows by moving it aside under a unique
+`openlune.exe.*.old` name, which a later run removes once nothing runs it. The
+scripts print a PATH hint rather than edit shell profiles or the user PATH, and
+do not verify build provenance.
 
 ## Website
 

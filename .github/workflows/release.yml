@@ -89,11 +89,20 @@ jobs:
           persist-credentials: false
 
       # Piped like the documented commands, which run the script in the shell.
+      # Each script runs again to replace its first installation, as an update
+      # does, and without OPENLUNE_VERSION to look up the latest release; the
+      # third Windows run removes the binary the second moved aside.
       - name: Run install.sh
         if: runner.os != 'Windows'
-        run: bash < docs/public/install.sh
+        run: |
+          bash < docs/public/install.sh
+          OPENLUNE_VERSION= bash < docs/public/install.sh
 
       - name: Run install.ps1
         if: runner.os == 'Windows'
         shell: powershell
-        run: Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+        run: |
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          $env:OPENLUNE_VERSION = $null
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression

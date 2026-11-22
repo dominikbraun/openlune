@@ -24,7 +24,14 @@ host_platform() {
 
 	case "$os/$arch" in
 	Darwin/arm64) echo darwin_arm64 ;;
-	Darwin/x86_64) echo darwin_amd64 ;;
+	Darwin/x86_64)
+		# A shell running under Rosetta reports x86_64 on Apple silicon.
+		if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+			echo darwin_arm64
+		else
+			echo darwin_amd64
+		fi
+		;;
 	Linux/x86_64) echo linux_amd64 ;;
 	*) fail "OpenLune has no release for $os $arch; see $releases for the supported platforms" ;;
 	esac
@@ -55,8 +62,20 @@ sha256() {
 	fi
 }
 
+# Reports whether PATH has the install directory, however the entry is spelled.
+path_has_install_dir() {
+	local entries entry
+	IFS=: read -r -a entries <<<"$PATH"
+
+	for entry in "${entries[@]}"; do
+		[ "$entry" -ef "$install_dir" ] && return 0
+	done
+
+	return 1
+}
+
 main() {
-	local platform version archive base expected actual target installed
+	local platform version archive base expected actual target installed found
 	platform="$(host_platform)"
 	version="$(release_version)"
 	archive="openlune_${version}_${platform}.tar.gz"
@@ -92,17 +111,14 @@ main() {
 	installed="$("$target" version)" || fail "run $target version"
 	echo "Installed OpenLune $installed to $target"
 
-	case ":$PATH:" in
-	*":$install_dir:"*)
-		if [ "$(command -v openlune)" != "$target" ]; then
-			echo "Note: $(command -v openlune) comes first on your PATH; remove it to use $target."
-		fi
-		;;
-	*)
+	if path_has_install_dir; then
+		found="$(command -v openlune || true)"
+		[ "$found" -ef "$target" ] ||
+			echo "Note: $found comes first on your PATH; remove it to use $target."
+	else
 		echo "Add $install_dir to your PATH, for example in ~/.zshrc or ~/.bashrc:"
 		echo "  export PATH=\"$install_dir:\$PATH\""
-		;;
-	esac
+	fi
 }
 
 # Running only after the whole script has arrived protects against executing a

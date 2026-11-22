@@ -23,7 +23,10 @@ function Install-OpenLune {
         $architecture = $env:PROCESSOR_ARCHITECTURE
     }
 
-    if ($architecture -ne 'AMD64') {
+    # Windows 11 (build 22000) on ARM runs the amd64 build under emulation;
+    # Windows 10 on ARM cannot.
+    $emulated = $architecture -eq 'ARM64' -and [Environment]::OSVersion.Version.Build -ge 22000
+    if ($architecture -ne 'AMD64' -and -not $emulated) {
         throw "openlune install: OpenLune has no release for Windows $architecture; see $releases for the supported platforms"
     }
 
@@ -32,12 +35,25 @@ function Install-OpenLune {
 
     $version = $env:OPENLUNE_VERSION
     if (-not $version) {
-        $latest = 'https://api.github.com/repos/dominikbraun/openlune/releases/latest'
+        # GitHub redirects the latest release to its tag page. Unlike the API,
+        # the redirect has no rate limit for unauthenticated clients.
         try {
-            $version = (Invoke-RestMethod -Uri $latest -UseBasicParsing).tag_name
+            $request = [Net.WebRequest]::Create("$releases/latest")
+            $request.Method = 'HEAD'
+            # WebRequest sends no User-Agent by default, which some proxies reject.
+            $request.UserAgent = 'openlune-install'
+            $response = $request.GetResponse()
+            $latest = $response.ResponseUri.AbsoluteUri
+            $response.Close()
         } catch {
-            throw "openlune install: find the latest release at ${latest}: $($_.Exception.Message)"
+            throw "openlune install: find the latest release at $releases/latest: $($_.Exception.Message)"
         }
+
+        if ($latest -notmatch '/releases/tag/([^/?#]+)$') {
+            throw "openlune install: find the latest release: $releases/latest led to $latest"
+        }
+
+        $version = $Matches[1]
     }
 
     $archive = "openlune_${version}_windows_amd64.zip"
@@ -78,24 +94,40 @@ function Install-OpenLune {
 
         Expand-Archive -Path "$work\$archive" -DestinationPath "$work\extract"
 
-        # Windows cannot overwrite an executable that is running, for example as
-        # an MCP server started by an AI client, but it can rename it. Stage the
-        # new binary first so a failed copy leaves the existing one in place.
+        # Windows cannot overwrite or delete an executable that is running, for
+        # example as an MCP server started by an AI client, but it can rename it.
+        # Stage the new binary first so a failed copy leaves the existing one in
+        # place. Binaries moved aside by earlier updates may still be running, so
+        # each update uses a unique name and removes only those no longer in use.
         $directory = Join-Path $env:LOCALAPPDATA 'Programs\OpenLune'
         $target = Join-Path $directory 'openlune.exe'
         New-Item -ItemType Directory -Force -Path $directory | Out-Null
         Copy-Item -Force -Path "$work\extract\openlune.exe" -Destination "$target.new"
-        Remove-Item -Force -Path "$target.old" -ErrorAction SilentlyContinue
+        Get-ChildItem -Path $directory -Filter 'openlune.exe.*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
 
+        $aside = $null
         if (Test-Path $target) {
+            $aside = "$target.$([guid]::NewGuid().ToString('N')).old"
             try {
-                Move-Item -Force -Path $target -Destination "$target.old"
+                Move-Item -Path $target -Destination $aside
             } catch {
+                Remove-Item -Force -Path "$target.new" -ErrorAction SilentlyContinue
                 throw "openlune install: replace ${target}; close running OpenLune processes and try again: $($_.Exception.Message)"
             }
         }
 
-        Move-Item -Path "$target.new" -Destination $target
+        try {
+            Move-Item -Path "$target.new" -Destination $target
+        } catch {
+            # Put the previous binary back, because client configurations launch
+            # MCP servers by this path and a later run would remove it.
+            $failure = $_.Exception.Message
+            if ($aside) {
+                Move-Item -Path $aside -Destination $target -ErrorAction SilentlyContinue
+            }
+
+            throw "openlune install: replace ${target}: $failure"
+        }
     } finally {
         Remove-Item -Recurse -Force -Path $work -ErrorAction SilentlyContinue
     }
@@ -114,8 +146,10 @@ function Install-OpenLune {
             Write-Output "Note: $found comes first on your PATH; remove it to use $target."
         }
     } else {
-        Write-Output "Add $directory to your user PATH, then open a new terminal:"
-        Write-Output "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$directory', 'User')"
+        # The editor keeps Path entries that refer to other variables, such as
+        # %USERPROFILE%, which rewriting Path from PowerShell would expand.
+        Write-Output "Add $directory to Path in your user variables, then open a new terminal. To edit them, run:"
+        Write-Output "  rundll32 'sysdm.cpl,EditEnvironmentVariables'"
     }
 }
 

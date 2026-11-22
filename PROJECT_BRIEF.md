@@ -67,9 +67,9 @@ state. Contributors set and delete credentials independently of repository setup
 all clients and checkouts reuse the same per-user names.
 
 Managed provisioning is implemented for macOS arm64 and amd64, Linux amd64 and
-Windows amd64. Windows still needs native runtime and client qualification; the
-[qualification guide](QUALIFICATION.md) owns
-observed results and replay instructions.
+Windows amd64. macOS amd64 is unqualified, and Windows still needs native
+runtime and client qualification; the [qualification guide](QUALIFICATION.md)
+owns observed results and replay instructions.
 
 OpenLune protects unmanaged configuration and local edits. Removal and adoption
 are not implemented: removed resources retain their outputs and may remain

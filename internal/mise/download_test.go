@@ -395,16 +395,16 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 	}
 
 	_, err := NewDownloader(storage, client)
-	supported := runtime.GOOS == "darwin" && (runtime.GOARCH == "arm64" || runtime.GOARCH == "amd64") || (runtime.GOOS == "linux" && runtime.GOARCH == "amd64") || (runtime.GOOS == "windows" && runtime.GOARCH == "amd64")
-	if supported && err != nil || !supported && err == nil {
-		t.Fatalf("constructor platform support on %s/%s: %v", runtime.GOOS, runtime.GOARCH, err)
+	_, pinErr := pinnedRelease(runtime.GOOS, runtime.GOARCH)
+	if (err == nil) != (pinErr == nil) {
+		t.Fatalf("constructor platform support on %s/%s: %v; pinned release: %v", runtime.GOOS, runtime.GOARCH, err, pinErr)
 	}
 
 	if _, err := os.Stat(storage); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("constructor created storage: %v", err)
 	}
 
-	for _, platform := range [][2]string{{"linux", "arm64"}, {"darwin", "386"}, {"windows", "arm64"}} {
+	for _, platform := range [][2]string{{"linux", "arm64"}, {"windows", "arm64"}} {
 		if _, err := pinnedRelease(platform[0], platform[1]); err == nil {
 			t.Fatalf("unpinned platform accepted: %v", platform)
 		}

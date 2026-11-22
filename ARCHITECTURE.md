@@ -321,6 +321,21 @@ builds, `mcp run`, a standard error that is not a terminal, a nonempty `CI`, or
 a nonempty `OPENLUNE_NO_UPDATE_CHECK`. The notice prints the install command for
 the host, which replaces the binary, and links to the releases page.
 
+## Install scripts
+
+`docs/public/install.sh` (macOS, Linux) and `install.ps1` (Windows) are served
+from the website root and are both the install and the update path. They take
+the latest release, or the tag in `OPENLUNE_VERSION`, check the host's archive
+against the release's `checksums.txt` and replace only the binary, at a fixed
+per-user path outside user state: `~/.local/bin/openlune` or
+`%LocalAppData%\Programs\OpenLune\openlune.exe`. The path stays fixed because
+applied client configurations launch MCP servers by the absolute executable
+path. A binary that serves MCP can be replaced while it runs: by
+rename on Unix, and on Windows by moving it aside to `openlune.exe.old`, which
+the next run removes. The scripts print a PATH hint rather than edit shell
+profiles or the user PATH, and do not verify build provenance. Website CI lints
+them; the release workflow runs each on every release platform after publishing.
+
 ## Website
 
 Planned: one static Astro project in `docs/`, with a custom homepage at `/` and

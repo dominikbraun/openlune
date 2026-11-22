@@ -69,3 +69,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag
+
+  install:
+    name: Install on ${{ matrix.os }}
+    needs: release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, windows-2025]
+    env:
+      OPENLUNE_VERSION: ${{ github.ref_name }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Piped like the documented commands, which run the script in the shell.
+      - name: Run install.sh
+        if: runner.os != 'Windows'
+        run: bash < docs/public/install.sh
+
+      - name: Run install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-Content -Raw docs/public/install.ps1 | Invoke-Expression

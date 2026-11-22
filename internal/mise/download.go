@@ -18,12 +18,6 @@ import (
 // provisioning tests. It is separate from AI-client versions.
 const TestedMiseVersion = "2026.11.6"
 
-const (
-	darwinARM64DownloadURL = "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-macos-arm64"
-	darwinARM64SHA256      = "8b9b3459f331bde1e7b830d829dddd7cda5a558063103e451fba9f976e91acdb"
-	darwinARM64Size        = 142276064
-)
-
 type release struct {
 	version  string
 	platform string
@@ -41,9 +35,17 @@ func pinnedRelease(goos, goarch string) (release, error) {
 		return release{
 			version:  TestedMiseVersion,
 			platform: "darwin-arm64",
-			url:      darwinARM64DownloadURL,
-			sha256:   darwinARM64SHA256,
-			size:     darwinARM64Size,
+			url:      "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-macos-arm64",
+			sha256:   "8b9b3459f331bde1e7b830d829dddd7cda5a558063103e451fba9f976e91acdb",
+			size:     142276064,
+		}, nil
+	case "darwin/amd64":
+		return release{
+			version:  TestedMiseVersion,
+			platform: "darwin-amd64",
+			url:      "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-macos-x64",
+			sha256:   "a502913a19b7e2284ed9aa1f349434245929f0cd3ae53acfd300b0ad28043c71",
+			size:     174306544,
 		}, nil
 	case "linux/amd64":
 		return release{

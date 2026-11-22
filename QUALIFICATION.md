@@ -61,6 +61,7 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 | Host | Observed outcome and limits |
 | --- | --- |
 | macOS arm64 | Copilot CLI 1.0.83 and Claude Code 2.1.323: fresh installation, initialization, MCP connection, verify and unchanged reuse. Saved launches/reuse worked without mise; missing prerequisites failed without reinstalling. OS version unrecorded. |
+| macOS amd64 | GitHub Actions `macos-15-intel` runner, image `macos-15` 20260824.0482.1, macOS 15.7.9 (24G830), Go 1.27.3: mise acquisition; Node/npm, Python/uv and native jq installation; TypeScript initialization; MCP initialize and tool listing against a provisioned server; saved launches and zero-write reuse without mise; missing installation roots rejected. Clients, apply/verify and the Keychain credential store unverified. |
 | Linux amd64 | Debian 12 under Rosetta amd64 emulation in Docker, root only: acquisition and managed workflows; Copilot CLI 1.0.112 and Claude Code 2.1.325 connected through saved launches. Hardware-native and unprivileged execution unverified. |
 | Windows amd64 | GitHub Actions `windows-2025-vs2026` image 20261116.315.1 as administrator, Go 1.27.3: mise acquisition; Node/npm, Python/uv and native jq installation; TypeScript initialization; MCP initialize and tool listing against a provisioned server; saved launches and zero-write reuse without mise; missing installation roots rejected. Installed paths reached 310 characters. Clients, apply/verify, OS credential store, unprivileged execution and WSL interoperability unverified. |
 

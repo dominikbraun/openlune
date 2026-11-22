@@ -5,13 +5,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/application"
@@ -197,58 +194,63 @@ func (s *recordingServices) Verify(ctx context.Context, req verification.Request
 	return verification.Result{}, s.err
 }
 
-// Interactive configuration commands report a newer release after their own
-// output; redirected diagnostics and MCP launches never contact the endpoint.
-func TestReleaseNoticeFollowsInteractiveCommands(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		requests.Add(1)
-		_, _ = writer.Write([]byte(`{"tag_name": "v1.3.0"}`))
-	}))
-	t.Cleanup(server.Close)
-
+// Successful interactive configuration commands report a newer release after
+// their own output; failures, redirected diagnostics and MCP launches do not.
+// A fresh record supplies the release, so no case contacts an endpoint.
+func TestReleaseNoticeFollowsSuccessfulInteractiveCommands(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		args     []string
+		services *recordingServices
 		terminal bool
 		notice   bool
 	}{
 		{
 			name:     "plan on a terminal",
 			args:     []string{"plan", "--client", "claude-code", "--plain"},
+			services: &recordingServices{},
 			terminal: true,
 			notice:   true,
 		},
 		{
-			name: "plan redirected",
-			args: []string{"plan", "--client", "claude-code"},
+			name:     "failed plan on a terminal",
+			args:     []string{"plan", "--client", "claude-code", "--plain"},
+			services: &recordingServices{err: errors.New("plan failed")},
+			terminal: true,
+		},
+		{
+			name:     "plan redirected",
+			args:     []string{"plan", "--client", "claude-code"},
+			services: &recordingServices{},
 		},
 		{
 			name:     "mcp run",
 			args:     []string{"mcp", "run", "--server", "docs"},
+			services: &recordingServices{},
 			terminal: true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			requests.Store(0)
+			statePath := filepath.Join(t.TempDir(), "release-check")
+
+			if err := os.WriteFile(statePath, []byte("v1.3.0\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
 			var stdout, stderr bytes.Buffer
 
-			cli.Run(context.Background(), test.args, t.TempDir(), &recordingServices{}, cli.Options{
+			cli.Run(context.Background(), test.args, t.TempDir(), test.services, cli.Options{
 				Output:        &stdout,
 				ErrorOutput:   &stderr,
 				ErrorTerminal: cli.Terminal{IsTerminal: test.terminal},
 				ReleaseCheck: &releasecheck.Checker{
 					Version:   "v1.2.0",
-					StatePath: filepath.Join(t.TempDir(), "release-check"),
-					URL:       server.URL,
-					Client:    server.Client(),
+					StatePath: statePath,
 				},
 			})
 
-			noticed := strings.Contains(stderr.String(), "OpenLune v1.3.0 is available; you are running v1.2.0.")
-
-			if noticed != test.notice || (requests.Load() != 0) != test.notice {
-				t.Fatalf("notice=%v after %d requests, want %v; stderr=%q", noticed, requests.Load(), test.notice, &stderr)
+			if noticed := strings.Contains(stderr.String(), "OpenLune v1.3.0 is available; you are running v1.2.0."); noticed != test.notice {
+				t.Fatalf("notice = %v, want %v; stderr=%q", noticed, test.notice, &stderr)
 			}
 		})
 	}

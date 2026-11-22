@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
@@ -59,19 +58,15 @@ type Options struct {
 	ReadSecret func() ([]byte, error)
 	// Version identifies the running build for the version command.
 	Version string
-	// ReleaseCheck, when supplied, lets plan, apply and verify report a newer
-	// release on a terminal ErrorOutput. Nil disables the check.
+	// ReleaseCheck, when supplied, lets a successful plan, apply or verify
+	// report a newer release on a terminal ErrorOutput. Nil disables the check.
 	ReleaseCheck *releasecheck.Checker
 }
-
-// releaseCheckWait bounds how long a finished command waits for a release
-// check still in flight, so a slow network does not noticeably delay exit.
-const releaseCheckWait = 500 * time.Millisecond
 
 // Run handles a command relative to the supplied invocation directory. A
 // configuration command can select another repository root with --directory.
 // It does not change the process working directory.
-func Run(ctx context.Context, args []string, invocationDirectory string, app Application, options Options) int {
+func Run(ctx context.Context, args []string, invocationDirectory string, app Application, options Options) (exitCode int) {
 	stdout, stderr := options.Output, options.ErrorOutput
 
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
@@ -164,11 +159,16 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	defer display.close()
 
 	if options.ReleaseCheck != nil && options.ErrorTerminal.IsTerminal {
-		check := options.ReleaseCheck.Start(ctx)
-
+		// The notice follows only a command that succeeded, so it never buries
+		// a problem the contributor has to act on.
 		defer func() {
-			if latest := check.Newer(releaseCheckWait); latest != "" && ctx.Err() == nil {
-				display.close()
+			if exitCode != 0 || ctx.Err() != nil {
+				return
+			}
+
+			display.close()
+
+			if latest := options.ReleaseCheck.Newer(ctx); latest != "" {
 				diagnostics.releaseNotice(options.ReleaseCheck.Version, latest)
 			}
 		}()
@@ -396,7 +396,8 @@ func (p *presenter) releaseNotice(running, latest string) {
 
 	p.blank()
 	p.note("OpenLune " + latest + " is available; you are running " + running + ". To update, run:")
-	p.line(margin+margin, p.styled(p.strong, install))
+	// Wrapping would split the pipeline across lines and break copy-paste.
+	fmt.Fprintln(p.output, margin+margin+p.styled(p.strong, install))
 	p.line(margin+margin, p.styled(p.muted, "or download it from https://github.com/dominikbraun/openlune/releases/latest"))
 }
 

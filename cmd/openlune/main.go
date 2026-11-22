@@ -164,7 +164,8 @@ func releaseCheck(version string) *releasecheck.Checker {
 		Version:   version,
 		StatePath: filepath.Join(state, "openlune", "release-check"),
 		URL:       releasecheck.GitHubLatestRelease,
-		Client:    &http.Client{Timeout: 10 * time.Second},
+		// The timeout bounds how long a finished command waits for the check.
+		Client: &http.Client{Timeout: 2 * time.Second},
 	}
 }
 

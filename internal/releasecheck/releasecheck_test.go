@@ -49,7 +49,7 @@ func checker(t *testing.T, server *releaseServer, version string) releasecheck.C
 }
 
 func newer(checker releasecheck.Checker) string {
-	return checker.Start(context.Background()).Newer(5 * time.Second)
+	return checker.Newer(context.Background())
 }
 
 func ageRecord(t *testing.T, path string, age time.Duration) {
@@ -184,34 +184,5 @@ func TestUnreachableEndpointIsSilent(t *testing.T) {
 
 	if latest := newer(releases); latest != "" {
 		t.Fatalf("newer = %q, want silence when offline", latest)
-	}
-}
-
-func TestSlowCheckIsAbandoned(t *testing.T) {
-	statePath := filepath.Join(t.TempDir(), "release-check")
-	ctx, cancel := context.WithCancel(context.Background())
-	release := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		<-release
-		_, _ = writer.Write([]byte(`{"tag_name": "v1.3.0"}`))
-	}))
-	t.Cleanup(server.Close)
-	t.Cleanup(func() { close(release) })
-	t.Cleanup(cancel)
-
-	releases := releasecheck.Checker{
-		Version:   "v1.2.0",
-		StatePath: statePath,
-		URL:       server.URL,
-		Client:    server.Client(),
-	}
-	started := time.Now()
-
-	if latest := releases.Start(ctx).Newer(50 * time.Millisecond); latest != "" {
-		t.Fatalf("newer = %q, want nothing before the response arrives", latest)
-	}
-
-	if elapsed := time.Since(started); elapsed > 2*time.Second {
-		t.Fatalf("waited %v for a slow check", elapsed)
 	}
 }

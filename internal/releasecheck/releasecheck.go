@@ -5,7 +5,7 @@ package releasecheck
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,87 +33,61 @@ type Checker struct {
 	// last check attempt.
 	StatePath string
 	// URL answers like the GitHub latest-release endpoint.
-	URL    string
+	URL string
+	// Client sends the request. Its timeout bounds how long Newer can delay
+	// the caller.
 	Client *http.Client
 }
 
-// Check is a started comparison. Its request may still be in flight.
-type Check struct {
-	current string
-	known   string
-	latest  string
-	done    chan struct{}
+// Newer returns the newest published release when it is newer than the running
+// build, otherwise "". It asks URL only when the last attempt is a day old, and
+// otherwise reuses the newest release seen. Failures are silent: an unreadable
+// record counts as none, a failed request keeps the release seen before, and an
+// attempt that cannot be recorded is not made, so a broken state directory
+// cannot cause a request on every run.
+func (c Checker) Newer(ctx context.Context) string {
+	if !releaseVersion.MatchString(c.Version) {
+		return ""
+	}
+
+	latest := c.latest(ctx)
+
+	if !releaseVersion.MatchString(latest) || !newer(latest, c.Version) {
+		return ""
+	}
+
+	return latest
 }
 
-// Start begins a check when the last attempt is a day old, and otherwise
-// reuses the newest release seen. Failures are silent: an unreadable record
-// counts as none, and an attempt that cannot be recorded is not made, so a
-// broken state directory cannot cause a request on every run.
-func (c Checker) Start(ctx context.Context) *Check {
-	check := &Check{
-		current: c.Version,
-		done:    make(chan struct{}),
-	}
-
-	if !releaseVersion.MatchString(c.Version) {
-		close(check.done)
-
-		return check
-	}
+func (c Checker) latest(ctx context.Context) string {
+	var known string
 
 	content, readErr := os.ReadFile(c.StatePath)
 	if readErr == nil {
-		check.known = strings.TrimSpace(string(content))
-		check.latest = check.known
+		known = strings.TrimSpace(string(content))
 	}
 
-	info, statErr := os.Stat(c.StatePath)
 	now := time.Now()
+	info, statErr := os.Stat(c.StatePath)
 
 	// A record from the future means the clock moved back; checking again
 	// keeps it from suppressing checks until the clock catches up.
 	if readErr == nil && statErr == nil && now.Sub(info.ModTime()) < interval && !info.ModTime().After(now) {
-		close(check.done)
-
-		return check
+		return known
 	}
 
-	if err := c.record(check.known); err != nil {
-		close(check.done)
-
-		return check
+	// Recording the attempt first keeps an interrupted request from being
+	// repeated on the next run.
+	if err := c.record(known); err != nil {
+		return known
 	}
 
-	go func() {
-		defer close(check.done)
-
-		latest, err := c.fetch(ctx)
-		if err != nil {
-			return
-		}
-
-		check.latest = latest
-		_ = c.record(latest)
-	}()
-
-	return check
-}
-
-// Newer waits at most wait for a request in flight and returns the newest
-// release when it is newer than the running build, otherwise "". A request
-// still in flight is abandoned in favor of the release seen before.
-func (c *Check) Newer(wait time.Duration) string {
-	latest := c.known
-
-	select {
-	case <-c.done:
-		latest = c.latest
-	case <-time.After(wait):
+	latest, err := c.fetch(ctx)
+	if err != nil {
+		return known
 	}
 
-	if !releaseVersion.MatchString(latest) || !newer(latest, c.current) {
-		return ""
-	}
+	_ = c.record(latest)
 
 	return latest
 }
@@ -142,7 +116,7 @@ func (c Checker) fetch(ctx context.Context) (string, error) {
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return "", errors.New(response.Status)
+		return "", fmt.Errorf("fetch latest release from %s: %s", c.URL, response.Status)
 	}
 
 	var release struct {
@@ -150,11 +124,11 @@ func (c Checker) fetch(ctx context.Context) (string, error) {
 	}
 
 	if err := json.NewDecoder(response.Body).Decode(&release); err != nil {
-		return "", err
+		return "", fmt.Errorf("decode latest release from %s: %w", c.URL, err)
 	}
 
 	if !releaseVersion.MatchString(release.TagName) {
-		return "", errors.New("latest release has no version tag")
+		return "", fmt.Errorf("latest release from %s has tag %q, not a release version", c.URL, release.TagName)
 	}
 
 	return release.TagName, nil

@@ -1,87 +1,54 @@
 # Website design notes
 
-These notes record the visual decisions agreed on 2026-11-13. They guide future
-website changes; the source files own the exact CSS values. Product scope and
-technical boundaries remain in the repository's brief and architecture.
+The visual direction for the website. The source files own exact values.
 
 ## Direction
 
 Keep the site minimal, refined and concise. Use generous space, clear typography
 and restrained interactions. Give content and the OpenLune artwork priority over
-decoration. Add UI when it serves a concrete navigation or reading need.
+decoration. Add UI only when it serves a concrete navigation or reading need.
 
 Use a neutral gray palette for backgrounds, text, borders, links and selection
-states. Preserve the original gradient in the homepage wordmark and icon. Render
-the navbar wordmark white in dark mode and black in light mode using CSS. Import
-the master artwork from `../assets/`; do not maintain recolored copies.
-
-Use system fonts. The homepage slogan has medium weight (`500`), giving it a
-little more presence without competing with the wordmark.
+states. The homepage wordmark and favicon keep the artwork's original gradient;
+the docs header renders the wordmark monochrome through CSS. Import the master
+artwork from `../assets/` instead of keeping recolored copies. Use system fonts.
 
 ## Homepage
 
-Center one compact composition slightly above the viewport's geometric center
-for optical balance:
+One compact composition, centered slightly above the viewport's middle for
+optical balance:
 
 - The OpenLune wordmark.
-- The slogan: **AI Development Environments as Code**.
-- Two buttons: **Documentation** and **GitHub**.
+- The slogan **AI Development Environments as Code**, in medium weight.
+- Two buttons, **Documentation** (high contrast) and **GitHub** (outlined).
+  They stay hidden until launch.
 
-Keep the homepage free of a navigation bar, footer, decorative diagrams and extra
-marketing sections. Button hover states should change the surface only slightly.
-Let the slogan wrap naturally and the buttons wrap when space is limited.
-Keep more space between the slogan and buttons than between the slogan and wordmark.
-The Documentation button contrasts with the page: near-white with dark text in
-dark mode, and dark with light text in light mode.
+No navigation bar, footer, diagrams or marketing sections. The slogan sits
+closer to the wordmark than to the buttons. Text and buttons wrap on narrow
+screens. Hover states change the surface only slightly.
 
-## Documentation shell
+## Documentation
 
-Keep Starlight's reading layout, search and mobile navigation. The header contains
-the wordmark, search and repository link, spanning the available width. Align the
-wordmark with the sidebar link text. There is no extra Docs navigation item.
-On mobile, align the wordmark with the page content instead.
+Keep Starlight's reading layout, search and mobile navigation. The header holds
+the wordmark, search and repository link and spans the full width; on desktop
+the wordmark aligns with the sidebar link text, on mobile with the page content.
+Do not add a Docs navigation item.
 
-Use direct sidebar links for the current small set of pages. A parent
-"Documentation" group adds an unnecessary level. Reconsider grouping when actual
-content needs it. Keep the "On this page" navigation disabled for now.
+Use direct sidebar links until content needs groups. The "On this page"
+navigation and prev/next pagination stay off. Sidebar links have relaxed
+padding; the selected link uses a gray surface and slightly heavier text, without
+a bright fill or vertical rules. Dividers are absent or barely perceptible;
+whitespace separates the title from the body.
 
-Give sidebar links relaxed vertical padding and space between rows. The selected
-item uses a dark gray surface and light text in dark mode, and a light gray
-surface with dark text in light mode, with a modest font-weight change.
-Avoid a bright selection fill and vertical rules beside the items.
-
-Remove the outer sidebar divider and keep the header border barely perceptible. There is no divider
-under the page title. Use whitespace to distinguish the title from the body.
-
-The desktop search trigger should be comfortably wider than its label and shortcut.
-Its background matches the selected sidebar item in both themes.
-Its border and hover changes stay quiet. The mobile trigger remains compact.
-Mobile search and menu buttons share the same surface, centered icon size and
-44px square touch target.
-Keyboard focus must remain visible, including the lighter search focus outline.
+The desktop search trigger is comfortably wider than its label and shares the
+selected link's surface. On mobile, search and menu are matching square buttons.
 
 ## Appearance and accessibility
 
 Follow the system light or dark preference, including changes while the page is
-open. Do not show a theme selector or restore an old manual theme preference.
+open. There is no theme selector.
 
-Keep readable contrast, visible focus indicators, skip links and usable touch
-targets. Keep navigation links and header controls at least 44px high, and use
-consistent small corner radii for controls. Honor reduced-motion preferences.
-Subtle styling must not obscure which
-item is selected or which control has keyboard focus.
-
-When reviewing visual changes, check narrow screens, both palettes, keyboard
-navigation and search. Documentation content remains placeholder text until the
-project is ready for public guides and references.
-
-## Source map
-
-- [Homepage](src/pages/index.astro): composition, slogan and button styling.
-- [Shared CSS](src/styles/custom.css): palette, typography, navigation and interaction states.
-- [Header](src/components/Header.astro): documentation header composition and search width.
-- [Astro configuration](astro.config.mjs): sidebar, page contents and component overrides.
-- [System theme](src/components/SystemTheme.astro): automatic appearance.
-- [Theme selector override](src/components/ThemeSelect.astro): removes desktop and mobile selectors.
-
-Build and verification commands are in the [website README](README.md).
+Keep readable contrast, visible keyboard focus, 44px touch targets and
+consistent small corner radii. Honor reduced-motion preferences. Subtle styling
+must not hide which item is selected or focused. When changing visuals, check
+narrow screens, both color schemes, keyboard navigation and search.

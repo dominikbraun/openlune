@@ -323,9 +323,10 @@ the host, which replaces the binary, and links to the releases page.
 
 ## Website
 
-Planned: one static Astro project in `docs/`, with a custom homepage at `/` and
-Starlight at `/docs/`. Use Markdown and supported routing, minimal branding changes
-and master artwork from `assets/`. Keep dependencies separate from the Go CLI.
+One static Astro project in `docs/`, with a custom homepage at `/` and Starlight
+at `/docs/` ([website README](docs/README.md)). Use Markdown and supported routing,
+minimal branding changes and master artwork from `assets/`. Keep dependencies
+separate from the Go CLI. Documentation content is still a placeholder.
 
 GitHub Pages through Actions is proposed, not configured. Confirm hosting/domain
 control before deployment; local work does not require DNS. Pull requests validate

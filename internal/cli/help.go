@@ -65,4 +65,5 @@ func (p *presenter) help() {
 
 	p.blank()
 	p.hint("The client and manifest you choose are remembered for the checkout.")
+	p.hint("Set OPENLUNE_NO_UPDATE_CHECK=1 to turn off the daily check for a newer release.")
 }

@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/application"
@@ -16,6 +19,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/openlune"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/releasecheck"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
@@ -191,4 +195,61 @@ func (s *recordingServices) Verify(ctx context.Context, req verification.Request
 	s.calls = append(s.calls, call{"verify", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
 	return verification.Result{}, s.err
+}
+
+// Interactive configuration commands report a newer release after their own
+// output; redirected diagnostics and MCP launches never contact the endpoint.
+func TestReleaseNoticeFollowsInteractiveCommands(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests.Add(1)
+		_, _ = writer.Write([]byte(`{"tag_name": "v1.3.0"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	for _, test := range []struct {
+		name     string
+		args     []string
+		terminal bool
+		notice   bool
+	}{
+		{
+			name:     "plan on a terminal",
+			args:     []string{"plan", "--client", "claude-code", "--plain"},
+			terminal: true,
+			notice:   true,
+		},
+		{
+			name: "plan redirected",
+			args: []string{"plan", "--client", "claude-code"},
+		},
+		{
+			name:     "mcp run",
+			args:     []string{"mcp", "run", "--server", "docs"},
+			terminal: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requests.Store(0)
+			var stdout, stderr bytes.Buffer
+
+			cli.Run(context.Background(), test.args, t.TempDir(), &recordingServices{}, cli.Options{
+				Output:        &stdout,
+				ErrorOutput:   &stderr,
+				ErrorTerminal: cli.Terminal{IsTerminal: test.terminal},
+				ReleaseCheck: &releasecheck.Checker{
+					Version:   "v1.2.0",
+					StatePath: filepath.Join(t.TempDir(), "release-check"),
+					URL:       server.URL,
+					Client:    server.Client(),
+				},
+			})
+
+			noticed := strings.Contains(stderr.String(), "OpenLune v1.3.0 is available; you are running v1.2.0.")
+
+			if noticed != test.notice || (requests.Load() != 0) != test.notice {
+				t.Fatalf("notice=%v after %d requests, want %v; stderr=%q", noticed, requests.Load(), test.notice, &stderr)
+			}
+		})
+	}
 }

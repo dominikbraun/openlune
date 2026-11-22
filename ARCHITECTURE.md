@@ -307,6 +307,19 @@ contributors request rerun when those or inherited settings matter.
 Record attempts before execution so interruptions cannot become fresh work.
 Successful effects remain if later work fails.
 
+## Release notice
+
+Release builds tell contributors about a newer release after `plan`, `apply` or
+`verify`, on standard error. The [check](internal/releasecheck) asks the GitHub
+latest-release API at most once a day per user and records the attempt and the
+newest release seen in machine-local user state before sending the request, so
+an offline or rate-limited host does not retry on every run. It starts with the
+command; a finished command waits at most 500 ms for it, then reports the
+release seen before. Failures are silent. There is no check for development
+builds, `mcp run`, a standard error that is not a terminal, a nonempty `CI`, or
+a nonempty `OPENLUNE_NO_UPDATE_CHECK`. The notice prints the install command for
+the host, which replaces the binary, and links to the releases page.
+
 ## Website
 
 Planned: one static Astro project in `docs/`, with a custom homepage at `/` and

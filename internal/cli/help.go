@@ -65,4 +65,5 @@ func (p *presenter) help() {
 
 	p.blank()
 	p.hint("The client and manifest you choose are remembered for the checkout.")
+	p.hint("plan, apply and verify ask GitHub once a day whether a newer release exists; set OPENLUNE_NO_UPDATE_CHECK=1 to turn this off.")
 }

@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
@@ -22,6 +24,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/releasecheck"
 	"github.com/dominikbraun/openlune/internal/selection"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -56,7 +59,14 @@ type Options struct {
 	ReadSecret func() ([]byte, error)
 	// Version identifies the running build for the version command.
 	Version string
+	// ReleaseCheck, when supplied, lets plan, apply and verify report a newer
+	// release on a terminal ErrorOutput. Nil disables the check.
+	ReleaseCheck *releasecheck.Checker
 }
+
+// releaseCheckWait bounds how long a finished command waits for a release
+// check still in flight, so a slow network does not noticeably delay exit.
+const releaseCheckWait = 500 * time.Millisecond
 
 // Run handles a command relative to the supplied invocation directory. A
 // configuration command can select another repository root with --directory.
@@ -152,6 +162,17 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	diagnostics := newPresenter(stderr, options.ErrorTerminal, *colorMode, *plain)
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
+
+	if options.ReleaseCheck != nil && options.ErrorTerminal.IsTerminal {
+		check := options.ReleaseCheck.Start(ctx)
+
+		defer func() {
+			if latest := check.Newer(releaseCheckWait); latest != "" && ctx.Err() == nil {
+				display.close()
+				diagnostics.releaseNotice(options.ReleaseCheck.Version, latest)
+			}
+		}()
+	}
 
 	// Prompts stay out of redirected review output, but must remain visible
 	// when only the review stream reaches a terminal.
@@ -362,6 +383,21 @@ func connectionCheck(id client.ID) string {
 	default:
 		return "Check the MCP server connections in " + clientName(id) + "."
 	}
+}
+
+// releaseNotice names the newer release and the install command for the host,
+// which replaces the existing binary. It cannot tell how OpenLune was installed,
+// so it also links to the releases for manual downloads.
+func (p *presenter) releaseNotice(running, latest string) {
+	install := "curl -fsSL https://openlune.io/install.sh | bash"
+	if runtime.GOOS == "windows" {
+		install = "irm https://openlune.io/install.ps1 | iex"
+	}
+
+	p.blank()
+	p.note("OpenLune " + latest + " is available; you are running " + running + ". To update, run:")
+	p.line(margin+margin, p.styled(p.strong, install))
+	p.line(margin+margin, p.styled(p.muted, "or download it from https://github.com/dominikbraun/openlune/releases/latest"))
 }
 
 func jsonText(value any) string {

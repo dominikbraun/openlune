@@ -30,6 +30,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/openlune"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/provision"
+	"github.com/dominikbraun/openlune/internal/releasecheck"
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
@@ -131,6 +132,8 @@ func run() int {
 		Verifier: verification.Service{Planner: planner},
 	}
 
+	version := buildVersion()
+
 	return cli.Run(ctx, os.Args[1:], repositoryRoot, app, cli.Options{
 		Input:               os.Stdin,
 		Output:              os.Stdout,
@@ -138,9 +141,31 @@ func run() int {
 		Interactive:         term.IsTerminal(os.Stdin.Fd()),
 		OutputTerminal:      outputTerminal(os.Stdout),
 		ErrorTerminal:       outputTerminal(os.Stderr),
-		Version:             buildVersion(),
+		Version:             version,
 		InstallationStorage: installationStorage,
+		ReleaseCheck:        releaseCheck(version),
 	})
+}
+
+// releaseCheck asks GitHub for the latest release unless the contributor opted
+// out, the command runs in CI, or there is no user state to remember the last
+// check in. Like NO_COLOR, any nonempty value counts as set.
+func releaseCheck(version string) *releasecheck.Checker {
+	if os.Getenv("OPENLUNE_NO_UPDATE_CHECK") != "" || os.Getenv("CI") != "" {
+		return nil
+	}
+
+	state, err := userStateDirectory()
+	if err != nil {
+		return nil
+	}
+
+	return &releasecheck.Checker{
+		Version:   version,
+		StatePath: filepath.Join(state, "openlune", "release-check"),
+		URL:       releasecheck.GitHubLatestRelease,
+		Client:    &http.Client{Timeout: 10 * time.Second},
+	}
 }
 
 // buildVersion reports the version the Go toolchain stamped into the binary:

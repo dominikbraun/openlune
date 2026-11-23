@@ -119,6 +119,11 @@ Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
 so only new or changed ones are asked again.
 
+Check renders the manifest for every registered client from the manifest and
+its sources alone. It reads no selection, ownership, installation or existing
+output and writes nothing, so its result does not depend on the checkout or
+host. A rejection by any client fails it; deviations do not.
+
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
 Unchanged resources stay on one line. Deviations, retained outputs and actionable

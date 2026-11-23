@@ -13,6 +13,9 @@ Contributors choose an AI client, review the setup and apply it.
 - Make `plan → apply → verify` predictable. Plan previews without execution;
   apply prepares and publishes the reviewed setup; verify checks local
   configuration and prerequisites without claiming actual client discovery.
+- Let maintainers see what every client makes of a manifest before
+  contributors do. `check` reports each client's deviations and rejections
+  without selecting a client or reading the checkout's setup.
 - Reuse working state. Unchanged apply writes nothing, launch-only edits do not
   reinstall tools, and switching clients does not repeat successful initialization.
 - Keep package resolution with mise and discovery, permissions, authentication

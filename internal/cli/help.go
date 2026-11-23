@@ -22,6 +22,7 @@ func (p *presenter) help() {
 				{"plan", "Preview what apply would change"},
 				{"apply", "Review the setup, then install and configure it"},
 				{"verify", "Check that the applied setup matches the manifest"},
+				{"check", "Check the manifest against every client"},
 				{"secret set <name>", "Store a credential in the OS credential store"},
 				{"secret delete <name>", "Delete a stored credential"},
 				{"mcp run", "Launch a saved MCP server; AI clients call this"},

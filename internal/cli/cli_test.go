@@ -63,6 +63,8 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
 		{[]string{"version", "extra"}, 2},
+		{[]string{"check", "extra"}, 2},
+		{[]string{"check", "--client", "cursor"}, 2},
 		{[]string{"plan", "--color", "rainbow"}, 2},
 		{[]string{"plan", "--directory"}, 2},
 		{[]string{"apply", "-C"}, 2},
@@ -192,6 +194,12 @@ func (s *recordingServices) Verify(ctx context.Context, req verification.Request
 	s.calls = append(s.calls, call{"verify", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
 	return verification.Result{}, s.err
+}
+
+func (s *recordingServices) Check(ctx context.Context, req planning.CheckRequest) ([]planning.ClientCheck, error) {
+	s.calls = append(s.calls, call{"check", req.RepositoryRoot, req.ManifestPath, "", ctx})
+
+	return nil, s.err
 }
 
 // Successful interactive configuration commands report a newer release after

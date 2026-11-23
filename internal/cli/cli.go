@@ -34,6 +34,7 @@ type Application interface {
 	Plan(context.Context, planning.Request) (planning.Result, error)
 	Apply(context.Context, application.Request) (application.Result, error)
 	Verify(context.Context, verification.Request) (verification.Result, error)
+	Check(context.Context, planning.CheckRequest) ([]planning.ClientCheck, error)
 }
 
 // Options supplies caller-owned streams and whether prompts are permitted.
@@ -97,7 +98,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		return runMCP(ctx, args[1:], invocationDirectory, options)
 	}
 
-	if command != "plan" && command != "apply" && command != "verify" {
+	if command != "plan" && command != "apply" && command != "verify" && command != "check" {
 		fmt.Fprintf(stderr, "openlune: unknown command %q; run openlune --help\n", command)
 
 		return 2
@@ -110,12 +111,17 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	flags.StringVar(&directory, "directory", ".", "")
 	flags.StringVar(&directory, "C", ".", "")
 	manifestPath := flags.String("manifest", "", "")
-	clientID := flags.String("client", "", "")
+	clientID, details := new(string), new(bool)
 	colorMode := flags.String("color", "auto", "")
-	details := flags.Bool("details", false, "")
 	plain := flags.Bool("plain", false, "")
 	var yes, deviate bool
 	var initializationFlags initializationOptions
+
+	// Check covers every client and has one fixed, compact report.
+	if command != "check" {
+		flags.StringVar(clientID, "client", "", "")
+		flags.BoolVar(details, "details", false, "")
+	}
 
 	if command == "apply" {
 		flags.BoolVar(&yes, "yes", false, "")
@@ -192,6 +198,22 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	repositoryRoot, err := resolveProjectDirectory(invocationDirectory, directory)
 	if err != nil {
 		return fail(err)
+	}
+
+	if command == "check" {
+		checks, err := app.Check(ctx, planning.CheckRequest{
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   *manifestPath,
+		})
+		if err != nil {
+			return fail(err)
+		}
+
+		if !view.checks(checks) {
+			return 1
+		}
+
+		return 0
 	}
 
 	reader := &promptReader{input: options.Input}

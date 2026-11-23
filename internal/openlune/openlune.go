@@ -29,3 +29,7 @@ func (a *OpenLune) Apply(ctx context.Context, req application.Request) (applicat
 func (a *OpenLune) Verify(ctx context.Context, req verification.Request) (verification.Result, error) {
 	return a.Verifier.Verify(ctx, req)
 }
+
+func (a *OpenLune) Check(ctx context.Context, req planning.CheckRequest) ([]planning.ClientCheck, error) {
+	return a.Planner.Check(ctx, req)
+}

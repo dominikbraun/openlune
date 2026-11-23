@@ -8,7 +8,7 @@ import (
 
 func (p *presenter) help() {
 	p.blank()
-	p.line(margin, p.styled(p.accent, "OpenLune")+p.styled(p.muted, " · share a repository's AI development setup"))
+	p.line(margin, p.styled(p.accent, "OpenLune")+p.styled(p.muted, " · AI Development Environments as Code"))
 	p.section("Usage")
 	p.line(margin+margin, "openlune <command> [options]")
 

@@ -3,7 +3,6 @@
 The static OpenLune website: a custom homepage at `/` and the
 [Starlight](https://starlight.astro.build/) documentation at `/docs/`. It is an
 independent npm project; building it needs neither Go nor secrets.
-[DESIGN.md](DESIGN.md) records the visual direction.
 
 ## Commands
 
@@ -38,8 +37,23 @@ documentation pages to the `sidebar` in `astro.config.mjs`.
 
 `src/styles/custom.css` holds the palette and shared styles for both the
 homepage and Starlight. `src/components/` overrides Starlight's header and theme
-handling: the site follows the system color scheme and has no theme selector.
-Artwork is imported from `../assets/`; do not keep copies here.
+handling.
+
+## Design
+
+- Minimal and restrained: neutral grays, system fonts, generous space. Add UI
+  only for a concrete navigation or reading need.
+- Import artwork from `../assets/` without copies. The homepage keeps the
+  wordmark's gradient; the docs header renders it monochrome through CSS.
+- The homepage is the wordmark, the slogan and two buttons (Documentation,
+  GitHub), which stay hidden until launch. No navigation, footer or marketing
+  sections.
+- The docs keep Starlight's layout, search and mobile navigation, with direct
+  sidebar links. No Docs nav item, "On this page" navigation or pagination.
+- Follow the system color scheme; there is no theme selector.
+- Keep readable contrast, visible focus, 44px touch targets and reduced-motion
+  support. Check narrow screens, both color schemes and keyboard navigation
+  when changing visuals.
 
 ## Conventions
 

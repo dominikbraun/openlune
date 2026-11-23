@@ -2,10 +2,11 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// https://astro.build/config
+const site = 'https://openlune.io';
+const socialImage = new URL('/og-image.png', site).href;
+
 export default defineConfig({
-	site: 'https://openlune.io',
-	output: 'static',
+	site,
 	trailingSlash: 'always',
 	integrations: [
 		starlight({
@@ -17,11 +18,11 @@ export default defineConfig({
 				replacesTitle: true,
 			},
 			head: [
-				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://openlune.io/og-image.png' } },
+				{ tag: 'meta', attrs: { property: 'og:image', content: socialImage } },
 				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
 				{ tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
-				{ tag: 'meta', attrs: { name: 'twitter:image', content: 'https://openlune.io/og-image.png' } },
+				{ tag: 'meta', attrs: { name: 'twitter:image', content: socialImage } },
 			],
 			customCss: ['./src/styles/custom.css'],
 			components: {
@@ -33,10 +34,7 @@ export default defineConfig({
 			editLink: {
 				baseUrl: 'https://github.com/dominikbraun/openlune/edit/main/docs/',
 			},
-			sidebar: [
-				{ label: 'Overview', slug: 'docs' },
-				{ label: 'Page preview', slug: 'docs/scaffold', badge: 'Preview' },
-			],
+			sidebar: [{ label: 'Overview', slug: 'docs' }],
 			tableOfContents: false,
 			pagination: false,
 			credits: false,

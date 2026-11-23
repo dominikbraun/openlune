@@ -124,6 +124,11 @@ func TestInvalidHTTPHeaders(t *testing.T) {
 			want:   "headersFrom.Authorization: references must be written as ${env:NAME}",
 		},
 		{
+			name:   "whitespace around the variable name",
+			fields: "headersFrom: {X-Api-Key: '${env: TRACKER_KEY }'}",
+			want:   "headersFrom.X-Api-Key: references must be written as ${env:NAME}",
+		},
+		{
 			name:   "unclosed reference",
 			fields: "headersFrom: {Authorization: 'Bearer ${env:TOKEN'}",
 			want:   "headersFrom.Authorization: references must be written as ${env:NAME}",

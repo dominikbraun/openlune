@@ -486,6 +486,14 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 		item.add("url", terminalText(server.URL))
 	}
 
+	declaredEnvironment(&item, "header", server.Headers)
+
+	// References are shown as declared; the client resolves them, not OpenLune.
+	for _, name := range slices.Sorted(maps.Keys(server.HeadersFrom)) {
+		declared := server.HeadersFrom[name].Render(func(variable string) string { return "${env:" + variable + "}" })
+		item.add("header from", terminalText(name)+"="+strconv.Quote(declared))
+	}
+
 	if !exposure.Inherited {
 		tools := strings.Join(exposure.Tools, ", ")
 

@@ -13,7 +13,7 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 
 | Client surface | Instructions | Agents | Skills | stdio MCP | HTTP MCP | OS credentials |
 | --- | --- | --- | --- | --- | --- | --- |
-| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | unverified | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
+| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
 | Claude Code | unverified | unverified | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | unverified | unverified |
 | Codex | unverified | unverified | unverified | unverified | unverified | unverified |
@@ -44,6 +44,8 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Copilot CLI agents: shell execution, URL fetch and child delegation succeeded
   with Sonnet 5.5 in noninteractive mode. Interactive shell input, PowerShell
   and web search are unverified.
+- Copilot CLI skills: explicit invocation from `.github/skills` by custom agents
+  in noninteractive mode, default model unrecorded.
 - Cursor: instructions, agent discovery and child invocation, explicit skill
   invocation, stdio and local Streamable HTTP calls, environment fallback and
   Keychain rotation to empty after native Reload. Tool inheritance, model/effort
@@ -77,6 +79,11 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   and search tools to custom agents.
 - Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when
   explicitly selected.
+- Copilot CLI 1.0.106-8 keeps `skill` available to custom agents whatever their
+  tool list, including `tools: []`.
+- Antigravity CLI 1.5.10 has no skill tool: a custom agent with an explicit tool
+  list reaches skills only with `view_file`. The profile's `skills` field alone,
+  by name or path, did not make a skill reachable.
 
 ## Replay
 

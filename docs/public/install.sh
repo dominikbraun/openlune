@@ -33,6 +33,7 @@ host_platform() {
 		fi
 		;;
 	Linux/x86_64) echo linux_amd64 ;;
+	Linux/aarch64 | Linux/arm64) echo linux_arm64 ;;
 	*) fail "OpenLune has no release for $os $arch; see $releases for the supported platforms" ;;
 	esac
 }

@@ -535,11 +535,22 @@ func skillDirectory(skills adapter.SkillAdapter, file artifact.File) string {
 // it is removed instead.
 func (r *Result) releaseLaunchFile() {
 	index := slices.IndexFunc(r.NextOwnership.Records, func(record Record) bool { return record.Path == mcp.LaunchPath })
-	if index < 0 || !r.undeclared(index, r.NextOwnership.Records[index]) {
+	if index < 0 {
+		return
+	}
+
+	// The rewrite is already a reviewed change, not an output kept as it was.
+	delete(r.NextOwnership.Records[index].Claims, r.Compilation.Client)
+
+	if len(r.NextOwnership.Records[index].Claims) != 0 {
 		return
 	}
 
 	launch := spec.Resource{Kind: spec.MCPLaunchKind}
+	r.Removed = append(r.Removed, RemovedOutput{
+		Resource: launch,
+		Path:     mcp.LaunchPath,
+	})
 	r.NextOwnership.Records = slices.Delete(r.NextOwnership.Records, index, index+1)
 	r.Changes = slices.DeleteFunc(r.Changes, func(change Change) bool { return change.File.Path == mcp.LaunchPath })
 	r.Changes = append(r.Changes, Change{

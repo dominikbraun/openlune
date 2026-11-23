@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -498,6 +499,14 @@ func TestRemovingLastStdioServerLeavesOtherClientsLaunchSettings(t *testing.T) {
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
+
+	// The launch settings are rewritten, so the review must not call them kept.
+	reviewed := plan(t, planner, root, client.Copilot)
+	if slices.ContainsFunc(reviewed.Removed, func(removed planning.RemovedOutput) bool { return removed.Path == mcp.LaunchPath }) || !slices.ContainsFunc(reviewed.Changes, func(change planning.Change) bool {
+		return change.File.Path == mcp.LaunchPath && change.Action == "update"
+	}) {
+		t.Fatalf("rewritten launch settings reviewed as kept: %#v", reviewed.Removed)
+	}
 
 	if _, err := service.Apply(ctx, copilot); err != nil {
 		t.Fatal(err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/cli"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 )
 
 func TestEnvironmentOverviewAndDetails(t *testing.T) {
@@ -283,6 +285,8 @@ mcp:
 	}
 
 	store := &secretStore{values: map[string]string{"github-token": secret}}
+	app.Verifier.Secrets = store
+
 	for _, command := range []string{"apply", "verify"} {
 		var output, errorOutput bytes.Buffer
 		args := []string{command, "--client", "copilot", "--plain"}
@@ -294,8 +298,61 @@ mcp:
 			Output:      &output,
 			ErrorOutput: &errorOutput,
 			Secrets:     store,
-		}); code != 0 || store.calls != 0 || strings.Contains(output.String()+errorOutput.String(), secret) {
-			t.Fatalf("%s read or exposed a credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
+		}); code != 0 || strings.Contains(output.String()+errorOutput.String(), secret) || strings.Contains(output.String(), "secret set") {
+			t.Fatalf("%s exposed or reported a stored credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
+		}
+	}
+
+	// Presence decides the report: a target only a stored credential can set
+	// fails verify, an env: alternative or an unanswering store does not.
+	for _, test := range []struct {
+		name    string
+		store   *secretStore
+		verify  int
+		outcome string
+	}{
+		{
+			name:    "missing",
+			store:   &secretStore{},
+			verify:  1,
+			outcome: `"OS_TOKEN": secret "github-token" is not stored; run openlune secret set "github-token"`,
+		},
+		{
+			name: "store unavailable",
+			store: &secretStore{
+				values: map[string]string{"github-token": secret},
+				err:    errors.New(secret),
+			},
+			outcome: `"OS_TOKEN": could not check secret "github-token": ` + credentialstore.ErrUnavailable.Error(),
+		},
+	} {
+		app.Verifier.Secrets = test.store
+
+		for _, command := range []string{"apply", "verify"} {
+			var output, errorOutput bytes.Buffer
+			want := 0
+			if command == "verify" {
+				want = test.verify
+			}
+
+			args := []string{command, "--client", "copilot", "--plain"}
+			if command == "apply" {
+				args = append(args, "--yes")
+			}
+
+			code := cli.Run(context.Background(), args, root, app, cli.Options{
+				Output:         &output,
+				ErrorOutput:    &errorOutput,
+				OutputTerminal: cli.Terminal{Width: 400},
+				Secrets:        test.store,
+			})
+			if code != want || !strings.Contains(output.String(), test.outcome) || !strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`) || strings.Contains(output.String()+errorOutput.String(), secret) {
+				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
+			}
+
+			if command == "verify" && strings.Contains(output.String(), "openlune apply") {
+				t.Fatalf("verify sent a credential problem to apply: %q", &output)
+			}
 		}
 	}
 }

@@ -154,7 +154,10 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 			t.Fatalf("%s unchanged apply: %#v, %v", id, result, err)
 		}
 
-		verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+		verified, err := (verification.Service{
+			Planner: planner,
+			Secrets: &launchSecrets{},
+		}).Verify(ctx, verification.Request{
 			RepositoryRoot: root,
 			Client:         id,
 		})

@@ -64,7 +64,8 @@ authentication or start MCP servers. Local stdio servers can source named
 credentials from the contributor's OS credential store or the launching client's
 environment without storing their values in generated configuration or OpenLune
 state. Contributors set and delete credentials independently of repository setup;
-all clients and checkouts reuse the same per-user names.
+all clients and checkouts reuse the same per-user names. Apply and verify name
+referenced credentials that are not stored yet, never their values.
 
 Managed provisioning is implemented for macOS arm64 and amd64, Linux amd64 and
 Windows amd64. macOS amd64 and Windows still need client qualification; the

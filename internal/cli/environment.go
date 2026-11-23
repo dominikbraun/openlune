@@ -133,16 +133,42 @@ func (p *presenter) verification(result verification.Result) bool {
 
 	p.blank()
 
+	for _, notice := range result.Notices {
+		p.note("MCP server " + notice.Resource.ID + " " + notice.Message)
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
 	if len(result.Findings) == 0 {
 		p.done("Setup matches the manifest.")
 
 		return true
 	}
 
-	p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
-	p.hint("Run openlune apply to bring it up to date.")
+	// Apply cannot store a credential, so it is named only when it has work.
+	if pendingWork(result.Environment) {
+		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
+		p.hint("Run openlune apply to bring it up to date.")
+	} else {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
+		p.hint("Store them with openlune secret set, then verify again.")
+	}
 
 	return false
+}
+
+// credentialNotice lists launch credentials apply could not confirm. Apply
+// succeeds without them; the client's launch does not.
+func (p *presenter) credentialNotice(gaps []mcp.CredentialGap) {
+	if len(gaps) != 0 {
+		p.blank()
+	}
+
+	for _, gap := range gaps {
+		p.note("MCP server " + gap.ServerID + " " + gap.Message())
+	}
 }
 
 // pendingWork reports whether apply would write, install, prepare or

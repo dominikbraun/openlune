@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -27,11 +28,18 @@ type Finding struct {
 
 type Result struct {
 	Findings []Finding
+	// Notices name credentials whose presence verify cannot decide: a target
+	// the launching client's environment may set, or a store that did not answer.
+	Notices []Finding
 	// Environment is the offline preview used for these checks.
 	Environment planning.Result
 }
 
-type Service struct{ Planner planning.Service }
+type Service struct {
+	Planner planning.Service
+	// Secrets answers whether referenced credentials are stored; nil uses the OS store.
+	Secrets credentialstore.Store
+}
 
 // Unapplied describes configuration whose planned action is still pending. A
 // shared document reports one finding, so callers use this for the other
@@ -109,6 +117,23 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 				Path:    server.RecordPath,
 				Message: "declared tools are not installed",
 			})
+		}
+	}
+
+	for _, gap := range mcp.CredentialGaps(plan.MCP.Servers, s.Secrets) {
+		finding := Finding{
+			Resource: spec.Resource{
+				Kind: spec.MCPKind,
+				ID:   gap.ServerID,
+			},
+			Path:    mcp.LaunchPath,
+			Message: gap.Message(),
+		}
+
+		if gap.Missing() {
+			result.Findings = append(result.Findings, finding)
+		} else {
+			result.Notices = append(result.Notices, finding)
 		}
 	}
 

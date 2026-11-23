@@ -143,3 +143,113 @@ func resolveSources(id, field, origin string, sources map[string]spec.Environmen
 
 	return resolved, nil
 }
+
+// CredentialGap is a launch target with secret: references, none of which was
+// found in the credential store.
+type CredentialGap struct {
+	ServerID   string
+	Target     string
+	References spec.EnvironmentSources
+	// Unchecked is the store's failure category when it could not answer.
+	Unchecked error
+}
+
+// Missing reports a gap that only storing a credential closes. A target with
+// an env: reference may be set by the launching client's environment, which
+// only that client can see; an unchecked gap is unknown.
+func (gap CredentialGap) Missing() bool {
+	return gap.Unchecked == nil && !slices.ContainsFunc(gap.References, func(reference string) bool {
+		return strings.HasPrefix(reference, "env:")
+	})
+}
+
+// Message names the target, its references and the setup commands, without the
+// server, which callers show as context.
+func (gap CredentialGap) Message() string {
+	var secrets, variables, commands []string
+
+	for _, reference := range gap.References {
+		kind, source, _ := strings.Cut(reference, ":")
+		if kind == "env" {
+			variables = append(variables, fmt.Sprintf("%q", source))
+		} else {
+			secrets = append(secrets, fmt.Sprintf("%q", source))
+			commands = append(commands, fmt.Sprintf("openlune secret set %q", source))
+		}
+	}
+
+	subject, state := "secret "+secrets[0], " is not stored"
+	if len(secrets) != 1 {
+		subject, state = "secrets "+strings.Join(secrets, ", "), " are not stored"
+	}
+
+	command := strings.Join(commands, " or ")
+
+	switch {
+	case gap.Unchecked != nil:
+		return fmt.Sprintf("target %q: could not check %s: %s", gap.Target, subject, gap.Unchecked)
+	case len(variables) != 0:
+		return fmt.Sprintf("target %q: %s; the launch works only if the client's environment sets %s, otherwise run %s", gap.Target, subject+state, strings.Join(variables, " or "), command)
+	default:
+		return fmt.Sprintf("target %q: %s; run %s", gap.Target, subject+state, command)
+	}
+}
+
+// CredentialGaps looks up the secret: references of each server's launch
+// targets. A target is satisfied when any of them is stored. It reports
+// presence only and never resolves env: references. Nil secrets uses the OS store.
+func CredentialGaps(servers []ServerPlan, secrets credentialstore.Store) []CredentialGap {
+	if secrets == nil {
+		secrets = credentialstore.OS{}
+	}
+
+	type presence struct {
+		exists bool
+		err    error
+	}
+
+	// Servers often share a credential; ask the store once per name.
+	checked := make(map[string]presence)
+	var gaps []CredentialGap
+
+	for _, server := range servers {
+		for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
+			gap := CredentialGap{
+				ServerID:   server.ID,
+				Target:     target,
+				References: server.EnvironmentFrom[target],
+			}
+			referenced, stored := false, false
+
+			for _, reference := range gap.References {
+				kind, name, _ := strings.Cut(reference, ":")
+				if kind != "secret" {
+					continue
+				}
+
+				referenced = true
+
+				result, known := checked[name]
+				if !known {
+					result.exists, result.err = credentialstore.Exists(secrets, name)
+					checked[name] = result
+				}
+
+				if result.exists {
+					stored = true
+					break
+				}
+
+				if gap.Unchecked == nil {
+					gap.Unchecked = result.err
+				}
+			}
+
+			if referenced && !stored {
+				gaps = append(gaps, gap)
+			}
+		}
+	}
+
+	return gaps
+}

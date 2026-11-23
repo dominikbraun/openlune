@@ -47,6 +47,8 @@ type ServerPlan struct {
 	LaunchPending       bool
 	ID                  string
 	URL                 string
+	Headers             map[string]string
+	HeadersFrom         map[string]spec.HeaderTemplate
 	Recipe              *provision.Recipe
 	Installation        *provision.Installation
 	RecordPath          string
@@ -290,9 +292,11 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 			}
 
 			result.Servers = append(result.Servers, ServerPlan{
-				ID:     id,
-				URL:    server.URL,
-				Status: HTTP,
+				ID:          id,
+				URL:         server.URL,
+				Headers:     server.Headers,
+				HeadersFrom: server.HeadersFrom,
+				Status:      HTTP,
 			})
 
 			continue

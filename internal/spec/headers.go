@@ -37,7 +37,9 @@ func ParseHeaderTemplate(value string) (HeaderTemplate, error) {
 		name, environment := strings.CutPrefix(name, "env:")
 
 		// Native placeholders give ':' a meaning of their own, such as defaults.
-		if !closed || !environment || name == "" || strings.ContainsAny(name, "${:=\x00") {
+		// Whitespace around the name would be written into native configuration
+		// and name a variable nobody set.
+		if !closed || !environment || name == "" || name != strings.TrimSpace(name) || strings.ContainsAny(name, "${:=\x00") {
 			return nil, fmt.Errorf("references must be written as ${env:NAME}; any other ${ sequence is unsupported")
 		}
 

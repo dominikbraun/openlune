@@ -186,14 +186,26 @@ func TestServerDisclosuresAreReviewedWithTheChangedServer(t *testing.T) {
 			Disclosures: []string{"Set TRACKER_TOKEN in the environment the client is launched from."},
 		}}},
 		MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
-			ID:     "tracker",
-			URL:    "https://mcp.example.com/mcp",
+			ID:      "tracker",
+			URL:     "https://mcp.example.com/mcp",
+			Headers: map[string]string{"X-Workspace": "acme"},
+			HeadersFrom: map[string]spec.HeaderTemplate{"Authorization": {
+				{Literal: "Bearer "},
+				{Variable: "TRACKER_TOKEN"},
+			}},
 			Status: mcp.HTTP,
 		}}},
 	}
 
-	if text := words(review(result, Terminal{}, false)); !strings.Contains(text, "! Set TRACKER_TOKEN in the environment the client is launched from.") {
-		t.Fatalf("changed server omitted its disclosure: %s", text)
+	text := words(review(result, Terminal{}, false))
+	for _, want := range []string{
+		"! Set TRACKER_TOKEN in the environment the client is launched from.",
+		`header X-Workspace="acme"`,
+		`header from Authorization="Bearer ${env:TRACKER_TOKEN}"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("changed server omitted %q: %s", want, text)
+		}
 	}
 
 	result.ResourceActions = nil

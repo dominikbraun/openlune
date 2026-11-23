@@ -20,7 +20,7 @@ mcp:
     url: https://example.com/mcp
     headers:
       X-Workspace: acme
-      X-Price: "$5 {literal} $HOME"
+      X-Price: "$5 {literal} 100$"
     headersFrom:
       Authorization: "Bearer ${env:TRACKER_TOKEN}"
       X-Api-Key: "${env:TRACKER_KEY}"
@@ -35,7 +35,7 @@ mcp:
 	server := setup.MCP["server"]
 	wantHeaders := map[string]string{
 		"X-Workspace": "acme",
-		"X-Price":     "$5 {literal} $HOME",
+		"X-Price":     "$5 {literal} 100$",
 	}
 	wantTemplates := map[string]spec.HeaderTemplate{
 		"Authorization": {
@@ -79,6 +79,16 @@ func TestInvalidHTTPHeaders(t *testing.T) {
 			want:   "headers.X-Home: literal values cannot contain ${",
 		},
 		{
+			name:   "bare variable form in a literal header",
+			fields: "headers: {X-Home: 'in $HOME'}",
+			want:   "headers.X-Home: literal values cannot contain ${ or $NAME",
+		},
+		{
+			name:   "bare variable form beside a reference",
+			fields: "headersFrom: {X-Path: '$HOME/${env:TOKEN}'}",
+			want:   "headersFrom.X-Path: literal text cannot contain $NAME",
+		},
+		{
 			name:   "template without a reference",
 			fields: "headersFrom: {Authorization: Bearer literal}",
 			want:   "headersFrom.Authorization: requires at least one ${env:NAME} reference",
@@ -112,6 +122,11 @@ func TestInvalidHTTPHeaders(t *testing.T) {
 			name:   "unnamed reference",
 			fields: "headersFrom: {Authorization: '${env:}'}",
 			want:   "headersFrom.Authorization: references must be written as ${env:NAME}",
+		},
+		{
+			name:   "whitespace around the variable name",
+			fields: "headersFrom: {X-Api-Key: '${env: TRACKER_KEY }'}",
+			want:   "headersFrom.X-Api-Key: references must be written as ${env:NAME}",
 		},
 		{
 			name:   "unclosed reference",

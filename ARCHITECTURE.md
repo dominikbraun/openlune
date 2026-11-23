@@ -255,8 +255,9 @@ Clients own URL interpretation, connections, authentication and credential stora
 and `${env:NAME}` references, parsed once by the loader; each
 [adapter](internal/adapter) writes the references in its client's native form
 and the client resolves them when it connects. OpenLune never reads those
-variables. Any other `${` is rejected in both maps: clients interpolate header
-strings and document no escape, so it could not stay literal. `secret:`
+variables. Any other `${`, and a bare `$NAME`, is rejected in both maps: clients
+expand these forms in header strings and document no escape, so the text could
+not stay literal. `secret:`
 references are unavailable because no OpenLune process sits between the client
 and an HTTP server. A header the client cannot source from its environment is
 omitted as a deviation rather than rendered as unresolved text. Plan names the

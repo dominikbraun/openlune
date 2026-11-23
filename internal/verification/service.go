@@ -67,7 +67,25 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		})
 	}
 
-	if plan.OwnershipChanged && len(plan.Changes) == 0 {
+	// An output another client still uses is kept, so no change names it.
+	for _, removed := range plan.Removed {
+		if len(removed.KeptFor) == 0 {
+			continue
+		}
+
+		location := removed.Path
+		if removed.NativeName != "" {
+			location += " (" + removed.NativeName + ")"
+		}
+
+		result.Findings = append(result.Findings, Finding{
+			Resource: removed.Resource,
+			Path:     location,
+			Message:  Unapplied("remove"),
+		})
+	}
+
+	if plan.OwnershipChanged && len(result.Findings) == 0 {
 		result.Findings = append(result.Findings, Finding{
 			Path:    planning.OwnershipPath,
 			Message: "this client's setup is not recorded yet",

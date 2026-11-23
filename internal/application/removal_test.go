@@ -377,6 +377,31 @@ func TestRemovalKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 		t.Fatalf("review did not name both shared outputs: %#v", reviewed.Removed)
 	}
 
+	// Verify names the kept outputs, not only the ownership record.
+	verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+		RepositoryRoot: root,
+		Client:         client.Copilot,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	named := 0
+
+	for _, finding := range verified.Findings {
+		if finding.Path == planning.OwnershipPath {
+			t.Fatalf("pending release reported as unrecorded setup: %#v", verified.Findings)
+		}
+
+		if (strings.HasPrefix(finding.Path, ".mcp.json (") || finding.Path == mcp.LaunchPath) && finding.Message == "no longer declared" {
+			named++
+		}
+	}
+
+	if named != 2 {
+		t.Fatalf("verify did not name the shared outputs: %#v", verified.Findings)
+	}
+
 	// Copilot's private entry goes; the entry and binding Claude Code still
 	// declares stay byte-identical.
 	if result, err := service.Apply(ctx, copilot); err != nil || result.Removed != 0 || result.Changed != 1 {

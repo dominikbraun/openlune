@@ -35,6 +35,10 @@ project introduction and marketing document, not product documentation.
   script or harness only for meaningful behavior it cannot reasonably exercise.
   Cross-platform work alone does not justify platform scripts, evidence files
   or new documents.
+- Pull request CI runs on Linux only; macOS and Windows tests first run on main.
+  For a change to platform-specific code, run the CI workflow manually on the
+  branch before merging (`gh workflow run CI --ref <branch>`); it covers every
+  platform.
 - Test implementation behavior, valid alternatives and failures at the layer that
   owns them; higher layers test only their own wiring. Tests use production entry
   points; do not export code only for tests. Tests must catch product regressions,

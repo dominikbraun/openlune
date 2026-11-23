@@ -92,7 +92,7 @@ func (p *presenter) verification(result verification.Result) bool {
 	for _, finding := range result.Findings {
 		message := finding.Message
 
-		if p.details {
+		if p.details && finding.Path != "" {
 			message = finding.Path + ": " + finding.Message
 		}
 

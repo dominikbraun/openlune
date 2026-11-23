@@ -335,7 +335,8 @@ mcp:
 				want = test.verify
 			}
 
-			args := []string{command, "--client", "copilot", "--plain"}
+			// Details name files; no file holds or fixes a stored credential.
+			args := []string{command, "--client", "copilot", "--plain", "--details"}
 			if command == "apply" {
 				args = append(args, "--yes")
 			}
@@ -350,7 +351,7 @@ mcp:
 			// apply does not repeat it; verify, the explicit check, does.
 			alternative := strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`)
 
-			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String()+errorOutput.String(), secret) {
+			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: target`) || strings.Contains(output.String()+errorOutput.String(), secret) {
 				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
 			}
 

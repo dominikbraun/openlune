@@ -19,7 +19,8 @@ type Request struct {
 }
 
 // Finding states a problem relative to its Resource and Path. An empty
-// Resource concerns OpenLune's local records rather than a declaration.
+// Resource concerns OpenLune's local records rather than a declaration. An
+// empty Path concerns no file.
 type Finding struct {
 	Resource spec.Resource
 	Path     string
@@ -129,7 +130,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 				Kind: spec.MCPKind,
 				ID:   gap.ServerID,
 			},
-			Path:    mcp.LaunchPath,
+			// No path: the saved launch is correct and no file edit helps.
 			Message: gap.Message(),
 		}
 

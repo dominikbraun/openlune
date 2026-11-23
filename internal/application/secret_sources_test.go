@@ -295,7 +295,7 @@ mcp:
 			}
 
 			for index, want := range test.findings {
-				if finding := verified.Findings[index]; finding.Resource.ID != "server" || !strings.Contains(finding.Message, want) {
+				if finding := verified.Findings[index]; finding.Path != "" || finding.Resource.ID != "server" || !strings.Contains(finding.Message, want) {
 					t.Fatalf("finding = %#v, want %q", finding, want)
 				}
 			}

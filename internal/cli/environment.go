@@ -693,7 +693,6 @@ func displayName(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// deviatingResources names each affected declaration once, in plan order.
 // checks prints one line per client and reports whether every client can be
 // set up from the manifest. Deviations are named, not failures.
 func (p *presenter) checks(checks []planning.ClientCheck) bool {
@@ -724,6 +723,7 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 	return passed
 }
 
+// deviatingResources names each affected declaration once, in plan order.
 func deviatingResources(deviations []adapter.Deviation) []string {
 	names := make([]string, len(deviations))
 

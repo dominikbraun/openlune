@@ -37,8 +37,11 @@ type Service struct{ Planner planning.Service }
 // shared document reports one finding, so callers use this for the other
 // resources that planning marks with an action.
 func Unapplied(action string) string {
-	if action == "update" {
+	switch action {
+	case "update":
 		return "differs from the manifest"
+	case "remove":
+		return "no longer declared"
 	}
 
 	return "not applied yet"

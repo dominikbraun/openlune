@@ -9,7 +9,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-func TestPruneRemovesTOMLEntryInEveryDeclarationForm(t *testing.T) {
+func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 	compilation := tomlCompilation(`{"command":"/bin/cat","env":{"A":"1"}}`)
 	undeclared := adapter.Compilation{Client: compilation.Client}
 
@@ -40,22 +40,22 @@ func TestPruneRemovesTOMLEntryInEveryDeclarationForm(t *testing.T) {
 		}}
 
 		// Ownership comes from a document that already holds the entry.
-		owned, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil, false)
+		owned, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		pruned, err := planning.Reconcile(undeclared, owned.NextOwnership, observed, nil, nil, true)
+		removed, err := planning.Reconcile(undeclared, owned.NextOwnership, observed, nil, nil)
 		if err != nil {
 			t.Fatalf("%q: %v", test.before, err)
 		}
 
-		if len(pruned.Changes) != 1 || pruned.Changes[0].Action != "update" || string(pruned.Changes[0].After.Content) != test.after {
-			t.Fatalf("pruned %q into %q, want %q", test.before, pruned.Changes[0].After.Content, test.after)
+		if len(removed.Changes) != 1 || removed.Changes[0].Action != "update" || string(removed.Changes[0].After.Content) != test.after {
+			t.Fatalf("removed %q into %q, want %q", test.before, removed.Changes[0].After.Content, test.after)
 		}
 
-		if len(pruned.NextOwnership.Records) != 0 || len(pruned.Retained) != 0 || len(pruned.Removed) != 1 {
-			t.Fatalf("ownership survived prune: %#v", pruned)
+		if len(removed.NextOwnership.Records) != 0 || len(removed.Removed) != 1 {
+			t.Fatalf("ownership survived removal: %#v", removed)
 		}
 
 		edited := map[string]state.Snapshot{codexConfigPath: {
@@ -63,8 +63,8 @@ func TestPruneRemovesTOMLEntryInEveryDeclarationForm(t *testing.T) {
 			Content: []byte(strings.Replace(test.before, "/bin/cat", "/bin/edited", 1)),
 		}}
 
-		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil, nil, true); err == nil || !strings.Contains(err.Error(), "locally modified") {
-			t.Fatalf("edited entry was pruned: %v", err)
+		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil, nil); err == nil || !strings.Contains(err.Error(), "locally modified") {
+			t.Fatalf("edited entry was removed: %v", err)
 		}
 	}
 }

@@ -174,8 +174,8 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 		}
 	}
 
-	if bytes.Contains(read(t, root, mcp.LaunchPath), []byte(`"managed"`)) {
-		t.Fatal("HTTP transition retained obsolete stdio launch binding")
+	if _, err := os.Stat(filepath.Join(root, mcp.LaunchPath)); !os.IsNotExist(err) {
+		t.Fatal("HTTP transition kept launch settings no client uses", err)
 	}
 	if _, err := os.Stat(installation); err != nil {
 		t.Fatalf("HTTP transition discarded installed tools: %v", err)

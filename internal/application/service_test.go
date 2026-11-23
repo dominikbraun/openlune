@@ -1,9 +1,7 @@
 package application_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -283,7 +281,7 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 	}
 }
 
-func TestAgentIDRenameRetainsPreviousArtifact(t *testing.T) {
+func TestAgentIDRenameReplacesPreviousArtifact(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	applier := application.Service{Planner: planner}
@@ -291,109 +289,31 @@ func TestAgentIDRenameRetainsPreviousArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	previousAgent := read(t, root, ".github/agents/reviewer.agent.md")
 	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  different:\n    name: reviewer\n", 1)
 	write(t, root, "openlune/manifest.yaml", []byte(content))
 	result := plan(t, planner, root, client.Copilot)
-	if !reflect.DeepEqual(result.Retained, []string{".github/agents/reviewer.agent.md"}) || len(result.Changes) != 1 || result.Changes[0].File.Path != ".github/agents/different.agent.md" || result.Changes[0].File.Resource.ID != "different" {
-		t.Fatalf("renamed ID adopted previous artifact: %#v", result)
+
+	actions := make(map[string]string)
+
+	for _, change := range result.Changes {
+		actions[change.File.Path] = change.Action + " " + change.File.Resource.ID
 	}
 
-	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
-		t.Fatal(err)
+	want := map[string]string{
+		".github/agents/reviewer.agent.md":  "remove reviewer",
+		".github/agents/different.agent.md": "create different",
+	}
+	if !reflect.DeepEqual(actions, want) {
+		t.Fatalf("renamed ID adopted or kept the previous artifact: %v", actions)
 	}
 
-	if !bytes.Equal(previousAgent, read(t, root, ".github/agents/reviewer.agent.md")) {
-		t.Fatal("renamed ID changed the retained artifact")
-	}
-}
-
-func TestChangedAgentFilenameIsRetained(t *testing.T) {
-	root := fixture(t)
-	planner := planner(t)
-	applier := application.Service{Planner: planner}
-	content := strings.Replace(string(read(t, root, "openlune/manifest.yaml")), "  reviewer:\n", "  reviewer:\n    name: previous-reviewer\n", 1)
-	write(t, root, "openlune/manifest.yaml", []byte(content))
-	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
-		t.Fatal(err)
+	if applied, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil || applied.Changed != 1 || applied.Removed != 1 {
+		t.Fatalf("apply renamed agent: %#v, %v", applied, err)
 	}
 
-	// Model a previously owned output at a different path.
-	currentPath := ".github/agents/reviewer.agent.md"
-	previousPath := ".github/agents/previous-reviewer.agent.md"
-	previousAgent := read(t, root, currentPath)
-	if err := os.Rename(filepath.Join(root, currentPath), filepath.Join(root, previousPath)); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(filepath.Join(root, ".github/agents/reviewer.agent.md")); !os.IsNotExist(err) {
+		t.Fatal("previous artifact survived the rename", err)
 	}
-
-	var ownership planning.Ownership
-	if err := json.Unmarshal(read(t, root, planning.OwnershipPath), &ownership); err != nil {
-		t.Fatal(err)
-	}
-
-	for index := range ownership.Records {
-		if ownership.Records[index].Path == currentPath {
-			ownership.Records[index].Path = previousPath
-		}
-	}
-
-	encoded, err := json.Marshal(ownership)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	write(t, root, planning.OwnershipPath, encoded)
-	result := plan(t, planner, root, client.Copilot)
-	if !reflect.DeepEqual(result.Retained, []string{previousPath}) || len(result.Changes) != 1 || result.Changes[0].File.Path != currentPath {
-		t.Fatalf("previous filename was not retained: %#v", result)
-	}
-
-	if _, err := applier.Apply(ctx, request(root, client.Copilot)); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(previousAgent, read(t, root, previousPath)) || !bytes.Equal(previousAgent, read(t, root, currentPath)) {
-		t.Fatal("previous profile was lost or rewritten")
-	}
-}
-
-func TestRemovedResourcesRetainArtifactsAndOwnership(t *testing.T) {
-	root := fixture(t)
-	planner := planner(t)
-	applier := application.Service{Planner: planner}
-
-	if _, err := applier.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
-		t.Fatal(err)
-	}
-
-	previousOwnership := read(t, root, planning.OwnershipPath)
-	previousAgent := read(t, root, ".claude/agents/reviewer.md")
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
-	result := plan(t, planner, root, client.ClaudeCode)
-
-	if len(result.Changes) != 0 || !reflect.DeepEqual(result.Retained, []string{".claude/agents/reviewer.md"}) {
-		t.Fatalf("removed resource was not retained: %#v", result)
-	}
-
-	if _, err := applier.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
-		t.Fatal(err)
-	}
-
-	if string(previousOwnership) != string(read(t, root, planning.OwnershipPath)) || string(previousAgent) != string(read(t, root, ".claude/agents/reviewer.md")) {
-		t.Fatal("removed resource/state was modified")
-	}
-
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
-	result = plan(t, planner, root, client.ClaudeCode)
-	if len(result.Changes) != 0 || !reflect.DeepEqual(result.Retained, []string{".claude/agents/reviewer.md", "CLAUDE.md"}) {
-		t.Fatalf("removing final declaration did not retain artifacts: %#v", result)
-	}
-
-	before := fileMetadata(t, root)
-	if result, err := applier.Apply(ctx, request(root, client.ClaudeCode)); err != nil || result.Changed != 0 || result.OwnershipChanged {
-		t.Fatalf("apply after removing final declaration: %+v %v", result, err)
-	}
-
-	assertMetadata(t, before, fileMetadata(t, root))
 }
 
 func TestConfirmationRequired(t *testing.T) {

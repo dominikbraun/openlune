@@ -71,14 +71,14 @@ Windows amd64. macOS amd64 and Windows still need client qualification; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 
-OpenLune protects unmanaged configuration and local edits. A declaration removed
-from the manifest keeps its outputs, which may remain discoverable, until the
-contributor plans and applies with `--prune`. Pruning removes the selected
-client's undeclared outputs that still match what OpenLune published; `--yes`
-approves removals only together with `--prune`. An output another client still
-uses stays. Outputs of a previously selected client, a whole-checkout uninstall
-and adoption of existing files are not implemented. Package and initializer
-effects can remain after failure.
+OpenLune protects unmanaged configuration and local edits. Removing a
+declaration from the manifest is part of the reviewed setup: plan shows the
+selected client's outputs of that declaration as removals, and apply removes
+them with the same approval as other changes. Only outputs that still match what
+OpenLune published are removed, and an output another client still uses stays.
+Outputs of a previously selected client, a whole-checkout uninstall and adoption
+of existing files are not implemented. Package and initializer effects can
+remain after failure.
 Managed tools keep their home directory in machine-local user state;
 deleting a checkout leaves it, and any credentials tools saved there, in place.
 On Windows each checkout's installations live there too and also remain, and a

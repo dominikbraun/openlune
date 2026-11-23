@@ -16,12 +16,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/verification"
 )
 
-func pruning(req application.Request) application.Request {
-	req.Prune = true
-
-	return req
-}
-
 func exists(t *testing.T, root, name string) bool {
 	t.Helper()
 	_, err := os.Lstat(filepath.Join(root, name))
@@ -77,8 +71,8 @@ func assertConverged(t *testing.T, service application.Service, req application.
 	t.Helper()
 	before := fileMetadata(t, req.RepositoryRoot)
 
-	if result, err := service.Apply(ctx, pruning(req)); err != nil || result != (application.Result{}) {
-		t.Fatalf("repeated pruning apply did not converge: %#v, %v", result, err)
+	if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) {
+		t.Fatalf("repeated apply did not converge: %#v, %v", result, err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, req.RepositoryRoot))
@@ -88,12 +82,12 @@ func assertConverged(t *testing.T, service application.Service, req application.
 		ManifestPath:   req.ManifestPath,
 		Client:         req.Client,
 	})
-	if err != nil || len(verified.Findings) != 0 || len(verified.Environment.RetainedResources) != 0 {
-		t.Fatalf("verify after prune: %#v, %v", verified.Findings, err)
+	if err != nil || len(verified.Findings) != 0 {
+		t.Fatalf("verify after removal: %#v, %v", verified.Findings, err)
 	}
 }
 
-func TestPruneRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
+func TestApplyRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	service := application.Service{Planner: planner}
@@ -110,7 +104,6 @@ func TestPruneRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
 	reviewed, err := planner.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
-		Prune:          true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -121,37 +114,30 @@ func TestPruneRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
 		ID:   "reviewer",
 	}
 
-	if len(reviewed.Changes) != 1 || reviewed.Changes[0].Action != "remove" || reviewed.Changes[0].After.Exists || reviewed.Changes[0].File.Path != ".claude/agents/reviewer.md" || reviewed.ResourceActions[agent] != "remove" || len(reviewed.Retained) != 0 {
+	if len(reviewed.Changes) != 1 || reviewed.Changes[0].Action != "remove" || reviewed.Changes[0].After.Exists || reviewed.Changes[0].File.Path != ".claude/agents/reviewer.md" || reviewed.ResourceActions[agent] != "remove" {
 		t.Fatalf("plan did not review the removal: %#v", reviewed)
 	}
 
-	// Review alone, and apply without the flag, delete nothing.
-	before := fileMetadata(t, root)
-	if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) {
-		t.Fatalf("apply without prune: %#v, %v", result, err)
-	}
-
-	assertMetadata(t, before, fileMetadata(t, root))
-
+	// Review alone deletes nothing, and verify reports the pending removal.
 	verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
 	})
-	if err != nil || len(verified.Findings) != 0 || len(verified.Environment.RetainedResources) != 1 {
-		t.Fatalf("verify changed how it treats a retained output: %#v, %v", verified, err)
+	if err != nil || len(verified.Findings) != 1 || verified.Findings[0].Path != ".claude/agents/reviewer.md" || verified.Findings[0].Message != "no longer declared" || !exists(t, root, ".claude/agents/reviewer.md") {
+		t.Fatalf("verify before the removal is applied: %#v, %v", verified.Findings, err)
 	}
 
-	result, err := service.Apply(ctx, pruning(req))
+	result, err := service.Apply(ctx, req)
 	if err != nil || result.Removed != 1 || result.Changed != 0 || !result.OwnershipChanged {
-		t.Fatalf("pruning apply: %#v, %v", result, err)
+		t.Fatalf("removing apply: %#v, %v", result, err)
 	}
 
 	if exists(t, root, ".claude/agents/reviewer.md") || !exists(t, root, ".claude/agents/local.md") || !exists(t, root, "unrelated.md") || !exists(t, root, "CLAUDE.md") {
-		t.Fatal("prune removed the wrong files")
+		t.Fatal("apply removed the wrong files")
 	}
 
 	if identities := ownedIdentities(t, root); !reflect.DeepEqual(identities, []string{"CLAUDE.md"}) {
-		t.Fatalf("ownership after prune = %v", identities)
+		t.Fatalf("ownership after removal = %v", identities)
 	}
 
 	assertConverged(t, service, req)
@@ -160,18 +146,18 @@ func TestPruneRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
 	// file a contributor put in its place.
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 
-	if result, err := service.Apply(ctx, pruning(req)); err != nil || result.Removed != 1 || exists(t, root, "CLAUDE.md") {
-		t.Fatalf("pruning the final declaration: %#v, %v", result, err)
+	if result, err := service.Apply(ctx, req); err != nil || result.Removed != 1 || exists(t, root, "CLAUDE.md") {
+		t.Fatalf("removing the final declaration: %#v, %v", result, err)
 	}
 
 	if identities := ownedIdentities(t, root); len(identities) != 0 {
-		t.Fatalf("ownership after pruning everything = %v", identities)
+		t.Fatalf("ownership after removing everything = %v", identities)
 	}
 
 	assertConverged(t, service, req)
 }
 
-func TestPruneStopsOnLocalEditBeforeRemovingAnything(t *testing.T) {
+func TestRemovalStopsOnLocalEditBeforeRemovingAnything(t *testing.T) {
 	root := fixture(t)
 	service := application.Service{Planner: planner(t)}
 	req := request(root, client.ClaudeCode)
@@ -184,15 +170,15 @@ func TestPruneStopsOnLocalEditBeforeRemovingAnything(t *testing.T) {
 	write(t, root, ".claude/agents/reviewer.md", []byte("A contributor's own notes.\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, pruning(req)); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md is missing or locally modified") {
-		t.Fatalf("edited output did not stop prune: %v", err)
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md is missing or locally modified") {
+		t.Fatalf("edited output did not stop removal: %v", err)
 	}
 
 	// CLAUDE.md is unedited and undeclared, yet must survive the stopped apply.
 	assertMetadata(t, before, fileMetadata(t, root))
 }
 
-func TestPruneRemovesSkillFilesAndOnlyEmptyDirectories(t *testing.T) {
+func TestApplyRemovesSkillFilesAndOnlyEmptyDirectories(t *testing.T) {
 	requirePOSIXFixture(t, "requires POSIX execute-bit preservation")
 
 	for _, stray := range []string{"", "notes.txt", "scripts/local.sh"} {
@@ -213,12 +199,12 @@ func TestPruneRemovesSkillFilesAndOnlyEmptyDirectories(t *testing.T) {
 			write(t, root, ".claude/skills/local/SKILL.md", []byte("A contributor's own skill.\n"))
 			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 
-			if result, err := service.Apply(ctx, pruning(req)); err != nil || result.Removed != 5 {
-				t.Fatalf("pruning apply: %#v, %v", result, err)
+			if result, err := service.Apply(ctx, req); err != nil || result.Removed != 5 {
+				t.Fatalf("removing apply: %#v, %v", result, err)
 			}
 
 			if exists(t, root, skill+"/SKILL.md") || exists(t, root, skill+"/scripts/check.sh") || !exists(t, root, ".claude/skills/local/SKILL.md") {
-				t.Fatal("prune removed the wrong skill files")
+				t.Fatal("apply removed the wrong skill files")
 			}
 
 			if stray == "" && exists(t, root, skill) {
@@ -238,7 +224,7 @@ func TestPruneRemovesSkillFilesAndOnlyEmptyDirectories(t *testing.T) {
 	}
 }
 
-func TestPruneRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T) {
+func TestApplyRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
 	const first = "  first:\n    transport: stdio\n    command: /bin/cat\n"
@@ -275,23 +261,23 @@ func TestPruneRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T)
 
 			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nmcp:\n"+second))
 
-			if result, err := service.Apply(ctx, pruning(req)); err != nil || result.Removed != 0 || result.Changed != 2 {
-				t.Fatalf("pruning one server: %#v, %v", result, err)
+			if result, err := service.Apply(ctx, req); err != nil || result.Removed != 0 || result.Changed != 2 {
+				t.Fatalf("removing one server: %#v, %v", result, err)
 			}
 
 			native := string(read(t, root, test.path))
 			if strings.Contains(native, "first") || !strings.Contains(native, "second") {
-				t.Fatalf("native entries after prune: %s", native)
+				t.Fatalf("native entries after removal: %s", native)
 			}
 
 			for _, kept := range test.keeps {
 				if !strings.Contains(native, kept) {
-					t.Fatalf("prune lost unrelated %q: %s", kept, native)
+					t.Fatalf("removal lost unrelated %q: %s", kept, native)
 				}
 			}
 
 			if bindings := launchBindings(t, root); !reflect.DeepEqual(bindings, []string{"second"}) {
-				t.Fatalf("launch bindings after prune = %v", bindings)
+				t.Fatalf("launch bindings after removal = %v", bindings)
 			}
 
 			assertConverged(t, service, req)
@@ -300,8 +286,8 @@ func TestPruneRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T)
 			// and deletes launch settings it owned whole.
 			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 
-			if result, err := service.Apply(ctx, pruning(req)); err != nil || result.Removed != 1 || result.Changed != 1 {
-				t.Fatalf("pruning the last server: %#v, %v", result, err)
+			if result, err := service.Apply(ctx, req); err != nil || result.Removed != 1 || result.Changed != 1 {
+				t.Fatalf("removing the last server: %#v, %v", result, err)
 			}
 
 			native = string(read(t, root, test.path))
@@ -311,12 +297,12 @@ func TestPruneRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T)
 
 			for _, kept := range test.keeps {
 				if !strings.Contains(native, kept) {
-					t.Fatalf("prune lost unrelated %q: %s", kept, native)
+					t.Fatalf("removal lost unrelated %q: %s", kept, native)
 				}
 			}
 
 			if identities := ownedIdentities(t, root); len(identities) != 0 {
-				t.Fatalf("ownership after pruning everything = %v", identities)
+				t.Fatalf("ownership after removing everything = %v", identities)
 			}
 
 			assertConverged(t, service, req)
@@ -324,7 +310,7 @@ func TestPruneRemovesMCPEntryAndBindingPreservingUnrelatedSettings(t *testing.T)
 	}
 }
 
-func TestPruneStopsOnEditedMCPEntryBeforeRemovingAnything(t *testing.T) {
+func TestRemovalStopsOnEditedMCPEntryBeforeRemovingAnything(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
 	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n  second:\n    transport: stdio\n    command: /bin/cat\n")
@@ -339,14 +325,14 @@ func TestPruneStopsOnEditedMCPEntryBeforeRemovingAnything(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, pruning(req)); err == nil || !strings.Contains(err.Error(), "locally modified") {
-		t.Fatalf("edited entry did not stop prune: %v", err)
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "locally modified") {
+		t.Fatalf("edited entry did not stop removal: %v", err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))
 }
 
-func TestPruneKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
+func TestRemovalKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
 	const manifest = "version: \"0.1\"\nmcp:\n  echo:\n    transport: stdio\n    command: /bin/cat\n"
@@ -370,7 +356,6 @@ func TestPruneKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 	reviewed, err := planner.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.Copilot,
-		Prune:          true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -394,12 +379,12 @@ func TestPruneKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 
 	// Copilot's private entry goes; the entry and binding Claude Code still
 	// declares stay byte-identical.
-	if result, err := service.Apply(ctx, pruning(copilot)); err != nil || result.Removed != 0 || result.Changed != 1 {
-		t.Fatalf("pruning one of two clients: %#v, %v", result, err)
+	if result, err := service.Apply(ctx, copilot); err != nil || result.Removed != 0 || result.Changed != 1 {
+		t.Fatalf("removing one of two clients: %#v, %v", result, err)
 	}
 
 	if string(read(t, root, ".mcp.json")) != string(shared) || string(read(t, root, mcp.LaunchPath)) != string(launches) || strings.Contains(string(read(t, root, ".github/mcp.json")), "echo") {
-		t.Fatal("prune changed an output another client still declares, or kept a private one")
+		t.Fatal("removal changed an output another client still declares, or kept a private one")
 	}
 
 	assertConverged(t, service, copilot)
@@ -410,8 +395,8 @@ func TestPruneKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 
 	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\n"))
 
-	if result, err := service.Apply(ctx, pruning(claude)); err != nil || result.Removed != 1 || result.Changed != 1 {
-		t.Fatalf("pruning the last client: %#v, %v", result, err)
+	if result, err := service.Apply(ctx, claude); err != nil || result.Removed != 1 || result.Changed != 1 {
+		t.Fatalf("removing the last client: %#v, %v", result, err)
 	}
 
 	if strings.Contains(string(read(t, root, ".mcp.json")), "echo") || exists(t, root, mcp.LaunchPath) {
@@ -421,7 +406,7 @@ func TestPruneKeepsSharedEntryUntilNoClientClaimsIt(t *testing.T) {
 	assertConverged(t, service, claude)
 }
 
-func TestFailedPruningApplyRestoresRemovedFiles(t *testing.T) {
+func TestFailedApplyRestoresRemovedFiles(t *testing.T) {
 	requirePOSIXFixture(t, "requires a read-only directory to fail a write")
 
 	if os.Geteuid() == 0 {
@@ -449,23 +434,62 @@ func TestFailedPruningApplyRestoresRemovedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := service.Apply(ctx, pruning(req))
+	_, err := service.Apply(ctx, req)
 
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
 
 	if err == nil || !strings.Contains(err.Error(), "rollback restored or removed 1 of 1") {
-		t.Fatalf("failed pruning apply not reported: %v", err)
+		t.Fatalf("failed apply not reported: %v", err)
 	}
 
 	if string(read(t, root, ".claude/agents/reviewer.md")) != string(agent) || string(read(t, root, planning.OwnershipPath)) != string(ownership) || !strings.Contains(string(read(t, root, ".mcp.json")), "docs") {
-		t.Fatal("failed pruning apply left a removal or its ownership in place")
+		t.Fatal("failed apply left a removal or its ownership in place")
 	}
 
-	if result, err := service.Apply(ctx, pruning(req)); err != nil || result.Removed != 1 || result.Changed != 1 {
-		t.Fatalf("pruning apply after rollback: %#v, %v", result, err)
+	if result, err := service.Apply(ctx, req); err != nil || result.Removed != 1 || result.Changed != 1 {
+		t.Fatalf("apply after rollback: %#v, %v", result, err)
 	}
 
 	assertConverged(t, service, req)
+}
+
+func TestRemovingLastStdioServerLeavesOtherClientsLaunchSettings(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
+	root, planner := mcpFixture(t, "version: \"0.1\"\nmcp:\n  first:\n    name: copilot-first\n    transport: stdio\n    command: /bin/cat\n")
+	service := application.Service{Planner: planner}
+	copilot := request(root, client.Copilot)
+
+	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\nmcp:\n  second:\n    transport: stdio\n    command: /bin/cat\n"))
+	claude := request(root, client.ClaudeCode)
+	claude.ManifestPath = "claude/manifest.yaml"
+
+	for _, req := range []application.Request{copilot, claude} {
+		if _, err := service.Apply(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
+
+	if _, err := service.Apply(ctx, copilot); err != nil {
+		t.Fatal(err)
+	}
+
+	if bindings := launchBindings(t, root); !reflect.DeepEqual(bindings, []string{"second"}) {
+		t.Fatalf("launch bindings after one client removed its server = %v", bindings)
+	}
+
+	assertConverged(t, service, copilot)
+	assertConverged(t, service, claude)
+
+	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\n"))
+
+	if _, err := service.Apply(ctx, claude); err != nil || exists(t, root, mcp.LaunchPath) {
+		t.Fatal("launch settings survived their last client", err)
+	}
+
+	assertConverged(t, service, claude)
 }

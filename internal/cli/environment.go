@@ -252,7 +252,7 @@ func (p *presenter) entries(result planning.Result) []entry {
 	return removals(entries, result)
 }
 
-// removals names each file and native entry a pruning apply deletes on its
+// removals names each file and native entry apply deletes on its
 // resource. Resources that are no longer declared follow the declared ones.
 func removals(entries []entry, result planning.Result) []entry {
 	for _, removed := range result.Removed {
@@ -653,30 +653,11 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 	}
 }
 
-// notices reports outputs kept after their declaration changed or went away,
-// and pruned outputs kept because another client still uses them.
+// notices reports undeclared outputs kept because another client still uses
+// them.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
-
-	for _, retained := range result.RetainedResources {
-		location := retained.Path
-
-		if retained.NativeName != "" {
-			location += " (" + retained.NativeName + ")"
-		}
-
-		subject := strings.TrimSpace(string(retained.Resource.Kind) + " " + retained.Resource.ID)
-
-		switch retained.Resource.Kind {
-		case spec.MCPLaunchKind:
-			notices = append(notices, "Kept saved MCP launch settings in "+location+" from an earlier declaration. Remove them with apply --prune.")
-		case spec.SkillKind:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover or run it. Remove it with apply --prune.")
-		default:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover it. Remove it with apply --prune.")
-		}
-	}
 
 	for _, removed := range result.Removed {
 		if len(removed.KeptFor) == 0 {

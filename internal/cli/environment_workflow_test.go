@@ -138,7 +138,7 @@ mcp:
 				t.Fatal(&stderr)
 			}
 
-			for _, want := range []string{"+ MCP server renamed-native (first)", "command /bin/cat changed", "· MCP server second", "Kept .mcp.json (first-native) from an earlier declaration of mcp first"} {
+			for _, want := range []string{"+ MCP server renamed-native (first)", "command /bin/cat changed", "· MCP server second", "remove first-native in .mcp.json"} {
 				if !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), want) {
 					t.Fatalf("missing %q: %s", want, &stdout)
 				}

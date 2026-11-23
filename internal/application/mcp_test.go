@@ -629,16 +629,13 @@ func TestMultipleMCPServersShareInstallationsAndRetainRemovedResources(t *testin
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte(managedManifest))
-	before := fileMetadata(t, root)
 	removed, err := service.Apply(ctx, request(root, client.Copilot))
-	if err != nil || removed != (application.Result{}) || *calls != 1 {
-		t.Fatalf("removal caused writes or installs: %#v %v", removed, err)
+	if err != nil || removed.Installed != 0 || *calls != 1 {
+		t.Fatalf("removal caused installs: %#v %v", removed, err)
 	}
 
-	assertMetadata(t, before, fileMetadata(t, root))
-	after := plan(t, planner, root, client.Copilot)
-	if len(after.Retained) != 2 || after.Retained[0] != ".github/mcp.json#/mcpServers/other" || after.Retained[1] != ".mcp.json#/mcpServers/other" {
-		t.Fatalf("removed native entry was discarded: %#v", after.Retained)
+	if after := plan(t, planner, root, client.Copilot); len(after.Changes) != 0 || strings.Contains(string(read(t, root, ".mcp.json")), `"other"`) || strings.Contains(string(read(t, root, ".github/mcp.json")), `"other"`) {
+		t.Fatalf("removed server's native entries were kept: %#v", after.Changes)
 	}
 }
 

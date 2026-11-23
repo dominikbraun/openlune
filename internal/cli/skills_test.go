@@ -11,7 +11,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/cli"
 )
 
-func TestSkillPlanApplyVerifyAndRetainedReview(t *testing.T) {
+func TestSkillPlanApplyVerifyAndRemovalReview(t *testing.T) {
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		t.Run(clientID, func(t *testing.T) {
 			root, app := workflow(t)
@@ -105,8 +105,8 @@ func TestSkillPlanApplyVerifyAndRetainedReview(t *testing.T) {
 					ErrorOutput: &stderr,
 				})
 				text := strings.Join(strings.Fields(stdout.String()), " ")
-				if code != 0 || !strings.Contains(text, "earlier declaration of skill review") || !strings.Contains(text, "still discover or run it") {
-					t.Fatalf("retained skill is missing from review: %s, %s", &stdout, &stderr)
+				if code != 0 || !strings.Contains(text, "- Skill review") || !strings.Contains(text, "/skills/review/SKILL.md") {
+					t.Fatalf("removed skill is missing from review: %s, %s", &stdout, &stderr)
 				}
 			}
 		})

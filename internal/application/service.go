@@ -32,8 +32,6 @@ type Request struct {
 	InitializerErrorOutput  io.Writer
 	// InitializerFinished reports each execution result so callers can discard successful logs.
 	InitializerFinished func(error)
-	// Prune removes owned outputs the client no longer declares.
-	Prune bool
 }
 
 // ProvisioningProgress reports a tool installation before and after it runs.
@@ -97,7 +95,6 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		ManifestPath:            req.ManifestPath,
 		Client:                  req.Client,
 		InitializationDecisions: req.InitializationDecisions,
-		Prune:                   req.Prune,
 	}
 	reviewed, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {

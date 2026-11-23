@@ -58,6 +58,9 @@ type ServerPlan struct {
 type Plan struct {
 	Servers    []ServerPlan
 	LaunchFile *artifact.File
+	// LaunchUnused reports that the client declares no stdio server: LaunchFile
+	// only drops bindings, and the client has no further use for the file.
+	LaunchUnused bool
 }
 
 // Recipe copies declared managed requirements and literal launch settings into
@@ -264,11 +267,6 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		}
 	}
 
-	// Launch settings without bindings or stdio servers have no declaration
-	// left; planning treats the file like any other undeclared output.
-	if !hasStdio && overrides.LaunchState == nil && len(launches.Servers) == 0 {
-		writeLaunches = false
-	}
 	ids := slices.Sorted(maps.Keys(servers))
 	// Several server IDs may use the same private environment. Recheck it on
 	// every plan, but inspect it only once within this plan.
@@ -443,6 +441,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		return Plan{}, nil, err
 	}
 
+	result.LaunchUnused = !hasStdio && overrides.LaunchState == nil
 	result.LaunchFile = &artifact.File{
 		Resource: spec.Resource{Kind: spec.MCPLaunchKind},
 		Path:     LaunchPath,

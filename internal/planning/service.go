@@ -326,6 +326,12 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			continue
 		}
 
+		// An undeclared output that is already gone needs no restoring: an
+		// interrupted apply or the contributor removed it first.
+		if !snapshot.Exists && !desiredPaths[record.Path] {
+			continue
+		}
+
 		actual := OutputRequirements{
 			SHA256:     sha256.Sum256(snapshot.Content),
 			Executable: snapshot.Executable,
@@ -413,6 +419,12 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 	for index, record := range ownership.Records {
 		if _, used := record.Claims[compilation.Client]; !used || record.Key != "" || seen[record.Path] {
+			continue
+		}
+
+		if !observed[record.Path].Exists {
+			delete(result.NextOwnership.Records[index].Claims, compilation.Client)
+
 			continue
 		}
 

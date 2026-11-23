@@ -237,12 +237,12 @@ func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", `{}`, `{"mcpServers":{"first":{"command":"edited"}}}`} {
-		_, err := planning.Reconcile(adapter.Compilation{Client: client.ClaudeCode}, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
+		_, err := planning.Reconcile(compilation(), initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
 			Exists:  content != "",
 			Content: []byte(content),
 		}}, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
-			t.Fatalf("removed declarations bypassed drift: %v", err)
+			t.Fatalf("missing or edited entry bypassed drift: %v", err)
 		}
 	}
 }

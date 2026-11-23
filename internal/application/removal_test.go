@@ -493,3 +493,57 @@ func TestRemovingLastStdioServerLeavesOtherClientsLaunchSettings(t *testing.T) {
 
 	assertConverged(t, service, claude)
 }
+
+// An interrupted apply, or a contributor, may remove an output before its
+// ownership is released. Nothing can restore it, so the claim is released.
+func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
+	requirePOSIXFixture(t, "fixture requires /bin/cat")
+
+	root, planner := mcpFixture(t, "version: \"0.1\"\ninstructions:\n  source: instructions.md\nagents:\n  reviewer:\n    description: Reviews changes.\n    instructions: reviewer.md\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n  second:\n    transport: stdio\n    command: /bin/cat\n")
+	write(t, root, "openlune/instructions.md", []byte("Guidance.\n"))
+	write(t, root, "openlune/reviewer.md", []byte("Review.\n"))
+	service := application.Service{Planner: planner}
+	req := request(root, client.ClaudeCode)
+
+	if _, err := service.Apply(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+
+	var native map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(read(t, root, ".mcp.json"), &native); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(native["mcpServers"], "first")
+	edited, err := json.Marshal(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, ".mcp.json", edited)
+
+	if err := os.Remove(filepath.Join(root, ".claude/agents/reviewer.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Still declared, the missing outputs must be restored by the contributor.
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+		t.Fatalf("missing declared output was accepted: %v", err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\nmcp:\n  second:\n    transport: stdio\n    command: /bin/cat\n"))
+
+	if result, err := service.Apply(ctx, req); err != nil || result.Removed != 0 || !result.OwnershipChanged {
+		t.Fatalf("apply after outputs were removed by hand: %#v, %v", result, err)
+	}
+
+	if identities := ownedIdentities(t, root); !reflect.DeepEqual(identities, []string{".mcp.json#second", ".openlune/mcp.json", "CLAUDE.md"}) {
+		t.Fatalf("ownership after releasing missing outputs = %v", identities)
+	}
+
+	if bindings := launchBindings(t, root); !reflect.DeepEqual(bindings, []string{"second"}) {
+		t.Fatalf("launch bindings = %v", bindings)
+	}
+
+	assertConverged(t, service, req)
+}

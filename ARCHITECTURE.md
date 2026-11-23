@@ -143,7 +143,8 @@ It deletes an owned file, removes an owned entry from a shared document without
 deleting the document, drops the saved launch binding of a server no client
 claims, and releases only the selected client's claim on an output another
 client claims. Launch settings are removed with their last stdio server. A
-locally edited output stops planning before anything is removed. Directories
+locally edited output stops planning before anything is removed; one that is
+already gone only releases its ownership. Directories
 emptied by a removed skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.

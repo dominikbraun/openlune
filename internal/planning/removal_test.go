@@ -33,6 +33,15 @@ func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 			before: "[mcp_servers.probe]\ncommand = '/bin/cat'\nenv = { A = '1' }",
 			after:  "",
 		},
+		{
+			// Comments inside the entry go with it; those around it stay.
+			before: "# about probe\n[mcp_servers.probe]\n# local note\ncommand = '/bin/cat'\n\n  # another\nenv = { A = '1' }\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+			after:  "# about probe\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "mcp_servers.probe.command = '/bin/cat'\n# about other\nmcp_servers.other.command = 'keep'\nmcp_servers.probe.env.A = '1'\n",
+			after:  "# about other\nmcp_servers.other.command = 'keep'\n",
+		},
 	} {
 		observed := map[string]state.Snapshot{codexConfigPath: {
 			Exists:  true,

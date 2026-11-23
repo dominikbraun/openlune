@@ -199,7 +199,9 @@ func hasKeyPrefix(value, prefix []string) bool {
 
 // wholeLineRemovals widens the deletions of a removed entry to complete lines
 // and joins neighbouring ones, so the entry leaves no run of blank lines where
-// it stood. Blank lines before it go with it; other bytes are untouched.
+// it stood. Blank lines before it go with it, as do comment lines between its
+// own lines, which would otherwise read as describing the next entry. Other
+// bytes are untouched.
 func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
 	slices.SortFunc(edits, func(left, right tomlEdit) int { return left.start - right.start })
 	var result []tomlEdit
@@ -221,7 +223,7 @@ func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
 			}
 		}
 
-		if last := len(result) - 1; last >= 0 && result[last].content == nil && len(bytes.TrimSpace(content[result[last].end:edit.start])) == 0 {
+		if last := len(result) - 1; last >= 0 && result[last].content == nil && blankOrComments(content[result[last].end:edit.start]) {
 			result[last].end = edit.end
 
 			continue
@@ -245,4 +247,14 @@ func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
 	}
 
 	return result
+}
+
+func blankOrComments(lines []byte) bool {
+	for line := range bytes.Lines(lines) {
+		if line = bytes.TrimSpace(line); len(line) != 0 && line[0] != '#' {
+			return false
+		}
+	}
+
+	return true
 }

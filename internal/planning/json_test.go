@@ -172,14 +172,14 @@ func TestJSONEntryOwnershipPreservesSiblingsAndRemovedEntries(t *testing.T) {
 	after.Content, _ = json.Marshal(document)
 	compiled.Entries = compiled.Entries[:1]
 	repeat, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil)
-	if err != nil || len(repeat.Changes) != 0 || len(repeat.Retained) != 1 || repeat.Retained[0] != ".mcp.json#/mcpServers/second" || len(repeat.NextOwnership.Records) != 2 {
-		t.Fatalf("retention or semantic hashing: %#v %v", repeat, err)
+	if err != nil || len(repeat.Changes) != 1 || len(repeat.Removed) != 1 || repeat.Removed[0].NativeName != "second" || len(repeat.NextOwnership.Records) != 1 {
+		t.Fatalf("undeclared entry removal or semantic hashing: %#v %v", repeat, err)
 	}
 
 	compiled.Entries[0].Content = []byte(`{"args":["changed"],"command":"/first"}`)
 	updated, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil)
-	if err != nil || len(updated.Changes) != 1 || !strings.Contains(string(updated.Changes[0].After.Content), `"second"`) {
-		t.Fatalf("entry update erased retained data: %#v %v", updated, err)
+	if err != nil || len(updated.Changes) != 1 || strings.Contains(string(updated.Changes[0].After.Content), `"second"`) || !strings.Contains(string(updated.Changes[0].After.Content), `"user"`) {
+		t.Fatalf("entry update kept the undeclared entry or erased unrelated data: %#v %v", updated, err)
 	}
 
 	compiled.Entries[0].Resource.ID = "replacement"
@@ -237,12 +237,12 @@ func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", `{}`, `{"mcpServers":{"first":{"command":"edited"}}}`} {
-		_, err := planning.Reconcile(adapter.Compilation{Client: client.ClaudeCode}, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
+		_, err := planning.Reconcile(compilation(), initial.NextOwnership, map[string]state.Snapshot{".mcp.json": {
 			Exists:  content != "",
 			Content: []byte(content),
 		}}, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
-			t.Fatalf("removed declarations bypassed drift: %v", err)
+			t.Fatalf("missing or edited entry bypassed drift: %v", err)
 		}
 	}
 }

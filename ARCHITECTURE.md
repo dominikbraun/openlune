@@ -126,7 +126,7 @@ host. A rejection by any client fails it; deviations do not.
 
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
-Unchanged resources stay on one line. Deviations, retained outputs and actionable
+Unchanged resources stay on one line. Deviations, removals and actionable
 failures always remain visible. Unchanged resources in full, file diffs, hashes
 and repository notices belong behind `--details`. A note is printed only where a
 declaration behaves differently on the selected client than it reads, such as a
@@ -142,7 +142,17 @@ traffic.
 Protect unmanaged destinations and local edits. Shared files and native configuration entries require
 agreement among participating clients; private outputs stay independent. Preserve
 unrelated JSON and TOML values. Native entries and saved launch bindings must agree.
-Removed declarations retain outputs and ownership until removal/adoption exists.
+Planning turns each owned output the selected client no longer declares into a
+removal, which apply performs with the other changes and rolls back with them.
+It deletes an owned file, removes an owned entry from a shared document without
+deleting the document, drops the saved launch binding of a server no client
+claims, and releases only the selected client's claim on an output another
+client claims. Launch settings are removed with their last stdio server. A
+locally edited output stops planning before anything is removed; one that is
+already gone only releases its ownership. Directories
+emptied by a removed skill's files are removed up to the skill's directory.
+Verify reports a pending removal like any other unapplied change. Adoption does
+not exist.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening

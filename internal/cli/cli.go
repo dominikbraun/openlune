@@ -368,6 +368,11 @@ func applySummary(result application.Result) string {
 			suffix: " written",
 		},
 		{
+			number: result.Removed,
+			noun:   "file",
+			suffix: " removed",
+		},
+		{
 			number: result.Installed,
 			noun:   "installation",
 		},

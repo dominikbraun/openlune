@@ -168,14 +168,19 @@ func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 					}
 				}
 
-				launches := read(t, root, mcp.LaunchPath)
+				// Launch settings without a stdio server are removed.
+				launches, err := os.ReadFile(filepath.Join(root, mcp.LaunchPath))
+				if os.IsNotExist(err) != (content == remoteManifest && !mixed) {
+					t.Fatalf("launch settings after transport change: %v", err)
+				}
+
 				if bytes.Contains(launches, []byte(`"remote"`)) != (content == stdioManifest) || mixed && !bytes.Contains(launches, []byte(`"local"`)) {
 					t.Fatalf("transport change lost or retained the wrong launch binding: %s", launches)
 				}
 
 				if content == remoteManifest {
 					var output bytes.Buffer
-					if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "no saved launch") || output.Len() != 0 {
+					if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "saved") || output.Len() != 0 {
 						t.Fatalf("HTTP server retained a runnable stdio binding: %v %s", err, &output)
 					}
 				}

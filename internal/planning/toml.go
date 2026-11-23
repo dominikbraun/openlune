@@ -61,7 +61,8 @@ type tomlEdit struct {
 	content []byte
 }
 
-// Edits are limited to entry declarations or their enclosing inline values.
+// Edits are limited to entry declarations or their enclosing inline values. A
+// nil value removes the entry.
 // Re-encoding the whole document would discard comments and normalize unrelated
 // literal strings, numbers and dates in contributor configuration.
 func replaceTOMLEntry(content []byte, target []string, value any, document map[string]any) ([]byte, error) {
@@ -125,13 +126,17 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 		return nil, err
 	}
 
+	if value == nil {
+		edits = wholeLineRemovals(content, edits)
+	}
+
 	slices.SortFunc(edits, func(left, right tomlEdit) int { return right.start - left.start })
 
 	for _, edit := range edits {
 		content = append(append(append([]byte(nil), content[:edit.start]...), edit.content...), content[edit.end:]...)
 	}
 
-	if !inserted {
+	if !inserted && value != nil {
 		var header bytes.Buffer
 		header.WriteByte('[')
 
@@ -190,4 +195,66 @@ func tomlKeys(node *unstable.Node) []string {
 
 func hasKeyPrefix(value, prefix []string) bool {
 	return len(value) >= len(prefix) && slices.Equal(value[:len(prefix)], prefix)
+}
+
+// wholeLineRemovals widens the deletions of a removed entry to complete lines
+// and joins neighbouring ones, so the entry leaves no run of blank lines where
+// it stood. Blank lines before it go with it, as do comment lines between its
+// own lines, which would otherwise read as describing the next entry. Other
+// bytes are untouched.
+func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
+	slices.SortFunc(edits, func(left, right tomlEdit) int { return left.start - right.start })
+	var result []tomlEdit
+
+	for _, edit := range edits {
+		if edit.content != nil {
+			result = append(result, edit)
+
+			continue
+		}
+
+		edit.start = bytes.LastIndexByte(content[:edit.start], '\n') + 1
+
+		if edit.end == 0 || content[edit.end-1] != '\n' {
+			if next := bytes.IndexByte(content[edit.end:], '\n'); next < 0 {
+				edit.end = len(content)
+			} else {
+				edit.end += next + 1
+			}
+		}
+
+		if last := len(result) - 1; last >= 0 && result[last].content == nil && blankOrComments(content[result[last].end:edit.start]) {
+			result[last].end = edit.end
+
+			continue
+		}
+
+		result = append(result, edit)
+	}
+
+	for index := range result {
+		edit := &result[index]
+		if edit.content != nil {
+			continue
+		}
+
+		if kept := len(bytes.TrimRight(content[:edit.start], " \t\r\n")); kept == 0 {
+			edit.start = 0
+			edit.end = len(content) - len(bytes.TrimLeft(content[edit.end:], "\r\n"))
+		} else {
+			edit.start = kept + bytes.IndexByte(content[kept:edit.start], '\n') + 1
+		}
+	}
+
+	return result
+}
+
+func blankOrComments(lines []byte) bool {
+	for line := range bytes.Lines(lines) {
+		if line = bytes.TrimSpace(line); len(line) != 0 && line[0] != '#' {
+			return false
+		}
+	}
+
+	return true
 }

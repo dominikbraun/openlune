@@ -66,8 +66,9 @@ func (r Request) finish(progress ProvisioningProgress, err error) {
 
 type Result struct {
 	// Changed counts completed configuration writes, including writes later
-	// undone after a publication error.
+	// undone after a publication error. Removed counts deleted files likewise.
 	Changed              int
+	Removed              int
 	Installed            int
 	Initialized          int
 	InitializationReused int

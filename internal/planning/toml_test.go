@@ -155,7 +155,7 @@ func TestTOMLAddingEntryToExistingInlineContainer(t *testing.T) {
 	}
 }
 
-func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
+func TestTOMLOwnershipProtectsEditsAndCollisions(t *testing.T) {
 	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
 	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
 	if err != nil {
@@ -163,18 +163,25 @@ func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", "[mcp_servers]\n", "[mcp_servers.probe]\nurl='https://local-edit.invalid'\n"} {
-		_, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: {
+		observed := map[string]state.Snapshot{codexConfigPath: {
 			Exists:  content != "",
 			Content: []byte(content),
-		}}, nil, nil)
-		if err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
-			t.Fatalf("retained local edit accepted or wrong context: %v", err)
-		}
-	}
+		}}
 
-	retained, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}, nil, nil)
-	if err != nil || len(retained.Retained) != 1 || len(retained.Changes) != 0 {
-		t.Fatalf("removed TOML declaration not retained: %#v %v", retained, err)
+		if _, err := planning.Reconcile(compilation, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
+			t.Fatalf("missing or edited entry accepted or wrong context: %v", err)
+		}
+
+		// Undeclared, an edited entry still stops planning; one that is
+		// already gone only releases its ownership.
+		released, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, observed, nil, nil)
+		if strings.Contains(content, "probe") {
+			if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+				t.Fatalf("undeclared local edit accepted: %v", err)
+			}
+		} else if err != nil || len(released.Changes) != 0 || len(released.NextOwnership.Records) != 0 {
+			t.Fatalf("absent undeclared entry was not released: %#v %v", released, err)
+		}
 	}
 
 	for _, content := range []string{

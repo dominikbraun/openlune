@@ -76,9 +76,14 @@ qualification, and Linux arm64 has no runtime observation yet; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 
-OpenLune protects unmanaged configuration and local edits. Removal and adoption
-are not implemented: removed resources retain their outputs and may remain
-discoverable. Package and initializer effects can remain after failure.
+OpenLune protects unmanaged configuration and local edits. Removing a
+declaration from the manifest is part of the reviewed setup: plan shows the
+selected client's outputs of that declaration as removals, and apply removes
+them with the same approval as other changes. Only outputs that still match what
+OpenLune published are removed, and an output another client still uses stays.
+Outputs of a previously selected client, a whole-checkout uninstall and adoption
+of existing files are not implemented. Package and initializer effects can
+remain after failure.
 Managed tools keep their home directory in machine-local user state;
 deleting a checkout leaves it, and any credentials tools saved there, in place.
 On Windows each checkout's installations live there too and also remain, and a
@@ -98,7 +103,7 @@ Planned: a homepage at `openlune.io/` and documentation at `/docs/`, maintained
 here for an identified release or development revision. The
 [architecture](ARCHITECTURE.md#website) owns the agreed build direction and proposed hosting.
 
-Later possibilities include removal/adoption, explicit package upgrades,
+Later possibilities include adoption, explicit package upgrades,
 additional capabilities, scoped instructions, agent MCP access,
 additional credential providers and automations. These are not schema commitments.
 Add migration frameworks, supervision or crash recovery only for a concrete use case.

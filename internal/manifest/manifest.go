@@ -227,6 +227,8 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		for id, server := range m.setup.MCP {
 			server.Arguments = slices.Clone(server.Arguments)
+			server.Headers = maps.Clone(server.Headers)
+			server.HeadersFrom = maps.Clone(server.HeadersFrom)
 			server.Environment = maps.Clone(server.Environment)
 			server.EnvironmentFrom = spec.CloneEnvironmentFrom(server.EnvironmentFrom)
 			server.Tools = slices.Clone(server.Tools)

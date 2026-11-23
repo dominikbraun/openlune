@@ -173,6 +173,36 @@ func TestUnchangedResourcesCollapseUntilDetails(t *testing.T) {
 	}
 }
 
+func TestServerDisclosuresAreReviewedWithTheChangedServer(t *testing.T) {
+	resource := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "tracker",
+	}
+	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{resource: "create"},
+		Compilation: adapter.Compilation{MCP: map[string]adapter.MCPCompilation{"tracker": {
+			NativeName:  "tracker",
+			Inherited:   true,
+			Disclosures: []string{"Set TRACKER_TOKEN in the environment the client is launched from."},
+		}}},
+		MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
+			ID:     "tracker",
+			URL:    "https://mcp.example.com/mcp",
+			Status: mcp.HTTP,
+		}}},
+	}
+
+	if text := words(review(result, Terminal{}, false)); !strings.Contains(text, "! Set TRACKER_TOKEN in the environment the client is launched from.") {
+		t.Fatalf("changed server omitted its disclosure: %s", text)
+	}
+
+	result.ResourceActions = nil
+
+	if text := review(result, Terminal{}, false); strings.Contains(text, "TRACKER_TOKEN") {
+		t.Fatalf("unchanged server repeated its disclosure: %s", text)
+	}
+}
+
 func TestInitializerOverviewStates(t *testing.T) {
 	for _, test := range []struct {
 		requirement initialization.Requirement

@@ -34,6 +34,8 @@ type mcpDeclaration struct {
 	Name            *string                            `yaml:"name"`
 	Transport       string                             `yaml:"transport"`
 	URL             string                             `yaml:"url"`
+	Headers         map[string]string                  `yaml:"headers"`
+	HeadersFrom     map[string]string                  `yaml:"headersFrom"`
 	Command         string                             `yaml:"command"`
 	Arguments       []string                           `yaml:"args"`
 	Environment     map[string]string                  `yaml:"env"`
@@ -203,6 +205,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			Name:            name,
 			Transport:       declaredServer.Transport,
 			URL:             declaredServer.URL,
+			Headers:         declaredServer.Headers,
 			Command:         declaredServer.Command,
 			Arguments:       declaredServer.Arguments,
 			Environment:     declaredServer.Environment,
@@ -211,6 +214,20 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			Initialize:      declaredServer.Initialize,
 			Tools:           declaredServer.Tools,
 		}
+
+		if declaredServer.HeadersFrom != nil {
+			server.HeadersFrom = make(map[string]spec.HeaderTemplate, len(declaredServer.HeadersFrom))
+		}
+
+		for header, value := range declaredServer.HeadersFrom {
+			template, err := spec.ParseHeaderTemplate(value)
+			if err != nil {
+				return Manifest{}, fmt.Errorf("%s.headersFrom.%s: %w", field, header, err)
+			}
+
+			server.HeadersFrom[header] = template
+		}
+
 		if err := mcp.Validate(server); err != nil {
 			return Manifest{}, fmt.Errorf("%s: %w", field, err)
 		}

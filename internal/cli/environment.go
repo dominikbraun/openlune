@@ -383,6 +383,7 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 		name:     displayName(exposure.NativeName, server.ID),
 		action:   result.ResourceActions[resource],
 		prepares: prepares(server),
+		notes:    exposure.Disclosures,
 	}
 
 	if item.action == "" {

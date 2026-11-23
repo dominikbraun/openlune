@@ -145,8 +145,11 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 		}
 
 		header.WriteString("]\n")
-		encoded, err := toml.Marshal(value)
-		if err != nil {
+
+		// Nested tables stay inline; a separate table header would need the
+		// entry's full path to remain part of it.
+		var encoded bytes.Buffer
+		if err := toml.NewEncoder(&encoded).SetTablesInline(true).Encode(value); err != nil {
 			return nil, err
 		}
 
@@ -156,7 +159,7 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 
 		content = append(content, '\n')
 		content = append(content, header.Bytes()...)
-		content = append(content, encoded...)
+		content = append(content, encoded.Bytes()...)
 	}
 
 	return content, nil

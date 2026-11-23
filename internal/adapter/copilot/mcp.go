@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -54,6 +55,11 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)
 			}
 			native["url"] = server.URL
+
+			// Both clients sharing .mcp.json expand ${NAME} inside header strings.
+			if headers := adapter.NativeHeaders(server, func(variable string) string { return "${" + variable + "}" }); headers != nil {
+				native["headers"] = headers
+			}
 		default:
 			return nil, fmt.Errorf("MCP server %s: unsupported transport %q", id, server.Transport)
 		}

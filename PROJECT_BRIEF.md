@@ -51,16 +51,21 @@ remains available.
 A valid declaration the selected client cannot express is a deviation, not a
 failure: agent tool restrictions on Codex and Cursor, a capability Copilot
 offers only through a broader tool, agent effort on Antigravity, restricted MCP
-exposure on Claude Code and Cursor, and empty MCP exposure on Antigravity, whose
-empty allowlist exposes all tools. Plan names each deviation and what the client
-does instead. Apply sets up the complete environment once the contributor
+exposure on Claude Code and Cursor, empty MCP exposure on Antigravity, whose
+empty allowlist exposes all tools, and HTTP MCP headers read from the
+environment that Antigravity cannot express at all and Codex can express only as
+a whole value or an `Authorization` bearer token; such a header is omitted. Plan
+names each deviation and what the client does instead. Apply sets up the complete environment once the contributor
 accepts them; `--yes` alone does not. Accepted deviations are remembered per
 client until they change.
 
 Compatible MCP declarations share native entries where clients use the same path.
 MCP installation and direct initialization are reused across all clients. HTTP
 connections and sign-in belong to the client; successful apply does not depend on
-authentication or start MCP servers. Local stdio servers can source named
+authentication or start MCP servers. HTTP servers can declare literal request
+headers and headers that reference environment variables; the client reads those
+variables from the environment it is launched from, and their values never enter
+generated configuration or OpenLune state. Local stdio servers can source named
 credentials from the contributor's OS credential store or the launching client's
 environment without storing their values in generated configuration or OpenLune
 state. Contributors set and delete credentials independently of repository setup;

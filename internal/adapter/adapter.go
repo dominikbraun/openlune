@@ -86,10 +86,12 @@ type SkillFileMapping struct {
 // MCPCompilation describes server exposure separately from agent access.
 // Inherited exposure includes all tools the server advertises, including future
 // additions. Tools preserves an explicit selection, including ["*"] for all.
+// Disclosures follow the same rule as CapabilityMapping.
 type MCPCompilation struct {
-	NativeName string
-	Tools      []string
-	Inherited  bool
+	NativeName  string
+	Tools       []string
+	Inherited   bool
+	Disclosures []string
 }
 
 // Compilation contains desired artifacts and review information. Resource maps

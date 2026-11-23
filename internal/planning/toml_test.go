@@ -80,6 +80,48 @@ func TestTOMLMergingPreservesNativeConfigurationAndUnchangedReapply(t *testing.T
 	}
 }
 
+func TestTOMLNestedTablesStayInsideTheOwnedEntry(t *testing.T) {
+	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp","http_headers":{"X-Workspace":"acme","odd name":"kept"},"env_http_headers":{"X-Api-Key":"TRACKER_KEY"}}`)
+	before := state.Snapshot{
+		Exists:  true,
+		Content: []byte("model = 'custom'\n\n[mcp_servers.unrelated]\ncommand = 'keep'\n"),
+	}
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: before}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after := initial.Changes[0].After
+	var document map[string]any
+	if err := toml.Unmarshal(after.Content, &document); err != nil {
+		t.Fatal(err)
+	}
+
+	entry := readTOMLProbe(t, after.Content)
+	static, _ := entry["http_headers"].(map[string]any)
+	sourced, _ := entry["env_http_headers"].(map[string]any)
+
+	if len(document) != 2 || static["X-Workspace"] != "acme" || static["odd name"] != "kept" || sourced["X-Api-Key"] != "TRACKER_KEY" {
+		t.Fatalf("nested tables left the entry: %s", after.Content)
+	}
+
+	repeated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil || len(repeated.Changes) != 0 {
+		t.Fatalf("unchanged nested entry reapply writes: %#v %v", repeated.Changes, err)
+	}
+
+	compilation.Entries[0].Content = []byte(`{"url":"https://example.invalid/mcp","http_headers":{"X-Workspace":"other"}}`)
+	updated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entry = readTOMLProbe(t, updated.Changes[0].After.Content)
+	if static, _ := entry["http_headers"].(map[string]any); static["X-Workspace"] != "other" || len(static) != 1 || entry["env_http_headers"] != nil {
+		t.Fatalf("nested update retained obsolete headers: %s", updated.Changes[0].After.Content)
+	}
+}
+
 func TestTOMLValidNativeLayoutsCanUpdateOwnedEntry(t *testing.T) {
 	compilation := tomlCompilation(`{"args":[],"command":"old"}`)
 	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)

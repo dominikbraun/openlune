@@ -196,9 +196,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		for id, server := range setup.MCP {
 			result.MCP[id] = adapter.MCPCompilation{
-				NativeName: server.Name,
-				Tools:      slices.Clone(server.Tools),
-				Inherited:  server.Tools == nil,
+				NativeName:  server.Name,
+				Tools:       slices.Clone(server.Tools),
+				Inherited:   server.Tools == nil,
+				Disclosures: adapter.HeaderEnvironmentDisclosures("Copilot", server.HeadersFrom),
 			}
 		}
 	}

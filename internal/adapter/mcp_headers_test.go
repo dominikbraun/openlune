@@ -18,7 +18,7 @@ func TestHTTPHeadersRenderOneShareableEntryForCopilotAndClaudeCode(t *testing.T)
 		Name:      "tracker",
 		Transport: "http",
 		URL:       "https://mcp.example.com/mcp",
-		Headers:   map[string]string{"X-Workspace": "$acme {literal}"},
+		Headers:   map[string]string{"X-Workspace": "$5 {literal}"},
 		HeadersFrom: map[string]spec.HeaderTemplate{
 			"Authorization": {
 				{Literal: "Bearer "},
@@ -64,7 +64,7 @@ func TestHTTPHeadersRenderOneShareableEntryForCopilotAndClaudeCode(t *testing.T)
 	}
 
 	want := map[string]string{
-		"X-Workspace":   "$acme {literal}",
+		"X-Workspace":   "$5 {literal}",
 		"Authorization": "Bearer ${TRACKER_TOKEN}",
 		"X-Route":       "${REGION}/${TENANT}",
 	}

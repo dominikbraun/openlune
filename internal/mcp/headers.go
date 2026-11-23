@@ -3,16 +3,22 @@ package mcp
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// validateHeaders keeps literal headers literal on every client. Clients
-// interpolate ${...} in header values and document no escape, so a literal
-// value containing it would be rewritten by the client. Header names and the
-// remaining value syntax belong to the client.
+// clientExpansion matches the forms a client may expand in a header string:
+// ${...} on every interpolating client and the bare $NAME form Copilot CLI
+// documents for its configuration values.
+var clientExpansion = regexp.MustCompile(`\$[{A-Za-z_]`)
+
+// validateHeaders keeps literal text literal on every client. Clients document
+// no escape for their expansion forms, so literal text containing one could be
+// rewritten when the client connects. Header names and the remaining value
+// syntax belong to the client.
 func validateHeaders(server spec.MCPServer) error {
 	declared := make(map[string]string)
 
@@ -22,8 +28,8 @@ func validateHeaders(server spec.MCPServer) error {
 			return fmt.Errorf("headers must contain nonblank names and UTF-8 values without NUL")
 		}
 
-		if strings.Contains(value, "${") {
-			return fmt.Errorf("headers.%s: literal values cannot contain ${; declare environment references in headersFrom", name)
+		if clientExpansion.MatchString(value) {
+			return fmt.Errorf("headers.%s: literal values cannot contain ${ or $NAME; declare environment references in headersFrom", name)
 		}
 
 		// HTTP header names are case-insensitive; two spellings are one header.
@@ -42,6 +48,10 @@ func validateHeaders(server spec.MCPServer) error {
 		for _, segment := range server.HeadersFrom[name] {
 			if !literal(segment.Literal) {
 				return fmt.Errorf("headersFrom.%s: expected UTF-8 text without NUL", name)
+			}
+
+			if clientExpansion.MatchString(segment.Literal) {
+				return fmt.Errorf("headersFrom.%s: literal text cannot contain $NAME; write references as ${env:NAME}", name)
 			}
 		}
 

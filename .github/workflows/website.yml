@@ -44,6 +44,11 @@ jobs:
       - name: Check Astro and TypeScript
         run: npm run check
 
+      - name: Check install scripts
+        run: |
+          shellcheck public/install.sh
+          pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path public/install.ps1 -EnableExit'
+
       - name: Build static website
         run: npm run build
 

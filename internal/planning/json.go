@@ -108,7 +108,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, prune bool) error {
 	paths := make(map[string]string)
 	setFormat := func(path, format string) error {
 		if previous, found := paths[path]; found && previous != format {
@@ -315,6 +315,34 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 		}
 
+		// The check above established that each claimed entry still matches its
+		// record. The document itself is never OpenLune's to delete.
+		for index, record := range ownership.Records {
+			if _, used := record.Claims[result.Compilation.Client]; !used || record.Path != name || record.Key == "" || seen[recordIdentity(record)] {
+				continue
+			}
+
+			if !result.undeclared(index, record, prune) {
+				continue
+			}
+
+			removedEntry := artifact.Entry{
+				Resource: record.Claims[result.Compilation.Client],
+				Path:     record.Path,
+				Format:   record.Format,
+				Object:   record.Object,
+				Key:      record.Key,
+			}
+			delete(document[record.Object].(map[string]any), record.Key)
+			changedEntries = append(changedEntries, removedEntry)
+
+			if !changed {
+				changedEntry = removedEntry
+			}
+
+			changed = true
+		}
+
 		if changed {
 			content, err := encodeDocument(document, before.Content, format, changedEntries)
 			if err != nil {
@@ -338,17 +366,6 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 					Content: content,
 				},
 				Action: action,
-			})
-		}
-	}
-
-	for _, record := range ownership.Records {
-		if _, used := record.Claims[result.Compilation.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
-			result.Retained = append(result.Retained, recordIdentity(record))
-			result.RetainedResources = append(result.RetainedResources, RetainedResource{
-				Resource:   record.Claims[result.Compilation.Client],
-				Path:       record.Path,
-				NativeName: record.Key,
 			})
 		}
 	}

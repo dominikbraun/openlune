@@ -137,7 +137,15 @@ traffic.
 Protect unmanaged destinations and local edits. Shared files and native configuration entries require
 agreement among participating clients; private outputs stay independent. Preserve
 unrelated JSON and TOML values. Native entries and saved launch bindings must agree.
-Removed declarations retain outputs and ownership until removal/adoption exists.
+Removed declarations retain outputs and ownership. Pruning is the reviewed,
+opt-in removal: planning turns each retained output into a removal, which apply
+performs with the other changes and rolls back with them. It deletes an owned
+file, removes an owned entry from a shared document without deleting the
+document, drops the saved launch binding of a server no client claims, and
+releases only the selected client's claim on an output another client claims. A
+locally edited output stops planning before anything is removed. Directories
+emptied by a removed skill's files are removed up to the skill's directory.
+Adoption does not exist.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening

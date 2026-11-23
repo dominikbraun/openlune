@@ -160,6 +160,9 @@ type Overrides struct {
 	// ClaimedServers includes retained server IDs used by this client. Bindings
 	// absent from current declarations must survive prospective state changes.
 	ClaimedServers []string
+	// RemovedServers lists server IDs no client claims any more. Their saved
+	// bindings are dropped so the launcher can no longer start them.
+	RemovedServers []string
 }
 
 // Prepare reads external prerequisites and installation metadata. It
@@ -179,7 +182,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	// A client without active declarations still checks its retained bindings
 	// against prospective state, without requiring a launcher or installations.
-	if len(servers) == 0 && overrides.LaunchState == nil {
+	if len(servers) == 0 && overrides.LaunchState == nil && len(overrides.RemovedServers) == 0 {
 		return result, servers, nil
 	}
 
@@ -253,6 +256,19 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	resolved := maps.Clone(servers)
 	writeLaunches := hasStdio || overrides.LaunchState != nil
+
+	for _, id := range overrides.RemovedServers {
+		if _, exists := launches.Servers[id]; exists {
+			delete(launches.Servers, id)
+			writeLaunches = true
+		}
+	}
+
+	// Launch settings without bindings or stdio servers have no declaration
+	// left; planning treats the file like any other undeclared output.
+	if !hasStdio && overrides.LaunchState == nil && len(launches.Servers) == 0 {
+		writeLaunches = false
+	}
 	ids := slices.Sorted(maps.Keys(servers))
 	// Several server IDs may use the same private environment. Recheck it on
 	// every plan, but inspect it only once within this plan.

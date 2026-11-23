@@ -30,8 +30,12 @@ type Request struct {
 	Client         client.ID
 	// Apply supplies explicit per-server choices. Plan and verify leave this nil.
 	InitializationDecisions map[string]initialization.Decision
+	// Prune removes owned outputs the selected client no longer declares
+	// instead of retaining them.
+	Prune bool
 }
 
+// Change replaces one file. Action "remove" deletes it; After does not exist.
 type Change struct {
 	File   artifact.File
 	Before state.Snapshot
@@ -40,18 +44,25 @@ type Change struct {
 }
 
 // RetainedResource identifies an owned output absent from current declarations.
-// NativeName identifies an old JSON entry; Path locates a retained file or document.
+// NativeName identifies an old shared-document entry; Path locates the file or
+// document. KeptFor lists the other clients still using a pruned output: only
+// the selected client's claim is released and the output stays.
 type RetainedResource struct {
 	Resource   spec.Resource
 	Path       string
 	NativeName string
+	KeptFor    []client.ID
 }
 
 // Result is a preview kept in memory. Apply computes it again after confirmation.
 // It is not a saved plan and does not guarantee that all writes succeed together.
 type Result struct {
 	RetainedResources []RetainedResource
-	// ResourceActions contains "create" or "update" for changed resources.
+	// Removed lists the undeclared outputs a pruning apply removes or releases.
+	// Pruning leaves RetainedResources empty.
+	Removed []RetainedResource
+	// ResourceActions contains "create" or "update" for changed resources and
+	// "remove" for a resource whose last outputs are removed.
 	// Absence means unchanged. Shared JSON entries are compared independently
 	// of document writes. MCP binding changes are recorded by MCP.ServerPlan.
 	ResourceActions map[spec.Resource]string
@@ -110,10 +121,30 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
+	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
+	if err != nil {
+		return Result{}, err
+	}
+	defer workspace.Close()
+
+	ownershipSnapshot, err := workspace.Read(OwnershipPath)
+	if err != nil {
+		return Result{}, err
+	}
+
+	ownership, err := decodeOwnership(ownershipSnapshot, s.Registry)
+	if err != nil {
+		return Result{}, err
+	}
+
 	installationStatuses := make(map[string]mcp.ServerStatus)
-	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, mcp.Overrides{
-		InstallationStatuses: installationStatuses,
-	})
+	overrides := mcp.Overrides{InstallationStatuses: installationStatuses}
+
+	if req.Prune {
+		overrides.RemovedServers = unclaimedServers(ownership, req.Client, setup.MCP)
+	}
+
+	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
 	if err != nil {
 		return Result{}, err
 	}
@@ -136,22 +167,6 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	if err := validateSkillOutputSeparation(req.RepositoryRoot, document.Path, setup, compilation); err != nil {
-		return Result{}, err
-	}
-
-	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
-	if err != nil {
-		return Result{}, err
-	}
-	defer workspace.Close()
-
-	ownershipSnapshot, err := workspace.Read(OwnershipPath)
-	if err != nil {
-		return Result{}, err
-	}
-
-	ownership, err := decodeOwnership(ownershipSnapshot, s.Registry)
-	if err != nil {
 		return Result{}, err
 	}
 
@@ -236,7 +251,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	}
 
 	jsonc, _ := implementation.(adapter.JSONCAdapter)
-	result, err := Reconcile(compilation, ownership, observed, agreements, jsonc)
+	result, err := Reconcile(compilation, ownership, observed, agreements, jsonc, req.Prune)
 	if err != nil {
 		return Result{}, err
 	}
@@ -282,11 +297,13 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 
 // Reconcile compares desired files with observed files and recorded ownership.
 // Local edits, missing owned files and unowned destinations block apply, even if
-// an unowned file already has the desired bytes. Removed ownership records stay.
+// an unowned file already has the desired bytes. Outputs the client no longer
+// declares are retained with their ownership; prune removes them instead, and
+// only releases the client's claim on an output another client still uses.
 // Agreements contains the requirements approved by every other client claiming
 // a shared output. The caller must check their manifests before reconciliation.
 // JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, prune bool) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -397,26 +414,124 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	for _, record := range ownership.Records {
-		if _, used := record.Claims[compilation.Client]; used && record.Key == "" && !seen[record.Path] {
-			result.Retained = append(result.Retained, record.Path)
-			result.RetainedResources = append(result.RetainedResources, RetainedResource{
-				Resource: record.Claims[compilation.Client],
-				Path:     record.Path,
+	for index, record := range ownership.Records {
+		if _, used := record.Claims[compilation.Client]; !used || record.Key != "" || seen[record.Path] {
+			continue
+		}
+
+		// The check above established that the file still matches its record.
+		if result.undeclared(index, record, prune) {
+			result.Changes = append(result.Changes, Change{
+				File: artifact.File{
+					Resource: record.Claims[compilation.Client],
+					Path:     record.Path,
+				},
+				Before: observed[record.Path],
+				Action: "remove",
 			})
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc, prune); err != nil {
 		return Result{}, err
 	}
 
+	declared := make(map[spec.Resource]bool)
+
+	for _, file := range compilation.Files {
+		declared[file.Resource] = true
+	}
+
+	for _, entry := range compilation.Entries {
+		declared[entry.Resource] = true
+	}
+
+	for _, removed := range result.Removed {
+		if len(removed.KeptFor) != 0 {
+			continue
+		}
+
+		// A declared resource that loses an old output, such as a renamed native
+		// entry, is updated rather than removed.
+		if !declared[removed.Resource] {
+			result.ResourceActions[removed.Resource] = "remove"
+		} else if result.ResourceActions[removed.Resource] == "" {
+			result.ResourceActions[removed.Resource] = "update"
+		}
+	}
+
+	result.NextOwnership.Records = slices.DeleteFunc(result.NextOwnership.Records, func(record Record) bool { return len(record.Claims) == 0 })
 	slices.SortFunc(result.NextOwnership.Records, func(left, right Record) int {
 		return bytes.Compare([]byte(recordIdentity(left)), []byte(recordIdentity(right)))
 	})
 	slices.Sort(result.Retained)
 
 	return result, nil
+}
+
+// undeclared records an owned output the selected client no longer declares.
+// Index locates the record in both the applied and the next ownership. It
+// reports whether the output itself must be removed: pruning was requested and
+// no other client claims it.
+func (r *Result) undeclared(index int, record Record, prune bool) bool {
+	output := RetainedResource{
+		Resource: record.Claims[r.Compilation.Client],
+		Path:     record.Path,
+	}
+
+	if record.Key != "" {
+		output.NativeName = record.Key
+	}
+
+	if !prune {
+		r.Retained = append(r.Retained, recordIdentity(record))
+		r.RetainedResources = append(r.RetainedResources, output)
+
+		return false
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(record.Claims)) {
+		if id != r.Compilation.Client {
+			output.KeptFor = append(output.KeptFor, id)
+		}
+	}
+
+	r.Removed = append(r.Removed, output)
+	delete(r.NextOwnership.Records[index].Claims, r.Compilation.Client)
+
+	return len(output.KeptFor) == 0
+}
+
+// unclaimedServers lists the MCP servers the client published and no longer
+// declares, unless another client still claims them. Their saved launch
+// bindings are removed with their native entries.
+func unclaimedServers(ownership Ownership, selected client.ID, declared map[string]spec.MCPServer) []string {
+	published := make(map[string]bool)
+	shared := make(map[string]bool)
+
+	for _, record := range ownership.Records {
+		for id, resource := range record.Claims {
+			if resource.Kind != spec.MCPKind {
+				continue
+			}
+
+			if id == selected {
+				published[resource.ID] = true
+			} else {
+				shared[resource.ID] = true
+			}
+		}
+	}
+
+	var servers []string
+
+	for _, id := range slices.Sorted(maps.Keys(published)) {
+		if _, active := declared[id]; !active && !shared[id] {
+			servers = append(servers, id)
+		}
+	}
+
+	return servers
 }
 
 func allowsFile(implementation adapter.Adapter, name string, resource spec.Resource) bool {

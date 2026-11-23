@@ -114,8 +114,12 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	colorMode := flags.String("color", "auto", "")
 	details := flags.Bool("details", false, "")
 	plain := flags.Bool("plain", false, "")
-	var yes, deviate bool
+	var yes, deviate, prune bool
 	var initializationFlags initializationOptions
+
+	if command != "verify" {
+		flags.BoolVar(&prune, "prune", false, "")
+	}
 
 	if command == "apply" {
 		flags.BoolVar(&yes, "yes", false, "")
@@ -154,6 +158,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 	view := newPresenter(stdout, options.OutputTerminal, *colorMode, *plain)
 	view.details = *details
+	view.prune = prune
 	diagnostics := newPresenter(stderr, options.ErrorTerminal, *colorMode, *plain)
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
@@ -226,6 +231,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   chosen.ManifestPath,
 			Client:         chosen.Client,
+			Prune:          prune,
 		})
 		if err != nil {
 			return fail(err)
@@ -248,6 +254,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			InitializerOutput:       initializerLogs,
 			InitializerErrorOutput:  initializerLogs,
 			InitializerFinished:     func(err error) { initializerLogs.flush(err != nil) },
+			Prune:                   prune,
 			Confirm: func(ctx context.Context, result planning.Result) (bool, error) {
 				reviewed = result
 				display.close()
@@ -344,6 +351,11 @@ func applySummary(result application.Result) string {
 			number: result.Changed,
 			noun:   "file",
 			suffix: " written",
+		},
+		{
+			number: result.Removed,
+			noun:   "file",
+			suffix: " removed",
 		},
 		{
 			number: result.Installed,

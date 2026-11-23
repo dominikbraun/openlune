@@ -32,6 +32,8 @@ type Request struct {
 	InitializerErrorOutput  io.Writer
 	// InitializerFinished reports each execution result so callers can discard successful logs.
 	InitializerFinished func(error)
+	// Prune removes owned outputs the client no longer declares.
+	Prune bool
 }
 
 // ProvisioningProgress reports a tool installation before and after it runs.
@@ -66,8 +68,9 @@ func (r Request) finish(progress ProvisioningProgress, err error) {
 
 type Result struct {
 	// Changed counts completed configuration writes, including writes later
-	// undone after a publication error.
+	// undone after a publication error. Removed counts deleted files likewise.
 	Changed              int
+	Removed              int
 	Installed            int
 	Initialized          int
 	InitializationReused int
@@ -94,6 +97,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		ManifestPath:            req.ManifestPath,
 		Client:                  req.Client,
 		InitializationDecisions: req.InitializationDecisions,
+		Prune:                   req.Prune,
 	}
 	reviewed, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {

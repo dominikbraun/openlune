@@ -32,7 +32,8 @@ type entry struct {
 	resource spec.Resource
 	kind     string
 	name     string
-	// action is "create", "update", or empty when configuration is unchanged.
+	// action is "create", "update", "remove", or empty when configuration is
+	// unchanged.
 	action string
 	// prepares reports installation, launch or initialization work beyond
 	// publishing configuration.
@@ -164,17 +165,20 @@ func initializes(initializer *initialization.Plan) bool {
 }
 
 func changeSummary(entries []entry, result planning.Result) string {
-	added, updated := 0, 0
+	added, updated, removed := 0, 0, 0
 
 	for _, item := range entries {
-		if item.action == "create" {
+		switch {
+		case item.action == "create":
 			added++
-		} else if item.changes() {
+		case item.action == "remove":
+			removed++
+		case item.changes():
 			updated++
 		}
 	}
 
-	if added+updated != 0 {
+	if added+updated+removed != 0 {
 		var parts []string
 
 		for _, part := range []struct {
@@ -190,7 +194,11 @@ func changeSummary(entries []entry, result planning.Result) string {
 				label:  "to update",
 			},
 			{
-				number: len(entries) - added - updated,
+				number: removed,
+				label:  "to remove",
+			},
+			{
+				number: len(entries) - added - updated - removed,
 				label:  "unchanged",
 			},
 		} {
@@ -239,6 +247,48 @@ func (p *presenter) entries(result planning.Result) []entry {
 
 	for _, server := range result.MCP.Servers {
 		entries = append(entries, p.server(result, server))
+	}
+
+	return removals(entries, result)
+}
+
+// removals names each file and native entry a pruning apply deletes on its
+// resource. Resources that are no longer declared follow the declared ones.
+func removals(entries []entry, result planning.Result) []entry {
+	for _, removed := range result.Removed {
+		if len(removed.KeptFor) != 0 {
+			continue
+		}
+
+		index := slices.IndexFunc(entries, func(item entry) bool { return item.resource == removed.Resource })
+		if index < 0 {
+			kind := "MCP launch settings"
+
+			switch removed.Resource.Kind {
+			case spec.InstructionsKind:
+				kind = "Instructions"
+			case spec.AgentKind:
+				kind = "Agent"
+			case spec.SkillKind:
+				kind = "Skill"
+			case spec.MCPKind:
+				kind = "MCP server"
+			}
+
+			index = len(entries)
+			entries = append(entries, entry{
+				resource: removed.Resource,
+				kind:     kind,
+				name:     removed.Resource.ID,
+				action:   "remove",
+			})
+		}
+
+		if removed.NativeName != "" {
+			entries[index].add("remove", terminalText(removed.NativeName+" in "+removed.Path))
+		} else {
+			entries[index].add("remove", terminalText(removed.Path))
+		}
 	}
 
 	return entries
@@ -515,6 +565,8 @@ func (p *presenter) resources(entries []entry, result planning.Result, findings 
 			symbol, style = "✓", p.success
 		case item.action == "create":
 			symbol, style, expanded = "+", p.success, true
+		case item.action == "remove":
+			symbol, style, expanded = "-", p.failure, true
 		case item.changes():
 			symbol, style, expanded = "~", p.warning, true
 		}
@@ -601,7 +653,8 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 	}
 }
 
-// notices reports outputs kept after their declaration changed or went away.
+// notices reports outputs kept after their declaration changed or went away,
+// and pruned outputs kept because another client still uses them.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
@@ -617,12 +670,32 @@ func (p *presenter) notices(result planning.Result) {
 
 		switch retained.Resource.Kind {
 		case spec.MCPLaunchKind:
-			notices = append(notices, "Kept saved MCP launch settings in "+location+" from an earlier declaration.")
+			notices = append(notices, "Kept saved MCP launch settings in "+location+" from an earlier declaration. Remove them with apply --prune.")
 		case spec.SkillKind:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover or run it.")
+			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover or run it. Remove it with apply --prune.")
 		default:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover it.")
+			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover it. Remove it with apply --prune.")
 		}
+	}
+
+	for _, removed := range result.Removed {
+		if len(removed.KeptFor) == 0 {
+			continue
+		}
+
+		location := removed.Path
+
+		if removed.NativeName != "" {
+			location += " (" + removed.NativeName + ")"
+		}
+
+		users := make([]string, len(removed.KeptFor))
+
+		for index, id := range removed.KeptFor {
+			users[index] = clientName(id)
+		}
+
+		notices = append(notices, "Kept "+location+": "+strings.Join(users, ", ")+" still uses it. Only "+clientName(result.Client)+"'s record of it is removed.")
 	}
 
 	if p.details {

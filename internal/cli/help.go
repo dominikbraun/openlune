@@ -35,6 +35,7 @@ func (p *presenter) help() {
 				{"    --client <id>", "copilot, claude-code, codex, antigravity or cursor"},
 				{"    --manifest <path>", "Manifest inside the project (default: " + manifest.DefaultPath + ")"},
 				{"    --details", "Show every resource in full, with file diffs"},
+				{"    --prune", "Remove outputs whose declaration is gone (plan, apply)"},
 				{"    --plain", "Disable color and animation"},
 				{"    --color <mode>", "auto, always or never (default: auto)"},
 			},

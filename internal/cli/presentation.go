@@ -36,7 +36,9 @@ const (
 )
 
 type presenter struct {
-	details  bool
+	details bool
+	// prune repeats the reviewed --prune choice in the suggested apply command.
+	prune    bool
 	output   io.Writer
 	terminal Terminal
 	accent   lipgloss.Style
@@ -219,6 +221,10 @@ func clientName(id client.ID) string {
 func (p *presenter) next(directory, manifestPath string) {
 	command := "openlune apply"
 
+	if p.prune {
+		command += " --prune"
+	}
+
 	if directory != "" && directory != "." {
 		command += " --directory '" + strings.ReplaceAll(directory, "'", "'\"'\"'") + "'"
 	}
@@ -257,8 +263,12 @@ func (p *presenter) changes(result planning.Result) {
 		}
 
 		symbol, style := "+", p.success
-		if change.Action == "update" {
+
+		switch change.Action {
+		case "update":
 			symbol, style = "~", p.warning
+		case "remove":
+			symbol, style = "-", p.failure
 		}
 
 		p.line(margin+p.styled(style, symbol)+" ", terminalText(change.File.Path))

@@ -61,7 +61,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 			observed[file.Path] = state.Snapshot{}
 		}
 
-		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil)
+		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

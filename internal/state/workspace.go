@@ -155,7 +155,7 @@ func (w *Workspace) Replace(name string, expected Snapshot, content []byte, mode
 // ReplaceFile publishes a complete desired file after checking its
 // observed contents and optional owner-execute bit. Mode supplies permissions for
 // new files. Updates preserve current permissions except for an explicit desired
-// owner-execute bit. It does not delete files or group writes into a transaction.
+// owner-execute bit. It does not group writes into a transaction.
 // Replacement uses the host's rename semantics; Windows does not guarantee atomicity.
 func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os.FileMode) error {
 	if !desired.Exists {
@@ -221,6 +221,40 @@ func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os
 	}
 
 	return nil
+}
+
+// RemoveFile deletes a file after checking its observed contents and optional
+// owner-execute bit. It leaves parent directories. The check and removal are
+// separate operations, like ReplaceFile's.
+func (w *Workspace) RemoveFile(name string, expected Snapshot) error {
+	if !expected.Exists {
+		return fmt.Errorf("remove %s: expected file must exist", name)
+	}
+
+	if err := w.Check(name, expected); err != nil {
+		return err
+	}
+
+	if err := w.root.Remove(name); err != nil {
+		return fmt.Errorf("remove %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// RemoveEmptyDirectory removes a directory only if it has no entries and
+// reports whether it did. A directory holding anything is never OpenLune's.
+func (w *Workspace) RemoveEmptyDirectory(name string) bool {
+	if err := w.check(name); err != nil {
+		return false
+	}
+
+	info, err := w.root.Lstat(name)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+
+	return w.root.Remove(name) == nil
 }
 
 // Restore undoes a publication while its bytes and tracked owner-execute bit match.

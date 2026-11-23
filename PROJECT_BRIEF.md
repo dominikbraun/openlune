@@ -67,7 +67,8 @@ state. Contributors set and delete credentials independently of repository setup
 all clients and checkouts reuse the same per-user names.
 
 Managed provisioning is implemented for macOS arm64 and amd64, Linux amd64 and
-Windows amd64. macOS amd64 and Windows still need client qualification; the
+arm64, and Windows amd64. macOS amd64 and Windows still need client
+qualification, and Linux arm64 has no runtime observation yet; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 

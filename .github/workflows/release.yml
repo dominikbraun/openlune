@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir dist
 
-          for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
             export GOOS="${target%/*}" GOARCH="${target#*/}"
             name="openlune_${VERSION}_${GOOS}_${GOARCH}"
 
@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, ubuntu-24.04, windows-2025]
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     env:
       OPENLUNE_VERSION: ${{ github.ref_name }}
 

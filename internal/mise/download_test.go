@@ -404,7 +404,7 @@ func TestConstructorAndPlatformBoundary(t *testing.T) {
 		t.Fatalf("constructor created storage: %v", err)
 	}
 
-	for _, platform := range [][2]string{{"linux", "arm64"}, {"windows", "arm64"}} {
+	for _, platform := range [][2]string{{"windows", "arm64"}} {
 		if _, err := pinnedRelease(platform[0], platform[1]); err == nil {
 			t.Fatalf("unpinned platform accepted: %v", platform)
 		}

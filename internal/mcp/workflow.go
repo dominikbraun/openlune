@@ -99,10 +99,14 @@ func Validate(server spec.MCPServer) error {
 			return fmt.Errorf("HTTP servers use url; command, args, env, envFrom, install and initialize apply only to stdio servers")
 		}
 		// The client owns URL syntax and any native variable interpolation.
-		return nil
+		return validateHeaders(server)
 	case "stdio":
 		if server.URL != "" {
 			return fmt.Errorf("url applies only to HTTP servers")
+		}
+
+		if server.Headers != nil || server.HeadersFrom != nil {
+			return fmt.Errorf("headers and headersFrom apply only to HTTP servers")
 		}
 	default:
 		return fmt.Errorf("transport must be stdio or http")

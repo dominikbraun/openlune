@@ -80,9 +80,13 @@ type Initializer struct {
 // MCPServer declares a stdio or HTTP server. Tools preserves omitted versus explicitly
 // empty exposure. Exposure does not grant an agent access to those tools.
 type MCPServer struct {
-	Name            string
-	Transport       string
-	URL             string
+	Name      string
+	Transport string
+	URL       string
+	// Headers holds literal HTTP request headers. HeadersFrom holds headers whose
+	// values reference variables the client reads from its own environment.
+	Headers         map[string]string
+	HeadersFrom     map[string]HeaderTemplate
 	Command         string
 	Arguments       []string
 	Environment     map[string]string

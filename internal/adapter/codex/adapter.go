@@ -139,6 +139,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		native := make(map[string]any)
+
+		var rendered map[string]spec.HeaderTemplate
+
 		switch server.Transport {
 		case "stdio":
 			if server.Launcher.Command == "" {
@@ -172,6 +175,18 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			}
 
 			native["url"] = server.URL
+
+			if len(server.Headers) != 0 {
+				native["http_headers"] = server.Headers
+			}
+
+			rendered = httpHeaderSources(server.HeadersFrom, native)
+
+			for _, header := range slices.Sorted(maps.Keys(server.HeadersFrom)) {
+				if _, expressed := rendered[header]; !expressed {
+					result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can only send an environment variable as a whole header value or as an Authorization bearer token; the %s header is omitted and the server will likely refuse requests.", header))
+				}
+			}
 		default:
 			return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q: unsupported transport %q", id, server.Transport)
 		}
@@ -201,13 +216,42 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		result.MCP[id] = adapter.MCPCompilation{
-			NativeName: server.Name,
-			Tools:      slices.Clone(server.Tools),
-			Inherited:  server.Tools == nil,
+			NativeName:  server.Name,
+			Tools:       slices.Clone(server.Tools),
+			Inherited:   server.Tools == nil,
+			Disclosures: adapter.HeaderEnvironmentDisclosures("Codex", rendered),
 		}
 	}
 
 	return result, nil
+}
+
+// httpHeaderSources writes the templates Codex can express into native and
+// returns them. Codex does not interpolate header strings: env_http_headers
+// sends a variable as the whole value and bearer_token_env_var sends it as the
+// Authorization bearer token.
+func httpHeaderSources(templates map[string]spec.HeaderTemplate, native map[string]any) map[string]spec.HeaderTemplate {
+	rendered := make(map[string]spec.HeaderTemplate)
+	whole := make(map[string]string)
+
+	for header, template := range templates {
+		switch {
+		case len(template) == 1 && template[0].Variable != "":
+			whole[header] = template[0].Variable
+		case strings.EqualFold(header, "Authorization") && len(template) == 2 && template[0].Literal == "Bearer " && template[1].Variable != "":
+			native["bearer_token_env_var"] = template[1].Variable
+		default:
+			continue
+		}
+
+		rendered[header] = template
+	}
+
+	if len(whole) != 0 {
+		native["env_http_headers"] = whole
+	}
+
+	return rendered
 }
 
 func nativeSetting(value *string) (adapter.Setting, error) {

@@ -251,6 +251,16 @@ configuration.
 
 HTTP MCP declares a URL, emitted unchanged into native client configuration.
 Clients own URL interpretation, connections, authentication and credential storage.
+`headers` are literal values. `headersFrom` values are templates of literal text
+and `${env:NAME}` references, parsed once by the loader; each
+[adapter](internal/adapter) writes the references in its client's native form
+and the client resolves them when it connects. OpenLune never reads those
+variables. Any other `${` is rejected in both maps: clients interpolate header
+strings and document no escape, so it could not stay literal. `secret:`
+references are unavailable because no OpenLune process sits between the client
+and an HTTP server. A header the client cannot source from its environment is
+omitted as a deviation rather than rendered as unresolved text. Plan names the
+variables the client must find in its own environment.
 Plan, apply and verify do not contact HTTP servers. HTTP entries have no installation,
 initializer or launch binding and do not require an OpenLune launcher. Changing a
 stdio declaration to HTTP removes its saved launch binding while retaining any

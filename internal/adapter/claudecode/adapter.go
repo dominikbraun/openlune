@@ -251,9 +251,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
 			server := setup.MCP[id]
 			exposure := adapter.MCPCompilation{
-				NativeName: server.Name,
-				Tools:      slices.Clone(server.Tools),
-				Inherited:  server.Tools == nil,
+				NativeName:  server.Name,
+				Tools:       slices.Clone(server.Tools),
+				Inherited:   server.Tools == nil,
+				Disclosures: adapter.HeaderEnvironmentDisclosures("Claude Code", server.HeadersFrom),
 			}
 
 			if server.Tools != nil && !slices.Contains(server.Tools, "*") {

@@ -56,9 +56,10 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 }
 
 // sharedAgreements re-renders only clients claiming a selected output. Each
-// client's private outputs are left alone. Missing declarations retain their
-// applied bytes. The shared MCP launch map compares each client's bindings so
-// retained servers do not prevent changes to unrelated server IDs.
+// client's private outputs are left alone. A declaration a client removed but
+// has not applied keeps its applied bytes. The shared MCP launch map compares
+// each client's bindings so such servers do not prevent changes to unrelated
+// server IDs.
 func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {

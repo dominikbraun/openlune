@@ -269,7 +269,7 @@ func TestUnappliedMCPRemovalProtectsItsSavedBinding(t *testing.T) {
 	write(t, root, "claude/manifest.yaml", []byte(strings.ReplaceAll(strings.Replace(secondManifest, "  echo:", "  other:", 1), "claude-echo", "claude-other")))
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "retained MCP server echo") {
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "MCP server echo: that client's manifest no longer declares it") {
 		t.Fatalf("another client's launch binding was replaced: %v", err)
 	}
 
@@ -350,7 +350,7 @@ func TestUnappliedMCPRemovalProtectsOnlyItsOwnBindings(t *testing.T) {
 	changedRetained := "  second:\n    name: copilot-second\n    transport: stdio\n    command: /bin/cat\n    args: [changed]\n"
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+thirdDeclaration+changedRetained))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, copilot); err == nil || !strings.Contains(err.Error(), "retained MCP server second") {
+	if _, err := service.Apply(ctx, copilot); err == nil || !strings.Contains(err.Error(), "MCP server second: that client's manifest no longer declares it") {
 		t.Fatalf("binding changed before its client applied the removal: %v", err)
 	}
 

@@ -49,6 +49,33 @@ func SafeError(err error) error {
 	}
 }
 
+// Exists reports whether name is stored, never its value. A store with its own
+// Exists answers without reading the value; any other value is read and
+// discarded here. Failures other than absence are reduced to safe categories.
+func Exists(store Store, name string) (bool, error) {
+	var err error
+
+	if presence, ok := store.(interface{ Exists(string) (bool, error) }); ok {
+		var exists bool
+
+		exists, err = presence.Exists(name)
+		if err == nil {
+			return exists, nil
+		}
+	} else if _, err = store.Get(name); err == nil {
+		return true, nil
+	}
+
+	if err = SafeError(err); errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+
+	return false, err
+}
+
+// OS implements Exists where the platform can answer without an unlock prompt:
+// macOS and Linux. Windows Credential Manager never prompts, so its value is
+// read and discarded.
 type OS struct{}
 
 func (OS) Get(name string) (string, error) {

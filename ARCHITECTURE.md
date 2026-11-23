@@ -265,6 +265,18 @@ environment; they never enter recipes, saved state or review output. Launch
 reference edits are launch-only and obey the same host aliases and managed
 isolation rules as literal targets. They do not affect executable discovery or
 initializer inputs.
+After a successful apply, and in verify, OpenLune asks the store whether each
+launch target's `secret:` references exist. It reports presence only and
+resolves nothing. A target is satisfied when any referenced credential is
+stored. A target with none stored is a verify finding and an apply notice,
+never an apply failure. If it also has an `env:` reference, or the store cannot
+answer, it is a notice in both, because only the launching client's environment
+or a working store can decide. Apply repeats the notice for an `env:` target
+only when it changed that server; verify always shows it. The lookup must not raise an OS prompt: Keychain
+is asked for item attributes and Secret Service is searched without unlocking,
+neither reading a value. A locked Secret Service collection that returns no
+match cannot answer, since it need not list its items while locked; Windows Credential Manager, which never prompts, has
+its value read and discarded.
 Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
 before the server starts aborts the launch. Afterwards, `mcp run` forwards every
 SIGINT, SIGTERM, SIGHUP and SIGQUIT to the direct child and waits for it to exit,
@@ -280,7 +292,7 @@ The credential-store boundary also serves `secret set/delete`. Its fixed per-use
 OS namespace is independent of clients, repositories and executable paths.
 `secret set` takes hidden terminal input; MCP launch never takes credential input
 from stdin or writes diagnostics to stdout. The OS may show its own unlock/access
-UI. The OS adapter uses Keychain, Windows Credential Manager or Linux Secret
+UI when a value is read or written. The OS adapter uses Keychain, Windows Credential Manager or Linux Secret
 Service without disk fallback. Provider errors are reduced to safe categories
 before presentation; arbitrary provider text must not expose credential data.
 Hidden input reuses the CLI's terminal framework and refuses its process-wide

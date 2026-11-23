@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/cli"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 )
 
 func TestEnvironmentOverviewAndDetails(t *testing.T) {
@@ -283,6 +285,8 @@ mcp:
 	}
 
 	store := &secretStore{values: map[string]string{"github-token": secret}}
+	app.Verifier.Secrets = store
+
 	for _, command := range []string{"apply", "verify"} {
 		var output, errorOutput bytes.Buffer
 		args := []string{command, "--client", "copilot", "--plain"}
@@ -294,9 +298,84 @@ mcp:
 			Output:      &output,
 			ErrorOutput: &errorOutput,
 			Secrets:     store,
-		}); code != 0 || store.calls != 0 || strings.Contains(output.String()+errorOutput.String(), secret) {
-			t.Fatalf("%s read or exposed a credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
+		}); code != 0 || strings.Contains(output.String()+errorOutput.String(), secret) || strings.Contains(output.String(), "secret set") {
+			t.Fatalf("%s exposed or reported a stored credential: exit=%d / %q / %q", command, code, &output, &errorOutput)
 		}
+	}
+
+	// Presence decides the report: a target only a stored credential can set
+	// fails verify, an env: alternative or an unanswering store does not.
+	for _, test := range []struct {
+		name    string
+		store   *secretStore
+		verify  int
+		outcome string
+	}{
+		{
+			name:    "missing",
+			store:   &secretStore{},
+			verify:  1,
+			outcome: `"OS_TOKEN": secret "github-token" is not stored; run openlune secret set "github-token"`,
+		},
+		{
+			name: "store unavailable",
+			store: &secretStore{
+				values: map[string]string{"github-token": secret},
+				err:    errors.New(secret),
+			},
+			outcome: `"OS_TOKEN": could not check secret "github-token": ` + credentialstore.ErrUnavailable.Error(),
+		},
+	} {
+		app.Verifier.Secrets = test.store
+
+		for _, command := range []string{"apply", "verify"} {
+			var output, errorOutput bytes.Buffer
+			want := 0
+			if command == "verify" {
+				want = test.verify
+			}
+
+			// Details name files; no file holds or fixes a stored credential.
+			args := []string{command, "--client", "copilot", "--plain", "--details"}
+			if command == "apply" {
+				args = append(args, "--yes")
+			}
+
+			code := cli.Run(context.Background(), args, root, app, cli.Options{
+				Output:         &output,
+				ErrorOutput:    &errorOutput,
+				OutputTerminal: cli.Terminal{Width: 400},
+				Secrets:        test.store,
+			})
+			// The client's environment may set this target, so an unchanged
+			// apply does not repeat it; verify, the explicit check, does.
+			alternative := strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`)
+
+			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: target`) || strings.Contains(output.String()+errorOutput.String(), secret) {
+				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
+			}
+
+			if command == "verify" && strings.Contains(output.String(), "openlune apply") {
+				t.Fatalf("verify sent a credential problem to apply: %q", &output)
+			}
+		}
+	}
+
+	// An apply that changes the server names the env: alternative once.
+	manifest = strings.Replace(manifest, "OS_TOKEN", "STORED_TOKEN", 1)
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var output, errorOutput bytes.Buffer
+
+	if code := cli.Run(context.Background(), []string{"apply", "--client", "copilot", "--plain", "--yes"}, root, app, cli.Options{
+		Output:         &output,
+		ErrorOutput:    &errorOutput,
+		OutputTerminal: cli.Terminal{Width: 400},
+		Secrets:        &secretStore{},
+	}); code != 0 || !strings.Contains(output.String(), `the client's environment sets "OPENLUNE_REVIEW_TOKEN" or "LAST_REVIEW_TOKEN"`) || !strings.Contains(output.String(), `"STORED_TOKEN": secret "github-token" is not stored`) {
+		t.Fatalf("changed apply: exit=%d / %q / %q", code, &output, &errorOutput)
 	}
 }
 

@@ -66,6 +66,10 @@ func TestOSCredentialStore(t *testing.T) {
 		t.Fatalf("read missing disposable credential %q: %v", name, err)
 	}
 
+	if exists, err := Exists(store, name); exists || err != nil {
+		t.Fatalf("missing disposable credential %q exists=%t, error=%v", name, exists, err)
+	}
+
 	for _, value := range []string{"NONSECRET OpenLune test sentinel", "NONSECRET replacement 日本語\n\"' $()", ""} {
 		if err := store.Set(name, value); err != nil {
 			t.Fatalf("set disposable credential %q: %v", name, err)
@@ -75,6 +79,10 @@ func TestOSCredentialStore(t *testing.T) {
 		if err != nil || got != value {
 			t.Fatalf("read disposable credential %q: mismatch=%t, error=%v", name, got != value, err)
 		}
+
+		if exists, err := Exists(store, name); !exists || err != nil {
+			t.Fatalf("stored disposable credential %q exists=%t, error=%v", name, exists, err)
+		}
 	}
 
 	if err := store.Delete(name); err != nil {
@@ -83,6 +91,88 @@ func TestOSCredentialStore(t *testing.T) {
 
 	if _, err := store.Get(name); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("read deleted disposable credential %q: %v", name, err)
+	}
+}
+
+type readOnlyStore struct {
+	values map[string]string
+	err    error
+}
+
+func (store readOnlyStore) Get(name string) (string, error) {
+	if store.err != nil {
+		return "", store.err
+	}
+
+	value, exists := store.values[name]
+	if !exists {
+		return "", keyring.ErrNotFound
+	}
+
+	return value, nil
+}
+
+func (readOnlyStore) Set(string, string) error { panic("presence check wrote a credential") }
+func (readOnlyStore) Delete(string) error      { panic("presence check deleted a credential") }
+
+type attributeStore struct {
+	readOnlyStore
+	exists bool
+	err    error
+}
+
+func (attributeStore) Get(string) (string, error) { panic("presence check read a value") }
+
+func (store attributeStore) Exists(string) (bool, error) { return store.exists, store.err }
+
+func TestExistsReportsPresenceWithoutProviderData(t *testing.T) {
+	const sentinel = "credential-sentinel"
+
+	for _, test := range []struct {
+		name   string
+		store  Store
+		exists bool
+		err    error
+	}{
+		{
+			name:   "read and discarded",
+			store:  readOnlyStore{values: map[string]string{"token": sentinel}},
+			exists: true,
+		},
+		{
+			name:   "empty value is stored",
+			store:  readOnlyStore{values: map[string]string{"token": ""}},
+			exists: true,
+		},
+		{
+			name:  "missing",
+			store: readOnlyStore{},
+		},
+		{
+			name:  "unavailable",
+			store: readOnlyStore{err: errors.New(sentinel)},
+			err:   ErrUnavailable,
+		},
+		{
+			name:   "answered without reading",
+			store:  attributeStore{exists: true},
+			exists: true,
+		},
+		{
+			name:  "missing without reading",
+			store: attributeStore{},
+		},
+		{
+			name:  "unavailable without reading",
+			store: attributeStore{err: errors.New(sentinel)},
+			err:   ErrUnavailable,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if exists, err := Exists(test.store, "token"); exists != test.exists || err != test.err {
+				t.Fatalf("exists=%t, error=%v", exists, err)
+			}
+		})
 	}
 }
 

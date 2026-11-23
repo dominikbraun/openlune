@@ -113,7 +113,10 @@ mcp:
 					t.Fatalf("client reuse = %#v / %v", repeated, err)
 				}
 
-				if _, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+				if _, err := (verification.Service{
+					Planner: planner,
+					Secrets: &launchSecrets{},
+				}).Verify(ctx, verification.Request{
 					RepositoryRoot: root,
 					Client:         selected,
 				}); err != nil {
@@ -230,4 +233,80 @@ mcp:
 			}
 		})
 	}
+}
+
+func TestVerifyReportsMissingLaunchCredentials(t *testing.T) {
+	const sentinel = "os-store-credential-sentinel"
+
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, planner := mcpFixture(t, fmt.Sprintf(`version: "0.1"
+mcp:
+  server:
+    transport: stdio
+    command: %q
+    envFrom:
+      OPTIONAL: ["env:OPENLUNE_CLIENT_TOKEN", "secret:other-token"]
+      REQUIRED: ["secret:other-token", "secret:github-token"]
+`, executable))
+
+	if _, err := (application.Service{Planner: planner}).Apply(ctx, request(root, client.Copilot)); err != nil {
+		t.Fatal(err)
+	}
+
+	before := fileMetadata(t, root)
+
+	for _, test := range []struct {
+		name     string
+		store    *launchSecrets
+		findings []string
+		notices  []string
+	}{
+		{
+			name:    "any stored reference satisfies a target",
+			store:   &launchSecrets{value: sentinel},
+			notices: []string{`"OPTIONAL"`},
+		},
+		{
+			name:     "missing",
+			store:    &launchSecrets{err: credentialstore.ErrNotFound},
+			findings: []string{`openlune secret set "other-token" or openlune secret set "github-token"`},
+			notices:  []string{"OPENLUNE_CLIENT_TOKEN"},
+		},
+		{
+			name:    "store unavailable",
+			store:   &launchSecrets{err: errors.New(sentinel)},
+			notices: []string{`"OPTIONAL"`, credentialstore.ErrUnavailable.Error()},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			verified, err := (verification.Service{
+				Planner: planner,
+				Secrets: test.store,
+			}).Verify(ctx, verification.Request{
+				RepositoryRoot: root,
+				Client:         client.Copilot,
+			})
+			if err != nil || len(verified.Findings) != len(test.findings) || len(verified.Notices) != len(test.notices) || strings.Contains(fmt.Sprintf("%#v", verified), sentinel) {
+				t.Fatalf("verify = %#v / %#v / %v", verified.Findings, verified.Notices, err)
+			}
+
+			for index, want := range test.findings {
+				if finding := verified.Findings[index]; finding.Path != "" || finding.Resource.ID != "server" || !strings.Contains(finding.Message, want) {
+					t.Fatalf("finding = %#v, want %q", finding, want)
+				}
+			}
+
+			for index, want := range test.notices {
+				if notice := verified.Notices[index]; notice.Resource.ID != "server" || !strings.Contains(notice.Message, want) {
+					t.Fatalf("notice = %#v, want %q", notice, want)
+				}
+			}
+		})
+	}
+
+	assertMetadata(t, before, fileMetadata(t, root))
 }

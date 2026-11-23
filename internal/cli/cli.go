@@ -319,20 +319,20 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		if !pendingWork(reviewed) {
-			return 0
+		if pendingWork(reviewed) {
+			view.blank()
+			view.done("Setup applied for " + clientName(chosen.Client) + ".")
+
+			if summary := applySummary(result); *details && summary != "" {
+				view.hint(summary)
+			}
+
+			if slices.ContainsFunc(view.entries(reviewed), func(item entry) bool { return item.resource.Kind == spec.MCPKind && item.changes() }) {
+				view.hint(connectionCheck(chosen.Client))
+			}
 		}
 
-		view.blank()
-		view.done("Setup applied for " + clientName(chosen.Client) + ".")
-
-		if summary := applySummary(result); *details && summary != "" {
-			view.hint(summary)
-		}
-
-		if slices.ContainsFunc(view.entries(reviewed), func(item entry) bool { return item.resource.Kind == spec.MCPKind && item.changes() }) {
-			view.hint(connectionCheck(chosen.Client))
-		}
+		view.credentialNotice(reviewed, options.Secrets)
 
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{

@@ -13,6 +13,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -91,7 +92,7 @@ func (p *presenter) verification(result verification.Result) bool {
 	for _, finding := range result.Findings {
 		message := finding.Message
 
-		if p.details {
+		if p.details && finding.Path != "" {
 			message = finding.Path + ": " + finding.Message
 		}
 
@@ -133,16 +134,57 @@ func (p *presenter) verification(result verification.Result) bool {
 
 	p.blank()
 
+	for _, notice := range result.Notices {
+		p.note("MCP server " + notice.Resource.ID + " " + notice.Message)
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
 	if len(result.Findings) == 0 {
 		p.done("Setup matches the manifest.")
 
 		return true
 	}
 
-	p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
-	p.hint("Run openlune apply to bring it up to date.")
+	// Apply cannot store a credential, so it is named only for other findings.
+	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
+		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
+		p.hint("Run openlune apply to bring it up to date.")
+	} else {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
+		p.hint("Store them with openlune secret set, then verify again.")
+	}
 
 	return false
+}
+
+// credentialNotice lists launch credentials apply could not confirm. Apply
+// succeeds without them; the client's launch does not. A target the client's
+// environment may set is named only when apply changed its server, so a
+// contributor who supplies it that way is not told again on every run.
+func (p *presenter) credentialNotice(result planning.Result, secrets credentialstore.Store) {
+	changed := make(map[string]bool)
+
+	for _, server := range result.MCP.Servers {
+		changed[server.ID] = server.ConfigurationAction != "" || server.LaunchChanged
+	}
+
+	blank := true
+
+	for _, gap := range mcp.CredentialGaps(result.MCP.Servers, secrets) {
+		if gap.ClientEnvironment() && !changed[gap.ServerID] {
+			continue
+		}
+
+		if blank {
+			p.blank()
+			blank = false
+		}
+
+		p.note("MCP server " + gap.ServerID + " " + gap.Message())
+	}
 }
 
 // pendingWork reports whether apply would write, install, prepare or

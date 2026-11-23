@@ -38,6 +38,9 @@ type Change struct {
 	Before state.Snapshot
 	After  state.Snapshot
 	Action string
+	// SkillDirectory is the removed skill file's own skill directory. Emptied
+	// directories are removed up to it, never the parents skills share.
+	SkillDirectory string
 }
 
 // RemovedOutput identifies an owned output absent from current declarations.
@@ -251,6 +254,14 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 
 	if mcpPlan.LaunchFile != nil && mcpPlan.LaunchUnused {
 		result.releaseLaunchFile()
+	}
+
+	if skills, ok := implementation.(adapter.SkillAdapter); ok {
+		for index, change := range result.Changes {
+			if change.Action == "remove" && change.File.Resource.Kind == spec.SkillKind {
+				result.Changes[index].SkillDirectory = skillDirectory(skills, change.File)
+			}
+		}
 	}
 
 	result.NextOwnership.Clients[req.Client] = AppliedClient{
@@ -500,6 +511,23 @@ func (r *Result) undeclared(index int, record Record) bool {
 	delete(r.NextOwnership.Records[index].Claims, r.Compilation.Client)
 
 	return len(output.KeptFor) == 0
+}
+
+// skillDirectory finds the outermost directory of a skill file that the
+// adapter accepts as the skill's own, whatever its subdirectories are named.
+func skillDirectory(skills adapter.SkillAdapter, file artifact.File) string {
+	for end := 0; ; end++ {
+		next := strings.IndexByte(file.Path[end:], '/')
+		if next < 0 {
+			return ""
+		}
+
+		end += next
+
+		if skills.AllowsSkillFile(file.Path[:end]+"/SKILL.md", file.Resource.ID) {
+			return file.Path[:end]
+		}
+	}
 }
 
 // releaseLaunchFile gives up the client's claim on launch settings it rewrote

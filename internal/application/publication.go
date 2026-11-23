@@ -12,7 +12,6 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
-	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -139,20 +138,13 @@ func publish(ctx context.Context, workspace publicationWorkspace, current planni
 	}
 
 	for _, change := range current.Changes {
-		if change.After.Exists || change.File.Resource.Kind != spec.SkillKind {
+		if change.SkillDirectory == "" {
 			continue
 		}
 
-		// Skill files are published below a directory named after the resource.
-		// Stop there: owning files does not make the shared parent OpenLune's.
-		index := strings.LastIndex(change.File.Path, "/"+change.File.Resource.ID+"/")
-		if index < 0 {
-			continue
-		}
-
-		skillDirectory := change.File.Path[:index+1+len(change.File.Resource.ID)]
-
-		for directory := path.Dir(change.File.Path); len(directory) >= len(skillDirectory) && workspace.RemoveEmptyDirectory(directory); {
+		// Stop at the skill's directory: owning files does not make the shared
+		// parent OpenLune's.
+		for directory := path.Dir(change.File.Path); len(directory) >= len(change.SkillDirectory) && workspace.RemoveEmptyDirectory(directory); {
 			directory = path.Dir(directory)
 		}
 	}

@@ -547,3 +547,38 @@ func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 
 	assertConverged(t, service, req)
 }
+
+func TestRemovedSkillDirectoryIsFoundWhenASubdirectoryRepeatsItsID(t *testing.T) {
+	requirePOSIXFixture(t, "requires POSIX execute-bit preservation")
+
+	// The skill is named like its own subdirectory and like the shared parent.
+	for _, id := range []string{"scripts", "skills"} {
+		t.Run(id, func(t *testing.T) {
+			root := skillFixture(t)
+			service := application.Service{Planner: planner(t)}
+			req := request(root, client.ClaudeCode)
+
+			if id != "scripts" {
+				if err := os.Rename(filepath.Join(root, "openlune/skills/review/scripts"), filepath.Join(root, "openlune/skills/review", id)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nskills:\n  "+id+":\n    source: skills/review\n"))
+
+			if _, err := service.Apply(ctx, req); err != nil || !exists(t, root, ".claude/skills/"+id+"/"+id+"/check.sh") {
+				t.Fatal("skill was not published", err)
+			}
+
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
+
+			if _, err := service.Apply(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+
+			if exists(t, root, ".claude/skills/"+id) || !exists(t, root, ".claude/skills") {
+				t.Fatal("cleanup stopped below the skill directory or went above it")
+			}
+		})
+	}
+}

@@ -268,7 +268,8 @@ never an apply failure. If it also has an `env:` reference, or the store cannot
 answer, it is a notice in both, because only the launching client's environment
 or a working store can decide. The lookup must not raise an OS prompt: Keychain
 is asked for item attributes and Secret Service is searched without unlocking,
-neither reading a value; Windows Credential Manager, which never prompts, has
+neither reading a value. A locked Secret Service collection that returns no
+match cannot answer, since it need not list its items while locked; Windows Credential Manager, which never prompts, has
 its value read and discarded.
 Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
 before the server starts aborts the launch. Afterwards, `mcp run` forwards every

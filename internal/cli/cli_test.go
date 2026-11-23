@@ -172,8 +172,9 @@ type call struct {
 }
 
 type recordingServices struct {
-	calls []call
-	err   error
+	calls    []call
+	err      error
+	verified verification.Result
 }
 
 func (s *recordingServices) Plan(ctx context.Context, req planning.Request) (planning.Result, error) {
@@ -191,7 +192,51 @@ func (s *recordingServices) Apply(ctx context.Context, req application.Request) 
 func (s *recordingServices) Verify(ctx context.Context, req verification.Request) (verification.Result, error) {
 	s.calls = append(s.calls, call{"verify", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
-	return verification.Result{}, s.err
+	return s.verified, s.err
+}
+
+// The closing advice follows the findings: apply resolves everything except a
+// credential that is not stored.
+func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
+	pending := verification.Finding{Message: "initialization: command preparation pending"}
+	credential := verification.Finding{
+		Message:           "secret is not stored",
+		MissingCredential: true,
+	}
+
+	for _, test := range []struct {
+		name     string
+		findings []verification.Finding
+		apply    bool
+	}{
+		{
+			name:     "pending work",
+			findings: []verification.Finding{pending},
+			apply:    true,
+		},
+		{
+			name:     "pending work and credential",
+			findings: []verification.Finding{credential, pending},
+			apply:    true,
+		},
+		{
+			name:     "credential only",
+			findings: []verification.Finding{credential},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output, errorOutput bytes.Buffer
+			services := &recordingServices{verified: verification.Result{Findings: test.findings}}
+
+			code := cli.Run(context.Background(), []string{"verify", "--client", "copilot", "--plain"}, t.TempDir(), services, cli.Options{
+				Output:      &output,
+				ErrorOutput: &errorOutput,
+			})
+			if code != 1 || strings.Contains(output.String(), "Run openlune apply") != test.apply || strings.Contains(output.String(), "credentials are missing") == test.apply {
+				t.Fatalf("exit=%d / %q / %q", code, &output, &errorOutput)
+			}
+		})
+	}
 }
 
 // Successful interactive configuration commands report a newer release after

@@ -266,7 +266,8 @@ resolves nothing. A target is satisfied when any referenced credential is
 stored. A target with none stored is a verify finding and an apply notice,
 never an apply failure. If it also has an `env:` reference, or the store cannot
 answer, it is a notice in both, because only the launching client's environment
-or a working store can decide. The lookup must not raise an OS prompt: Keychain
+or a working store can decide. Apply repeats the notice for an `env:` target
+only when it changed that server; verify always shows it. The lookup must not raise an OS prompt: Keychain
 is asked for item attributes and Secret Service is searched without unlocking,
 neither reading a value. A locked Secret Service collection that returns no
 match cannot answer, since it need not list its items while locked; Windows Credential Manager, which never prompts, has

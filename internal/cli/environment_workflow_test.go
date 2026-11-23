@@ -346,7 +346,11 @@ mcp:
 				OutputTerminal: cli.Terminal{Width: 400},
 				Secrets:        test.store,
 			})
-			if code != want || !strings.Contains(output.String(), test.outcome) || !strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`) || strings.Contains(output.String()+errorOutput.String(), secret) {
+			// The client's environment may set this target, so an unchanged
+			// apply does not repeat it; verify, the explicit check, does.
+			alternative := strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`)
+
+			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String()+errorOutput.String(), secret) {
 				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
 			}
 
@@ -354,6 +358,23 @@ mcp:
 				t.Fatalf("verify sent a credential problem to apply: %q", &output)
 			}
 		}
+	}
+
+	// An apply that changes the server names the env: alternative once.
+	manifest = strings.Replace(manifest, "OS_TOKEN", "STORED_TOKEN", 1)
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var output, errorOutput bytes.Buffer
+
+	if code := cli.Run(context.Background(), []string{"apply", "--client", "copilot", "--plain", "--yes"}, root, app, cli.Options{
+		Output:         &output,
+		ErrorOutput:    &errorOutput,
+		OutputTerminal: cli.Terminal{Width: 400},
+		Secrets:        &secretStore{},
+	}); code != 0 || !strings.Contains(output.String(), `the client's environment sets "OPENLUNE_REVIEW_TOKEN" or "LAST_REVIEW_TOKEN"`) || !strings.Contains(output.String(), `"STORED_TOKEN": secret "github-token" is not stored`) {
+		t.Fatalf("changed apply: exit=%d / %q / %q", code, &output, &errorOutput)
 	}
 }
 

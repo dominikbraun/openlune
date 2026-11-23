@@ -13,6 +13,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -147,8 +148,8 @@ func (p *presenter) verification(result verification.Result) bool {
 		return true
 	}
 
-	// Apply cannot store a credential, so it is named only when it has work.
-	if pendingWork(result.Environment) {
+	// Apply cannot store a credential, so it is named only for other findings.
+	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
 		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
 		p.hint("Run openlune apply to bring it up to date.")
 	} else {
@@ -160,13 +161,28 @@ func (p *presenter) verification(result verification.Result) bool {
 }
 
 // credentialNotice lists launch credentials apply could not confirm. Apply
-// succeeds without them; the client's launch does not.
-func (p *presenter) credentialNotice(gaps []mcp.CredentialGap) {
-	if len(gaps) != 0 {
-		p.blank()
+// succeeds without them; the client's launch does not. A target the client's
+// environment may set is named only when apply changed its server, so a
+// contributor who supplies it that way is not told again on every run.
+func (p *presenter) credentialNotice(result planning.Result, secrets credentialstore.Store) {
+	changed := make(map[string]bool)
+
+	for _, server := range result.MCP.Servers {
+		changed[server.ID] = server.ConfigurationAction != "" || server.LaunchChanged
 	}
 
-	for _, gap := range gaps {
+	blank := true
+
+	for _, gap := range mcp.CredentialGaps(result.MCP.Servers, secrets) {
+		if gap.ClientEnvironment() && !changed[gap.ServerID] {
+			continue
+		}
+
+		if blank {
+			p.blank()
+			blank = false
+		}
+
 		p.note("MCP server " + gap.ServerID + " " + gap.Message())
 	}
 }

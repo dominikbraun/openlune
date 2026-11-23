@@ -24,6 +24,9 @@ type Finding struct {
 	Resource spec.Resource
 	Path     string
 	Message  string
+	// MissingCredential marks a finding that storing a credential resolves;
+	// apply resolves the others.
+	MissingCredential bool
 }
 
 type Result struct {
@@ -131,6 +134,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		}
 
 		if gap.Missing() {
+			finding.MissingCredential = true
 			result.Findings = append(result.Findings, finding)
 		} else {
 			result.Notices = append(result.Notices, finding)

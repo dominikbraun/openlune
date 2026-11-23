@@ -310,7 +310,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			}
 		}
 
-		view.credentialNotice(mcp.CredentialGaps(reviewed.MCP.Servers, options.Secrets))
+		view.credentialNotice(reviewed, options.Secrets)
 
 	case "verify":
 		result, err := app.Verify(ctx, verification.Request{

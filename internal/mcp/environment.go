@@ -154,13 +154,18 @@ type CredentialGap struct {
 	Unchecked error
 }
 
-// Missing reports a gap that only storing a credential closes. A target with
-// an env: reference may be set by the launching client's environment, which
-// only that client can see; an unchecked gap is unknown.
-func (gap CredentialGap) Missing() bool {
-	return gap.Unchecked == nil && !slices.ContainsFunc(gap.References, func(reference string) bool {
+// ClientEnvironment reports whether the target has an env: reference. The
+// launching client's environment may then set it, which only that client can see.
+func (gap CredentialGap) ClientEnvironment() bool {
+	return slices.ContainsFunc(gap.References, func(reference string) bool {
 		return strings.HasPrefix(reference, "env:")
 	})
+}
+
+// Missing reports a gap that only storing a credential closes: the store
+// answered and no env: reference can stand in.
+func (gap CredentialGap) Missing() bool {
+	return gap.Unchecked == nil && !gap.ClientEnvironment()
 }
 
 // Message names the target, its references and the setup commands, without the

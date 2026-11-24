@@ -70,7 +70,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("Codex agent %q name: %w", id, err)
 		}
 
-		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
+		// Skills are inherited too, so only an empty selection goes unexpressed.
+		if agent.Capabilities != nil || len(agent.NativeTools) != 0 || agent.Skills != nil && len(agent.Skills) == 0 {
 			result.Deviate(spec.AgentKind, id, "Codex cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
 		}
 
@@ -114,6 +115,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeName:   agent.Name,
 			Description:  agent.Description,
 			Capabilities: adapter.CapabilityMapping{Inherited: true},
+			Skills:       slices.Clone(agent.Skills),
 			Model:        model,
 			Effort:       effort,
 		}

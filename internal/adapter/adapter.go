@@ -59,7 +59,9 @@ type AgentCompilation struct {
 	// NativeTools preserves explicit requests separately from portable grants.
 	NativeTools []string
 	// Tools is the final ordered allowlist. Nil means client inheritance.
-	Tools  []string
+	Tools []string
+	// Skills preserves the declared skill IDs. Nil means client inheritance.
+	Skills []string
 	Model  Setting
 	Effort Setting
 }

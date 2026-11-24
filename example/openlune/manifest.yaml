@@ -8,6 +8,7 @@ agents:
     description: Review changes for correctness and maintainability.
     instructions: agents/reviewer.md
     capabilities: [files.read, files.find, files.search]
+    skills: [repository-notes]
 
 skills:
   repository-notes:

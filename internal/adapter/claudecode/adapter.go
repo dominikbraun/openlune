@@ -7,6 +7,8 @@
 // https://code.claude.com/docs/en/tools-reference
 // Project MCP configuration does not define tools as an exposure filter:
 // https://code.claude.com/docs/en/mcp#project-scope
+// An explicit tool list reaches skills only when it names Skill:
+// https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents
 // Skills retain native names, directory aliases and client content expansion:
 // https://code.claude.com/docs/en/skills
 package claudecode
@@ -31,6 +33,9 @@ const (
 	agentDirectory           = ".claude/agents/"
 	agentSuffix              = ".md"
 	skillDirectory           = ".claude/skills"
+	// skillTool reaches every project, user and plugin skill. An explicit tool
+	// list omits it unless named; disallowedTools removes it from inherited tools.
+	skillTool = "Skill"
 )
 
 // Native tool definitions and mappings are read-only after initialization.
@@ -184,6 +189,21 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: %w", agentID, err)
 		}
 
+		nativeSkill := slices.ContainsFunc(agent.NativeTools, func(selector string) bool {
+			name, _, _ := strings.Cut(strings.TrimSpace(selector), "(")
+
+			return name == skillTool
+		})
+
+		if agent.Skills != nil && len(agent.Skills) == 0 && nativeSkill {
+			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: skills: [] requests no skills but nativeTools grants %s; remove one of them", agentID, skillTool)
+		}
+
+		// A native selector stays as authored; a plain grant would override it.
+		if len(agent.Skills) != 0 && !mapping.Inherited && !nativeSkill {
+			tools = append(tools, skillTool)
+		}
+
 		if tools != nil && len(tools) == 0 {
 			mapping.Disclosures = append(mapping.Disclosures, "Claude Code can refuse to launch a subagent whose tool list is empty.")
 		}
@@ -201,6 +221,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Name:         agent.Name,
 			Description:  agent.Description,
 			InheritTools: mapping.Inherited,
+			DenySkills:   mapping.Inherited && agent.Skills != nil && len(agent.Skills) == 0,
 			Model:        model,
 			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
@@ -225,6 +246,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Capabilities: mapping,
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        slices.Clone(tools),
+			Skills:       slices.Clone(agent.Skills),
 			Model:        model,
 			Effort:       effort,
 		}

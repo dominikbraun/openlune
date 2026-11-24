@@ -83,7 +83,7 @@ func ResolveInstallEnvironment(id string, sources map[string]spec.EnvironmentSou
 // Resolve only for execution. Returned values belong to the child environment,
 // never to declarations, installation records or saved launch state.
 func resolveEnvironmentFrom(id string, sources map[string]spec.EnvironmentSources, secrets credentialstore.Store) (map[string]string, error) {
-	return resolveSources(id, "envFrom", "the inherited launcher process environment", sources, secrets)
+	return resolveSources(id, "envFrom", "the client's environment", sources, secrets)
 }
 
 // resolveSources names the declaring field and the environment env: references
@@ -137,7 +137,7 @@ func resolveSources(id, field, origin string, sources map[string]spec.Environmen
 				}
 			}
 
-			return nil, fmt.Errorf("MCP server %s %s target %q: all sources are missing or unset; attempted %q; %s", id, field, target, references, strings.Join(remedies, "; or "))
+			return nil, fmt.Errorf("MCP server %s has no value for %s %q; %s", id, field, target, strings.Join(remedies, ", or "))
 		}
 	}
 

@@ -278,7 +278,7 @@ case "$1" in
 		t.Fatalf("missing install reference ran mise: %v (acquisitions %d)", err, *calls)
 	}
 
-	for _, want := range []string{"server", "NPM_TOKEN", "env:" + source, "openlune apply", `openlune secret set "github-token"`} {
+	for _, want := range []string{"server", "NPM_TOKEN", source, "openlune apply", `openlune secret set "github-token"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("missing install reference error omits %q: %v", want, err)
 		}

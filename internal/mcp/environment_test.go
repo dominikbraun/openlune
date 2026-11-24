@@ -178,15 +178,22 @@ func TestAllEnvironmentSourcesMissing(t *testing.T) {
 
 		message := err.Error()
 
-		for _, want := range append([]string{"my-server", "MY_TOKEN"}, sources...) {
+		for _, want := range []string{"my-server", "MY_TOKEN"} {
 			if !strings.Contains(message, want) {
 				t.Fatalf("missing %q in %s", want, message)
 			}
 		}
 
 		for _, reference := range sources {
-			if strings.HasPrefix(reference, "env:") && !strings.Contains(message, "inherited launcher process environment") || strings.HasPrefix(reference, "secret:") && !strings.Contains(message, "openlune secret set") {
-				t.Fatalf("missing remediation in %s", message)
+			kind, source, _ := strings.Cut(reference, ":")
+
+			remedy := fmt.Sprintf("run openlune secret set %q", source)
+			if kind == "env" {
+				remedy = fmt.Sprintf("set %q in the client's environment", source)
+			}
+
+			if !strings.Contains(message, remedy) {
+				t.Fatalf("missing remedy %q in %s", remedy, message)
 			}
 		}
 	}

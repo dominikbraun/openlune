@@ -363,7 +363,7 @@ func TestCanceledInstallationEffectsRequireInspection(t *testing.T) {
 
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 		effects := installationRecoveryError("/private/installations/example/launch.json", cause)
-		if !errors.Is(effects, cause) || !strings.Contains(effects.Error(), "move only") {
+		if !errors.Is(effects, cause) || !strings.Contains(effects.Error(), "move that one directory elsewhere") {
 			t.Fatalf("uncertain package effects omitted recovery: %v", effects)
 		}
 	}

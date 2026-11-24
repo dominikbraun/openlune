@@ -46,19 +46,20 @@ func ComposeTools(mapping CapabilityMapping, native []string) ([]string, error) 
 	return names, nil
 }
 
-// AgentMCPServers returns the native names of the servers an agent lists, in
-// the declared order. An ID without a declared server is invalid input.
-func AgentMCPServers(servers map[string]spec.MCPServer, ids []string) ([]string, error) {
-	names := make([]string, 0, len(ids))
-
-	for index, id := range ids {
-		server, declared := servers[id]
-		if !declared {
-			return nil, fmt.Errorf("mcp[%d]: unknown MCP server %q", index, id)
-		}
-
-		names = append(names, server.Name)
+// InheritedMCPDeviation names the servers an agent reaches beyond its mcp list
+// when it inherits its tools: inherited tools include every server, and no
+// client narrows them to a selection. It is empty when the agent lists every
+// declared server.
+func InheritedMCPDeviation(agent spec.Agent, servers map[string]spec.MCPServer) []string {
+	if agent.Capabilities != nil || len(agent.MCP) == 0 {
+		return nil
 	}
 
-	return names, nil
+	for id := range servers {
+		if !slices.Contains(agent.MCP, id) {
+			return []string{"This agent inherits its tools and can use every MCP server, not only the listed ones."}
+		}
+	}
+
+	return nil
 }

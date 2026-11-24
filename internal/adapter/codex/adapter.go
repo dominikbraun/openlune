@@ -79,7 +79,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Deviate(spec.AgentKind, id, "Codex cannot withhold skills from this agent; the agent inherits the skills of the parent session.")
 		}
 
-		// MCP servers are inherited too, so only an empty selection goes unexpressed.
+		// MCP servers are inherited too; a selection that leaves out a declared
+		// server or requests none goes unexpressed.
+		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+
 		if agent.MCP != nil && len(agent.MCP) == 0 {
 			result.Deviate(spec.AgentKind, id, "Codex cannot withhold MCP servers from this agent; the agent inherits the MCP servers of the parent session.")
 		}

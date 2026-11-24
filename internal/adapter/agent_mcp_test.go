@@ -20,6 +20,7 @@ func TestAgentMCPAccess(t *testing.T) {
 		adapter      adapter.Adapter
 		capabilities []spec.Capability
 		skills       []string
+		serverName   string
 		mcp          []string
 		wantTools    []string
 		wantProfile  string
@@ -71,11 +72,18 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantProfile: `disallowedTools: ["Skill","mcp__*"]`,
 		},
 		{
-			name:         "claude undeclared server",
+			name:         "claude grant needs a tool-name-safe server name",
 			adapter:      claudecode.Adapter{},
 			capabilities: []spec.Capability{},
-			mcp:          []string{"search"},
-			wantError:    `unknown MCP server "search"`,
+			serverName:   "runtime.probe",
+			mcp:          []string{"probe"},
+			wantError:    `server "probe" has native name "runtime.probe"`,
+		},
+		{
+			name:       "claude inherited tools render no grant",
+			adapter:    claudecode.Adapter{},
+			serverName: "runtime.probe",
+			mcp:        []string{"probe"},
 		},
 		{
 			name:         "copilot explicit tools gain the server",
@@ -84,6 +92,14 @@ func TestAgentMCPAccess(t *testing.T) {
 			mcp:          []string{"probe"},
 			wantTools:    []string{"read", "runtime-probe/*"},
 			wantProfile:  `tools: ["read","runtime-probe/*"]`,
+		},
+		{
+			name:         "copilot grant needs a server name without slash",
+			adapter:      copilot.Adapter{},
+			capabilities: []spec.Capability{},
+			serverName:   "org/probe",
+			mcp:          []string{"probe"},
+			wantError:    `server "probe" has native name "org/probe"`,
 		},
 		{
 			name:         "copilot empty MCP keeps the explicit list",
@@ -106,13 +122,13 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantDeviates: "can use every MCP server",
 		},
 		{
-			name:         "antigravity explicit tools inherit every server",
+			name:         "antigravity explicit tools cannot gain selected servers",
 			adapter:      antigravity.Adapter{},
 			capabilities: []spec.Capability{"files.read"},
 			mcp:          []string{"probe"},
 			wantTools:    []string{"view_file"},
-			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: true\n",
-			wantDeviates: "inherits every MCP server",
+			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: false\n",
+			wantDeviates: "has no MCP access",
 		},
 		{
 			name:         "antigravity explicit tools exclude servers",
@@ -159,6 +175,11 @@ func TestAgentMCPAccess(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			serverName := test.serverName
+			if serverName == "" {
+				serverName = "runtime-probe"
+			}
+
 			compiled, err := test.adapter.Compile(spec.Setup{
 				Agents: map[string]spec.Agent{
 					"worker": {
@@ -171,7 +192,7 @@ func TestAgentMCPAccess(t *testing.T) {
 				},
 				MCP: map[string]spec.MCPServer{
 					"probe": {
-						Name:      "runtime-probe",
+						Name:      serverName,
 						Transport: "stdio",
 						Command:   "python3",
 						Launcher:  spec.MCPLauncher{Command: "/bin/openlune"},
@@ -227,5 +248,64 @@ func TestAgentMCPAccess(t *testing.T) {
 				t.Fatalf("deviations = %#v, want %q", deviations, test.wantDeviates)
 			}
 		})
+	}
+}
+
+func TestInheritedToolsReachUnlistedServers(t *testing.T) {
+	servers := map[string]spec.MCPServer{
+		"probe": {
+			Name:      "runtime-probe",
+			Transport: "stdio",
+			Command:   "python3",
+			Launcher:  spec.MCPLauncher{Command: "/bin/openlune"},
+		},
+		"search": {
+			Name:      "search",
+			Transport: "http",
+			URL:       "https://search.example/mcp",
+		},
+	}
+
+	for _, implementation := range []adapter.Adapter{antigravity.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, copilot.Adapter{}, cursor.Adapter{}} {
+		for _, test := range []struct {
+			mcp          []string
+			wantDeviates bool
+		}{
+			{
+				mcp:          []string{"probe"},
+				wantDeviates: true,
+			},
+			{
+				mcp: []string{"search", "probe"},
+			},
+		} {
+			t.Run(string(implementation.Definition().Client)+"/"+strings.Join(test.mcp, ","), func(t *testing.T) {
+				compiled, err := implementation.Compile(spec.Setup{
+					Agents: map[string]spec.Agent{
+						"worker": {
+							Name:        "worker",
+							Description: "Do the work.",
+							MCP:         test.mcp,
+						},
+					},
+					MCP: servers,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var deviates bool
+
+				for _, deviation := range compiled.Deviations {
+					if deviation.Resource.Kind == spec.AgentKind && strings.Contains(deviation.Message, "not only the listed ones") {
+						deviates = true
+					}
+				}
+
+				if deviates != test.wantDeviates {
+					t.Fatalf("deviations = %#v, want unlisted-server deviation %v", compiled.Deviations, test.wantDeviates)
+				}
+			})
+		}
 	}
 }

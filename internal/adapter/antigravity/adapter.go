@@ -174,24 +174,21 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not offer read_url_content to custom agents, leaving this agent unable to fetch URLs.")
 		}
 
-		// inheritMcp is all or nothing: an explicit tool list can gain only every
-		// server of the session, and inherited tools can only lose them all.
-		inheritMCP := ""
-
+		// inheritMcp is all or nothing, so an explicit tool list keeps none
+		// rather than gaining every server of the session.
 		if !mapping.Inherited && len(agent.MCP) != 0 {
-			inheritMCP = "true"
-			result.Deviate(spec.AgentKind, id, "Antigravity cannot limit an agent to selected MCP servers; this agent inherits every MCP server of the session.")
-		} else if !mapping.Inherited || agent.MCP != nil && len(agent.MCP) == 0 {
-			inheritMCP = "false"
+			result.Deviate(spec.AgentKind, id, "Antigravity cannot grant selected MCP servers to an agent with explicit tools; this agent has no MCP access.")
 		}
+
+		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
 
 		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\nsubagent: true\n")
 		if !mapping.Inherited {
 			content = append(content, []byte("tools: "+jsonValue(tools)+"\nexcludeDefaultComponents: true\n")...)
 		}
 
-		if inheritMCP != "" {
-			content = append(content, []byte("inheritMcp: "+inheritMCP+"\n")...)
+		if !mapping.Inherited || agent.MCP != nil && len(agent.MCP) == 0 {
+			content = append(content, []byte("inheritMcp: false\n")...)
 		}
 
 		if !model.Inherited {

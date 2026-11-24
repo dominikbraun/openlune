@@ -60,9 +60,13 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("cursor agent %q name: %w", id, err)
 		}
 
-		// Skills are inherited too, so only an empty selection goes unexpressed.
-		if agent.Capabilities != nil || len(agent.NativeTools) != 0 || agent.Skills != nil && len(agent.Skills) == 0 {
+		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
 			result.Deviate(spec.AgentKind, id, "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
+		}
+
+		// Skills are inherited too, so only an empty selection goes unexpressed.
+		if agent.Skills != nil && len(agent.Skills) == 0 {
+			result.Deviate(spec.AgentKind, id, "Cursor cannot withhold skills from this agent; the agent inherits the skills of the parent session.")
 		}
 
 		model, effort, nativeModel, err := modelSettings(agent.Model, agent.Effort)

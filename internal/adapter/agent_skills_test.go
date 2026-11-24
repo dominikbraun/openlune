@@ -150,7 +150,7 @@ func TestAgentSkillAccess(t *testing.T) {
 			name:         "codex cannot withhold skills",
 			adapter:      codex.Adapter{},
 			skills:       []string{},
-			wantDeviates: "inherits every tool of the parent session",
+			wantDeviates: "inherits the skills of the parent session",
 		},
 		{
 			name:    "cursor inherits listed skills",
@@ -161,7 +161,7 @@ func TestAgentSkillAccess(t *testing.T) {
 			name:         "cursor cannot withhold skills",
 			adapter:      cursor.Adapter{},
 			skills:       []string{},
-			wantDeviates: "inherits every tool of the parent session",
+			wantDeviates: "inherits the skills of the parent session",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

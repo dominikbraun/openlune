@@ -48,9 +48,9 @@ Cursor agents inherit their parent tool surface. Antigravity custom profiles
 support portable file read, find, search and write selections through documented
 native tools. Copilot, Claude Code and Antigravity also map web fetch, web
 search, shell execution and agent delegation. Agents can name the declared
-skills they use, which grants skill access where the client makes it selectable. Antigravity models use native
-tiers, with no independent effort setting; its mandatory collaboration tool
-remains available.
+skills they use, which grants skill access where the client makes it
+selectable. Antigravity models use native tiers, with no independent effort
+setting; its mandatory collaboration tool remains available.
 
 A valid declaration the selected client cannot express is a deviation, not a
 failure: agent tool restrictions on Codex and Cursor, a capability Copilot

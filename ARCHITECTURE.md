@@ -100,7 +100,7 @@ tool list and removes it from inherited tools for `[]`; it does not preload
 skill content. Copilot agents always keep their skill tool, so `[]` is a
 deviation. Antigravity agents reach skills by reading files; an explicit tool
 list without `view_file` gains it as a deviation. Codex and Cursor agents
-inherit skills with their parent's tools, so `[]` is a deviation.
+inherit skills with their parent's tools, so `[]` is its own deviation.
 
 ### Skills
 

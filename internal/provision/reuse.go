@@ -91,7 +91,8 @@ func CheckInstallation(ctx context.Context, recordPath string) error {
 	return err
 }
 
-// installationRecoveryError preserves uncertain installation effects for inspection.
+// installationRecoveryError names the one directory to clear. OpenLune keeps it
+// because a failed installation may have left effects worth inspecting.
 func installationRecoveryError(recordPath string, err error) error {
-	return fmt.Errorf("inspect installation directory %s: %w; inspect and move only this installation directory aside before running openlune apply again; retain ownership and initialization attempts", filepath.Dir(recordPath), err)
+	return fmt.Errorf("the tool installation in %s is unusable: %w; to recover, move that one directory elsewhere, or delete it if you do not need to inspect it, then run openlune apply again; do not remove anything else OpenLune stores", filepath.Dir(recordPath), err)
 }

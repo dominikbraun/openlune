@@ -624,7 +624,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 
 		// The retry names the directory to inspect, such as after a rejected install credential.
 		_, err = service.Install(context.Background(), installation, nil)
-		if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move only this installation directory aside") {
+		if err == nil || !strings.Contains(err.Error(), "did not finish") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move that one directory elsewhere") {
 			t.Fatalf("partial installation automatically retried or lacks recovery: %v", err)
 		}
 

@@ -54,6 +54,7 @@ type agentDeclaration struct {
 	Description  string                      `yaml:"description"`
 	Instructions string                      `yaml:"instructions"`
 	Capabilities []spec.Capability           `yaml:"capabilities"`
+	Skills       []string                    `yaml:"skills"`
 	Clients      map[client.ID]agentSettings `yaml:"clients"`
 }
 
@@ -137,6 +138,16 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			return Manifest{}, err
 		}
 
+		for index, skill := range declaredAgent.Skills {
+			if _, declared := declared.Skills[skill]; !declared {
+				return Manifest{}, fmt.Errorf("%s.skills[%d]: unknown skill %q; expected the ID of a declared skill", field, index, skill)
+			}
+
+			if slices.Contains(declaredAgent.Skills[:index], skill) {
+				return Manifest{}, fmt.Errorf("%s.skills[%d]: duplicate skill %q", field, index, skill)
+			}
+		}
+
 		for clientID, settings := range declaredAgent.Clients {
 			clientField := field + ".clients." + string(clientID)
 
@@ -169,6 +180,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			Description:  declaredAgent.Description,
 			Instructions: source,
 			Capabilities: declaredAgent.Capabilities,
+			Skills:       declaredAgent.Skills,
 		}
 		document.clients[id] = declaredAgent.Clients
 	}

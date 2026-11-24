@@ -381,6 +381,14 @@ func (p *presenter) agent(result planning.Result, id string) entry {
 		item.add("native tools", terminalText(strings.Join(agent.NativeTools, ", ")))
 	}
 
+	if len(agent.Skills) != 0 {
+		item.add("skills", terminalText(strings.Join(agent.Skills, ", ")))
+	} else if agent.Skills != nil {
+		item.add("skills", "none")
+	} else if p.details {
+		item.add("skills", p.styled(p.muted, "client defaults"))
+	}
+
 	if p.details {
 		for _, tool := range agent.Capabilities.Granted {
 			capabilities := make([]string, len(tool.Capabilities))

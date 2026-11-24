@@ -25,6 +25,7 @@ type agentProfile struct {
 	Description  string
 	Tools        []string
 	InheritTools bool
+	DenySkills   bool
 	Model        adapter.Setting
 	Effort       adapter.Setting
 	Instructions string

@@ -53,6 +53,10 @@ type Agent struct {
 	// NativeTools contains only the selected client's additions. Nil and empty
 	// add nothing. Nonempty additions require explicit Capabilities.
 	NativeTools []string
+	// Skills lists the declared skill IDs the agent uses. Nil leaves skill
+	// access to the client; non-nil empty requests none. A list grants skill
+	// access; no client limits an agent to the listed skills.
+	Skills []string
 	// Model and effort come only from the selected client's manifest settings.
 	// Nil values intentionally inherit client/session defaults.
 	Model  *string

@@ -162,6 +162,13 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
 		}
 
+		// There is no skill tool: an explicit tool list reaches skills only by
+		// reading their files.
+		if len(agent.Skills) != 0 && !mapping.Inherited && !slices.Contains(tools, "view_file") {
+			tools = append(tools, "view_file")
+			result.Deviate(spec.AgentKind, id, "Antigravity agents reach skills only by reading files; \"view_file\" is added and also grants files.read.")
+		}
+
 		if slices.Contains(agent.Capabilities, "web.fetch") {
 			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not offer read_url_content to custom agents, leaving this agent unable to fetch URLs.")
 		}
@@ -191,6 +198,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Capabilities: mapping,
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        tools,
+			Skills:       slices.Clone(agent.Skills),
 			Model:        model,
 			Effort:       adapter.Setting{Inherited: true},
 		}

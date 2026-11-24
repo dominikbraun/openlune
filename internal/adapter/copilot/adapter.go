@@ -142,6 +142,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
+		if agent.Skills != nil && len(agent.Skills) == 0 {
+			result.Deviate(spec.AgentKind, agentID, "Copilot keeps its skill tool available to every custom agent; this agent can still invoke skills.")
+		}
+
 		profile := agentProfile{
 			Tools:        tools,
 			Name:         agent.Name,
@@ -171,6 +175,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Capabilities: mapping,
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        slices.Clone(tools),
+			Skills:       slices.Clone(agent.Skills),
 			Model:        model,
 			Effort:       effort,
 		}

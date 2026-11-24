@@ -92,6 +92,16 @@ all-tool additions remain outside the current scope. Where a client can express
 them, preserve empty selections and disclose client launch limits instead of
 substituting inherited tools.
 
+An agent's `skills` list names declared skills by resource ID; the loader
+rejects unknown IDs. Omitted leaves skill access to the client and `[]` requests
+none. A list grants skill access, not a restriction to the listed skills: no
+client limits an agent to specific skills. Claude adds `Skill` to an explicit
+tool list and removes it from inherited tools for `[]`; it does not preload
+skill content. Copilot agents always keep their skill tool, so `[]` is a
+deviation. Antigravity agents reach skills by reading files; an explicit tool
+list without `view_file` gains it as a deviation. Codex and Cursor agents
+inherit skills with their parent's tools, so `[]` is its own deviation.
+
 ### Skills
 
 Local skill directories supply `SKILL.md` metadata and supporting files. The

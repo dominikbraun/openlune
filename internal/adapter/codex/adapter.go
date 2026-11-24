@@ -184,7 +184,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 			for _, header := range slices.Sorted(maps.Keys(server.HeadersFrom)) {
 				if _, expressed := rendered[header]; !expressed {
-					result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can only send an environment variable as a whole header value or as an Authorization bearer token; the %s header is omitted and the server will likely refuse requests.", header))
+					result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can only send an environment variable as a whole header value or as an Authorization bearer token; the %s header is omitted and the server will likely refuse requests. To keep it, put the full value in one variable and declare the header as ${env:NAME}.", header))
 				}
 			}
 		default:

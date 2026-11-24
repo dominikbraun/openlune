@@ -57,6 +57,10 @@ type Agent struct {
 	// access to the client; non-nil empty requests none. A list grants skill
 	// access; no client limits an agent to the listed skills.
 	Skills []string
+	// MCP lists the declared server IDs the agent can use, each as exposed by
+	// its own Tools. Nil leaves MCP access to the client; non-nil empty requests
+	// none. Inherited tools already include every server.
+	MCP []string
 	// Model and effort come only from the selected client's manifest settings.
 	// Nil values intentionally inherit client/session defaults.
 	Model  *string
@@ -64,7 +68,7 @@ type Agent struct {
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource
-// IDs used for ownership. Agent access to MCP tools is not represented.
+// IDs used for ownership.
 type Setup struct {
 	Instructions *Instructions
 	Agents       map[string]Agent

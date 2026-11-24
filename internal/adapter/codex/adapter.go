@@ -79,6 +79,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Deviate(spec.AgentKind, id, "Codex cannot withhold skills from this agent; the agent inherits the skills of the parent session.")
 		}
 
+		// MCP servers are inherited too, so only an empty selection goes unexpressed.
+		if agent.MCP != nil && len(agent.MCP) == 0 {
+			result.Deviate(spec.AgentKind, id, "Codex cannot withhold MCP servers from this agent; the agent inherits the MCP servers of the parent session.")
+		}
+
 		model, err := nativeSetting(agent.Model)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("Codex agent %q model: %w", id, err)
@@ -120,6 +125,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Description:  agent.Description,
 			Capabilities: adapter.CapabilityMapping{Inherited: true},
 			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}

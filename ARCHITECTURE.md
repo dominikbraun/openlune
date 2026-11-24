@@ -87,8 +87,8 @@ Antigravity agent models use native tier selectors and have no independent
 effort control; a declared effort is a deviation. Its Markdown profile uses
 documented native file tools for portable read, find, search and write
 selections. Explicit agent tools replace native defaults and exclude inherited
-MCP; its mandatory collaboration control remains available. Agent MCP grants and
-all-tool additions remain outside the current scope. Where a client can express
+MCP; its mandatory collaboration control remains available. All-tool additions
+remain outside the current scope. Where a client can express
 them, preserve empty selections and disclose client launch limits instead of
 substituting inherited tools.
 
@@ -101,6 +101,21 @@ skill content. Copilot agents always keep their skill tool, so `[]` is a
 deviation. Antigravity agents reach skills by reading files; an explicit tool
 list without `view_file` gains it as a deviation. Codex and Cursor agents
 inherit skills with their parent's tools, so `[]` is its own deviation.
+
+An agent's `mcp` list names declared servers by resource ID; the loader rejects
+unknown IDs. Omitted leaves MCP access to the client and `[]` requests none. A
+listed server is granted as exposed by its own `tools`, with that server's
+exposure deviation; there is no per-agent tool list. Inherited tools already
+include every server, so a list adds nothing to them. MCP names in
+`nativeTools` stay rejected in favor of this list. Claude adds
+`mcp__<name>__*` to an explicit tool list and disallows `mcp__*` on inherited
+tools for `[]`. Copilot adds `<name>/*` to an explicit list; inherited tools
+cannot drop servers, so `[]` there is a deviation. Antigravity's `inheritMcp`
+is all or nothing: an explicit list with servers inherits every session server
+as a deviation, and `[]` on inherited tools sets it to false. Its profile
+`mcpServers` field is not rendered while its documentation pages disagree on
+profile fields. Codex and Cursor agents inherit the session's servers, so `[]`
+is a deviation. These native forms are documented, not qualified.
 
 ### Skills
 
@@ -255,7 +270,7 @@ Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those
 declarations are deviations that expose every server tool. Server exposure does
-not grant agent MCP access. Verify checks files and declared executable
+not grant agent MCP access; an agent's `mcp` list does. Verify checks files and declared executable
 prerequisites offline; it does not require an installed AI CLI to check desktop
 configuration.
 

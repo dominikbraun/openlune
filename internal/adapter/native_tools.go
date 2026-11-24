@@ -45,3 +45,20 @@ func ComposeTools(mapping CapabilityMapping, native []string) ([]string, error) 
 
 	return names, nil
 }
+
+// AgentMCPServers returns the native names of the servers an agent lists, in
+// the declared order. An ID without a declared server is invalid input.
+func AgentMCPServers(servers map[string]spec.MCPServer, ids []string) ([]string, error) {
+	names := make([]string, 0, len(ids))
+
+	for index, id := range ids {
+		server, declared := servers[id]
+		if !declared {
+			return nil, fmt.Errorf("mcp[%d]: unknown MCP server %q", index, id)
+		}
+
+		names = append(names, server.Name)
+	}
+
+	return names, nil
+}

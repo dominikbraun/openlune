@@ -69,6 +69,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Deviate(spec.AgentKind, id, "Cursor cannot withhold skills from this agent; the agent inherits the skills of the parent session.")
 		}
 
+		// MCP servers are inherited too, so only an empty selection goes unexpressed.
+		if agent.MCP != nil && len(agent.MCP) == 0 {
+			result.Deviate(spec.AgentKind, id, "Cursor cannot withhold MCP servers from this agent; the agent inherits the MCP servers of the parent session.")
+		}
+
 		model, effort, nativeModel, err := modelSettings(agent.Model, agent.Effort)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("cursor agent %q: %w", id, err)
@@ -94,6 +99,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Description:  agent.Description,
 			Capabilities: adapter.CapabilityMapping{Inherited: true},
 			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}

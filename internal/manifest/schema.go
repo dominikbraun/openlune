@@ -55,6 +55,7 @@ type agentDeclaration struct {
 	Instructions string                      `yaml:"instructions"`
 	Capabilities []spec.Capability           `yaml:"capabilities"`
 	Skills       []string                    `yaml:"skills"`
+	MCP          []string                    `yaml:"mcp"`
 	Clients      map[client.ID]agentSettings `yaml:"clients"`
 }
 
@@ -148,6 +149,16 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			}
 		}
 
+		for index, server := range declaredAgent.MCP {
+			if _, declared := declared.MCP[server]; !declared {
+				return Manifest{}, fmt.Errorf("%s.mcp[%d]: unknown MCP server %q; expected the ID of a declared server", field, index, server)
+			}
+
+			if slices.Contains(declaredAgent.MCP[:index], server) {
+				return Manifest{}, fmt.Errorf("%s.mcp[%d]: duplicate MCP server %q", field, index, server)
+			}
+		}
+
 		for clientID, settings := range declaredAgent.Clients {
 			clientField := field + ".clients." + string(clientID)
 
@@ -181,6 +192,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			Instructions: source,
 			Capabilities: declaredAgent.Capabilities,
 			Skills:       declaredAgent.Skills,
+			MCP:          declaredAgent.MCP,
 		}
 		document.clients[id] = declaredAgent.Clients
 	}

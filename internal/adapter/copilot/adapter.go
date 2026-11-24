@@ -1,6 +1,7 @@
 // Package copilot renders project-local native configuration.
 //
-// Native agent aliases and settings follow:
+// Native agent aliases and settings, including <server>/* for one MCP server's
+// tools, follow:
 // https://docs.github.com/en/copilot/reference/custom-agents-configuration
 // Repository MCP root-file precedence prevents duplicate same-name registration:
 // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
@@ -133,13 +134,27 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		for _, name := range agent.NativeTools {
 			if strings.Contains(name, "/") {
-				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q", agentID, name)
+				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q; list declared servers in the agent's mcp field", agentID, name)
 			}
 		}
 
 		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
+		}
+
+		servers, err := adapter.AgentMCPServers(setup.MCP, agent.MCP)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
+		}
+
+		// Inherited tools already include every server; nothing withholds them.
+		if !mapping.Inherited {
+			for _, server := range servers {
+				tools = append(tools, server+"/*")
+			}
+		} else if agent.MCP != nil && len(agent.MCP) == 0 {
+			result.Deviate(spec.AgentKind, agentID, "Copilot cannot withhold MCP servers from an agent that inherits its tools; this agent can use every MCP server.")
 		}
 
 		if agent.Skills != nil && len(agent.Skills) == 0 {
@@ -176,6 +191,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        slices.Clone(tools),
 			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}

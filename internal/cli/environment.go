@@ -389,6 +389,14 @@ func (p *presenter) agent(result planning.Result, id string) entry {
 		item.add("skills", p.styled(p.muted, "client defaults"))
 	}
 
+	if len(agent.MCP) != 0 {
+		item.add("mcp", terminalText(strings.Join(agent.MCP, ", ")))
+	} else if agent.MCP != nil {
+		item.add("mcp", "none")
+	} else if p.details {
+		item.add("mcp", p.styled(p.muted, "client defaults"))
+	}
+
 	if p.details {
 		for _, tool := range agent.Capabilities.Granted {
 			capabilities := make([]string, len(tool.Capabilities))

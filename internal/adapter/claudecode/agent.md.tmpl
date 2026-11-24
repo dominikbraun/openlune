@@ -2,7 +2,7 @@
 name: {{json .Name}}
 description: {{json .Description}}
 {{if not .InheritTools}}tools: {{json .Tools}}
-{{end}}{{if .DenySkills}}disallowedTools: ["Skill"]
+{{end}}{{if .Disallowed}}disallowedTools: {{json .Disallowed}}
 {{end}}{{if not .Model.Inherited}}model: {{json .Model.Value}}
 {{end}}{{if not .Effort.Inherited}}effort: {{json .Effort.Value}}
 {{end}}---

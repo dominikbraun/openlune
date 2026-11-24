@@ -200,6 +200,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		agent.Instructions = cloneSource(agent.Instructions)
 		agent.Capabilities = slices.Clone(agent.Capabilities)
 		agent.Skills = slices.Clone(agent.Skills)
+		agent.MCP = slices.Clone(agent.MCP)
 		agent.NativeTools = slices.Clone(settings.NativeTools)
 		agent.Model = cloneString(settings.Model)
 		agent.Effort = cloneString(settings.Effort)

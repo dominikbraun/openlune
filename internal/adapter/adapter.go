@@ -62,6 +62,8 @@ type AgentCompilation struct {
 	Tools []string
 	// Skills preserves the declared skill IDs. Nil means client inheritance.
 	Skills []string
+	// MCP preserves the declared server IDs. Nil means client inheritance.
+	MCP    []string
 	Model  Setting
 	Effort Setting
 }

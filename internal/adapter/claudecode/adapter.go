@@ -9,6 +9,12 @@
 // https://code.claude.com/docs/en/mcp#project-scope
 // An explicit tool list reaches skills only when it names Skill:
 // https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents
+// mcp__<server>__* in tools grants one server; mcp__* in disallowedTools
+// withholds every server:
+// https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use
+// Tool names keep other server names unchanged only for letters, digits,
+// hyphens and underscores; replacement is documented for plugin servers only:
+// https://code.claude.com/docs/en/mcp
 // Skills retain native names, directory aliases and client content expansion:
 // https://code.claude.com/docs/en/skills
 package claudecode
@@ -17,6 +23,7 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -36,7 +43,12 @@ const (
 	// skillTool reaches every project, user and plugin skill. An explicit tool
 	// list omits it unless named; disallowedTools removes it from inherited tools.
 	skillTool = "Skill"
+	// mcpPrefix starts every MCP tool name; mcp__* matches them all.
+	mcpPrefix = "mcp__"
 )
+
+// mcpToolNamePattern matches server names that Claude uses unchanged in tool names.
+var mcpToolNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Native tool definitions and mappings are read-only after initialization.
 var capabilityTools = []adapter.Tool{
@@ -156,8 +168,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		result.Deviate(spec.AgentKind, agentID, broadened...)
 
 		for _, name := range agent.NativeTools {
-			if strings.HasPrefix(strings.TrimSpace(name), "mcp__") {
-				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q", agentID, name)
+			if strings.HasPrefix(strings.TrimSpace(name), mcpPrefix) {
+				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q; list declared servers in the agent's mcp field", agentID, name)
 			}
 		}
 
@@ -204,6 +216,31 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			tools = append(tools, skillTool)
 		}
 
+		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+
+		if !mapping.Inherited {
+			for _, serverID := range agent.MCP {
+				name := setup.MCP[serverID].Name
+
+				// Claude documents character replacement only for plugin servers.
+				if !mcpToolNamePattern.MatchString(name) {
+					return adapter.Compilation{}, fmt.Errorf("claude-code agent %q mcp: server %q has native name %q; an agent grant needs a name of letters, digits, hyphens and underscores only", agentID, serverID, name)
+				}
+
+				tools = append(tools, mcpPrefix+name+"__*")
+			}
+		}
+
+		var disallowed []string
+
+		if mapping.Inherited && agent.Skills != nil && len(agent.Skills) == 0 {
+			disallowed = append(disallowed, skillTool)
+		}
+
+		if mapping.Inherited && agent.MCP != nil && len(agent.MCP) == 0 {
+			disallowed = append(disallowed, mcpPrefix+"*")
+		}
+
 		if tools != nil && len(tools) == 0 {
 			mapping.Disclosures = append(mapping.Disclosures, "Claude Code can refuse to launch a subagent whose tool list is empty.")
 		}
@@ -221,7 +258,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Name:         agent.Name,
 			Description:  agent.Description,
 			InheritTools: mapping.Inherited,
-			DenySkills:   mapping.Inherited && agent.Skills != nil && len(agent.Skills) == 0,
+			Disallowed:   disallowed,
 			Model:        model,
 			Effort:       effort,
 			Instructions: string(agent.Instructions.Content),
@@ -247,6 +284,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        slices.Clone(tools),
 			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}

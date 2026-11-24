@@ -2,6 +2,7 @@
 //
 // Native agent aliases and settings follow:
 // https://docs.github.com/en/copilot/reference/custom-agents-configuration
+// An agent reaches one MCP server's tools through <server>/* in its tool list.
 // Repository MCP root-file precedence prevents duplicate same-name registration:
 // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
 // Local MCP entries require a tools list:
@@ -133,13 +134,30 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		for _, name := range agent.NativeTools {
 			if strings.Contains(name, "/") {
-				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q", agentID, name)
+				return adapter.Compilation{}, fmt.Errorf("agent %q nativeTools: MCP or namespace-qualified requests are not supported by native-tool additions: %q; list declared servers in the agent's mcp field", agentID, name)
 			}
 		}
 
 		tools, err := adapter.ComposeTools(mapping, agent.NativeTools)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
+		}
+
+		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+
+		// Inherited tools already include every server; nothing withholds them.
+		if !mapping.Inherited {
+			for _, serverID := range agent.MCP {
+				name := setup.MCP[serverID].Name
+
+				if strings.Contains(name, "/") {
+					return adapter.Compilation{}, fmt.Errorf("copilot agent %q mcp: server %q has native name %q; an agent grant <name>/* needs a name without \"/\"", agentID, serverID, name)
+				}
+
+				tools = append(tools, name+"/*")
+			}
+		} else if agent.MCP != nil && len(agent.MCP) == 0 {
+			result.Deviate(spec.AgentKind, agentID, "Copilot cannot withhold MCP servers from an agent that inherits its tools; this agent can use every MCP server.")
 		}
 
 		if agent.Skills != nil && len(agent.Skills) == 0 {
@@ -176,6 +194,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        slices.Clone(tools),
 			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}

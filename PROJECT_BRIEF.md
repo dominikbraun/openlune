@@ -49,14 +49,17 @@ support portable file read, find, search and write selections through documented
 native tools. Copilot, Claude Code and Antigravity also map web fetch, web
 search, shell execution and agent delegation. Agents can name the declared
 skills they use, which grants skill access where the client makes it
-selectable. Antigravity models use native tiers, with no independent effort
-setting; its mandatory collaboration tool remains available.
+selectable, and the declared MCP servers they use, each as exposed by the
+server's own tool list. Antigravity models use native tiers, with no
+independent effort setting; its mandatory collaboration tool remains available.
 
 A valid declaration the selected client cannot express is a deviation, not a
 failure: agent tool restrictions on Codex and Cursor, a capability Copilot
 offers only through a broader tool, agent effort on Antigravity, an agent
 without skills where the client always offers them, agent skills on Antigravity
-without file reading, restricted MCP
+without file reading, an agent MCP selection its inherited tools exceed,
+selected MCP servers for an Antigravity agent with explicit tools, which gets no
+MCP access, restricted MCP
 exposure on Claude Code and Cursor, empty MCP exposure on Antigravity, whose
 empty allowlist exposes all tools, and HTTP MCP headers read from the
 environment that Antigravity cannot express at all and Codex can express only as
@@ -112,7 +115,7 @@ here for an identified release or development revision. The
 [architecture](ARCHITECTURE.md#website) owns the agreed build direction and proposed hosting.
 
 Later possibilities include adoption, explicit package upgrades,
-additional capabilities, scoped instructions, agent MCP access,
+additional capabilities, scoped instructions, per-agent MCP tool selection,
 additional credential providers and automations. These are not schema commitments.
 Add migration frameworks, supervision or crash recovery only for a concrete use case.
 

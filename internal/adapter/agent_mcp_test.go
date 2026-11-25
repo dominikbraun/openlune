@@ -97,9 +97,9 @@ func TestAgentMCPAccess(t *testing.T) {
 			name:         "copilot grant keeps the configured server name",
 			adapter:      copilot.Adapter{},
 			capabilities: []spec.Capability{},
-			serverName:   "runtime.probe",
+			serverName:   "org/probe",
 			mcp:          []string{"probe"},
-			wantTools:    []string{"runtime.probe/*"},
+			wantTools:    []string{"org/probe/*"},
 		},
 		{
 			name:         "copilot empty MCP keeps the explicit list",
@@ -128,6 +128,7 @@ func TestAgentMCPAccess(t *testing.T) {
 			mcp:          []string{"probe"},
 			wantTools:    []string{"view_file"},
 			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: true\n",
+			wantDeviates: "every MCP server of the session",
 		},
 		{
 			name:         "antigravity omitted MCP keeps the explicit list",
@@ -316,43 +317,30 @@ func TestInheritedToolsReachUnlistedServers(t *testing.T) {
 	}
 }
 
-func TestAntigravityExplicitToolsDiscloseUnlistedServers(t *testing.T) {
-	compiled, err := antigravity.Adapter{}.Compile(spec.Setup{
+func TestCopilotRejectsAmbiguousServerGrant(t *testing.T) {
+	_, err := copilot.Adapter{}.Compile(spec.Setup{
 		Agents: map[string]spec.Agent{
 			"worker": {
 				Name:         "worker",
 				Description:  "Do the work.",
-				Capabilities: []spec.Capability{"files.read"},
+				Capabilities: []spec.Capability{},
 				MCP:          []string{"probe"},
 			},
 		},
 		MCP: map[string]spec.MCPServer{
 			"probe": {
-				Name:      "runtime-probe",
-				Transport: "stdio",
-				Command:   "python3",
-				Launcher:  spec.MCPLauncher{Command: "/bin/openlune"},
-			},
-			"search": {
-				Name:      "search",
+				Name:      "org/probe",
 				Transport: "http",
-				URL:       "https://search.example/mcp",
+				URL:       "https://probe.example/mcp",
+			},
+			"org": {
+				Name:      "org",
+				Transport: "http",
+				URL:       "https://org.example/mcp",
 			},
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var messages []string
-
-	for _, deviation := range compiled.Deviations {
-		if deviation.Resource.Kind == spec.AgentKind {
-			messages = append(messages, deviation.Message)
-		}
-	}
-
-	if len(messages) != 1 || !strings.Contains(messages[0], "not only the listed ones") {
-		t.Fatalf("deviations = %#v, want one unlisted-server deviation", messages)
+	if err == nil || !strings.Contains(err.Error(), `ambiguous with server "org"`) {
+		t.Fatalf("error = %v, want an ambiguous grant", err)
 	}
 }

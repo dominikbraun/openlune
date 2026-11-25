@@ -113,11 +113,12 @@ deviation there. Claude adds `mcp__<name>__*` to an explicit tool list and
 disallows `mcp__*` on inherited tools for `[]`; a grant needs a server name of
 letters, digits, hyphens and underscores, the only names Claude documents as
 unchanged in tool names. Copilot adds `<name>/*` to an explicit list, matching
-the configured server name whatever form its tool names take; inherited tools
+the configured server name whatever form its tool names take, and rejects a
+grant whose name extends another declared server's name with `/`; inherited tools
 cannot drop servers, so `[]` there is a deviation. Antigravity's `inheritMcp`
 is all or nothing: listed servers set it to true on an explicit tool list,
-which keeps its own tools and reaches every server, a deviation when a declared
-server is left out; `[]`, or no list on explicit tools, sets it to false. Its
+which keeps its own tools and reaches every session server, always a
+deviation; `[]`, or no list on explicit tools, sets it to false. Its
 profile `mcpServers` field is not rendered while its documentation pages
 disagree on profile fields. Codex and Cursor agents inherit the session's
 servers, so `[]` is a deviation. [QUALIFICATION.md](QUALIFICATION.md) lists the

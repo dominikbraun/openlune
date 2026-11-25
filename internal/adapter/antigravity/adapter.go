@@ -178,14 +178,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		// the session to an explicit tool list, which keeps its own tools.
 		grantsMCP := !mapping.Inherited && len(agent.MCP) != 0
 
+		// The session can hold servers the setup does not declare.
 		if grantsMCP {
-			for serverID := range setup.MCP {
-				if !slices.Contains(agent.MCP, serverID) {
-					result.Deviate(spec.AgentKind, id, "Antigravity grants MCP servers to an agent all or nothing; this agent can use every MCP server, not only the listed ones.")
-
-					break
-				}
-			}
+			result.Deviate(spec.AgentKind, id, "Antigravity grants MCP servers to an agent all or nothing; this agent can use every MCP server of the session, not only the listed ones.")
+			mapping.Disclosures = append(mapping.Disclosures, "MCP access for an agent with explicit tools was observed in Antigravity CLI only; Antigravity App may differ.")
 		}
 
 		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent, setup.MCP)...)

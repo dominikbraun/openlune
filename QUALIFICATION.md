@@ -15,9 +15,9 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 | --- | --- | --- | --- | --- | --- | --- |
 | Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
-| Claude Code | unverified | unverified | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | unverified | unverified |
+| Claude Code | unverified | 2.1.323 / macOS arm64 | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | unverified | unverified |
 | Codex | unverified | unverified | unverified | unverified | unverified | unverified |
-| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
+| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10, 1.5.15 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
 | Antigravity App | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 |
 | Cursor desktop | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 |
 

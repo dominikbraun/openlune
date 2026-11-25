@@ -89,8 +89,9 @@ agents:
 			// which the reviewer selects.
 			manifest: "",
 			deviations: map[client.ID][]spec.Resource{
-				client.Codex:  reviewer,
-				client.Cursor: reviewer,
+				client.Antigravity: reviewer,
+				client.Codex:       reviewer,
+				client.Cursor:      reviewer,
 			},
 		},
 		{

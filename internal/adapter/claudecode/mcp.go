@@ -25,7 +25,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 		}
 
 		native := map[string]any{"type": server.Transport}
-		var sharingLimit *artifact.SharingLimit
+		sharingLimit := ""
 
 		switch server.Transport {
 		case "stdio":
@@ -58,18 +58,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			}
 
 			if server.Tools != nil && !slices.Contains(server.Tools, "*") {
-				restricted := maps.Clone(native)
-				restricted["tools"] = server.Tools
-
-				content, err := json.Marshal(restricted)
-				if err != nil {
-					return nil, fmt.Errorf("MCP server %s: %w", id, err)
-				}
-
-				sharingLimit = &artifact.SharingLimit{
-					Content: content,
-					Reason:  fmt.Sprintf("Claude Code rejects the tool list Copilot needs on HTTP MCP server %s. Remove its tools restriction, or apply Claude Code with a --manifest that omits the server, then pass the original --manifest when applying Copilot", id),
-				}
+				sharingLimit = fmt.Sprintf("Claude Code rejects the tool list Copilot needs on HTTP MCP server %s; remove its tools restriction to set up both clients", id)
 			}
 		default:
 			return nil, fmt.Errorf("MCP server %s: unsupported transport %q", id, server.Transport)

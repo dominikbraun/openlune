@@ -262,6 +262,16 @@ func TestSkillMetadataValidation(t *testing.T) {
 	}
 }
 
+func TestSkillAllowedToolsListNamesExpectedForm(t *testing.T) {
+	for _, value := range []string{"[Read, Grep]", "[]", "\n  - Read", "{Read: true}"} {
+		t.Run(value, func(t *testing.T) {
+			root := skillRepository(t)
+			write(t, root, "openlune/skills/review/SKILL.md", "---\nname: review\ndescription: Review\nallowed-tools: "+value+"\n---\n")
+			assertSkillLoadError(t, root, "allowed-tools: expected one space-separated string")
+		})
+	}
+}
+
 func TestSkillTreeContainment(t *testing.T) {
 	for _, scenario := range []string{
 		"file alias", "directory aliases", "source alias", "manifest directory alias", "SKILL alias",

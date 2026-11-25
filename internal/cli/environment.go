@@ -474,7 +474,13 @@ func (p *presenter) skill(result planning.Result, id string) entry {
 
 	// allowed-tools pre-approves tools rather than restricting the skill to them.
 	if skill.Metadata.AllowedTools != nil {
-		item.add("pre-approves", terminalText(*skill.Metadata.AllowedTools))
+		tools := "none"
+
+		if strings.TrimSpace(*skill.Metadata.AllowedTools) != "" {
+			tools = terminalText(*skill.Metadata.AllowedTools)
+		}
+
+		item.add("pre-approves", tools)
 	}
 
 	if p.details {

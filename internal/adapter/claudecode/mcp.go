@@ -68,7 +68,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 
 				sharingLimit = &artifact.SharingLimit{
 					Content: content,
-					Reason:  fmt.Sprintf("Claude Code skips an HTTP server entry that lists tool names, so it cannot share the entry Copilot restricts for MCP server %s. Remove the server's tools restriction, or apply Claude Code with --manifest naming a manifest without the server; the checkout remembers that manifest, so name the original again with --manifest when applying Copilot", id),
+					Reason:  fmt.Sprintf("Claude Code rejects the tool list Copilot needs on HTTP MCP server %s. Remove its tools restriction, or apply Claude Code with a --manifest that omits the server, then pass the original --manifest when applying Copilot", id),
 				}
 			}
 		default:

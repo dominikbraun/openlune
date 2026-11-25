@@ -174,7 +174,7 @@ func skillMetadata(content []byte) (spec.SkillMetadata, error) {
 	var metadata spec.SkillMetadata
 
 	if err := decoder.Decode(&metadata); err != nil {
-		return spec.SkillMetadata{}, fmt.Errorf("decode skill metadata (only name, description, license, compatibility and metadata are implemented): %w", err)
+		return spec.SkillMetadata{}, fmt.Errorf("decode skill metadata (only name, description, license, compatibility, allowed-tools and metadata are implemented): %w", err)
 	}
 
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
@@ -204,6 +204,10 @@ func skillMetadata(content []byte) (spec.SkillMetadata, error) {
 
 	if metadata.Compatibility != nil {
 		values["compatibility"] = *metadata.Compatibility
+	}
+
+	if metadata.AllowedTools != nil {
+		values["allowed-tools"] = *metadata.AllowedTools
 	}
 
 	for _, field := range slices.Sorted(maps.Keys(values)) {

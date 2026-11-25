@@ -121,6 +121,7 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 			*compilation.Files[0].Executable = !*compilation.Files[0].Executable
 			*review.Metadata.License = "changed"
 			*review.Metadata.Compatibility = "changed"
+			*review.Metadata.AllowedTools = "changed"
 			review.Metadata.Metadata["author"] = "changed"
 			review.Files[0].Source = "changed"
 			review.InvocationNames[0] = "changed"
@@ -386,11 +387,6 @@ func TestSkillLoaderErrorsRemainSeparateFromAdapterLimits(t *testing.T) {
 		{
 			name:      "missing description",
 			header:    "name: review\n",
-			loadError: true,
-		},
-		{
-			name:      "unimplemented tool setting",
-			header:    "name: review\ndescription: Review\nallowed-tools: []\n",
 			loadError: true,
 		},
 		{

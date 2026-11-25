@@ -11,12 +11,15 @@ type Skill struct {
 // SkillMetadata describes the supported descriptive frontmatter. Name and
 // Description are required. Other fields are optional; nil means omitted.
 // Compatibility describes prerequisites but does not install or enforce them.
-// Tool permissions and client-specific behavior fields are not implemented.
+// AllowedTools pre-approves tools in the client's native names without
+// restricting the skill to them; it is carried unchanged and never interpreted.
+// Client-specific behavior fields are not implemented.
 type SkillMetadata struct {
 	Name          string            `yaml:"name"`
 	Description   string            `yaml:"description"`
 	License       *string           `yaml:"license"`
 	Compatibility *string           `yaml:"compatibility"`
+	AllowedTools  *string           `yaml:"allowed-tools"`
 	Metadata      map[string]string `yaml:"metadata"`
 }
 

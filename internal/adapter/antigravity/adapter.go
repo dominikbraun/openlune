@@ -174,11 +174,24 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not offer read_url_content to custom agents, leaving this agent unable to fetch URLs.")
 		}
 
-		// inheritMcp is all or nothing: listed servers bring every server of
-		// the session to an explicit tool list, which keeps its own tools.
+		// inheritMcp is the only switch for an agent's MCP access, and it is all
+		// or nothing: every server of the session, or none.
+		//
+		//   tools      mcp      inheritMcp   reaches
+		//   inherited  omitted  (default)    every server
+		//   inherited  listed   (default)    every server, a deviation
+		//   inherited  []       false        none
+		//   explicit   omitted  false        none
+		//   explicit   listed   true         every server, a deviation
+		//   explicit   []       false        none
+		//
+		// An explicit tool list excludes MCP unless the agent lists servers, so
+		// only that case needs true; the listed tools stay as they are.
 		grantsMCP := !mapping.Inherited && len(agent.MCP) != 0
 
-		// The session can hold servers the setup does not declare.
+		// A list never narrows access to its servers. That deviates even when
+		// it names every declared server: the session can hold servers the
+		// setup does not declare. InheritedMCPDeviation covers inherited tools.
 		if grantsMCP {
 			result.Deviate(spec.AgentKind, id, "Antigravity grants MCP servers to an agent all or nothing; this agent can use every MCP server of the session, not only the listed ones.")
 		}

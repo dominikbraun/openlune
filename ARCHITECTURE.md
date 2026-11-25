@@ -72,8 +72,9 @@ only by directory through nested `AGENTS.md` files, and Antigravity's glob rules
 are not rendered; there a scoped entry is a deviation. A scoped entry a client
 cannot express is not applied rather than widened to the whole repository,
 which would merge it into the shared project-wide file. The project-wide file
-is the same for every ID, so renaming that entry is an ownership identity
-conflict until the old entry's output is removed.
+is the same for every ID, so moving the whole-repository role to another ID,
+by renaming the entry or by scoping it and adding a new one, is an ownership
+identity conflict until the old entry's output is removed.
 
 ### Agents and tool choices
 

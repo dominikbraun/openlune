@@ -466,6 +466,14 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		declared[entry.Resource] = true
 	}
 
+	// Instructions the client cannot express stay declared without an output.
+	for id := range compilation.Instructions {
+		declared[spec.Resource{
+			Kind: spec.InstructionsKind,
+			ID:   id,
+		}] = true
+	}
+
 	for _, removed := range result.Removed {
 		if len(removed.KeptFor) != 0 {
 			continue

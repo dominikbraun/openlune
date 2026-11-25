@@ -65,3 +65,27 @@ func TestScopedInstructionsArePublishedAndRemovedAsTheirOwnResources(t *testing.
 
 	assertConverged(t, service, req)
 }
+
+func TestScopedInstructionsThatBecomeUnexpressedStayDeclared(t *testing.T) {
+	root := fixture(t)
+	planner := planner(t)
+	service := application.Service{Planner: planner}
+	frontend := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   "frontend",
+	}
+
+	write(t, root, "openlune/frontend.md", []byte("Frontend guidance.\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  frontend:\n    source: frontend.md\n    paths: [\"web/**\"]\n"))
+
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  frontend:\n    source: frontend.md\n    paths: [\"web/**/*.{ts,tsx}\"]\n"))
+
+	reviewed := plan(t, planner, root, client.Copilot)
+	if len(reviewed.Removed) != 1 || reviewed.ResourceActions[frontend] != "update" {
+		t.Fatalf("entry that lost its output was not reviewed as an update: removed=%#v actions=%#v", reviewed.Removed, reviewed.ResourceActions)
+	}
+}

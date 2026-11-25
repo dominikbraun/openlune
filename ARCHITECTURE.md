@@ -264,8 +264,13 @@ direct child, without descendant supervision.
 [Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
-Copilot and Claude can share an exposure entry in `.mcp.json`; Claude renders
-the declared tool list there although it does not filter by it. Copilot
+Copilot and Claude can share an exposure entry in `.mcp.json`. Claude does not
+filter by a tool list; its stdio entry still renders the declared one, which
+Copilot enforces. Claude skips an HTTP entry whose `tools` are names, so its HTTP
+entry has none, and Copilot's omits an unrestricted list, which it reads as all
+tools. A restricted HTTP declaration renders differently for the two, and a
+checkout with one of them set up rejects the other as a shared output conflict
+rather than broaden Copilot's filter. Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local

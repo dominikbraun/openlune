@@ -137,6 +137,37 @@ func TestHTTPMCPRejectsUnownedEntriesAndConflictingClients(t *testing.T) {
 	}
 }
 
+// Copilot enforces an HTTP server's tool list, and Claude Code skips an entry
+// that carries one. Neither client may replace the other's entry.
+func TestHTTPMCPRestrictedExposureIsNotSharedWithClaudeCode(t *testing.T) {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
+		t.Run(string(first), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/manifest.yaml", []byte(httpManifest+"    tools: [lookup]\n"))
+			service := application.Service{Planner: planner(t)}
+			second := client.ClaudeCode
+			if first == second {
+				second = client.Copilot
+			}
+
+			if _, err := service.Apply(ctx, request(root, first)); err != nil {
+				t.Fatal(err)
+			}
+
+			if native := read(t, root, ".mcp.json"); bytes.Contains(native, []byte(`"lookup"`)) != (first == client.Copilot) {
+				t.Fatalf("restricted HTTP entry for %s: %s", first, native)
+			}
+
+			before := fileMetadata(t, root)
+			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") {
+				t.Fatalf("restricted HTTP entry was shared: %v", err)
+			}
+
+			assertMetadata(t, before, fileMetadata(t, root))
+		})
+	}
+}
+
 func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 	for _, mixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("mixed=%t", mixed), func(t *testing.T) {

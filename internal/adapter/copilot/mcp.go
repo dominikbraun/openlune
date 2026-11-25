@@ -33,21 +33,20 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			return nil, fmt.Errorf("MCP server %s name: Copilot requires nonblank UTF-8 text without control characters or a closing brace", id)
 		}
 
-		tools := server.Tools
-		if tools == nil || slices.Contains(tools, "*") {
-			tools = []string{"*"}
-		}
-
-		native := map[string]any{
-			"type":  server.Transport,
-			"tools": tools,
-		}
+		unrestricted := server.Tools == nil || slices.Contains(server.Tools, "*")
+		native := map[string]any{"type": server.Transport}
 
 		switch server.Transport {
 		case "stdio":
 			if server.Launcher.Command == "" {
 				return nil, fmt.Errorf("MCP server %s requires a prepared stdio launcher", id)
 			}
+
+			native["tools"] = server.Tools
+			if unrestricted {
+				native["tools"] = []string{"*"}
+			}
+
 			native["command"] = server.Launcher.Command
 			native["args"] = server.Launcher.Arguments
 		case "http":
@@ -55,6 +54,13 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)
 			}
 			native["url"] = server.URL
+
+			// Copilot exposes every tool when tools is omitted. Claude Code skips an
+			// HTTP server whose tools are a list of names, so an unrestricted entry
+			// omits them to stay shareable; a restriction still renders.
+			if !unrestricted {
+				native["tools"] = server.Tools
+			}
 
 			// Both clients sharing .mcp.json expand ${NAME} inside header strings.
 			if headers := adapter.NativeHeaders(server, func(variable string) string { return "${" + variable + "}" }); headers != nil {

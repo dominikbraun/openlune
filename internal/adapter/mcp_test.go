@@ -68,14 +68,16 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 						t.Fatalf("native launcher: %#v", native)
 					}
 				} else {
+					// Claude Code skips an HTTP server whose tools are a list of names.
+					// Both clients expose every tool of an entry without one.
 					var fields map[string]json.RawMessage
-					if err := json.Unmarshal(entry.Content, &fields); err != nil || len(fields) != 3 || native.URL != setup.MCP["stable-id"].URL {
-						t.Fatalf("HTTP entry must contain only type, url and tools: %s %v", entry.Content, err)
+					if err := json.Unmarshal(entry.Content, &fields); err != nil || len(fields) != 2 || native.URL != setup.MCP["stable-id"].URL {
+						t.Fatalf("HTTP entry must contain only type and url: %s %v", entry.Content, err)
 					}
 				}
 
 				copilot := implementation.Definition().Client == client.Copilot
-				if native.Type != transport || len(native.Tools) != 1 || native.Tools[0] != "*" {
+				if native.Type != transport || (transport == "stdio") != reflect.DeepEqual(native.Tools, []string{"*"}) {
 					t.Fatalf("omitted exposure did not inherit all tools: %#v", native)
 				}
 
@@ -100,19 +102,28 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 					}
 				}
 
-				// Claude Code does not filter by tools; it renders the same shareable
-				// entry as Copilot and names the unrestricted exposure.
+				// Claude Code does not filter by tools and names the unrestricted
+				// exposure. Its stdio entry renders the list Copilot enforces, so the
+				// two stay shareable; its HTTP entry cannot carry one.
+				restricted := func(content []byte, tools string) bool {
+					if copilot || transport == "stdio" {
+						return bytes.Contains(content, []byte(`"tools":`+tools))
+					}
+
+					return bytes.Equal(content, entry.Content)
+				}
+
 				server.Tools = []string{"one"}
 				setup.MCP["stable-id"] = server
 				explicit, err := implementation.Compile(setup)
-				if err != nil || !bytes.Contains(explicit.Entries[0].Content, []byte(`"tools":["one"]`)) || copilot != (explicit.Deviations == nil) {
+				if err != nil || !restricted(explicit.Entries[0].Content, `["one"]`) || copilot != (explicit.Deviations == nil) {
 					t.Fatalf("explicit exposure: %#v %v", explicit, err)
 				}
 
 				server.Tools = []string{}
 				setup.MCP["stable-id"] = server
 				empty, err := implementation.Compile(setup)
-				if err != nil || !bytes.Contains(empty.Entries[0].Content, []byte(`"tools":[]`)) || copilot != (empty.Deviations == nil) {
+				if err != nil || !restricted(empty.Entries[0].Content, `[]`) || copilot != (empty.Deviations == nil) {
 					t.Fatalf("empty exposure was lost: %#v %v", empty, err)
 				}
 

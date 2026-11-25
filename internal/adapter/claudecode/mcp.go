@@ -25,6 +25,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 		}
 
 		native := map[string]any{"type": server.Transport}
+		sharingLimit := ""
 
 		switch server.Transport {
 		case "stdio":
@@ -51,6 +52,10 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			// none render. An entry Copilot restricts therefore cannot be shared.
 			native["url"] = server.URL
 
+			if server.Tools != nil && !slices.Contains(server.Tools, "*") {
+				sharingLimit = fmt.Sprintf("Claude Code skips an HTTP server entry that lists tool names, so it cannot share the entry Copilot restricts; remove the tools restriction from MCP server %s, or apply Claude Code from a manifest without that server", id)
+			}
+
 			// Both clients sharing .mcp.json expand ${NAME} inside header strings.
 			if headers := adapter.NativeHeaders(server, func(variable string) string { return "${" + variable + "}" }); headers != nil {
 				native["headers"] = headers
@@ -69,10 +74,11 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 				Kind: spec.MCPKind,
 				ID:   id,
 			},
-			Path:    ".mcp.json",
-			Object:  "mcpServers",
-			Key:     server.Name,
-			Content: content,
+			Path:         ".mcp.json",
+			Object:       "mcpServers",
+			Key:          server.Name,
+			Content:      content,
+			SharingLimit: sharingLimit,
 		})
 	}
 

@@ -3,6 +3,8 @@ package planning
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/client"
@@ -17,10 +19,19 @@ type CheckRequest struct {
 
 // ClientCheck is what one client makes of the manifest. Err is why the client
 // cannot be set up from it; Deviations are reported for a client that can.
+// Conflicts are the clients it cannot be set up beside in one checkout.
 type ClientCheck struct {
 	Client     client.ID
 	Deviations []adapter.Deviation
+	Conflicts  []SharedConflict
 	Err        error
+}
+
+// SharedConflict names another client that renders an output of Resource
+// differently from the same manifest. Apply refuses whichever comes second.
+type SharedConflict struct {
+	Client   client.ID
+	Resource spec.Resource
 }
 
 // Check renders the manifest for every registered client, in client-ID order.
@@ -45,17 +56,38 @@ func (s Service) Check(ctx context.Context, req CheckRequest) ([]ClientCheck, er
 	}
 
 	var checks []ClientCheck
+	var rendered []map[string]desiredOutput
 
 	for _, definition := range s.Registry.Definitions() {
 		check := ClientCheck{Client: definition.Client}
-		check.Deviations, check.Err = s.checkClient(req.RepositoryRoot, document, definition.Client)
+		outputs, err := s.checkClient(req.RepositoryRoot, document, definition.Client, &check)
+		check.Err = err
+
+		for index, earlier := range rendered {
+			for _, identity := range slices.Sorted(maps.Keys(outputs)) {
+				output := outputs[identity]
+				if other, shared := earlier[identity]; shared && !other.requirements.equal(output.requirements) {
+					check.Conflicts = append(check.Conflicts, SharedConflict{
+						Client:   checks[index].Client,
+						Resource: output.resource,
+					})
+					checks[index].Conflicts = append(checks[index].Conflicts, SharedConflict{
+						Client:   check.Client,
+						Resource: other.resource,
+					})
+				}
+			}
+		}
+
 		checks = append(checks, check)
+		rendered = append(rendered, outputs)
 	}
 
 	return checks, ctx.Err()
 }
 
-func (s Service) checkClient(repositoryRoot string, document manifest.Manifest, id client.ID) ([]adapter.Deviation, error) {
+// checkClient records the client's deviations and returns what it renders.
+func (s Service) checkClient(repositoryRoot string, document manifest.Manifest, id client.ID, check *ClientCheck) (map[string]desiredOutput, error) {
 	setup, err := document.Resolve(id)
 	if err != nil {
 		return nil, err
@@ -88,5 +120,7 @@ func (s Service) checkClient(repositoryRoot string, document manifest.Manifest, 
 		return nil, err
 	}
 
-	return compilation.Deviations, nil
+	check.Deviations = compilation.Deviations
+
+	return desiredOutputs(compilation)
 }

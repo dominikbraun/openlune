@@ -69,7 +69,8 @@ client until they change.
 
 Compatible MCP declarations share native entries where clients use the same path.
 An HTTP server with a restricted tool list is not compatible between Copilot and
-Claude Code: a checkout sets up one of them.
+Claude Code: a checkout sets up one of them for that server, and `check` names
+the pair.
 MCP installation and direct initialization are reused across all clients. HTTP
 connections and sign-in belong to the client; successful apply does not depend on
 authentication or start MCP servers. HTTP servers can declare literal request

@@ -3,8 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,60 +23,7 @@ func TestClaudeMCPIntegration(t *testing.T) {
 	}
 
 	fixture := newNativeMCPFixture(t, nil, true)
-
-	// A local Streamable HTTP server that answers initialization and tool listing.
-	web := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		var message struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params struct {
-				ProtocolVersion string `json:"protocolVersion"`
-			} `json:"params"`
-		}
-		if request.Method != http.MethodPost || json.NewDecoder(request.Body).Decode(&message) != nil {
-			http.Error(writer, "expected a JSON-RPC POST", http.StatusMethodNotAllowed)
-			return
-		}
-
-		result := map[string]any{}
-
-		switch message.Method {
-		case "initialize":
-			result = map[string]any{
-				"protocolVersion": message.Params.ProtocolVersion,
-				"capabilities":    map[string]any{"tools": map[string]any{}},
-				"serverInfo": map[string]any{
-					"name":    "openlune-web",
-					"version": "1",
-				},
-			}
-		case "tools/list":
-			result["tools"] = []any{}
-		case "ping":
-		default:
-			writer.WriteHeader(http.StatusAccepted)
-			return
-		}
-
-		writer.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(writer).Encode(map[string]any{
-			"jsonrpc": "2.0",
-			"id":      message.ID,
-			"result":  result,
-		})
-	}))
-	t.Cleanup(web.Close)
-
-	manifestPath := filepath.Join(fixture.root, "openlune/manifest.yaml")
-	manifest, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	manifest = append(manifest, "  web:\n    transport: http\n    url: "+web.URL+"/mcp\n"...)
-	if err := os.WriteFile(manifestPath, manifest, 0600); err != nil {
-		t.Fatal(err)
-	}
+	fixture.declareHTTPServer("web_probe_tool")
 
 	config := filepath.Join(fixture.home, ".claude")
 	if err := os.MkdirAll(config, 0700); err != nil {

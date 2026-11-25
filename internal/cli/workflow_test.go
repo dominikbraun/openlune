@@ -256,6 +256,15 @@ func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
 		t.Fatalf("rejected manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 
+	restricted := "version: \"0.1\"\nmcp:\n  remote:\n    transport: http\n    url: https://mcp.example.invalid/mcp\n    tools: [lookup]\n"
+	if err := os.WriteFile(filepath.Join(root, "openlune/restricted.yaml"), []byte(restricted), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if code := run("--manifest", "openlune/restricted.yaml"); code != 0 || !strings.Contains(stdout.String(), "! copilot      cannot share a checkout with claude-code: mcp remote\n") {
+		t.Fatalf("restricted HTTP manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
 	if code := run("--manifest", "openlune/missing.yaml"); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "openlune/missing.yaml") {
 		t.Fatalf("missing manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}

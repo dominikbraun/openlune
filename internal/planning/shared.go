@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 type desiredOutput struct {
 	resource     spec.Resource
 	requirements OutputRequirements
+	sharingLimit string
 }
 
 func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, error) {
@@ -49,6 +51,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 		outputs[identity] = desiredOutput{
 			resource:     entry.Resource,
 			requirements: OutputRequirements{SHA256: entryHash(value)},
+			sharingLimit: entry.SharingLimit,
 		}
 	}
 
@@ -114,6 +117,11 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 			}
 
 			if !expected.equal(selected.requirements) {
+				// An adapter that knows why the entry cannot be shared names the way out.
+				if limit := cmp.Or(selected.sharingLimit, outputs[identity].sharingLimit); limit != "" {
+					return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents: %s", identity, req.Client, other, limit)
+				}
+
 				return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)
 			}
 

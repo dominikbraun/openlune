@@ -155,7 +155,9 @@ so only new or changed ones are asked again.
 Check renders the manifest for every registered client from the manifest and
 its sources alone. It reads no selection, ownership, installation or existing
 output and writes nothing, so its result does not depend on the checkout or
-host. A rejection by any client fails it; deviations do not.
+host. A rejection by any client fails it; deviations do not. It also names
+clients that render a shared output differently from the manifest, which one
+checkout cannot set up together; each is still valid alone, so this passes.
 
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
@@ -270,7 +272,9 @@ Copilot enforces. Claude skips an HTTP entry whose `tools` are names, so its HTT
 entry has none, and Copilot's omits an unrestricted list, which it reads as all
 tools. A restricted HTTP declaration renders differently for the two, and a
 checkout with one of them set up rejects the other as a shared output conflict
-rather than broaden Copilot's filter. Copilot
+rather than broaden Copilot's filter. The adapter states that limit on the
+entry, so the conflict names the server and the ways out: drop the restriction,
+or apply Claude from a manifest without the server. Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local

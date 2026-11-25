@@ -159,11 +159,26 @@ func TestHTTPMCPRestrictedExposureIsNotSharedWithClaudeCode(t *testing.T) {
 			}
 
 			before := fileMetadata(t, root)
-			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") {
-				t.Fatalf("restricted HTTP entry was shared: %v", err)
+			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") || !strings.Contains(err.Error(), "remove the tools restriction from MCP server remote") {
+				t.Fatalf("restricted HTTP entry was shared, or its conflict names no way out: %v", err)
 			}
 
 			assertMetadata(t, before, fileMetadata(t, root))
+
+			// The other way out the conflict names keeps Copilot's restriction.
+			write(t, root, "openlune/without-remote.yaml", []byte("version: \"0.1\"\n"))
+			withoutRemote := request(root, client.ClaudeCode)
+			withoutRemote.ManifestPath = "openlune/without-remote.yaml"
+
+			for _, req := range []application.Request{withoutRemote, request(root, client.Copilot)} {
+				if _, err := service.Apply(ctx, req); err != nil {
+					t.Fatalf("apply %s after the conflict: %v", req.Client, err)
+				}
+			}
+
+			if native := read(t, root, ".mcp.json"); !bytes.Contains(native, []byte(`"lookup"`)) {
+				t.Fatalf("Copilot's restriction was lost: %s", native)
+			}
 		})
 	}
 }

@@ -13,7 +13,7 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 
 | Client surface | Instructions | Agents | Skills | stdio MCP | HTTP MCP | OS credentials |
 | --- | --- | --- | --- | --- | --- | --- |
-| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
+| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | 1.0.83 / macOS arm64 | unverified |
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
 | Claude Code | unverified | 2.1.323 / macOS arm64 | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | 2.1.323 / macOS arm64 | unverified |
 | Codex | unverified | unverified | unverified | unverified | unverified | unverified |
@@ -29,6 +29,10 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   Claude accepted the shared all-tools entry; effective filtering is unverified.
 - Claude Code 2.1.323: connection to a local Streamable HTTP server and tool
   listing only; remote servers, OAuth and tool calls are unverified.
+- Copilot CLI 1.0.83: a local Streamable HTTP server whose entry has no `tools`
+  connected and its tool reached the model request; 1.0.106-8 reports such an
+  entry as all tools without a connection. Remote servers, OAuth, HTTP tool
+  calls and the Desktop, VS Code and JetBrains surfaces are unverified.
 - Copilot Desktop: fresh repository stdio discovery and invocation with
   inherited environment; Keychain-backed GitHub invocation without an inherited
   credential source or OS prompt.
@@ -92,8 +96,6 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   and search tools to custom agents.
 - Claude Code 2.1.323 skips an HTTP MCP entry whose `tools` are a list of
   names; stdio entries with one connect.
-- Copilot CLI 1.0.106-8 reports an MCP entry without `tools` as all tools
-  (`copilot mcp get`); no connection was made.
 - Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when
   explicitly selected.
 - Copilot CLI 1.0.106-8 keeps `skill` available to custom agents whatever their

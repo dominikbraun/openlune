@@ -395,7 +395,7 @@ func TestSkillsAndInstructionBytes(t *testing.T) {
 		},
 	}
 	compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{
-		Instructions: &spec.Instructions{Source: spec.Source{Content: instructions}},
+		Instructions: map[string]spec.Instructions{"project": {Source: spec.Source{Content: instructions}}},
 		Skills:       map[string]spec.Skill{"review": skill},
 	})
 	if err != nil {

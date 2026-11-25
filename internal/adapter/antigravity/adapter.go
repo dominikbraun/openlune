@@ -17,7 +17,6 @@
 package antigravity
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -102,13 +101,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     "AGENTS.md",
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	// Glob-activated rules are not rendered until their documented form is
+	// confirmed for the CLI and App.
+	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(string, spec.Instructions) (artifact.File, string) {
+		return artifact.File{}, "OpenLune does not render Antigravity glob rules; these instructions are not applied."
+	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]

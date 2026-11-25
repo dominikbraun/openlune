@@ -56,6 +56,25 @@ relative links are supported. Preserve literal prompt and instruction bytes,
 including frontmatter-shaped text. Do not evaluate templates,
 URLs or shell substitutions in source content.
 
+### Instructions
+
+`instructions` maps resource IDs to a source and optional `paths`. Each entry is
+published and owned separately under its ID; scope comes from `paths`, not the
+name. Omitted `paths` applies an entry to the whole repository and goes to the
+client's project-wide file, so at most one entry may omit it; `[]` is rejected
+rather than read as omitted. Patterns pass unchanged to the client's native
+matcher; OpenLune evaluates no globs. Claude Code renders `.claude/rules/<id>.md`
+with a `paths` list, Copilot `.github/instructions/<id>.instructions.md` with
+`applyTo`, and Cursor `.cursor/rules/<id>.mdc` with `globs` and `alwaysApply:
+false`, the source bytes following the frontmatter. Copilot and Cursor split
+their field at commas, so a pattern containing one is a deviation. Codex scopes
+only by directory through nested `AGENTS.md` files, and Antigravity's glob rules
+are not rendered; there a scoped entry is a deviation. A scoped entry a client
+cannot express is not applied rather than widened to the whole repository,
+which would merge it into the shared project-wide file. The project-wide file
+is the same for every ID, so renaming that entry is an ownership identity
+conflict until the old entry's output is removed.
+
 ### Agents and tool choices
 
 Omitted capabilities inherit client defaults; `[]` requests no portable tools.

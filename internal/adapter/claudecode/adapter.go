@@ -15,12 +15,13 @@
 // Tool names keep other server names unchanged only for letters, digits,
 // hyphens and underscores; replacement is documented for plugin servers only:
 // https://code.claude.com/docs/en/mcp
+// Path-scoped rules read a paths list of globs from frontmatter:
+// https://code.claude.com/docs/en/memory#path-specific-rules
 // Skills retain native names, directory aliases and client content expansion:
 // https://code.claude.com/docs/en/skills
 package claudecode
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"regexp"
@@ -37,8 +38,9 @@ import (
 const (
 	instructionPath          = "CLAUDE.md"
 	alternateInstructionPath = ".claude/CLAUDE.md"
+	ruleDirectory            = ".claude/rules/"
 	agentDirectory           = ".claude/agents/"
-	agentSuffix              = ".md"
+	markdownSuffix           = ".md"
 	skillDirectory           = ".claude/skills"
 	// skillTool reaches every project, user and plugin skill. An explicit tool
 	// list omits it unless named; disallowedTools removes it from inherited tools.
@@ -123,13 +125,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     instructionPath,
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	adapter.CompileInstructions(setup.Instructions, instructionPath, func(id string, instructions spec.Instructions) (artifact.File, string) {
+		paths, _ := encodeMetadata(instructions.Paths)
+
+		return artifact.File{
+			Path:    ruleDirectory + id + markdownSuffix,
+			Content: append([]byte("---\npaths: "+paths+"\n---\n\n"), instructions.Source.Content...),
+		}, ""
+	}, &result)
 
 	ids := make([]string, 0, len(setup.Agents))
 
@@ -274,7 +277,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				Kind: spec.AgentKind,
 				ID:   agentID,
 			},
-			Path:    agentDirectory + agentID + agentSuffix,
+			Path:    agentDirectory + agentID + markdownSuffix,
 			Content: content,
 		})
 		result.Agents[agentID] = adapter.AgentCompilation{
@@ -374,7 +377,7 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	return mapping, broadened, nil
 }
 
-// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// AllowsNativePath accepts this adapter's instruction files, agent profiles and
 // skill files. Named-resource directories use IDs, independently of native names.
 // Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
@@ -382,11 +385,14 @@ func (a Adapter) AllowsNativePath(name string) bool {
 		return true
 	}
 
-	if !strings.HasPrefix(name, agentDirectory) || !strings.HasSuffix(name, agentSuffix) {
-		return false
+	for _, directory := range []string{agentDirectory, ruleDirectory} {
+		base, found := strings.CutPrefix(name, directory)
+		base, suffix := strings.CutSuffix(base, markdownSuffix)
+
+		if found && suffix && spec.ValidResourceID(base) {
+			return true
+		}
 	}
 
-	base := strings.TrimSuffix(strings.TrimPrefix(name, agentDirectory), agentSuffix)
-
-	return spec.ValidResourceID(base)
+	return false
 }

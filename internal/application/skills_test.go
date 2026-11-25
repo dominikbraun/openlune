@@ -150,7 +150,7 @@ func TestSkillWorkflowPublicationUpdatesAndRetention(t *testing.T) {
 				t.Fatalf("apply removed script and skill: %#v, %v", result, err)
 			}
 
-			write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {source: instructions.md}\n"))
+			write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {project: {source: instructions.md}}\n"))
 			write(t, root, "openlune/instructions.md", []byte("Project guidance."))
 			removedAll := plan(t, planner, root, clientID)
 			if len(removedAll.Removed) != 4 {
@@ -400,7 +400,7 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 		}
 	}
 
-	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {source: instructions.md}\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {project: {source: instructions.md}}\n"))
 	write(t, root, "openlune/instructions.md", []byte("Guidance."))
 	if _, err := service.Apply(ctx, first); err != nil {
 		t.Fatal(err)

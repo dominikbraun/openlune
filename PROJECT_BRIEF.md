@@ -34,12 +34,14 @@ Local state written before the first release has no compatibility promise.
 
 The `copilot`, `claude-code`, `codex`, `antigravity` and `cursor` targets support
 project instructions, custom agents, local skills and stdio or HTTP MCP through
-native repository configuration. Codex shares one target across CLI and Desktop.
-Copilot shares one target across CLI, Desktop, the native Copilot harness in
-VS Code, and Copilot CLI sessions in JetBrains; other IDE execution modes are
-outside that claim. Cursor targets the desktop editor. Antigravity shares one
-target across its CLI and desktop App; Gemini CLI, consumer Gemini, Gemini Code
-Assist and separate Antigravity IDE/extension integrations are outside scope.
+native repository configuration. Instructions can also be scoped to path
+patterns, which Copilot, Claude Code and Cursor apply natively. Codex shares one
+target across CLI and Desktop. Copilot shares one target across CLI, Desktop,
+the native Copilot harness in VS Code, and Copilot CLI sessions in JetBrains;
+other IDE execution modes are outside that claim. Cursor targets the desktop
+editor. Antigravity shares one target across its CLI and desktop App; Gemini
+CLI, consumer Gemini, Gemini Code Assist and separate Antigravity IDE/extension
+integrations are outside scope.
 Native interfaces and runtime qualification are distinct: see
 [QUALIFICATION.md](QUALIFICATION.md).
 
@@ -54,15 +56,16 @@ server's own tool list. Antigravity models use native tiers, with no
 independent effort setting; its mandatory collaboration tool remains available.
 
 A valid declaration the selected client cannot express is a deviation, not a
-failure: agent tool restrictions on Codex and Cursor, a capability Copilot
-offers only through a broader tool, agent effort on Antigravity, an agent
-without skills where the client always offers them, agent skills on Antigravity
-without file reading, an agent MCP selection its inherited tools or
-Antigravity's all-or-nothing grant exceed, restricted MCP
-exposure on Claude Code and Cursor, empty MCP exposure on Antigravity, whose
-empty allowlist exposes all tools, and HTTP MCP headers read from the
-environment that Antigravity cannot express at all and Codex can express only as
-a whole value or an `Authorization` bearer token; such a header is omitted. Plan
+failure: path-scoped instructions on Codex and Antigravity, and on Copilot and
+Cursor a pattern containing a comma, which are not applied; agent tool
+restrictions on Codex and Cursor, a capability Copilot offers only through a
+broader tool, agent effort on Antigravity, an agent without skills where the
+client always offers them, agent skills on Antigravity without file reading,
+an agent MCP selection its inherited tools or Antigravity's all-or-nothing grant
+exceed, restricted MCP exposure on Claude Code and Cursor, empty MCP exposure
+on Antigravity, whose empty allowlist exposes all tools, and HTTP MCP headers
+read from the environment that Antigravity cannot express at all and Codex can
+express only as a whole value or an `Authorization` bearer token; such a header is omitted. Plan
 names each deviation and what the client does instead. Apply sets up the complete environment once the contributor
 accepts them; `--yes` alone does not. Accepted deviations are remembered per
 client until they change.
@@ -117,7 +120,7 @@ here for an identified release or development revision. The
 [architecture](ARCHITECTURE.md#website) owns the agreed build direction and proposed hosting.
 
 Later possibilities include adoption, explicit package upgrades,
-additional capabilities, scoped instructions, per-agent MCP tool selection,
+additional capabilities, per-agent MCP tool selection,
 additional credential providers and automations. These are not schema commitments.
 Add migration frameworks, supervision or crash recovery only for a concrete use case.
 

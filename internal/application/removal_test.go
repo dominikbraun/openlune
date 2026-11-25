@@ -100,7 +100,7 @@ func TestApplyRemovesUndeclaredFilesAndTheirOwnership(t *testing.T) {
 
 	write(t, root, "unrelated.md", []byte("Not OpenLune's.\n"))
 	write(t, root, ".claude/agents/local.md", []byte("Not OpenLune's either.\n"))
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 
 	reviewed, err := planner.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
@@ -452,7 +452,7 @@ func TestFailedApplyRestoresRemovedFiles(t *testing.T) {
 
 	agent := read(t, root, ".claude/agents/reviewer.md")
 	ownership := read(t, root, planning.OwnershipPath)
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 
 	// The agent file is removed first. Rewriting .mcp.json then fails, because
 	// its directory accepts no new files.
@@ -533,7 +533,7 @@ func TestRemovingLastStdioServerLeavesOtherClientsLaunchSettings(t *testing.T) {
 func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
-	root, planner := mcpFixture(t, "version: \"0.1\"\ninstructions:\n  source: instructions.md\nagents:\n  reviewer:\n    description: Reviews changes.\n    instructions: reviewer.md\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n  second:\n    transport: stdio\n    command: /bin/cat\n")
+	root, planner := mcpFixture(t, "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\nagents:\n  reviewer:\n    description: Reviews changes.\n    instructions: reviewer.md\nmcp:\n  first:\n    transport: stdio\n    command: /bin/cat\n  second:\n    transport: stdio\n    command: /bin/cat\n")
 	write(t, root, "openlune/instructions.md", []byte("Guidance.\n"))
 	write(t, root, "openlune/reviewer.md", []byte("Review.\n"))
 	service := application.Service{Planner: planner}
@@ -565,7 +565,7 @@ func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 		t.Fatalf("missing declared output was accepted: %v", err)
 	}
 
-	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\nmcp:\n  second:\n    transport: stdio\n    command: /bin/cat\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\nmcp:\n  second:\n    transport: stdio\n    command: /bin/cat\n"))
 
 	if result, err := service.Apply(ctx, req); err != nil || result.Removed != 0 || !result.OwnershipChanged {
 		t.Fatalf("apply after outputs were removed by hand: %#v, %v", result, err)

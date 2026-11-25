@@ -14,9 +14,9 @@ const (
 	MCPLaunchKind    ResourceKind = "mcp-launch"
 )
 
-// Resource identifies a declaration separately from its native name. Project
-// instructions have an empty ID because there is only one such resource. Named
-// resources use their manifest map key. Changing an ID does not transfer ownership.
+// Resource identifies a declaration separately from its native name. Declared
+// resources use their manifest map key; the shared MCP launch settings have an
+// empty ID. Changing an ID does not transfer ownership.
 type Resource struct {
 	Kind ResourceKind
 	ID   string
@@ -31,8 +31,12 @@ type Source struct {
 	Content []byte
 }
 
+// Instructions applies Source to the files Paths match. Nil Paths applies it
+// to the whole repository; a non-nil list is never empty. Patterns are passed
+// to the client's native matcher unchanged.
 type Instructions struct {
 	Source Source
+	Paths  []string
 }
 
 // Capability declares a required ability. Adapters must check support for each
@@ -70,7 +74,7 @@ type Agent struct {
 // Setup is the configuration to render for a client. Map keys keep the resource
 // IDs used for ownership.
 type Setup struct {
-	Instructions *Instructions
+	Instructions map[string]Instructions
 	Agents       map[string]Agent
 	Skills       map[string]Skill
 	MCP          map[string]MCPServer

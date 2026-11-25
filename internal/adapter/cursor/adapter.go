@@ -5,13 +5,15 @@
 // https://cursor.com/docs/subagents
 // Skills require matching directory/native names and permit nested discovery:
 // https://cursor.com/docs/skills
+// Rules applied to specific files are .mdc files with comma-separated globs and
+// alwaysApply false:
+// https://cursor.com/docs/rules
 // Desktop MCP configuration has no documented per-server exposure allowlist;
 // enablement and approval belong to the client:
 // https://cursor.com/docs/mcp
 package cursor
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -25,7 +27,11 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-const skillDirectory = ".cursor/skills"
+const (
+	ruleDirectory  = ".cursor/rules/"
+	ruleSuffix     = ".mdc"
+	skillDirectory = ".cursor/skills"
+)
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
@@ -46,13 +52,17 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     "AGENTS.md",
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(id string, instructions spec.Instructions) (artifact.File, string) {
+		globs, expressible := adapter.CommaSeparatedPaths(instructions.Paths)
+		if !expressible {
+			return artifact.File{}, "Cursor splits globs at commas and cannot express a pattern that contains one; these instructions are not applied."
+		}
+
+		return artifact.File{
+			Path:    ruleDirectory + id + ruleSuffix,
+			Content: append([]byte("---\nglobs: "+jsonValue(globs)+"\nalwaysApply: false\n---\n\n"), instructions.Source.Content...),
+		}, ""
+	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
@@ -146,6 +156,12 @@ func jsonValue(value any) string {
 func (Adapter) AllowsNativePath(name string) bool {
 	if name == "AGENTS.md" || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
+	}
+
+	if base, found := strings.CutPrefix(name, ruleDirectory); found {
+		base, suffix := strings.CutSuffix(base, ruleSuffix)
+
+		return suffix && spec.ValidResourceID(base)
 	}
 
 	base, found := strings.CutPrefix(name, ".cursor/agents/")

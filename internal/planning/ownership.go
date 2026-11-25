@@ -146,9 +146,9 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 				valid = resource.Kind == spec.MCPKind && resource.ID != "" && allowsEntry(implementation, record.Path, record.Format, record.Object, record.Key)
 			} else {
 				switch resource.Kind {
-				case spec.InstructionsKind, spec.MCPLaunchKind:
+				case spec.MCPLaunchKind:
 					valid = resource.ID == ""
-				case spec.AgentKind, spec.SkillKind:
+				case spec.InstructionsKind, spec.AgentKind, spec.SkillKind:
 					valid = resource.ID != ""
 				}
 

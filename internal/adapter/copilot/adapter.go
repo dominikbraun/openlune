@@ -13,12 +13,13 @@
 // need .github/mcp.json:
 // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
 // https://github.blog/changelog/2026-07-07-codex-as-agent-provider-and-agentic-enhancements-in-jetbrains-ides/
+// Path-specific instructions read comma-separated globs from applyTo:
+// https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions
 // Skills preserve supporting files and native metadata:
 // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skills-reference
 package copilot
 
 import (
-	"bytes"
 	"fmt"
 	"regexp"
 	"slices"
@@ -32,10 +33,12 @@ import (
 )
 
 const (
-	instructionPath = ".github/copilot-instructions.md"
-	agentDirectory  = ".github/agents/"
-	agentSuffix     = ".agent.md"
-	skillDirectory  = ".github/skills"
+	instructionPath            = ".github/copilot-instructions.md"
+	scopedInstructionDirectory = ".github/instructions/"
+	scopedInstructionSuffix    = ".instructions.md"
+	agentDirectory             = ".github/agents/"
+	agentSuffix                = ".agent.md"
+	skillDirectory             = ".github/skills"
 )
 
 // Native tool definitions and mappings are read-only after initialization.
@@ -90,13 +93,19 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     instructionPath,
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	adapter.CompileInstructions(setup.Instructions, instructionPath, func(id string, instructions spec.Instructions) (artifact.File, string) {
+		applyTo, expressible := adapter.CommaSeparatedPaths(instructions.Paths)
+		if !expressible {
+			return artifact.File{}, "Copilot splits applyTo at commas and cannot express a pattern that contains one; these instructions are not applied."
+		}
+
+		applyTo, _ = encodeMetadata(applyTo)
+
+		return artifact.File{
+			Path:    scopedInstructionDirectory + id + scopedInstructionSuffix,
+			Content: append([]byte("---\napplyTo: "+applyTo+"\n---\n\n"), instructions.Source.Content...),
+		}, ""
+	}, &result)
 
 	ids := make([]string, 0, len(setup.Agents))
 
@@ -275,12 +284,18 @@ func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []
 	return mapping, broadened, nil
 }
 
-// AllowsNativePath accepts this adapter's instruction file, agent profiles and
+// AllowsNativePath accepts this adapter's instruction files, agent profiles and
 // skill files. Named-resource directories use IDs, independently of native names.
 // Accepting a path does not grant ownership.
 func (a Adapter) AllowsNativePath(name string) bool {
 	if name == instructionPath || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
+	}
+
+	if base, found := strings.CutPrefix(name, scopedInstructionDirectory); found {
+		base, suffix := strings.CutSuffix(base, scopedInstructionSuffix)
+
+		return suffix && spec.ValidResourceID(base)
 	}
 
 	if !strings.HasPrefix(name, agentDirectory) || !strings.HasSuffix(name, agentSuffix) {

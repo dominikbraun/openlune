@@ -137,6 +137,61 @@ func TestHTTPMCPRejectsUnownedEntriesAndConflictingClients(t *testing.T) {
 	}
 }
 
+// Copilot enforces an HTTP server's tool list, and Claude Code skips an entry
+// that carries one. Neither client may replace the other's entry.
+func TestHTTPMCPRestrictedExposureIsNotSharedWithClaudeCode(t *testing.T) {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
+		t.Run(string(first), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/manifest.yaml", []byte(httpManifest+"    tools: [lookup]\n"))
+			service := application.Service{Planner: planner(t)}
+			second := client.ClaudeCode
+			if first == second {
+				second = client.Copilot
+			}
+
+			if _, err := service.Apply(ctx, request(root, first)); err != nil {
+				t.Fatal(err)
+			}
+
+			if native := read(t, root, ".mcp.json"); bytes.Contains(native, []byte(`"lookup"`)) != (first == client.Copilot) {
+				t.Fatalf("restricted HTTP entry for %s: %s", first, native)
+			}
+
+			// Entries that also differ for another reason get no tools advice.
+			write(t, root, "openlune/other-url.yaml", []byte(strings.ReplaceAll(httpManifest, ".invalid/mcp", ".invalid/different")+"    tools: [lookup]\n"))
+			otherURL := request(root, second)
+			otherURL.ManifestPath = "openlune/other-url.yaml"
+			before := fileMetadata(t, root)
+
+			if _, err := service.Apply(ctx, otherURL); err == nil || !strings.Contains(err.Error(), "align their manifests") || strings.Contains(err.Error(), "tools restriction") {
+				t.Fatalf("conflict over differing URLs: %v", err)
+			}
+
+			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") || !strings.Contains(err.Error(), "MCP server remote") || !strings.Contains(err.Error(), "--manifest") {
+				t.Fatalf("restricted HTTP entry was shared, or its conflict names no way out: %v", err)
+			}
+
+			assertMetadata(t, before, fileMetadata(t, root))
+
+			// The other way out the conflict names keeps Copilot's restriction.
+			write(t, root, "openlune/without-remote.yaml", []byte("version: \"0.1\"\n"))
+			withoutRemote := request(root, client.ClaudeCode)
+			withoutRemote.ManifestPath = "openlune/without-remote.yaml"
+
+			for _, req := range []application.Request{withoutRemote, request(root, client.Copilot)} {
+				if _, err := service.Apply(ctx, req); err != nil {
+					t.Fatalf("apply %s after the conflict: %v", req.Client, err)
+				}
+			}
+
+			if native := read(t, root, ".mcp.json"); !bytes.Contains(native, []byte(`"lookup"`)) {
+				t.Fatalf("Copilot's restriction was lost: %s", native)
+			}
+		})
+	}
+}
+
 func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 	for _, mixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("mixed=%t", mixed), func(t *testing.T) {

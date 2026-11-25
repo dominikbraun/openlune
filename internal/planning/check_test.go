@@ -49,6 +49,17 @@ agents:
 		t.Fatal(err)
 	}
 
+	restricted := `version: "0.1"
+mcp:
+  remote:
+    transport: http
+    url: https://mcp.example.invalid/mcp
+    tools: [lookup]
+`
+	if err := os.WriteFile(filepath.Join(root, "openlune/restricted.yaml"), []byte(restricted), 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	// An unmanaged file at a client's output path would stop plan and apply.
 	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("unmanaged\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -77,9 +88,15 @@ agents:
 		ID:   "reviewer",
 	}}
 
+	remote := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "remote",
+	}
+
 	for _, test := range []struct {
 		manifest   string
 		deviations map[client.ID][]spec.Resource
+		conflicts  map[client.ID][]SharedConflict
 		rejectedBy map[client.ID]string
 		loadError  bool
 	}{
@@ -92,6 +109,24 @@ agents:
 				client.Antigravity: reviewer,
 				client.Codex:       reviewer,
 				client.Cursor:      reviewer,
+			},
+		},
+		{
+			// Copilot enforces the list in the entry Claude Code cannot carry it in.
+			manifest: "openlune/restricted.yaml",
+			deviations: map[client.ID][]spec.Resource{
+				client.ClaudeCode: {remote},
+				client.Cursor:     {remote},
+			},
+			conflicts: map[client.ID][]SharedConflict{
+				client.ClaudeCode: {{
+					Client:   client.Copilot,
+					Resource: remote,
+				}},
+				client.Copilot: {{
+					Client:   client.ClaudeCode,
+					Resource: remote,
+				}},
 			},
 		},
 		{
@@ -140,6 +175,10 @@ agents:
 
 				if !reflect.DeepEqual(deviating, test.deviations[check.Client]) {
 					t.Errorf("%s: deviations on %v, want %v", check.Client, deviating, test.deviations[check.Client])
+				}
+
+				if !reflect.DeepEqual(check.Conflicts, test.conflicts[check.Client]) {
+					t.Errorf("%s: conflicts %v, want %v", check.Client, check.Conflicts, test.conflicts[check.Client])
 				}
 
 				want, rejects := test.rejectedBy[check.Client]

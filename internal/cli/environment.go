@@ -826,7 +826,8 @@ func displayName(name, id string) string {
 }
 
 // checks prints one line per client and reports whether every client can be
-// set up from the manifest. Deviations are named, not failures.
+// set up from the manifest. Deviations are named, not failures, and so are
+// clients that one checkout cannot set up together.
 func (p *presenter) checks(checks []planning.ClientCheck) bool {
 	passed := true
 	width := 0
@@ -850,9 +851,36 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 		default:
 			p.done(name + "fine")
 		}
+
+		if check.Err == nil {
+			for _, conflict := range sharedConflicts(check.Conflicts) {
+				p.note(name + conflict)
+			}
+		}
 	}
 
 	return passed
+}
+
+// sharedConflicts names, per other client, the declarations both render
+// differently into a shared output.
+func sharedConflicts(conflicts []planning.SharedConflict) []string {
+	resources := make(map[string][]string)
+
+	for _, conflict := range conflicts {
+		name := string(conflict.Resource.Kind) + " " + conflict.Resource.ID
+		if other := string(conflict.Client); !slices.Contains(resources[other], name) {
+			resources[other] = append(resources[other], name)
+		}
+	}
+
+	var lines []string
+
+	for _, other := range slices.Sorted(maps.Keys(resources)) {
+		lines = append(lines, "cannot share a checkout with "+other+": "+strings.Join(resources[other], ", "))
+	}
+
+	return lines
 }
 
 // deviatingResources names each affected declaration once, in plan order.

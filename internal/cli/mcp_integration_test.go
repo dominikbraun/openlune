@@ -36,6 +36,7 @@ func TestNativeMCPIntegration(t *testing.T) {
 
 	managed := os.Getenv("OPENLUNE_MCP_EXTERNAL") != "1"
 	fixture := newNativeMCPFixture(t, []string{"visible"}, managed)
+	fixture.declareHTTPServer("web_probe_tool")
 	root, home, binary, directory := fixture.root, fixture.home, fixture.binary, fixture.directory
 	run := fixture.run
 	baseEnvironment := append(fixture.environment,
@@ -220,8 +221,14 @@ func TestNativeMCPIntegration(t *testing.T) {
 		t.Fatalf("native exposure filter did not reach the model request: %s", requestBytes)
 	}
 
+	// The HTTP entry carries no tools; Copilot must still offer the server's tool.
+	native, err := os.ReadFile(rootConfig)
+	if err != nil || bytes.Count(native, []byte(`"tools"`)) != 1 || !bytes.Contains(requestBytes, []byte("web_probe_tool")) {
+		t.Fatalf("unrestricted HTTP server did not reach the model request: %v: %s\n%s", err, native, requestBytes)
+	}
+
 	fixture.checkReuse()
-	t.Logf("Client: %s; host: %s/%s; native discovery, initialize/tools/list and tools/call succeeded using an inherited envFrom value; managed installation=%t; explicit exposure retained visible and excluded hidden_probe_tool; repeat apply made no writes. Local provider requests: %d. No paid model call.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH, managed, requestCount)
+	t.Logf("Client: %s; host: %s/%s; native discovery, initialize/tools/list and tools/call succeeded using an inherited envFrom value; managed installation=%t; explicit exposure retained visible and excluded hidden_probe_tool; an HTTP entry without tools offered its tool; repeat apply made no writes. Local provider requests: %d. No paid model call.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH, managed, requestCount)
 }
 
 type nativeMCPFixture struct {
@@ -351,6 +358,79 @@ func (f *nativeMCPFixture) run(executable string, environment []string, argument
 	}
 
 	return output
+}
+
+// declareHTTPServer adds an unrestricted HTTP server named web to the manifest.
+// It is a local Streamable HTTP server that answers initialization and lists
+// the given tools.
+func (f *nativeMCPFixture) declareHTTPServer(tools ...string) {
+	f.t.Helper()
+
+	listed := []any{}
+
+	for _, name := range tools {
+		listed = append(listed, map[string]any{
+			"name":        name,
+			"description": "OpenLune HTTP probe",
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		})
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var message struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				ProtocolVersion string `json:"protocolVersion"`
+			} `json:"params"`
+		}
+		if request.Method != http.MethodPost || json.NewDecoder(request.Body).Decode(&message) != nil {
+			http.Error(writer, "expected a JSON-RPC POST", http.StatusMethodNotAllowed)
+			return
+		}
+
+		result := map[string]any{}
+
+		switch message.Method {
+		case "initialize":
+			result = map[string]any{
+				"protocolVersion": message.Params.ProtocolVersion,
+				"capabilities":    map[string]any{"tools": map[string]any{}},
+				"serverInfo": map[string]any{
+					"name":    "openlune-web",
+					"version": "1",
+				},
+			}
+		case "tools/list":
+			result["tools"] = listed
+		case "ping":
+		default:
+			writer.WriteHeader(http.StatusAccepted)
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(writer).Encode(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      message.ID,
+			"result":  result,
+		})
+	}))
+	f.t.Cleanup(server.Close)
+
+	manifestPath := filepath.Join(f.root, "openlune/manifest.yaml")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+
+	manifest = append(manifest, "  web:\n    transport: http\n    url: "+server.URL+"/mcp\n"...)
+	if err := os.WriteFile(manifestPath, manifest, 0600); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 func (f *nativeMCPFixture) checkConnection() {

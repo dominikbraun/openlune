@@ -125,10 +125,13 @@ observed forms.
 ### Skills
 
 Local skill directories supply `SKILL.md` metadata and supporting files. The
-loader accepts descriptive metadata; behavior-changing frontmatter is currently
-unsupported and must not be silently stripped. Copy literal bytes and execute
-intent without running scripts. Links must stay within the skill. Reject
-source/output overlap that would change the next source snapshot.
+loader accepts descriptive metadata and the Agent Skills `allowed-tools` string,
+which plan shows; its native tool names are not interpreted, and a client that
+ignores this pre-approval broadens nothing, so it is no deviation.
+Client-specific frontmatter is currently unsupported and must not be silently
+stripped. Copy literal bytes and execute intent without running scripts. Links
+must stay within the skill. Reject source/output overlap that would change the
+next source snapshot.
 
 Publish separately owned files under the resource ID. Owning files does not grant
 ownership of the directory. Client discovery can overlap or be overridden by

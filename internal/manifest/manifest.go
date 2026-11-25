@@ -213,6 +213,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		for skillID, skill := range m.setup.Skills {
 			skill.Metadata.License = cloneString(skill.Metadata.License)
 			skill.Metadata.Compatibility = cloneString(skill.Metadata.Compatibility)
+			skill.Metadata.AllowedTools = cloneString(skill.Metadata.AllowedTools)
 			skill.Metadata.Metadata = maps.Clone(skill.Metadata.Metadata)
 			skill.Source.Files = slices.Clone(skill.Source.Files)
 

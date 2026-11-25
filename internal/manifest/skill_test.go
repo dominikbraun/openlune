@@ -27,6 +27,7 @@ name: review-changes
 description: Review changes when asked for a code review.
 license: MIT
 compatibility: Requires Git.
+allowed-tools: Bash(git:*) Read
 metadata:
   author: OpenLune contributors
   version: "1"
@@ -88,7 +89,7 @@ agents:
 
 		skill := setup.Skills["review-workflow"]
 
-		if len(setup.Skills) != 2 || skill.Source.Path != "skills/review" || skill.Metadata.Name != "review-changes" || skill.Metadata.Description != "Review changes when asked for a code review." || *skill.Metadata.License != "MIT" || *skill.Metadata.Compatibility != "Requires Git." || skill.Metadata.Metadata["version"] != "1" {
+		if len(setup.Skills) != 2 || skill.Source.Path != "skills/review" || skill.Metadata.Name != "review-changes" || skill.Metadata.Description != "Review changes when asked for a code review." || *skill.Metadata.License != "MIT" || *skill.Metadata.Compatibility != "Requires Git." || *skill.Metadata.AllowedTools != "Bash(git:*) Read" || skill.Metadata.Metadata["version"] != "1" {
 			t.Fatalf("skill metadata = %#v", skill)
 		}
 
@@ -109,13 +110,14 @@ agents:
 
 		other := setup.Skills["inherited-tools"]
 
-		if other.Source.Path != "skills/other" || other.Metadata.Name != "Other: Review_2.0" || other.Metadata.Description != "123" || other.Metadata.License != nil || other.Metadata.Compatibility != nil || other.Metadata.Metadata != nil || string(other.Source.Files[0].Content) != otherDocument {
+		if other.Source.Path != "skills/other" || other.Metadata.Name != "Other: Review_2.0" || other.Metadata.Description != "123" || other.Metadata.License != nil || other.Metadata.Compatibility != nil || other.Metadata.AllowedTools != nil || other.Metadata.Metadata != nil || string(other.Source.Files[0].Content) != otherDocument {
 			t.Fatalf("optional metadata or literal bytes changed: %#v", other)
 		}
 
 		// Mutate every owned collection, pointer and nested byte slice.
 		*skill.Metadata.License = "changed"
 		*skill.Metadata.Compatibility = "changed"
+		*skill.Metadata.AllowedTools = "changed"
 		skill.Metadata.Metadata["version"] = "changed"
 		skill.Source.Files[1].Content[0] = '!'
 		skill.Source.Files[0].Path = "changed"
@@ -129,7 +131,7 @@ agents:
 
 		original := fresh.Skills["review-workflow"]
 
-		if len(fresh.Skills) != 2 || *original.Metadata.License != "MIT" || *original.Metadata.Compatibility != "Requires Git." || original.Metadata.Metadata["version"] != "1" || original.Source.Files[0].Path != ".hidden" || string(original.Source.Files[1].Content) != skillDocument || !original.Source.Files[4].Executable {
+		if len(fresh.Skills) != 2 || *original.Metadata.License != "MIT" || *original.Metadata.Compatibility != "Requires Git." || *original.Metadata.AllowedTools != "Bash(git:*) Read" || original.Metadata.Metadata["version"] != "1" || original.Source.Files[0].Path != ".hidden" || string(original.Source.Files[1].Content) != skillDocument || !original.Source.Files[4].Executable {
 			t.Fatalf("resolution aliases mutable skill data: %#v", original)
 		}
 	}
@@ -248,7 +250,7 @@ func TestSkillMetadataValidation(t *testing.T) {
 		"nested metadata":     strings.Replace(skillDocument, "author: OpenLune contributors", "author: {nested: value}", 1),
 		"NUL metadata":        strings.Replace(skillDocument, "author: OpenLune contributors", `author: "bad\0text"`, 1),
 		"unknown field":       strings.Replace(skillDocument, "license: MIT", "unexpected: value", 1),
-		"permissions gap":     strings.Replace(skillDocument, "license: MIT", "allowed-tools: Bash", 1),
+		"NUL allowed-tools":   strings.Replace(skillDocument, "allowed-tools: Bash(git:*) Read", `allowed-tools: "bad\0text"`, 1),
 		"client behavior gap": strings.Replace(skillDocument, "license: MIT", "disable-model-invocation: true", 1),
 		"trailing YAML":       "---\nname: review\ndescription: Review\n...\nname: ignored\n---\n",
 	} {
@@ -256,6 +258,16 @@ func TestSkillMetadataValidation(t *testing.T) {
 			root := skillRepository(t)
 			write(t, root, "openlune/skills/review/SKILL.md", content)
 			assertSkillLoadError(t, root, "SKILL.md")
+		})
+	}
+}
+
+func TestSkillAllowedToolsListNamesExpectedForm(t *testing.T) {
+	for _, value := range []string{"[Read, Grep]", "[]", "\n  - Read", "{Read: true}"} {
+		t.Run(value, func(t *testing.T) {
+			root := skillRepository(t)
+			write(t, root, "openlune/skills/review/SKILL.md", "---\nname: review\ndescription: Review\nallowed-tools: "+value+"\n---\n")
+			assertSkillLoadError(t, root, "allowed-tools: expected one space-separated string")
 		})
 	}
 }
@@ -385,7 +397,7 @@ func assertSkillLoadError(t *testing.T, root, detail string) {
 }
 
 func TestSkillMetadataOptionalValues(t *testing.T) {
-	for _, optional := range []string{"", "license: null\ncompatibility: null\nmetadata: null\n", "license: ''\ncompatibility: ''\nmetadata: {}\n"} {
+	for _, optional := range []string{"", "license: null\ncompatibility: null\nallowed-tools: null\nmetadata: null\n", "license: ''\ncompatibility: ''\nallowed-tools: ''\nmetadata: {}\n"} {
 		t.Run(fmt.Sprintf("%q", optional), func(t *testing.T) {
 			root := skillRepository(t)
 			write(t, root, "openlune/skills/review/SKILL.md", "---\nname: review\ndescription: Review\n"+optional+"---")
@@ -398,7 +410,7 @@ func TestSkillMetadataOptionalValues(t *testing.T) {
 			metadata := setup.Skills["review-workflow"].Metadata
 			explicit := strings.Contains(optional, "{}")
 
-			if (metadata.License != nil) != explicit || (metadata.Compatibility != nil) != explicit || (metadata.Metadata != nil) != explicit {
+			if (metadata.License != nil) != explicit || (metadata.Compatibility != nil) != explicit || (metadata.AllowedTools != nil) != explicit || (metadata.Metadata != nil) != explicit {
 				t.Fatalf("optional values lost omission/empty distinction: %#v", metadata)
 			}
 		})

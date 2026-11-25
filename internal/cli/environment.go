@@ -472,6 +472,17 @@ func (p *presenter) skill(result planning.Result, id string) entry {
 
 	item.add("invoke", terminalText(skillInvocationText(skill.InvocationNames)))
 
+	// allowed-tools pre-approves tools rather than restricting the skill to them.
+	if skill.Metadata.AllowedTools != nil {
+		tools := "none"
+
+		if strings.TrimSpace(*skill.Metadata.AllowedTools) != "" {
+			tools = terminalText(*skill.Metadata.AllowedTools)
+		}
+
+		item.add("pre-approves", tools)
+	}
+
 	if p.details {
 		skillDetails(&item, skill)
 	}

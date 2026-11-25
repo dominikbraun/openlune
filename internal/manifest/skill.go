@@ -174,7 +174,16 @@ func skillMetadata(content []byte) (spec.SkillMetadata, error) {
 	var metadata spec.SkillMetadata
 
 	if err := decoder.Decode(&metadata); err != nil {
-		return spec.SkillMetadata{}, fmt.Errorf("decode skill metadata (only name, description, license, compatibility and metadata are implemented): %w", err)
+		// Claude Code also accepts a list here; the shared format does not.
+		var shape struct {
+			AllowedTools yaml.Node `yaml:"allowed-tools"`
+		}
+
+		if yaml.Unmarshal(frontmatter, &shape) == nil && shape.AllowedTools.Kind != 0 && shape.AllowedTools.Kind != yaml.ScalarNode {
+			return spec.SkillMetadata{}, fmt.Errorf("allowed-tools: expected one space-separated string such as \"Read Grep\", not a YAML list or mapping")
+		}
+
+		return spec.SkillMetadata{}, fmt.Errorf("decode skill metadata (only name, description, license, compatibility, allowed-tools and metadata are implemented): %w", err)
 	}
 
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
@@ -204,6 +213,10 @@ func skillMetadata(content []byte) (spec.SkillMetadata, error) {
 
 	if metadata.Compatibility != nil {
 		values["compatibility"] = *metadata.Compatibility
+	}
+
+	if metadata.AllowedTools != nil {
+		values["allowed-tools"] = *metadata.AllowedTools
 	}
 
 	for _, field := range slices.Sorted(maps.Keys(values)) {

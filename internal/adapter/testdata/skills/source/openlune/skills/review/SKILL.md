@@ -5,6 +5,7 @@ description: >-
   Review repository changes for correctness when asked for a code review.
 license: MIT
 compatibility: Requires Git.
+allowed-tools: Bash(git:*) Read
 metadata:
   author: OpenLune contributors
   revision: "1"

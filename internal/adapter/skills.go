@@ -51,6 +51,11 @@ func CompileSkills(skills map[string]spec.Skill, directory string) ([]artifact.F
 			metadata.Compatibility = &value
 		}
 
+		if metadata.AllowedTools != nil {
+			value := *metadata.AllowedTools
+			metadata.AllowedTools = &value
+		}
+
 		rendered := SkillCompilation{
 			Metadata:  metadata,
 			Source:    skill.Source.Path,

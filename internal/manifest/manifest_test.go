@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -18,7 +19,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-const minimal = "version: \"0.1\"\ninstructions:\n  source: instructions.md\n"
+const minimal = "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"
 const reviewer = "version: \"0.1\"\nagents:\n  reviewer:\n    description: Review changes.\n    instructions: agents/reviewer.md\n"
 
 func TestOfflineFixturesResolveIndependently(t *testing.T) {
@@ -43,11 +44,11 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				if setup.Instructions == nil || setup.Instructions.Source.Path != "instructions.md" {
+				if setup.Instructions == nil || setup.Instructions["project"].Source.Path != "instructions.md" {
 					t.Fatalf("instructions missing: %#v", setup)
 				}
 
-				assertSource(t, root, setup.Instructions.Source)
+				assertSource(t, root, setup.Instructions["project"].Source)
 
 				for agentID, agent := range setup.Agents {
 					if agent.Name != agentID {
@@ -86,7 +87,7 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 					t.Fatalf("default reviewer: %#v", agent)
 				}
 
-				setup.Instructions.Source.Content[0] = '!'
+				setup.Instructions["project"].Source.Content[0] = '!'
 				agent.Instructions.Content[0] = '!'
 
 				if len(agent.Capabilities) != 0 {
@@ -95,7 +96,7 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 
 				setup.Agents["reviewer"] = spec.Agent{}
 				fresh, err := document.Resolve(id)
-				if err != nil || fresh.Agents["reviewer"].Name != "reviewer" || fresh.Instructions.Source.Content[0] == '!' || fresh.Agents["reviewer"].Instructions.Content[0] == '!' {
+				if err != nil || fresh.Agents["reviewer"].Name != "reviewer" || fresh.Instructions["project"].Source.Content[0] == '!' || fresh.Agents["reviewer"].Instructions.Content[0] == '!' {
 					t.Fatalf("resolution aliases mutable data: %#v, %v", fresh, err)
 				}
 
@@ -131,7 +132,7 @@ func TestDiscoveryAndNormalization(t *testing.T) {
 	write(t, root, "config/text/guide.txt", "Literal @outside.md and $(touch marker) are not evaluated.\n")
 	document = load(t, root, "./config//custom.yaml")
 	setup, err := document.Resolve(client.ClaudeCode)
-	if err != nil || document.Path != "config/custom.yaml" || setup.Instructions.Source.Path != "text/guide.txt" {
+	if err != nil || document.Path != "config/custom.yaml" || setup.Instructions["project"].Source.Path != "text/guide.txt" {
 		t.Fatalf("custom discovery: %#v, %v", document, err)
 	}
 
@@ -236,24 +237,48 @@ func TestStrictSchema(t *testing.T) {
 			want:    "cannot unmarshal",
 		},
 		{
-			content: "version: \"0.1\"\ninstructions: {}\n",
-			want:    "instructions.source",
-		},
-		{
-			content: minimal + "  scoped: {}\n",
-			want:    "field scoped",
+			content: "version: \"0.1\"\ninstructions: {source: instructions.md}\n",
+			want:    "instructions.<id>.source",
 		},
 		{
 			content: minimal + "  source: other.md\n",
-			want:    "already defined",
+			want:    "instructions.<id>.source",
+		},
+		{
+			content: minimal + "  scoped: {}\n",
+			want:    "instructions.scoped.source",
+		},
+		{
+			content: minimal + "  scoped: {source: scoped.md, scope: [web]}\n",
+			want:    "field scope",
+		},
+		{
+			content: minimal + "  scoped: {source: scoped.md}\n",
+			want:    "instructions.project already applies to the whole repository",
+		},
+		{
+			content: minimal + "  scoped: {source: scoped.md, paths: []}\n",
+			want:    "instructions.scoped.paths: expected at least one pattern",
+		},
+		{
+			content: minimal + "  scoped: {source: scoped.md, paths: [\"web/**\", \" \"]}\n",
+			want:    "instructions.scoped.paths[1]",
+		},
+		{
+			content: minimal + "  scoped: {source: scoped.md, paths: web/**}\n",
+			want:    "cannot unmarshal",
+		},
+		{
+			content: minimal + "  Scoped: {source: scoped.md, paths: [web]}\n",
+			want:    "instructions.Scoped: invalid resource ID",
 		},
 		{
 			content: strings.ReplaceAll(minimal, "instructions.md", "123"),
-			want:    "instructions.source",
+			want:    "instructions.project.source",
 		},
 		{
 			content: strings.ReplaceAll(minimal, "instructions.md", "true"),
-			want:    "instructions.source",
+			want:    "instructions.project.source",
 		},
 		{
 			content: minimal + "  other: *missing\n",
@@ -429,7 +454,7 @@ func TestInstructionFrontmatterIsLiteralText(t *testing.T) {
 			write(t, root, "openlune/instructions.md", content)
 			loadedManifest := load(t, root, "")
 			setup, err := loadedManifest.Resolve(client.ClaudeCode)
-			if err != nil || string(setup.Instructions.Source.Content) != content {
+			if err != nil || string(setup.Instructions["project"].Source.Content) != content {
 				t.Fatalf("project instruction text was rejected or changed: %v", err)
 			}
 
@@ -476,7 +501,7 @@ func TestUnsafePathsAndSourceContents(t *testing.T) {
 			root := repository(t, strings.ReplaceAll(minimal, "instructions.md", quoted))
 			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 
-			if err == nil || !strings.Contains(err.Error(), "instructions.source") {
+			if err == nil || !strings.Contains(err.Error(), "instructions.project.source") {
 				t.Fatalf("unsafe source accepted or lacked context: %v", err)
 			}
 
@@ -611,7 +636,7 @@ func TestManifestAliasSourcesUseSelectedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if document.Path != manifest.DefaultPath || string(setup.Instructions.Source.Content) != "Instructions beside the selected manifest.\n" {
+	if document.Path != manifest.DefaultPath || string(setup.Instructions["project"].Source.Content) != "Instructions beside the selected manifest.\n" {
 		t.Fatalf("manifest alias changed source resolution: %#v", setup.Instructions)
 	}
 }
@@ -730,7 +755,7 @@ func TestStandardYAMLBehavior(t *testing.T) {
 		"null skills":      minimal + "skills: null\n",
 		"anchor":           strings.Replace(minimal, "source: instructions.md", "source: &source instructions.md", 1),
 		"alias":            minimal + "agents:\n  reviewer:\n    description: Review changes.\n    instructions: instructions.md\n    capabilities: &tools [files.read]\n    clients:\n      claude-code:\n        capabilities: *tools\n",
-		"merge":            "version: \"0.1\"\ninstructions:\n  <<: {source: instructions.md}\n",
+		"merge":            "version: \"0.1\"\ninstructions:\n  project:\n    <<: {source: instructions.md}\n",
 		"scalar tag":       strings.Replace(minimal, "source: instructions.md", "source: !text instructions.md", 1),
 		"null optional":    reviewer + "    name: null\n    capabilities: null\n    clients:\n      claude-code:\n        capabilities: null\n        model: null\n        effort: null\ninstructions: null\n",
 	} {
@@ -803,5 +828,31 @@ func TestPortableResourceIDs(t *testing.T) {
 				t.Fatalf("accepted unsafe ID %q", id)
 			}
 		})
+	}
+}
+
+func TestScopedInstructionsKeepDeclaredPatterns(t *testing.T) {
+	root := repository(t, minimal+"  frontend:\n    source: frontend.md\n    paths: [\"web/**\", \"src/*.{ts,tsx}\"]\n")
+	write(t, root, "openlune/frontend.md", "Frontend guidance\n")
+	document := load(t, root, "")
+
+	setup, err := document.Resolve(client.Copilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if setup.Instructions["project"].Paths != nil || !slices.Equal(setup.Instructions["frontend"].Paths, []string{"web/**", "src/*.{ts,tsx}"}) || string(setup.Instructions["frontend"].Source.Content) != "Frontend guidance\n" {
+		t.Fatalf("instructions = %#v", setup.Instructions)
+	}
+
+	setup.Instructions["frontend"].Paths[0] = "changed"
+	fresh, err := document.Resolve(client.Copilot)
+	if err != nil || fresh.Instructions["frontend"].Paths[0] != "web/**" {
+		t.Fatalf("resolution aliases instruction paths: %#v, %v", fresh.Instructions, err)
+	}
+
+	write(t, root, manifest.DefaultPath, "version: \"0.1\"\ninstructions:\n  frontend:\n    source: frontend.md\n    paths: [web]\n")
+	if setup, err := load(t, root, "").Resolve(client.Copilot); err != nil || len(setup.Instructions) != 1 {
+		t.Fatalf("scoped instructions without a repository-wide entry: %#v, %v", setup.Instructions, err)
 	}
 }

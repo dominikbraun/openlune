@@ -30,7 +30,7 @@ func TestRemovalIsReviewedAndApproved(t *testing.T) {
 		t.Fatal(&stderr)
 	}
 
-	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 

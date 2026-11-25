@@ -218,7 +218,7 @@ func TestAntigravityAndCodexShareInstructionsAndSkills(t *testing.T) {
 	const instructions = "---\nsource: literal\n---\nKeep ${NAME}, $(literal), and @guide.md unchanged.\n"
 	const skill = "---\nname: review\ndescription: Review changes.\n---\nUse ${LITERAL} and @reference.md literally.\n"
 	const script = "#!/bin/sh\nprintf '%s\\n' '${LITERAL}; $(literal)'\n"
-	const manifest = "version: '0.1'\ninstructions: {source: instructions.md}\nskills:\n  review: {source: skills/review}\n"
+	const manifest = "version: '0.1'\ninstructions: {project: {source: instructions.md}}\nskills:\n  review: {source: skills/review}\n"
 
 	for _, first := range []client.ID{client.Codex, client.Antigravity} {
 		t.Run(string(first), func(t *testing.T) {

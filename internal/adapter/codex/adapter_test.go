@@ -19,7 +19,7 @@ func TestInstructionsAgentsAndSkillsPreserveLiteralContent(t *testing.T) {
 	model := "custom/model-name"
 	effort := "ultra"
 	setup := spec.Setup{
-		Instructions: &spec.Instructions{Source: spec.Source{Content: instructions}},
+		Instructions: map[string]spec.Instructions{"project": {Source: spec.Source{Content: instructions}}},
 		Agents: map[string]spec.Agent{
 			"reviewer": {
 				Name:         "Custom reviewer",

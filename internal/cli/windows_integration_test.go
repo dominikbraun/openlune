@@ -113,7 +113,8 @@ func TestWindowsCLIExternalWorkflow(t *testing.T) {
 				launchEvidence := filepath.Join(root, "launch evidence.jsonl")
 				manifest := fmt.Sprintf(`version: "0.1"
 instructions:
-  source: instructions.md
+  project:
+    source: instructions.md
 mcp:
   probe:
     transport: stdio

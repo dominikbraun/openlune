@@ -12,7 +12,6 @@
 package codex
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -56,13 +55,10 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     instructionPath,
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	// Nested AGENTS.md files scope by directory only and match no globs.
+	adapter.CompileInstructions(setup.Instructions, instructionPath, func(string, spec.Instructions) (artifact.File, string) {
+		return artifact.File{}, "Codex cannot scope instructions to path patterns; these instructions are not applied."
+	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]

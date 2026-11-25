@@ -31,7 +31,8 @@ func TestEnvironmentOverviewAndDetails(t *testing.T) {
 			app.Verifier.Planner = app.Planner
 			manifest := `version: "0.1"
 instructions:
-  source: instructions.md
+  project:
+    source: instructions.md
 agents:
   reviewer:
     name: code-review

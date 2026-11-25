@@ -78,7 +78,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	service := application.Service{Planner: planner}
-	write(t, root, "other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 	write(t, root, "other/instructions.md", []byte("Claude's instructions.\n"))
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
@@ -308,7 +308,7 @@ func TestUnappliedMCPRemovalProtectsOnlyItsOwnBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 	write(t, root, "claude/instructions.md", []byte("Claude instructions.\n"))
 
 	var beforeLaunches struct {

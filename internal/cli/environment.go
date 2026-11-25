@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
-	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
@@ -261,22 +260,9 @@ func changeSummary(entries []entry, result planning.Result) string {
 
 func (p *presenter) entries(result planning.Result) []entry {
 	var entries []entry
-	instructions := spec.Resource{Kind: spec.InstructionsKind}
 
-	if slices.ContainsFunc(result.Compilation.Files, func(file artifact.File) bool { return file.Resource == instructions }) {
-		item := entry{
-			resource: instructions,
-			kind:     "Instructions",
-			action:   result.ResourceActions[instructions],
-		}
-
-		for _, file := range result.Compilation.Files {
-			if p.details && file.Resource == instructions {
-				item.add("file", terminalText(file.Path))
-			}
-		}
-
-		entries = append(entries, item)
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Instructions)) {
+		entries = append(entries, p.instructions(result, id))
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Agents)) {
@@ -334,6 +320,35 @@ func removals(entries []entry, result planning.Result) []entry {
 	}
 
 	return entries
+}
+
+func (p *presenter) instructions(result planning.Result, id string) entry {
+	resource := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   id,
+	}
+	item := entry{
+		resource: resource,
+		kind:     "Instructions",
+		name:     id,
+		action:   result.ResourceActions[resource],
+	}
+
+	if paths := result.Compilation.Instructions[id].Paths; paths != nil {
+		item.add("paths", terminalText(jsonText(paths)))
+	} else if p.details {
+		item.add("paths", p.styled(p.muted, "whole repository"))
+	}
+
+	if p.details {
+		for _, file := range result.Compilation.Files {
+			if file.Resource == resource {
+				item.add("file", terminalText(file.Path))
+			}
+		}
+	}
+
+	return item
 }
 
 func (p *presenter) agent(result planning.Result, id string) entry {

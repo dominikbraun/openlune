@@ -212,7 +212,7 @@ func TestEmptySetupConvergesAndCanAddFirstResource(t *testing.T) {
 
 			assertMetadata(t, before, fileMetadata(t, root))
 			write(t, root, "openlune/instructions.md", []byte("Project instructions.\n"))
-			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 			if result, err := service.Apply(ctx, request(root, id)); err != nil || result.Changed != 1 {
 				t.Fatalf("add first resource: %+v %v", result, err)
 			}

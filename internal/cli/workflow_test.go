@@ -551,12 +551,16 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 	}
 
 	return adapter.Compilation{
-		Client: implementation.Definition().Client,
+		Client:       implementation.Definition().Client,
+		Instructions: map[string]adapter.InstructionsCompilation{"project": {}},
 		Files: []artifact.File{
 			{
-				Resource: spec.Resource{Kind: spec.InstructionsKind},
-				Path:     implementation.file,
-				Content:  append([]byte("custom native format\n"), setup.Instructions.Source.Content...),
+				Resource: spec.Resource{
+					Kind: spec.InstructionsKind,
+					ID:   "project",
+				},
+				Path:    implementation.file,
+				Content: append([]byte("custom native format\n"), setup.Instructions["project"].Source.Content...),
 			},
 		},
 	}, nil

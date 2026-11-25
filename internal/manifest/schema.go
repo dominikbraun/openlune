@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,11 +20,11 @@ import (
 // YAML declarations are separate from the loaded, client-independent spec.
 // The decoder owns YAML syntax; validation below enforces product semantics.
 type declaration struct {
-	Version      string                      `yaml:"version"`
-	Instructions *instructionDeclaration     `yaml:"instructions"`
-	Agents       map[string]agentDeclaration `yaml:"agents"`
-	Skills       map[string]skillDeclaration `yaml:"skills"`
-	MCP          map[string]mcpDeclaration   `yaml:"mcp"`
+	Version      string                            `yaml:"version"`
+	Instructions map[string]instructionDeclaration `yaml:"instructions"`
+	Agents       map[string]agentDeclaration       `yaml:"agents"`
+	Skills       map[string]skillDeclaration       `yaml:"skills"`
+	MCP          map[string]mcpDeclaration         `yaml:"mcp"`
 }
 
 type skillDeclaration struct {
@@ -46,7 +47,8 @@ type mcpDeclaration struct {
 }
 
 type instructionDeclaration struct {
-	Source string `yaml:"source"`
+	Source string   `yaml:"source"`
+	Paths  []string `yaml:"paths"`
 }
 
 type agentDeclaration struct {
@@ -65,6 +67,10 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	var declared declaration
 
 	if err := reader.Decode(&declared); err != nil {
+		if singleInstructionSource(content) {
+			return Manifest{}, fmt.Errorf("instructions.source: instructions is a map of named entries; declare the file as instructions.<id>.source, for example instructions.project.source")
+		}
+
 		return Manifest{}, fmt.Errorf("decode YAML: %w", err)
 	}
 
@@ -87,20 +93,49 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	document := Manifest{
 		Path: manifestPath,
 		setup: spec.Setup{
-			Agents: make(map[string]spec.Agent, len(declared.Agents)),
-			Skills: make(map[string]spec.Skill, len(declared.Skills)),
-			MCP:    make(map[string]spec.MCPServer, len(declared.MCP)),
+			Instructions: make(map[string]spec.Instructions, len(declared.Instructions)),
+			Agents:       make(map[string]spec.Agent, len(declared.Agents)),
+			Skills:       make(map[string]spec.Skill, len(declared.Skills)),
+			MCP:          make(map[string]spec.MCPServer, len(declared.MCP)),
 		},
 		clients: make(map[string]map[client.ID]agentSettings, len(declared.Agents)),
 	}
 
-	if declared.Instructions != nil {
-		source, err := sourcePath(declared.Instructions.Source, "instructions.source")
+	// Every client has a single project-wide instruction file.
+	var repositoryWide string
+
+	for _, id := range slices.Sorted(maps.Keys(declared.Instructions)) {
+		declaredInstructions := declared.Instructions[id]
+		field := "instructions." + id
+
+		if !spec.ValidResourceID(id) {
+			return Manifest{}, fmt.Errorf("%s: invalid resource ID; expected a lowercase portable path component without reserved names, characters or trailing dots/spaces", field)
+		}
+
+		source, err := sourcePath(declaredInstructions.Source, field+".source")
 		if err != nil {
 			return Manifest{}, err
 		}
 
-		document.setup.Instructions = &spec.Instructions{Source: source}
+		switch {
+		case declaredInstructions.Paths == nil && repositoryWide != "":
+			return Manifest{}, fmt.Errorf("%s: instructions.%s already applies to the whole repository; give this entry paths", field, repositoryWide)
+		case declaredInstructions.Paths == nil:
+			repositoryWide = id
+		case len(declaredInstructions.Paths) == 0:
+			return Manifest{}, fmt.Errorf("%s.paths: expected at least one pattern; omit paths for instructions that apply to the whole repository", field)
+		}
+
+		for index, pattern := range declaredInstructions.Paths {
+			if err := nonblank(pattern, fmt.Sprintf("%s.paths[%d]", field, index)); err != nil {
+				return Manifest{}, err
+			}
+		}
+
+		document.setup.Instructions[id] = spec.Instructions{
+			Source: source,
+			Paths:  declaredInstructions.Paths,
+		}
 	}
 
 	names := make(map[string]string)
@@ -280,6 +315,22 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	}
 
 	return document, nil
+}
+
+// singleInstructionSource reports whether a manifest the schema rejected uses
+// the earlier instructions.source form, so the error can name the new one.
+func singleInstructionSource(content []byte) bool {
+	var document struct {
+		Instructions map[string]yaml.Node `yaml:"instructions"`
+	}
+
+	if err := yaml.Unmarshal(content, &document); err != nil {
+		return false
+	}
+
+	source, found := document.Instructions["source"]
+
+	return found && source.Kind == yaml.ScalarNode
 }
 
 func nonblank(value, field string) error {

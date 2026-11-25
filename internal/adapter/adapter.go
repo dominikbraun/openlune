@@ -101,12 +101,13 @@ type MCPCompilation struct {
 // Compilation contains desired artifacts and review information. Resource maps
 // are keyed by source resource ID. It is not an executable or approved plan.
 type Compilation struct {
-	Client  client.ID
-	Files   []artifact.File
-	Entries []artifact.Entry
-	Agents  map[string]AgentCompilation
-	Skills  map[string]SkillCompilation
-	MCP     map[string]MCPCompilation
+	Client       client.ID
+	Files        []artifact.File
+	Entries      []artifact.Entry
+	Instructions map[string]InstructionsCompilation
+	Agents       map[string]AgentCompilation
+	Skills       map[string]SkillCompilation
+	MCP          map[string]MCPCompilation
 	// Deviations stays nil when the client expresses every declaration.
 	Deviations []Deviation
 }

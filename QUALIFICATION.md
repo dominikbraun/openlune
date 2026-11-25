@@ -51,6 +51,17 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   Keychain rotation to empty after native Reload. Tool inheritance, model/effort
   resolution, filtering and explicit empty environment precedence are
   unverified.
+- Agent MCP selection, on macOS arm64 with two logging probe servers, as a
+  direct agent run and as an invoked subagent. Claude Code 2.1.323 (subagent
+  only): `mcp__<name>__*` in an explicit tool list reached only that server;
+  `disallowedTools: ["mcp__*"]` removed every server's tools from an agent with
+  inherited tools, observed in its tool list, not by a refused call. Copilot
+  CLI 1.0.106: `<name>/*` in an explicit tool list reached only that server.
+  Antigravity CLI 1.5.15: `inheritMcp: true` kept an explicit tool list and
+  reached both servers; `inheritMcp: false` withheld them with explicit and
+  with inherited tools. Claude server names beyond letters, digits, hyphens
+  and underscores, Copilot names that sanitize alike, Antigravity App, and
+  Codex and Cursor are unverified.
 - Skills qualify explicit invocation only; automatic selection and
   supporting-script execution are unverified. Codex CLI/Desktop and Copilot IDE
   runtime behavior are unverified.
@@ -84,6 +95,12 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Antigravity CLI 1.5.10 has no skill tool: a custom agent with an explicit tool
   list reaches skills only with `view_file`. The profile's `skills` field alone,
   by name or path, did not make a skill reachable.
+
+- Copilot CLI 1.0.106 matches `<name>/*` against the configured server name,
+  including names with dots, spaces, `@`, non-ASCII characters and `/`; the
+  sanitized form grants nothing. Tool names are `<sanitized server>-<tool>`.
+- Antigravity CLI 1.5.15 denies MCP calls in print mode unless a permission
+  rule allows them.
 
 ## Replay
 

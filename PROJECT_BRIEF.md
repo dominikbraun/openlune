@@ -58,8 +58,8 @@ failure: agent tool restrictions on Codex and Cursor, a capability Copilot
 offers only through a broader tool, agent effort on Antigravity, an agent
 without skills where the client always offers them, agent skills on Antigravity
 without file reading, an agent MCP selection its inherited tools exceed,
-selected MCP servers for an Antigravity agent with explicit tools, which gets no
-MCP access, restricted MCP
+selected MCP servers for an Antigravity agent with explicit tools, which gets
+every session server, restricted MCP
 exposure on Claude Code and Cursor, empty MCP exposure on Antigravity, whose
 empty allowlist exposes all tools, and HTTP MCP headers read from the
 environment that Antigravity cannot express at all and Codex can express only as

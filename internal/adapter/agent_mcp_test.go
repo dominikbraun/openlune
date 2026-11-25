@@ -94,12 +94,12 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantProfile:  `tools: ["read","runtime-probe/*"]`,
 		},
 		{
-			name:         "copilot grant needs a server name without slash",
+			name:         "copilot grant keeps the configured server name",
 			adapter:      copilot.Adapter{},
 			capabilities: []spec.Capability{},
 			serverName:   "org/probe",
 			mcp:          []string{"probe"},
-			wantError:    `server "probe" has native name "org/probe"`,
+			wantTools:    []string{"org/probe/*"},
 		},
 		{
 			name:         "copilot empty MCP keeps the explicit list",
@@ -122,13 +122,13 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantDeviates: "can use every MCP server",
 		},
 		{
-			name:         "antigravity explicit tools cannot gain selected servers",
+			name:         "antigravity explicit tools gain every server",
 			adapter:      antigravity.Adapter{},
 			capabilities: []spec.Capability{"files.read"},
 			mcp:          []string{"probe"},
 			wantTools:    []string{"view_file"},
-			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: false\n",
-			wantDeviates: "has no MCP access",
+			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: true\n",
+			wantDeviates: "every MCP server of the session",
 		},
 		{
 			name:         "antigravity explicit tools exclude servers",

@@ -87,7 +87,8 @@ Antigravity agent models use native tier selectors and have no independent
 effort control; a declared effort is a deviation. Its Markdown profile uses
 documented native file tools for portable read, find, search and write
 selections. Explicit agent tools replace native defaults and exclude inherited
-MCP; its mandatory collaboration control remains available. All-tool additions
+MCP unless the agent lists servers; its mandatory collaboration control remains
+available. All-tool additions
 remain outside the current scope. Where a client can express
 them, preserve empty selections and disclose client launch limits instead of
 substituting inherited tools.
@@ -111,14 +112,15 @@ client narrows them, so a list that leaves out a declared server is a
 deviation there. Claude adds `mcp__<name>__*` to an explicit tool list and
 disallows `mcp__*` on inherited tools for `[]`; a grant needs a server name of
 letters, digits, hyphens and underscores, the only names Claude documents as
-unchanged in tool names. Copilot adds `<name>/*` to an explicit list and
-rejects a grant for a name containing `/`; inherited tools cannot drop servers,
-so `[]` there is a deviation. Antigravity's `inheritMcp` is all or nothing: an
-explicit tool list keeps it false, so selected servers there are a deviation
-to no MCP access, and `[]` on inherited tools sets it to false. Its profile
-`mcpServers` field is not rendered while its documentation pages disagree on
-profile fields. Codex and Cursor agents inherit the session's servers, so `[]`
-is a deviation. These native forms are documented, not qualified.
+unchanged in tool names. Copilot adds `<name>/*` to an explicit list with
+the configured server name, which it matches before sanitizing tool names;
+inherited tools cannot drop servers, so `[]` there is a deviation.
+Antigravity's `inheritMcp` is all or nothing: an explicit tool list with
+servers keeps its tools and gains every session server as a deviation,
+otherwise it stays false, and `[]` on inherited tools sets it to false. Its
+profile `mcpServers` field is not rendered while its documentation pages
+disagree on profile fields. Codex and Cursor agents inherit the session's
+servers, so `[]` is a deviation.
 
 ### Skills
 

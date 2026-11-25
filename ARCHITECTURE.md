@@ -88,10 +88,9 @@ effort control; a declared effort is a deviation. Its Markdown profile uses
 documented native file tools for portable read, find, search and write
 selections. Explicit agent tools replace native defaults and exclude inherited
 MCP unless the agent lists servers; its mandatory collaboration control remains
-available. All-tool additions
-remain outside the current scope. Where a client can express
-them, preserve empty selections and disclose client launch limits instead of
-substituting inherited tools.
+available. All-tool additions remain outside the current scope. Where a client
+can express them, preserve empty selections and disclose client launch limits
+instead of substituting inherited tools.
 
 An agent's `skills` list names declared skills by resource ID; the loader
 rejects unknown IDs. Omitted leaves skill access to the client and `[]` requests
@@ -107,17 +106,16 @@ An agent's `mcp` list names declared servers by resource ID; the loader rejects
 unknown IDs. Omitted leaves MCP access to the client and `[]` requests none. A
 listed server is granted as exposed by its own `tools`, with that server's
 exposure deviation; there is no per-agent tool list. MCP names in `nativeTools`
-stay rejected in favor of this list. Inherited tools reach every server and no
-client narrows them, so a list that leaves out a declared server is a
-deviation there. Claude adds `mcp__<name>__*` to an explicit tool list and
+stay rejected in favor of this list. Inherited tools reach every server of the
+session, declared or not, and no client narrows them, so a list is a deviation
+there. Claude adds `mcp__<name>__*` to an explicit tool list and
 disallows `mcp__*` on inherited tools for `[]`; a grant needs a server name of
 letters, digits, hyphens and underscores, the only names Claude documents as
 unchanged in tool names. Copilot adds `<name>/*` to an explicit list, matching
-the configured server name whatever form its tool names take, and rejects a
-grant whose name extends another declared server's name with `/`; inherited tools
+the configured server name whatever form its tool names take; inherited tools
 cannot drop servers, so `[]` there is a deviation. Antigravity's `inheritMcp`
 is all or nothing: listed servers set it to true on an explicit tool list,
-which keeps its own tools and reaches every session server, always a
+which keeps its own tools and reaches every session server, the same
 deviation; `[]`, or no list on explicit tools, sets it to false. Its
 profile `mcpServers` field is not rendered while its documentation pages
 disagree on profile fields. Codex and Cursor agents inherit the session's

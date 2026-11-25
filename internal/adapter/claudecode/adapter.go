@@ -216,7 +216,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			tools = append(tools, skillTool)
 		}
 
-		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent)...)
 
 		if !mapping.Inherited {
 			for _, serverID := range agent.MCP {

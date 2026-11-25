@@ -145,21 +145,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
 
-		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+		result.Deviate(spec.AgentKind, agentID, adapter.InheritedMCPDeviation(agent)...)
 
 		// Inherited tools already include every server; nothing withholds them.
 		if !mapping.Inherited {
 			for _, serverID := range agent.MCP {
-				name := setup.MCP[serverID].Name
-
-				// <name>/* cannot tell server "a/b" from a tool pattern on server "a".
-				for otherID, other := range setup.MCP {
-					if strings.HasPrefix(name, other.Name+"/") {
-						return adapter.Compilation{}, fmt.Errorf("copilot agent %q mcp: the grant for server %q, named %q, is ambiguous with server %q, named %q; rename one of them", agentID, serverID, name, otherID, other.Name)
-					}
-				}
-
-				tools = append(tools, name+"/*")
+				tools = append(tools, setup.MCP[serverID].Name+"/*")
 			}
 		} else if agent.MCP != nil && len(agent.MCP) == 0 {
 			result.Deviate(spec.AgentKind, agentID, "Copilot cannot withhold MCP servers from an agent that inherits its tools; this agent can use every MCP server.")

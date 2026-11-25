@@ -181,10 +181,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		// The session can hold servers the setup does not declare.
 		if grantsMCP {
 			result.Deviate(spec.AgentKind, id, "Antigravity grants MCP servers to an agent all or nothing; this agent can use every MCP server of the session, not only the listed ones.")
-			mapping.Disclosures = append(mapping.Disclosures, "MCP access for an agent with explicit tools was observed in Antigravity CLI only; Antigravity App may differ.")
 		}
 
-		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent, setup.MCP)...)
+		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent)...)
 
 		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\nsubagent: true\n")
 		if !mapping.Inherited {

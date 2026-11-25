@@ -57,7 +57,7 @@ func TestScopedInstructionsRenderAsSeparateNativeResources(t *testing.T) {
 			files: map[string]artifact.File{
 				"frontend": {
 					Path:    ".github/instructions/frontend.instructions.md",
-					Content: append([]byte("---\napplyTo: \"web/**, docs/*.md\"\n---\n\n"), frontend...),
+					Content: append([]byte("---\napplyTo: \"web/**,docs/*.md\"\n---\n\n"), frontend...),
 				},
 			},
 		},
@@ -67,7 +67,7 @@ func TestScopedInstructionsRenderAsSeparateNativeResources(t *testing.T) {
 			files: map[string]artifact.File{
 				"frontend": {
 					Path:    ".cursor/rules/frontend.mdc",
-					Content: append([]byte("---\nglobs: \"web/**, docs/*.md\"\nalwaysApply: false\n---\n\n"), frontend...),
+					Content: append([]byte("---\nglobs: web/**,docs/*.md\nalwaysApply: false\n---\n\n"), frontend...),
 				},
 			},
 		},

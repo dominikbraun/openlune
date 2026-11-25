@@ -57,13 +57,14 @@ func CompileInstructions(instructions map[string]spec.Instructions, projectPath 
 	}
 }
 
-// CommaSeparatedPaths joins patterns for native fields that split on commas.
-// It reports false when a pattern contains a comma, such as a brace
-// expansion, because the client would split that pattern apart.
+// CommaSeparatedPaths joins patterns for native fields that split on commas,
+// without spaces so the result does not rely on the client trimming them. It
+// reports false when a pattern contains a comma, such as a brace expansion,
+// because the client would split that pattern apart.
 func CommaSeparatedPaths(patterns []string) (string, bool) {
 	if slices.ContainsFunc(patterns, func(pattern string) bool { return strings.Contains(pattern, ",") }) {
 		return "", false
 	}
 
-	return strings.Join(patterns, ", "), true
+	return strings.Join(patterns, ","), true
 }

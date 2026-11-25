@@ -58,9 +58,15 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return artifact.File{}, "Cursor splits globs at commas and cannot express a pattern that contains one; these instructions are not applied."
 		}
 
+		// Cursor writes globs unquoted and may keep quotes as part of the
+		// pattern, so the value has to fit on its line as written.
+		if strings.ContainsAny(globs, "\r\n") {
+			return artifact.File{}, "Cursor reads globs from a single line and cannot express a pattern that contains a line break; these instructions are not applied."
+		}
+
 		return artifact.File{
 			Path:    ruleDirectory + id + ruleSuffix,
-			Content: append([]byte("---\nglobs: "+jsonValue(globs)+"\nalwaysApply: false\n---\n\n"), instructions.Source.Content...),
+			Content: append([]byte("---\nglobs: "+globs+"\nalwaysApply: false\n---\n\n"), instructions.Source.Content...),
 		}, ""
 	}, &result)
 

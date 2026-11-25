@@ -65,7 +65,7 @@ client's project-wide file, so at most one entry may omit it; `[]` is rejected
 rather than read as omitted. Patterns pass unchanged to the client's native
 matcher; OpenLune evaluates no globs. Claude Code renders `.claude/rules/<id>.md`
 with a `paths` list, Copilot `.github/instructions/<id>.instructions.md` with
-`applyTo`, and Cursor `.cursor/rules/<id>.mdc` with `globs` and `alwaysApply:
+`applyTo`, and Cursor `.cursor/rules/<id>.mdc` with unquoted `globs` and `alwaysApply:
 false`, the source bytes following the frontmatter. Copilot and Cursor split
 their field at commas, so a pattern containing one is a deviation. Codex scopes
 only by directory through nested `AGENTS.md` files, and Antigravity's glob rules

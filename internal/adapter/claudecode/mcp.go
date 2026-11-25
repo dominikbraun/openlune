@@ -25,7 +25,7 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 		}
 
 		native := map[string]any{"type": server.Transport}
-		sharingLimit := ""
+		var sharingLimit *artifact.SharingLimit
 
 		switch server.Transport {
 		case "stdio":
@@ -52,13 +52,24 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			// none render. An entry Copilot restricts therefore cannot be shared.
 			native["url"] = server.URL
 
-			if server.Tools != nil && !slices.Contains(server.Tools, "*") {
-				sharingLimit = fmt.Sprintf("Claude Code skips an HTTP server entry that lists tool names, so it cannot share the entry Copilot restricts; remove the tools restriction from MCP server %s, or apply Claude Code from a manifest without that server", id)
-			}
-
 			// Both clients sharing .mcp.json expand ${NAME} inside header strings.
 			if headers := adapter.NativeHeaders(server, func(variable string) string { return "${" + variable + "}" }); headers != nil {
 				native["headers"] = headers
+			}
+
+			if server.Tools != nil && !slices.Contains(server.Tools, "*") {
+				restricted := maps.Clone(native)
+				restricted["tools"] = server.Tools
+
+				content, err := json.Marshal(restricted)
+				if err != nil {
+					return nil, fmt.Errorf("MCP server %s: %w", id, err)
+				}
+
+				sharingLimit = &artifact.SharingLimit{
+					Content: content,
+					Reason:  fmt.Sprintf("Claude Code skips an HTTP server entry that lists tool names, so it cannot share the entry Copilot restricts for MCP server %s. Remove the server's tools restriction, or apply Claude Code with --manifest naming a manifest without the server; the checkout remembers that manifest, so name the original again with --manifest when applying Copilot", id),
+				}
 			}
 		default:
 			return nil, fmt.Errorf("MCP server %s: unsupported transport %q", id, server.Transport)

@@ -21,7 +21,19 @@ import (
 type desiredOutput struct {
 	resource     spec.Resource
 	requirements OutputRequirements
-	sharingLimit string
+	// unshared is what another client must not require of this output, and why.
+	unshared       OutputRequirements
+	unsharedReason string
+}
+
+// conflictReason is the adapter's explanation when other is exactly the
+// output it said this one cannot be shared with.
+func (o desiredOutput) conflictReason(other OutputRequirements) string {
+	if o.unsharedReason != "" && o.unshared.equal(other) {
+		return o.unsharedReason
+	}
+
+	return ""
 }
 
 func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, error) {
@@ -48,11 +60,22 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 			Object: entry.Object,
 			Key:    entry.Key,
 		})
-		outputs[identity] = desiredOutput{
+		output := desiredOutput{
 			resource:     entry.Resource,
 			requirements: OutputRequirements{SHA256: entryHash(value)},
-			sharingLimit: entry.SharingLimit,
 		}
+
+		if limit := entry.SharingLimit; limit != nil {
+			other, err := decodeJSON(limit.Content)
+			if err != nil {
+				return nil, fmt.Errorf("decode sharing limit of entry %s: %w", entry.Path, err)
+			}
+
+			output.unshared = OutputRequirements{SHA256: entryHash(other)}
+			output.unsharedReason = limit.Reason
+		}
+
+		outputs[identity] = output
 	}
 
 	return outputs, nil
@@ -118,8 +141,8 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 
 			if !expected.equal(selected.requirements) {
 				// An adapter that knows why the entry cannot be shared names the way out.
-				if limit := cmp.Or(selected.sharingLimit, outputs[identity].sharingLimit); limit != "" {
-					return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents: %s", identity, req.Client, other, limit)
+				if reason := cmp.Or(selected.conflictReason(expected), outputs[identity].conflictReason(selected.requirements)); reason != "" {
+					return nil, fmt.Errorf("shared output conflict at %s between clients %s and %s: %s", identity, req.Client, other, reason)
 				}
 
 				return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)

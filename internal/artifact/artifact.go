@@ -31,8 +31,17 @@ type Entry struct {
 	Object  string
 	Key     string
 	Content []byte
-	// SharingLimit says why another client using this entry may need different
-	// content for the same declaration, and what resolves it. It is reported
-	// when such a client conflicts; it is not part of the entry.
-	SharingLimit string
+	// SharingLimit is set when another client renders the same declaration
+	// differently. It is not part of the entry.
+	SharingLimit *SharingLimit
+}
+
+// SharingLimit explains one conflict between clients sharing an entry.
+type SharingLimit struct {
+	// Content is the entry the other client renders, in the form of Entry.Content.
+	Content []byte
+	// Reason says why the two differ and what resolves it. It is reported only
+	// when the other client's entry is Content, so it never explains a
+	// difference with another cause.
+	Reason string
 }

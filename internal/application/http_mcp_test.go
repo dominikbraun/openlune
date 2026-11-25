@@ -158,8 +158,17 @@ func TestHTTPMCPRestrictedExposureIsNotSharedWithClaudeCode(t *testing.T) {
 				t.Fatalf("restricted HTTP entry for %s: %s", first, native)
 			}
 
+			// Entries that also differ for another reason get no tools advice.
+			write(t, root, "openlune/other-url.yaml", []byte(strings.ReplaceAll(httpManifest, ".invalid/mcp", ".invalid/different")+"    tools: [lookup]\n"))
+			otherURL := request(root, second)
+			otherURL.ManifestPath = "openlune/other-url.yaml"
 			before := fileMetadata(t, root)
-			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") || !strings.Contains(err.Error(), "remove the tools restriction from MCP server remote") {
+
+			if _, err := service.Apply(ctx, otherURL); err == nil || !strings.Contains(err.Error(), "align their manifests") || strings.Contains(err.Error(), "tools restriction") {
+				t.Fatalf("conflict over differing URLs: %v", err)
+			}
+
+			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") || !strings.Contains(err.Error(), "MCP server remote") || !strings.Contains(err.Error(), "--manifest") {
 				t.Fatalf("restricted HTTP entry was shared, or its conflict names no way out: %v", err)
 			}
 

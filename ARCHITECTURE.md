@@ -273,8 +273,11 @@ entry has none, and Copilot's omits an unrestricted list, which it reads as all
 tools. A restricted HTTP declaration renders differently for the two, and a
 checkout with one of them set up rejects the other as a shared output conflict
 rather than broaden Copilot's filter. The adapter states that limit on the
-entry, so the conflict names the server and the ways out: drop the restriction,
-or apply Claude from a manifest without the server. Copilot
+entry together with the entry it cannot be shared with, so a conflict with
+exactly that entry names the server and the ways out: drop the restriction, or
+apply Claude from a manifest without the server and name the original manifest
+again for Copilot, because the checkout remembers the last one. Entries that
+differ in any other way keep the general conflict. Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local

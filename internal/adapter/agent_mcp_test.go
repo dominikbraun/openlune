@@ -94,12 +94,12 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantProfile:  `tools: ["read","runtime-probe/*"]`,
 		},
 		{
-			name:         "copilot grant needs a server name without slash",
+			name:         "copilot grant keeps the configured server name",
 			adapter:      copilot.Adapter{},
 			capabilities: []spec.Capability{},
-			serverName:   "org/probe",
+			serverName:   "runtime.probe",
 			mcp:          []string{"probe"},
-			wantError:    `server "probe" has native name "org/probe"`,
+			wantTools:    []string{"runtime.probe/*"},
 		},
 		{
 			name:         "copilot empty MCP keeps the explicit list",
@@ -122,13 +122,19 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantDeviates: "can use every MCP server",
 		},
 		{
-			name:         "antigravity explicit tools cannot gain selected servers",
+			name:         "antigravity explicit tools gain every server",
 			adapter:      antigravity.Adapter{},
 			capabilities: []spec.Capability{"files.read"},
 			mcp:          []string{"probe"},
 			wantTools:    []string{"view_file"},
-			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: false\n",
-			wantDeviates: "has no MCP access",
+			wantProfile:  "excludeDefaultComponents: true\ninheritMcp: true\n",
+		},
+		{
+			name:         "antigravity omitted MCP keeps the explicit list",
+			adapter:      antigravity.Adapter{},
+			capabilities: []spec.Capability{"files.read"},
+			wantTools:    []string{"view_file"},
+			wantProfile:  "inheritMcp: false\n",
 		},
 		{
 			name:         "antigravity explicit tools exclude servers",
@@ -307,5 +313,46 @@ func TestInheritedToolsReachUnlistedServers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestAntigravityExplicitToolsDiscloseUnlistedServers(t *testing.T) {
+	compiled, err := antigravity.Adapter{}.Compile(spec.Setup{
+		Agents: map[string]spec.Agent{
+			"worker": {
+				Name:         "worker",
+				Description:  "Do the work.",
+				Capabilities: []spec.Capability{"files.read"},
+				MCP:          []string{"probe"},
+			},
+		},
+		MCP: map[string]spec.MCPServer{
+			"probe": {
+				Name:      "runtime-probe",
+				Transport: "stdio",
+				Command:   "python3",
+				Launcher:  spec.MCPLauncher{Command: "/bin/openlune"},
+			},
+			"search": {
+				Name:      "search",
+				Transport: "http",
+				URL:       "https://search.example/mcp",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var messages []string
+
+	for _, deviation := range compiled.Deviations {
+		if deviation.Resource.Kind == spec.AgentKind {
+			messages = append(messages, deviation.Message)
+		}
+	}
+
+	if len(messages) != 1 || !strings.Contains(messages[0], "not only the listed ones") {
+		t.Fatalf("deviations = %#v, want one unlisted-server deviation", messages)
 	}
 }

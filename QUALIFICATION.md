@@ -44,6 +44,17 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Copilot CLI agents: shell execution, URL fetch and child delegation succeeded
   with Sonnet 5.5 in noninteractive mode. Interactive shell input, PowerShell
   and web search are unverified.
+- Agent MCP selection, each agent run as a child and, for Copilot and
+  Antigravity, directly, with a stdio probe server per name. Claude Code 2.1.323
+  (Sonnet 5.5): `mcp__<name>__*` in `tools` reached only that server;
+  `disallowedTools: ["mcp__*"]` on inherited tools left no MCP tool listed or
+  searchable, a blind call untried. Copilot CLI 1.0.106-8 (Sonnet 5.5):
+  `<name>/*` reached only that server and matched the configured name,
+  including names with `.`, space, `/`, `@` and non-ASCII letters; two names
+  with the same tool-name form are unverified. Antigravity CLI 1.5.15, model
+  unrecorded: `inheritMcp: true` with explicit `tools` kept the listed tools
+  and reached every session server; `false` reached none, also on inherited
+  tools. Antigravity App is unverified.
 - Copilot CLI skills: explicit invocation from `.github/skills` by custom agents
   in noninteractive mode, default model unrecorded.
 - Cursor: instructions, agent discovery and child invocation, explicit skill
@@ -81,6 +92,12 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   explicitly selected.
 - Copilot CLI 1.0.106-8 keeps `skill` available to custom agents whatever their
   tool list, including `tools: []`.
+- Copilot CLI 1.0.106-8 names MCP tools `<server>-<tool>`, replacing `.`,
+  space, `/` and `@` in the server name with `-` and encoding non-ASCII names
+  as Punycode. An agent's `<name>/*` grant still uses the configured name; the
+  tool-name form grants nothing.
+- Antigravity CLI 1.5.15 denies MCP calls in print mode without a permission
+  rule such as `mcp(<server>/<tool>)`.
 - Antigravity CLI 1.5.10 has no skill tool: a custom agent with an explicit tool
   list reaches skills only with `view_file`. The profile's `skills` field alone,
   by name or path, did not make a skill reachable.

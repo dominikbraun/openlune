@@ -231,11 +231,11 @@ func TestInitializerOverviewStates(t *testing.T) {
 		},
 		{
 			requirement: initialization.RetryRequired,
-			want:        "retry required: --retry-init index",
+			want:        "failed last time; pass --retry-init index",
 		},
 		{
 			requirement: initialization.RerunRequired,
-			want:        "rerun required: --rerun-init index",
+			want:        "inputs changed; pass --rerun-init index",
 		},
 		{
 			requirement: initialization.Unchanged,
@@ -247,7 +247,7 @@ func TestInitializerOverviewStates(t *testing.T) {
 			decision:    initialization.Retry,
 			want:        "will retry (explicitly requested)",
 		},
-		{want: "preparation pending"},
+		{want: "checked after installation"},
 	} {
 		if actual := initializerStatus("index", &initialization.Plan{
 			Requirement: test.requirement,
@@ -287,7 +287,7 @@ func TestLaunchOnlyChangesRemainVisibleWithoutReinstallation(t *testing.T) {
 				LaunchPending: true,
 				Launch:        &provision.LaunchSpec{Command: "new-command"},
 			},
-			want: []string{"discover launch command", "tools are reused", "command new-command"},
+			want: []string{"find the command in the existing installation", "nothing is reinstalled", "command new-command"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

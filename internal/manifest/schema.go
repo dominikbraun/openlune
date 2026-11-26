@@ -71,6 +71,18 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("instructions.source: instructions is a map of named entries; declare the file as instructions.<id>.source, for example instructions.project.source")
 		}
 
+		// The decoder reports each mismatch on its own line and names Go types.
+		var mismatches *yaml.TypeError
+		if errors.As(err, &mismatches) {
+			problems := make([]string, len(mismatches.Errors))
+
+			for index, problem := range mismatches.Errors {
+				problems[index], _, _ = strings.Cut(problem, " in type ")
+			}
+
+			return Manifest{}, fmt.Errorf("decode YAML: %s", strings.Join(problems, "; "))
+		}
+
 		return Manifest{}, fmt.Errorf("decode YAML: %w", err)
 	}
 

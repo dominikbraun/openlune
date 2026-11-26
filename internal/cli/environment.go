@@ -78,16 +78,18 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.blank()
 
 	switch {
-	case len(entries) != 0 && !pending:
+	case len(entries) == 0:
+		p.hint("The manifest declares no resources.")
+	case !pending:
 		p.done("Up to date.")
 
 		return
 	case counts != "":
 		p.hint(counts)
-	case len(entries) == 0 && !pendingWork(result):
-		p.hint("No resources declared.")
+	case len(result.UnacceptedDeviations) != 0:
+		p.hint("No resource changes; apply asks you to accept the deviations above.")
 	default:
-		p.hint("No resource changes; apply updates OpenLune's local records.")
+		p.hint("No resource changes; apply only records that " + clientName(result.Client) + " is set up here.")
 	}
 
 	if command == "plan" && pending {
@@ -148,7 +150,7 @@ func (p *presenter) verification(result verification.Result) bool {
 	p.blank()
 
 	for _, notice := range result.Notices {
-		p.note("MCP server " + notice.Resource.ID + " " + notice.Message)
+		p.note("MCP server " + notice.Resource.ID + ": " + notice.Message)
 	}
 
 	if len(result.Notices) != 0 {
@@ -196,7 +198,7 @@ func (p *presenter) credentialNotice(result planning.Result, secrets credentials
 			blank = false
 		}
 
-		p.note("MCP server " + gap.ServerID + " " + gap.Message())
+		p.note("MCP server " + gap.ServerID + ": " + gap.Message())
 	}
 }
 
@@ -583,7 +585,7 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 	}
 
 	if server.LaunchPending {
-		item.add("launch", "discover launch command in the existing installation; tools are reused")
+		item.add("launch", "find the command in the existing installation; nothing is reinstalled")
 	}
 
 	if server.Launch != nil {
@@ -828,15 +830,15 @@ func initializerStatus(id string, initializer *initialization.Plan) string {
 		if initializer.Decision == initialization.Retry {
 			return "will retry (explicitly requested)"
 		}
-		return "retry required: --retry-init " + id
+		return "failed last time; pass --retry-init " + id
 	case initialization.RerunRequired:
 		if initializer.Decision == initialization.Rerun {
 			return "will rerun (explicitly requested)"
 		}
-		return "rerun required: --rerun-init " + id
+		return "inputs changed; pass --rerun-init " + id
 	default:
 		if initializer.Requirement == "" {
-			return "preparation pending"
+			return "checked after installation"
 		}
 
 		return string(initializer.Requirement)
@@ -851,9 +853,9 @@ func displayName(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// checks prints one line per client and reports whether every client can be
-// set up from the manifest. Deviations are named, not failures, and so are
-// clients that one checkout cannot set up together.
+// checks reports per client whether it can be set up from the manifest.
+// Deviations are listed with what the client does instead; they are not
+// failures, and neither are clients that one checkout cannot set up together.
 func (p *presenter) checks(checks []planning.ClientCheck) bool {
 	passed := true
 	width := 0
@@ -872,10 +874,13 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 			passed = false
 			p.problem(name + "rejected: " + check.Err.Error())
 		case len(check.Deviations) != 0:
-			resources := deviatingResources(check.Deviations)
-			p.note(name + count(len(check.Deviations), "deviation") + ": " + strings.Join(resources, ", "))
+			p.note(name + count(len(check.Deviations), "deviation"))
+
+			for _, deviation := range check.Deviations {
+				p.line(margin+strings.Repeat(" ", width+4), terminalText(string(deviation.Resource.Kind)+" "+deviation.Resource.ID+": "+deviation.Message))
+			}
 		default:
-			p.done(name + "fine")
+			p.done(name + "no deviations")
 		}
 
 		if check.Err == nil {

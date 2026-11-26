@@ -211,7 +211,7 @@ func TestTOMLOwnershipProtectsEditsAndCollisions(t *testing.T) {
 			Content: []byte(content),
 		}}
 
-		if _, err := planning.Reconcile(compilation, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
+		if _, err := planning.Reconcile(compilation, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "TOML entry") || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 			t.Fatalf("missing or edited entry accepted or wrong context: %v", err)
 		}
 
@@ -219,7 +219,7 @@ func TestTOMLOwnershipProtectsEditsAndCollisions(t *testing.T) {
 		// already gone only releases its ownership.
 		released, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, observed, nil, nil)
 		if strings.Contains(content, "probe") {
-			if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+			if err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 				t.Fatalf("undeclared local edit accepted: %v", err)
 			}
 		} else if err != nil || len(released.Changes) != 0 || len(released.NextOwnership.Records) != 0 {

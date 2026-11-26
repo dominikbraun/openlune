@@ -30,6 +30,14 @@ func TestCommandRouting(t *testing.T) {
 			root := t.TempDir()
 			var stdout, stderr bytes.Buffer
 
+			if err := os.Mkdir(filepath.Join(root, "config"), 0700); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(filepath.Join(root, "config/custom.yaml"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+
 			code := cli.Run(ctx, []string{command, "--manifest", "config/custom.yaml", "--client", "claude-code"}, root, services, cli.Options{
 				Output:      &stdout,
 				ErrorOutput: &stderr,
@@ -200,7 +208,7 @@ func (s *recordingServices) Verify(ctx context.Context, req verification.Request
 // The closing advice follows the findings: apply resolves everything except a
 // credential that is not stored.
 func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
-	pending := verification.Finding{Message: "initialization: command preparation pending"}
+	pending := verification.Finding{Message: "initializer is not prepared yet"}
 	credential := verification.Finding{
 		Message:           "secret is not stored",
 		MissingCredential: true,

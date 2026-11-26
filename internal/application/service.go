@@ -115,7 +115,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 	}
 
 	if !approved {
-		return Result{}, fmt.Errorf("apply cancelled; no native configuration changed")
+		return Result{}, fmt.Errorf("apply cancelled; nothing was changed")
 	}
 
 	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
@@ -172,7 +172,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			// values are discarded and resolved again right before each install.
 			if server.Installation != nil {
 				if _, err := mcp.ResolveInstallEnvironment(server.ID, server.Installation.Recipe.EnvironmentFrom, secrets); err != nil {
-					return result, fmt.Errorf("install MCP server %s environment: %w; no installations started; no native configuration published", server.ID, err)
+					return result, fmt.Errorf("install MCP server %s environment: %w; no installations started; no client configuration was written", server.ID, err)
 				}
 			}
 		}
@@ -190,7 +190,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 
 		if server.Installation == nil {
-			return result, fmt.Errorf("MCP server %s has no installation inputs; no configuration published", server.ID)
+			return result, fmt.Errorf("MCP server %s has no installation inputs; no client configuration was written", server.ID)
 		}
 
 		progress := ProvisioningProgress{
@@ -204,18 +204,18 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		if err != nil {
 			req.finish(progress, err)
 
-			return result, fmt.Errorf("install MCP server %s environment: %w; completed installations are kept; no native configuration published", server.ID, err)
+			return result, fmt.Errorf("install MCP server %s environment: %w; completed installations are kept; no client configuration was written", server.ID, err)
 		}
 
 		recordPath, err := provisioner.Install(ctx, *server.Installation, resolved)
 		if err != nil {
 			req.finish(progress, err)
 
-			return result, fmt.Errorf("install MCP server %s: %w; completed preparation/installations are kept; no native configuration published", server.ID, err)
+			return result, fmt.Errorf("install MCP server %s: %w; completed preparation/installations are kept; no client configuration was written", server.ID, err)
 		}
 
 		if recordPath != server.RecordPath {
-			err := fmt.Errorf("MCP server %s returned an unexpected launch record; no native configuration published", server.ID)
+			err := fmt.Errorf("MCP server %s returned an unexpected launch record; no client configuration was written", server.ID)
 			req.finish(progress, err)
 
 			return result, err

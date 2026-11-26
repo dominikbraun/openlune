@@ -20,7 +20,11 @@ import (
 func TestDirectoryRoutesConfigurationCommands(t *testing.T) {
 	invocationRoot := t.TempDir()
 	targetRoot := filepath.Join(invocationRoot, "team's project")
-	if err := os.Mkdir(targetRoot, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(targetRoot, "config"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(targetRoot, "config/manifest.yaml"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 

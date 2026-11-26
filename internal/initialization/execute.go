@@ -151,7 +151,7 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 			operationError = errors.Join(operationError, publicationError)
 		}
 
-		return "", fmt.Errorf("MCP server %s initialization: %w; initializer and installation effects may remain in %s; inspect the effects and saved attempt at %s, perform any manual cleanup, then explicitly retry with --retry-init %s", inputs.ServerID, operationError, repositoryRoot, attemptPath, inputs.ServerID)
+		return "", fmt.Errorf("MCP server %s initialization: %w; anything the initializer changed in %s remains; check it, clean up if needed, then run openlune apply --retry-init %s", inputs.ServerID, operationError, repositoryRoot, inputs.ServerID)
 	}
 
 	return Run, nil

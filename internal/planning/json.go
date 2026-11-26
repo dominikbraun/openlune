@@ -243,7 +243,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			if !before.Exists || entryHash(value) != record.SHA256 {
-				return fmt.Errorf("managed %s entry %s is missing or locally modified; restore it before replanning", label, recordIdentity(record))
+				return fmt.Errorf("%s entry %s was changed or deleted after OpenLune wrote it; undo that change, then run the command again", label, recordIdentity(record))
 			}
 		}
 
@@ -280,7 +280,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 			previous, exists := object[entry.Key]
 			if !owned && exists {
-				return fmt.Errorf("unmanaged collision at %s (even matching entries cannot be adopted); relocate/remove the entry before replanning", identity)
+				return fmt.Errorf("%s already exists and OpenLune did not write it; rename or remove that entry, then run the command again", identity)
 			}
 
 			value, err := decodeJSON(entry.Content)

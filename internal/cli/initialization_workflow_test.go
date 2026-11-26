@@ -61,7 +61,7 @@ mcp:
 	}
 
 	before := snapshot(t, root)
-	if run("verify") != 1 || !strings.Contains(stdout.String(), "initialization: fresh") {
+	if run("verify") != 1 || !strings.Contains(stdout.String(), "initializer has not run yet") {
 		t.Fatal("fresh initialization was not reported by verify", &stdout, &stderr)
 	}
 
@@ -73,7 +73,7 @@ mcp:
 		t.Fatal("failed initializer did not stop apply", &stdout, &stderr)
 	}
 
-	if run("apply", "--yes") != 1 || !strings.Contains(stderr.String(), "retry required") {
+	if run("apply", "--yes") != 1 || !strings.Contains(stderr.String(), "--retry-init") {
 		t.Fatal("--yes implicitly retried initialization", &stdout, &stderr)
 	}
 

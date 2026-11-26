@@ -321,7 +321,7 @@ mcp:
 			name:    "missing",
 			store:   &secretStore{},
 			verify:  1,
-			outcome: `"OS_TOKEN": secret "github-token" is not stored; run openlune secret set "github-token"`,
+			outcome: `secret "github-token" for "OS_TOKEN" is not stored; run openlune secret set "github-token"`,
 		},
 		{
 			name: "store unavailable",
@@ -329,7 +329,7 @@ mcp:
 				values: map[string]string{"github-token": secret},
 				err:    errors.New(secret),
 			},
-			outcome: `"OS_TOKEN": could not check secret "github-token": ` + credentialstore.ErrUnavailable.Error(),
+			outcome: `could not check secret "github-token" for "OS_TOKEN": ` + credentialstore.ErrUnavailable.Error(),
 		},
 	} {
 		app.Verifier.Secrets = test.store
@@ -357,7 +357,7 @@ mcp:
 			// apply does not repeat it; verify, the explicit check, does.
 			alternative := strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`)
 
-			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: target`) || strings.Contains(output.String()+errorOutput.String(), secret) {
+			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: secret`) || strings.Contains(output.String()+errorOutput.String(), secret) {
 				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
 			}
 
@@ -380,7 +380,7 @@ mcp:
 		ErrorOutput:    &errorOutput,
 		OutputTerminal: cli.Terminal{Width: 400},
 		Secrets:        &secretStore{},
-	}); code != 0 || !strings.Contains(output.String(), `the client's environment sets "OPENLUNE_REVIEW_TOKEN" or "LAST_REVIEW_TOKEN"`) || !strings.Contains(output.String(), `"STORED_TOKEN": secret "github-token" is not stored`) {
+	}); code != 0 || !strings.Contains(output.String(), `set "OPENLUNE_REVIEW_TOKEN" or "LAST_REVIEW_TOKEN" in the environment the client is launched from`) || !strings.Contains(output.String(), `secret "github-token" for "STORED_TOKEN" is not stored`) {
 		t.Fatalf("changed apply: exit=%d / %q / %q", code, &output, &errorOutput)
 	}
 }

@@ -106,7 +106,7 @@ func TestCLIOnboardingAndReadOnlyVerify(t *testing.T) {
 
 			beforeApply := snapshot(t, root)
 
-			if run("apply") != 1 || !strings.Contains(stderr.String(), "requires --yes") {
+			if run("apply") != 1 || !strings.Contains(stderr.String(), "pass --yes") {
 				t.Fatal("noninteractive apply did not require approval", &stderr)
 			}
 
@@ -239,11 +239,11 @@ func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
 		})
 	}
 
-	if code := run(); code != 0 || !strings.Contains(stdout.String(), "✓ copilot      fine\n") || !strings.Contains(stdout.String(), "! cursor       1 deviation: agent reviewer\n") || strings.Count(stdout.String(), "\n") != 6 {
+	if code := run(); code != 0 || !strings.Contains(stdout.String(), "✓ copilot      no deviations\n") || !strings.Contains(stdout.String(), "! cursor       1 deviation\n") || !strings.Contains(stdout.String(), "agent reviewer: Cursor cannot restrict") {
 		t.Fatalf("deviating manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 
-	if code := run("--manifest", "openlune/all-clients.yaml"); code != 0 || strings.Count(stdout.String(), "fine\n") != 5 {
+	if code := run("--manifest", "openlune/all-clients.yaml"); code != 0 || strings.Count(stdout.String(), "no deviations\n") != 5 {
 		t.Fatalf("clean manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 
@@ -252,7 +252,7 @@ func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code := run("--manifest", "openlune/rejected.yaml"); code != 1 || !strings.Contains(stdout.String(), "✗ copilot      rejected: ") || !strings.Contains(stdout.String(), "✓ claude-code  fine\n") {
+	if code := run("--manifest", "openlune/rejected.yaml"); code != 1 || !strings.Contains(stdout.String(), "✗ copilot      rejected: ") || !strings.Contains(stdout.String(), "✓ claude-code  no deviations\n") {
 		t.Fatalf("rejected manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 

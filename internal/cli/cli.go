@@ -296,7 +296,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 						need = " need"
 					}
 
-					return false, fmt.Errorf("%s acceptance (%s); review the plan, then confirm interactively or pass --yes --deviate", count(unaccepted, "deviation")+need, strings.Join(deviatingResources(result.UnacceptedDeviations), ", "))
+					return false, fmt.Errorf("%s acceptance (%s); review the plan above, then confirm in a terminal or pass --yes --deviate", count(unaccepted, "deviation")+need, strings.Join(deviatingResources(result.UnacceptedDeviations), ", "))
 				}
 
 				// Nothing to write, install or run leaves nothing to approve.
@@ -311,7 +311,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 				}
 
 				if !options.Interactive {
-					return false, fmt.Errorf("noninteractive apply requires --yes")
+					return false, fmt.Errorf("apply needs confirmation; run it in a terminal or pass --yes")
 				}
 
 				question := "Apply this setup?"
@@ -500,7 +500,7 @@ func runMCP(ctx context.Context, args []string, invocationDirectory string, opti
 	}
 
 	if flags.NArg() != 0 || *id == "" {
-		fmt.Fprintln(options.ErrorOutput, "MCP launch requires --server, with no extra arguments; each stdio connection launches one server")
+		fmt.Fprintln(options.ErrorOutput, "openlune mcp run: pass --server <id> and no other arguments")
 		return 2
 	}
 

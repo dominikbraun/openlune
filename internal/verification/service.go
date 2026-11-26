@@ -112,15 +112,21 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					ID:   server.ID,
 				},
 				Path:    server.RecordPath,
-				Message: "launch command preparation pending",
+				Message: "launch command is not prepared yet",
 			})
 		}
 
 		if initializer := server.Initialization; initializer != nil && (initializer.Inputs == nil || initializer.Requirement != initialization.Unchanged) {
 			path, _ := initialization.AttemptPath(server.ID)
-			message := string(initializer.Requirement)
-			if initializer.Inputs == nil {
-				message = "command preparation pending"
+			message := "initializer has not run yet"
+
+			switch {
+			case initializer.Inputs == nil:
+				message = "initializer is not prepared yet"
+			case initializer.Requirement == initialization.RetryRequired:
+				message = "initializer failed or was interrupted; run openlune apply --retry-init " + server.ID
+			case initializer.Requirement == initialization.RerunRequired:
+				message = "initializer inputs changed since it last succeeded; run openlune apply --rerun-init " + server.ID
 			}
 
 			result.Findings = append(result.Findings, Finding{
@@ -129,7 +135,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 					ID:   server.ID,
 				},
 				Path:    path,
-				Message: "initialization: " + message,
+				Message: message,
 			})
 		}
 

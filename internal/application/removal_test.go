@@ -171,7 +171,7 @@ func TestRemovalStopsOnLocalEditBeforeRemovingAnything(t *testing.T) {
 	write(t, root, ".claude/agents/reviewer.md", []byte("A contributor's own notes.\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md is missing or locally modified") {
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md was changed or deleted") {
 		t.Fatalf("edited output did not stop removal: %v", err)
 	}
 
@@ -326,7 +326,7 @@ func TestRemovalStopsOnEditedMCPEntryBeforeRemovingAnything(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "locally modified") {
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 		t.Fatalf("edited entry did not stop removal: %v", err)
 	}
 
@@ -561,7 +561,7 @@ func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 	}
 
 	// Still declared, the missing outputs must be restored by the contributor.
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 		t.Fatalf("missing declared output was accepted: %v", err)
 	}
 

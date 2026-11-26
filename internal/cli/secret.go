@@ -19,13 +19,13 @@ import (
 
 func runSecret(ctx context.Context, args []string, options Options) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(options.Output, "Usage: openlune secret set NAME | openlune secret delete NAME\nSet reads one line from a terminal with echo disabled and replaces an existing value. Empty values are supported.")
+		fmt.Fprintln(options.Output, "Usage: openlune secret set <name>\n       openlune secret delete <name>\n\nset asks for the value with hidden input and replaces a stored one.")
 		return 0
 	}
 
 	// Do not echo rejected arguments: an accidental value argument is sensitive.
 	if len(args) != 2 || args[0] != "set" && args[0] != "delete" || !credentialstore.ValidName(args[1]) {
-		fmt.Fprintln(options.ErrorOutput, "Usage: openlune secret set NAME | openlune secret delete NAME; names must be nonempty UTF-8 without control characters")
+		fmt.Fprintln(options.ErrorOutput, "Usage: openlune secret set <name> or openlune secret delete <name>; a name cannot be empty or contain control characters")
 		return 2
 	}
 

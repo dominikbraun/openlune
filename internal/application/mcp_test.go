@@ -567,7 +567,7 @@ func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
 			servers["echo"].(map[string]any)["command"] = "changed"
 			content, _ = json.Marshal(document)
 			write(t, root, ".mcp.json", content)
-			if _, err := service.Apply(ctx, request(root, id)); err == nil || !strings.Contains(err.Error(), "locally modified") {
+			if _, err := service.Apply(ctx, request(root, id)); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 				t.Fatalf("owned edit was not rejected: %v", err)
 			}
 		})
@@ -794,7 +794,7 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 		RepositoryRoot: root,
 		Client:         client.Copilot,
 	})
-	if err != nil || len(verified.Findings) != 1 || !strings.Contains(verified.Findings[0].Message, "launch command preparation pending") {
+	if err != nil || len(verified.Findings) != 1 || !strings.Contains(verified.Findings[0].Message, "launch command is not prepared yet") {
 		t.Fatalf("missing lookup reported ready: %+v %v", verified.Findings, err)
 	}
 	if result, err := service.Apply(ctx, req); err != nil || result.Installed != 0 || *calls != 3 {

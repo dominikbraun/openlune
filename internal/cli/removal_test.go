@@ -48,7 +48,7 @@ func TestRemovalIsReviewedAndApproved(t *testing.T) {
 		t.Fatal("verify did not report the pending removal", &stdout, &stderr)
 	}
 
-	if run("apply") == 0 || !strings.Contains(stderr.String(), "noninteractive apply requires --yes") {
+	if run("apply") == 0 || !strings.Contains(stderr.String(), "apply needs confirmation") {
 		t.Fatal("removal was applied without approval", &stdout, &stderr)
 	}
 

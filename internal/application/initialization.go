@@ -101,7 +101,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 		}
 
 		if err := preparer.PrepareCommand(ctx, server.RecordPath, initializer.Declaration.Command); err != nil {
-			return current, fmt.Errorf("prepare MCP server %s initializer: %w; installations are kept; no MCP launch bindings or native configuration published", server.ID, err)
+			return current, fmt.Errorf("prepare MCP server %s initializer: %w; installations are kept; no client configuration was written", server.ID, err)
 		}
 	}
 
@@ -125,7 +125,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 
 	for _, server := range current.MCP.Servers {
 		if server.Initialization != nil && server.Initialization.Inputs == nil {
-			return current, fmt.Errorf("MCP server %s initializer is still pending; no configuration published", server.ID)
+			return current, fmt.Errorf("MCP server %s initializer is still pending; no client configuration was written", server.ID)
 		}
 	}
 
@@ -158,7 +158,7 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 			req.InitializerFinished(err)
 		}
 		if err != nil {
-			return current, fmt.Errorf("%w; %d initializer(s) completed; no MCP launch bindings or native configuration published", err, result.Initialized)
+			return current, fmt.Errorf("%w; %d initializer(s) completed; no client configuration was written", err, result.Initialized)
 		}
 
 		if action == initialization.Reuse {
@@ -190,11 +190,11 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 
 	fresh, err := s.Planner.Plan(ctx, planRequest)
 	if err != nil {
-		return current, fmt.Errorf("recheck after initialization: %w; initializer effects are kept; no configuration published", err)
+		return current, fmt.Errorf("recheck after initialization: %w; initializer effects are kept; no client configuration was written", err)
 	}
 
 	if !planning.Equal(expected, fresh) {
-		return current, fmt.Errorf("configuration changed during initialization; completed effects are kept; no MCP launch bindings or native configuration published; run apply again")
+		return current, fmt.Errorf("configuration changed during initialization; completed effects are kept; no client configuration was written; run apply again")
 	}
 
 	return fresh, nil

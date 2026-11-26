@@ -264,7 +264,7 @@ func TestExecuteFailureRequiresExplicitRetry(t *testing.T) {
 		t.Fatalf("expected initializer exit 17, got %v", err)
 	}
 
-	for _, detail := range []string{inputs.ServerID, "run initializer", "effects may remain", "manual cleanup", "--retry-init"} {
+	for _, detail := range []string{inputs.ServerID, "run initializer", "anything the initializer changed", "clean up", "--retry-init"} {
 		if !strings.Contains(err.Error(), detail) {
 			t.Fatalf("missing %q in failure: %v", detail, err)
 		}

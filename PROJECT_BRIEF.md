@@ -1,6 +1,7 @@
 # OpenLune product brief
 
-OpenLune is a FOSS CLI for sharing a repository's AI development setup.
+OpenLune is a FOSS CLI that treats a repository's AI development environment as
+code.
 Maintainers declare instructions, agents, skills and MCP servers once.
 Contributors choose an AI client, review the setup and apply it.
 

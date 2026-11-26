@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/dominikbraun/openlune/internal/client"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestClientPickerMovesChoosesAndCancels(t *testing.T) {

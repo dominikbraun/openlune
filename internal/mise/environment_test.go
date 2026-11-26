@@ -1,10 +1,11 @@
 package mise
 
 import (
-	"github.com/dominikbraun/openlune/internal/processenv"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dominikbraun/openlune/internal/processenv"
 )
 
 func TestLaunchEnvironmentPreservesProcessVariableNames(t *testing.T) {

@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/spec"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestFileChangeTools(t *testing.T) {

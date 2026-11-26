@@ -14,9 +14,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/dominikbraun/openlune/internal/spec"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const skillFilename = "SKILL.md"

@@ -1,7 +1,6 @@
 package adapter_test
 
 import (
-	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
 
@@ -10,6 +9,8 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {

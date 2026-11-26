@@ -24,6 +24,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
+
 	"github.com/pelletier/go-toml/v2"
 )
 

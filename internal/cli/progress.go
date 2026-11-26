@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/dominikbraun/openlune/internal/application"
+
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/dominikbraun/openlune/internal/application"
 )
 
 // progressDisplay owns a temporary renderer between paired application events.

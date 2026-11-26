@@ -14,6 +14,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/verification"
+
 	"github.com/pelletier/go-toml/v2"
 )
 

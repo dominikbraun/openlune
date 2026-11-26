@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/dominikbraun/openlune/internal/artifact"
+
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 )

@@ -10,10 +10,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dominikbraun/openlune/internal/credentialstore"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-	"github.com/dominikbraun/openlune/internal/credentialstore"
 )
 
 func runSecret(ctx context.Context, args []string, options Options) int {

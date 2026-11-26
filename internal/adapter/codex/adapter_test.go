@@ -11,6 +11,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/spec"
+
 	"github.com/pelletier/go-toml/v2"
 )
 

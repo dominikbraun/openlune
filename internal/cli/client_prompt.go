@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
+	"github.com/dominikbraun/openlune/internal/client"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-
-	"github.com/dominikbraun/openlune/internal/client"
 )
 
 // chooseClient asks which client this checkout uses. Terminals get a list to

@@ -13,9 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/term"
-
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/antigravity"
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
@@ -32,6 +29,9 @@ import (
 	"github.com/dominikbraun/openlune/internal/provision"
 	"github.com/dominikbraun/openlune/internal/releasecheck"
 	"github.com/dominikbraun/openlune/internal/verification"
+
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/term"
 )
 
 func main() {

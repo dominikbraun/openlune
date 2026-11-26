@@ -12,6 +12,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
+
 	"github.com/pelletier/go-toml/v2"
 )
 

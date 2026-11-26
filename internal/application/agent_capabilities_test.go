@@ -12,6 +12,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/verification"
+
 	"go.yaml.in/yaml/v3"
 )
 

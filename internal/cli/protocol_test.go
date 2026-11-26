@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/charmbracelet/colorprofile"
-
 	"github.com/dominikbraun/openlune/internal/cli"
+
+	"github.com/charmbracelet/colorprofile"
 )
 
 func TestMCPProtocolBypassesPresentation(t *testing.T) {

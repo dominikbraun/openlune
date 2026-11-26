@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/adapter/cursor"
 	"github.com/dominikbraun/openlune/internal/spec"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestNativeAgentModelsEffortAndPrompt(t *testing.T) {

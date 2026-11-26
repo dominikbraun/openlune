@@ -70,4 +70,6 @@ or artifacts is not progress.
   immediately follow their operation.
 - Put each named field of multi-field struct literals on its own line, including
   nested literals and tests. Single-field literals may stay compact.
+- Group imports as standard library, OpenLune (`github.com/dominikbraun/openlune/...`)
+  and third-party, in that order, separated by blank lines.
 - Apply these conventions to code and tests; run `gofmt` after Go changes.

@@ -7,7 +7,7 @@
 	--sl-nav-pad-x: calc(var(--sl-sidebar-pad-x) + 0.75rem);
 	--sl-content-width: 44rem;
 	--sl-sidebar-width: 17rem;
-	--sl-menu-button-size: 2.75rem;
+	--sl-menu-button-size: var(--openlune-touch);
 	--sl-line-height: 1.75;
 	--sl-text-h2: 1.5rem;
 	--sl-text-h3: 1.25rem;
@@ -83,6 +83,10 @@ h1,
 h2,
 h3 {
 	letter-spacing: -0.035em;
+}
+
+.content-panel + .content-panel {
+	border-top: 0;
 }
 
 .sl-markdown-content {
@@ -164,10 +168,6 @@ site-search button[data-open-modal]:focus-visible,
 
 .sidebar-content {
 	padding-top: 2rem;
-}
-
-.content-panel + .content-panel {
-	border-top: 0;
 }
 
 .sidebar-content a {

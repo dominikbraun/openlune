@@ -32,8 +32,8 @@ configured.
 | `public/` | copied to the site root unchanged |
 
 The nested `docs/` content directory produces the `/docs/` URL prefix. Do not
-add `src/content/docs/index.md`; it would replace the homepage. Add new
-documentation pages to the `sidebar` in `astro.config.mjs`.
+add `src/content/docs/index.md`; the homepage takes precedence and it would not
+be rendered. Add new documentation pages to the `sidebar` in `astro.config.mjs`.
 
 `src/styles/custom.css` holds the palette and shared styles for both the
 homepage and Starlight. `src/components/` overrides Starlight's header and theme

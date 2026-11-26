@@ -282,6 +282,12 @@ func TestReleaseNoticeFollowsSuccessfulInteractiveCommands(t *testing.T) {
 			services: &recordingServices{},
 			terminal: true,
 		},
+		{
+			name:     "check on a terminal",
+			args:     []string{"check", "--plain"},
+			services: &recordingServices{},
+			terminal: true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			statePath := filepath.Join(t.TempDir(), "release-check")

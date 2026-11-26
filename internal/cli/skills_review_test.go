@@ -112,3 +112,68 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillReviewDistinguishesEmptyFromOmittedAllowedTools(t *testing.T) {
+	empty := ""
+
+	for _, test := range []struct {
+		name         string
+		allowedTools *string
+		want         bool
+	}{
+		{
+			name:         "empty",
+			allowedTools: &empty,
+			want:         true,
+		},
+		{
+			name: "omitted",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compilation, err := claudecode.Adapter{}.Compile(spec.Setup{Skills: map[string]spec.Skill{
+				"review": {
+					Metadata: spec.SkillMetadata{
+						Name:         "review",
+						Description:  "Review changes.",
+						AllowedTools: test.allowedTools,
+					},
+					Source: spec.SkillSource{
+						Path: "skills/review",
+						Files: []spec.SkillFile{{
+							Path:    "SKILL.md",
+							Content: []byte("---\nname: review\ndescription: Review changes.\n---\n"),
+						}},
+					},
+				},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			observed := make(map[string]state.Snapshot)
+
+			for _, file := range compilation.Files {
+				observed[file.Path] = state.Snapshot{}
+			}
+
+			result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result.Client = claudecode.Adapter{}.Definition().Client
+
+			var output bytes.Buffer
+
+			view := newPresenter(&output, Terminal{Width: 100}, "never", true)
+			view.plan("plan", "", manifest.DefaultPath, result)
+
+			joined := strings.Join(strings.Fields(output.String()), " ")
+
+			if got := strings.Contains(joined, "pre-approves none"); got != test.want || (!test.want && strings.Contains(joined, "pre-approves")) {
+				t.Fatalf("pre-approves none shown = %v, want %v: %s", got, test.want, output.String())
+			}
+		})
+	}
+}

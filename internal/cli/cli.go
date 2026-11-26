@@ -165,7 +165,8 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	display := newProgressDisplay(ctx, diagnostics)
 	defer display.close()
 
-	if options.ReleaseCheck != nil && options.ErrorTerminal.IsTerminal {
+	// Check promises a result from the manifest alone: no request, no state.
+	if options.ReleaseCheck != nil && options.ErrorTerminal.IsTerminal && command != "check" {
 		// The notice follows only a command that succeeded, so it never buries
 		// a problem the contributor has to act on.
 		defer func() {

@@ -66,16 +66,29 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 		p.changes(result)
 	}
 
-	p.blank()
 	pending := pendingWork(result) || slices.ContainsFunc(entries, entry.changes)
+	counts := changeCounts(entries)
 
-	if len(entries) != 0 && !pending {
-		p.done("Up to date.")
-
+	// Apply's resource markers already say what changes, and its checklist
+	// follows the list.
+	if command == "apply" && counts != "" {
 		return
 	}
 
-	p.hint(changeSummary(entries, result))
+	p.blank()
+
+	switch {
+	case len(entries) != 0 && !pending:
+		p.done("Up to date.")
+
+		return
+	case counts != "":
+		p.hint(counts)
+	case len(entries) == 0 && !pendingWork(result):
+		p.hint("No resources declared.")
+	default:
+		p.hint("No resource changes; apply updates OpenLune's local records.")
+	}
 
 	if command == "plan" && pending {
 		p.next(directory, manifestPath)
@@ -205,7 +218,9 @@ func initializes(initializer *initialization.Plan) bool {
 	return initializer != nil && (initializer.Requirement != initialization.Unchanged || initializer.Decision != initialization.NoDecision)
 }
 
-func changeSummary(entries []entry, result planning.Result) string {
+// changeCounts counts the resources whose configuration or preparation
+// changes, or returns an empty string when none does.
+func changeCounts(entries []entry) string {
 	added, updated, removed := 0, 0, 0
 
 	for _, item := range entries {
@@ -251,11 +266,7 @@ func changeSummary(entries []entry, result planning.Result) string {
 		return strings.Join(parts, " · ")
 	}
 
-	if len(entries) == 0 && !pendingWork(result) {
-		return "No resources declared."
-	}
-
-	return "No resource changes; apply updates OpenLune's local records."
+	return ""
 }
 
 func (p *presenter) entries(result planning.Result) []entry {

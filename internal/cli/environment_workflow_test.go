@@ -117,6 +117,11 @@ mcp:
 				t.Fatal(&stdout, &stderr)
 			}
 
+			// The resource markers already say what apply changes.
+			if strings.Contains(stdout.String(), "to add") {
+				t.Fatal("apply repeated the plan's change counts", &stdout)
+			}
+
 			if !strings.Contains(stdout.String(), "server connections") {
 				t.Fatal("stdio apply omitted the client handoff", &stdout)
 			}

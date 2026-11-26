@@ -38,6 +38,8 @@ type initializerOutput struct {
 	view    *presenter
 	details bool
 	dropped bool
+	// leadIn, when set, runs before the first printed line.
+	leadIn func()
 }
 
 const initializerTailBytes = 64 * 1024
@@ -80,6 +82,10 @@ func (output *initializerOutput) lines(final bool) {
 }
 
 func (output *initializerOutput) print(line string) {
+	if output.leadIn != nil {
+		output.leadIn()
+	}
+
 	output.view.line(margin+output.view.styled(output.view.muted, "│ "), terminalText(line))
 }
 

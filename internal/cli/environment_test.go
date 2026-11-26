@@ -376,7 +376,7 @@ func TestTreeKeepsStemAndStyleAcrossWrappedLines(t *testing.T) {
 
 	var output bytes.Buffer
 	view := newPresenter(&output, Terminal{Width: 40}, "always", false)
-	view.plan("apply", ".", "openlune/manifest.yaml", result)
+	view.plan("plan", ".", "openlune/manifest.yaml", result)
 	// Blank lines separate the header, the tree and the summary.
 	tree := strings.Split(output.String(), "\n\n")[1]
 	lines := strings.Split(tree, "\n")

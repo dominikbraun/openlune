@@ -290,7 +290,13 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 				}
 
 				// Nothing to write, install or run leaves nothing to approve.
-				if yes || !pendingWork(result) {
+				if !pendingWork(result) {
+					return true, ctx.Err()
+				}
+
+				if yes {
+					view.blank()
+
 					return true, ctx.Err()
 				}
 
@@ -320,7 +326,6 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		}
 
 		if pendingWork(reviewed) {
-			view.blank()
 			view.done("Setup applied for " + clientName(chosen.Client) + ".")
 
 			if summary := applySummary(result); *details && summary != "" {

@@ -117,6 +117,12 @@ mcp:
 				t.Fatal(&stdout, &stderr)
 			}
 
+			// The resource list carries the changes; one blank line leads into the
+			// checklist that ends with the result.
+			if strings.Contains(stdout.String(), "to add") || !strings.Contains(stdout.String(), "/bin/cat\n\n  ✓ Setup applied for") {
+				t.Fatal("apply did not close the resource list with its checklist", &stdout)
+			}
+
 			if !strings.Contains(stdout.String(), "server connections") {
 				t.Fatal("stdio apply omitted the client handoff", &stdout)
 			}

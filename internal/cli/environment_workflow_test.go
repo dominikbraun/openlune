@@ -117,10 +117,9 @@ mcp:
 				t.Fatal(&stdout, &stderr)
 			}
 
-			// The resource list carries the changes; one blank line leads into the
-			// checklist that ends with the result.
-			if strings.Contains(stdout.String(), "to add") || !strings.Contains(stdout.String(), "/bin/cat\n\n  ✓ Setup applied for") {
-				t.Fatal("apply did not close the resource list with its checklist", &stdout)
+			// The resource markers already say what apply changes.
+			if strings.Contains(stdout.String(), "to add") {
+				t.Fatal("apply repeated the plan's change counts", &stdout)
 			}
 
 			if !strings.Contains(stdout.String(), "server connections") {

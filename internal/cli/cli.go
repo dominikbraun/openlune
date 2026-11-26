@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/dominikbraun/openlune/internal/application"
@@ -256,16 +257,24 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		view.plan(command, directory, chosen.ManifestPath, result)
 
 	case "apply":
+		// Without a prompt, one blank line leads from the reviewed plan into the
+		// first line apply reports. Printing it then keeps a failed apply from
+		// ending its output on an empty line.
+		leadIn := func() {}
 		initializerLogs := &initializerOutput{
 			view:    diagnostics,
 			details: *details,
+			leadIn:  func() { leadIn() },
 		}
 		var reviewed planning.Result
 		result, err := app.Apply(ctx, application.Request{
-			RepositoryRoot:          repositoryRoot,
-			ManifestPath:            chosen.ManifestPath,
-			Client:                  chosen.Client,
-			Progress:                display.observe,
+			RepositoryRoot: repositoryRoot,
+			ManifestPath:   chosen.ManifestPath,
+			Client:         chosen.Client,
+			Progress: func(event application.ProvisioningProgress) {
+				leadIn()
+				display.observe(event)
+			},
 			InitializationDecisions: initializationFlags.decisions,
 			InitializerOutput:       initializerLogs,
 			InitializerErrorOutput:  initializerLogs,
@@ -295,7 +304,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 				}
 
 				if yes {
-					view.blank()
+					leadIn = sync.OnceFunc(view.blank)
 
 					return true, ctx.Err()
 				}
@@ -326,6 +335,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 		}
 
 		if pendingWork(reviewed) {
+			leadIn()
 			view.done("Setup applied for " + clientName(chosen.Client) + ".")
 
 			if summary := applySummary(result); *details && summary != "" {

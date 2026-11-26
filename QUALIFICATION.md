@@ -36,7 +36,8 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   calls and the Desktop and VS Code surfaces are unverified.
 - Copilot in JetBrains (plugin 1.21.1-261): a workspace HTTP entry for a remote
   server with OAuth was discovered, asked for sign-in and became ready after
-  the browser sign-in. Tool listing and tool calls are unrecorded.
+  the browser sign-in, and its tools worked in a chat session. The tools
+  called, the model and tool filtering are unrecorded.
 - Copilot Desktop: fresh repository stdio discovery and invocation with
   inherited environment; Keychain-backed GitHub invocation without an inherited
   credential source or OS prompt.

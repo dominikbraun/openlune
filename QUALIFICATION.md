@@ -15,6 +15,7 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 | --- | --- | --- | --- | --- | --- | --- |
 | Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | 1.0.83 / macOS arm64 | unverified |
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
+| Copilot in JetBrains | unverified | unverified | unverified | unverified | 1.21.1-261 / IntelliJ IDEA 2026.3 / macOS arm64 | unverified |
 | Claude Code | unverified | 2.1.323 / macOS arm64 | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | 2.1.323 / macOS arm64 | unverified |
 | Codex | unverified | unverified | unverified | unverified | unverified | unverified |
 | Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10, 1.5.15 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
@@ -32,7 +33,10 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Copilot CLI 1.0.83: a local Streamable HTTP server whose entry has no `tools`
   connected and its tool reached the model request; 1.0.106-8 reports such an
   entry as all tools without a connection. Remote servers, OAuth, HTTP tool
-  calls and the Desktop, VS Code and JetBrains surfaces are unverified.
+  calls and the Desktop and VS Code surfaces are unverified.
+- Copilot in JetBrains (plugin 1.21.1-261): a workspace HTTP entry for a remote
+  server with OAuth was discovered, asked for sign-in and became ready after
+  the browser sign-in. Tool listing and tool calls are unrecorded.
 - Copilot Desktop: fresh repository stdio discovery and invocation with
   inherited environment; Keychain-backed GitHub invocation without an inherited
   credential source or OS prompt.
@@ -69,9 +73,10 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   resolution, filtering and explicit empty environment precedence are
   unverified.
 - Skills qualify explicit invocation only; automatic selection and
-  supporting-script execution are unverified. Codex CLI/Desktop and Copilot IDE
-  runtime behavior are unverified.
-- HTTP observations cover local endpoints only; remote OAuth is unverified.
+  supporting-script execution are unverified. Codex CLI/Desktop and Copilot in
+  VS Code runtime behavior are unverified.
+- HTTP observations cover local endpoints only, except the remote OAuth
+  sign-in with Copilot in JetBrains; remote OAuth is otherwise unverified.
   Linux Secret Service, Windows Credential Manager, locked/denied stores, OS
   prompts and unattended credential access are unverified.
 
@@ -96,6 +101,9 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   and search tools to custom agents.
 - Claude Code 2.1.323 skips an HTTP MCP entry whose `tools` are a list of
   names; stdio entries with one connect.
+- Copilot in JetBrains 1.21.1-261 never offers the OAuth sign-in when the
+  server URL carries a query string that the server's resource metadata does
+  not name, such as `?tools=all`; the server stays at "Sign in required".
 - Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when
   explicitly selected.
 - Copilot CLI 1.0.106-8 keeps `skill` available to custom agents whatever their

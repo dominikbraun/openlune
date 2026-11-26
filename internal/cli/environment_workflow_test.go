@@ -357,7 +357,7 @@ mcp:
 			// apply does not repeat it; verify, the explicit check, does.
 			alternative := strings.Contains(output.String(), `"GITHUB_PERSONAL_ACCESS_TOKEN"`)
 
-			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: secret`) || strings.Contains(output.String()+errorOutput.String(), secret) {
+			if code != want || !strings.Contains(output.String(), test.outcome) || alternative != (command == "verify") || strings.Contains(output.String(), `mcp.json: secret`) || strings.Contains(output.String(), `mcp.json: could not check`) || strings.Contains(output.String()+errorOutput.String(), secret) {
 				t.Fatalf("%s with %s credential: exit=%d / %q / %q", command, test.name, code, &output, &errorOutput)
 			}
 

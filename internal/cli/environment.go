@@ -78,6 +78,8 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	p.blank()
 
 	switch {
+	case len(entries) == 0 && pending:
+		p.hint("The manifest declares no resources; apply only records that " + clientName(result.Client) + " is set up here.")
 	case len(entries) == 0:
 		p.hint("The manifest declares no resources.")
 	case !pending:

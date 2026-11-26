@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -482,12 +483,31 @@ func TestInstructionFrontmatterIsLiteralText(t *testing.T) {
 }
 
 func TestDiagnosticLocations(t *testing.T) {
-	root := repository(t, reviewer+"    model: sonnet\n")
+	root := repository(t, reviewer+"    model: sonnet\n    effort: high\n")
 	_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 
-	for _, part := range []string{manifest.DefaultPath, "line 6", "field model"} {
+	for _, part := range []string{manifest.DefaultPath, "line 6: field model not found; line 7: field effort not found"} {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Fatalf("diagnostic missing %q: %v", part, err)
+		}
+	}
+
+	// Go type names and the decoder's line breaks mean nothing to a maintainer.
+	if strings.Contains(err.Error(), "agentDeclaration") || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("diagnostic exposes decoder internals: %v", err)
+	}
+}
+
+func TestMissingManifestNamesPathAndDirectory(t *testing.T) {
+	root := repository(t, minimal)
+
+	for _, manifestPath := range []string{"mistyped.yaml", "absent/manifest.yaml"} {
+		_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+			RepositoryRoot: root,
+			Path:           manifestPath,
+		})
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(manifestPath)+" does not exist in "+root) {
+			t.Fatalf("missing %s: %v", manifestPath, err)
 		}
 	}
 }

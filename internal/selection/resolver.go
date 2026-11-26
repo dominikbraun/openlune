@@ -33,7 +33,7 @@ type Request struct {
 }
 
 // Resolve selects each explicit value over its saved value. An absent manifest
-// uses the default path. An explicit manifest must exist. Plan/apply save the
+// uses the default path. An explicit manifest must be a file. Plan/apply save the
 // pair before executing the command; ReadOnly requests never prompt or save.
 // Reusing saved choices writes nothing.
 // Explicit client selection can replace malformed metadata, using the explicit
@@ -85,8 +85,16 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 	// A mistyped path must not replace the remembered manifest: every later
 	// command would fail until the contributor passed --manifest again.
 	if req.ExplicitManifest != "" && !req.ReadOnly {
-		if _, err := os.Stat(filepath.Join(req.RepositoryRoot, filepath.FromSlash(manifestPath))); errors.Is(err, fs.ErrNotExist) {
+		info, err := os.Stat(filepath.Join(req.RepositoryRoot, filepath.FromSlash(manifestPath)))
+		if errors.Is(err, fs.ErrNotExist) {
 			return state.Selection{}, manifest.Missing(manifestPath, req.RepositoryRoot)
+		}
+		if err != nil {
+			return state.Selection{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
+		}
+
+		if !info.Mode().IsRegular() {
+			return state.Selection{}, fmt.Errorf("manifest %q is not a file", manifestPath)
 		}
 	}
 

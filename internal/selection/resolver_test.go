@@ -251,6 +251,18 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			manifest: "mistyped.yaml",
 		},
 		{
+			name:     "explicit manifest is a directory",
+			store:    &recordingStore{},
+			explicit: client.Copilot,
+			manifest: "directory",
+		},
+		{
+			name:     "explicit manifest below a file",
+			store:    &recordingStore{},
+			explicit: client.Copilot,
+			manifest: "file/manifest.yaml",
+		},
+		{
 			name:     "unsafe explicit manifest",
 			store:    &recordingStore{},
 			explicit: client.Copilot,
@@ -292,8 +304,13 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 				Store:  test.store,
 				Prompt: test.prompt,
 			}
+			root := repository(t, "file")
+			if err := os.Mkdir(filepath.Join(root, "directory"), 0700); err != nil {
+				t.Fatal(err)
+			}
+
 			chosen, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot:   t.TempDir(),
+				RepositoryRoot:   root,
 				ExplicitClient:   test.explicit,
 				ExplicitManifest: test.manifest,
 				ReadOnly:         test.readOnly,

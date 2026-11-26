@@ -245,7 +245,7 @@ func (p *presenter) next(directory, manifestPath string) {
 
 // changes lists every file apply would write, with its diff.
 func (p *presenter) changes(result planning.Result) {
-	if len(result.Changes) == 0 && len(result.Retained) == 0 && !result.OwnershipChanged {
+	if len(result.Changes) == 0 && !result.OwnershipChanged {
 		return
 	}
 
@@ -257,8 +257,12 @@ func (p *presenter) changes(result planning.Result) {
 		}
 
 		symbol, style := "+", p.success
-		if change.Action == "update" {
+
+		switch change.Action {
+		case "update":
 			symbol, style = "~", p.warning
+		case "remove":
+			symbol, style = "-", p.failure
 		}
 
 		p.line(margin+p.styled(style, symbol)+" ", terminalText(change.File.Path))
@@ -278,10 +282,6 @@ func (p *presenter) changes(result planning.Result) {
 		} else {
 			p.diff(change.Before.Content, change.After.Content)
 		}
-	}
-
-	for _, name := range result.Retained {
-		p.line(margin+p.styled(p.muted, "=")+" ", terminalText(name)+p.styled(p.muted, "  kept; no longer declared"))
 	}
 
 	if result.OwnershipChanged {

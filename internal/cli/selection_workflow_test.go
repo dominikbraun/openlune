@@ -29,7 +29,7 @@ func TestCustomManifestSelectionWorkflow(t *testing.T) {
 	}
 
 	for name, content := range map[string]string{
-		manifest.DefaultPath:       "version: \"0.1\"\ninstructions: {source: instructions.md}\n",
+		manifest.DefaultPath:       "version: \"0.1\"\ninstructions: {project: {source: instructions.md}}\n",
 		"openlune/instructions.md": "Default manifest instructions.\n",
 	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {

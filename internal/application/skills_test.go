@@ -142,31 +142,19 @@ func TestSkillWorkflowPublicationUpdatesAndRetention(t *testing.T) {
 
 			write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\nskills:\n  review-workflow: {source: skills/review}\n"))
 			removed := plan(t, planner, root, clientID)
-			if len(removed.RetainedResources) != 2 || len(removed.Changes) != 0 {
-				t.Fatalf("removed script and skill were not retained: %#v", removed)
+			if len(removed.Removed) != 2 || len(removed.Changes) != 2 {
+				t.Fatalf("removed script and skill were not planned for removal: %#v", removed)
 			}
 
-			if _, err := service.Apply(ctx, request(root, clientID)); err != nil {
-				t.Fatal(err)
+			if result, err := service.Apply(ctx, request(root, clientID)); err != nil || result.Removed != 2 {
+				t.Fatalf("apply removed script and skill: %#v, %v", result, err)
 			}
 
-			if err := os.Chmod(filepath.Join(root, script), 0700); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := verifier.Verify(ctx, verification.Request{RepositoryRoot: root, Client: clientID}); err == nil || !strings.Contains(err.Error(), "owner-execute") {
-				t.Fatalf("retained execute drift was ignored: %v", err)
-			}
-
-			if err := os.Chmod(filepath.Join(root, script), 0600); err != nil {
-				t.Fatal(err)
-			}
-
-			write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {source: instructions.md}\n"))
+			write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {project: {source: instructions.md}}\n"))
 			write(t, root, "openlune/instructions.md", []byte("Project guidance."))
 			removedAll := plan(t, planner, root, clientID)
-			if len(removedAll.RetainedResources) != 6 {
-				t.Fatalf("removed skill ownership was lost: %d", len(removedAll.RetainedResources))
+			if len(removedAll.Removed) != 4 {
+				t.Fatalf("remaining skill files were not planned for removal: %d", len(removedAll.Removed))
 			}
 
 			if _, err := service.Apply(ctx, request(root, clientID)); err != nil {
@@ -412,7 +400,7 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 		}
 	}
 
-	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {source: instructions.md}\n"))
+	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\ninstructions: {project: {source: instructions.md}}\n"))
 	write(t, root, "openlune/instructions.md", []byte("Guidance."))
 	if _, err := service.Apply(ctx, first); err != nil {
 		t.Fatal(err)
@@ -422,8 +410,9 @@ func TestSharedSkillFilesRequireContentAndExecuteAgreement(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := service.Apply(ctx, second); err == nil || !strings.Contains(err.Error(), "shared output conflict") {
-		t.Fatalf("retained claim authorized new execute intent: %v", err)
+	// The first client released its claims, so the second decides alone.
+	if result, err := service.Apply(ctx, second); err != nil || result.Changed != 1 {
+		t.Fatalf("released claim still blocked new execute intent: %#v, %v", result, err)
 	}
 }
 

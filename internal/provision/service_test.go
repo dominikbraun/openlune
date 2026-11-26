@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/mise"
@@ -83,7 +84,7 @@ func (fixture *fakeMiseProcess) acquire(context.Context) (string, error) {
 	scenarioPath = strings.ReplaceAll(scenarioPath, "'", "'\\''")
 	script := fmt.Sprintf("#!/bin/sh\nexec '%s' -test.run='^TestMiseHelperProcess$' -- '%s' \"$@\"\n", executable, scenarioPath)
 	path := filepath.Join(fixture.fixtureDirectory, "mise")
-	if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+	if err := writeExecutable(path, []byte(script), 0700); err != nil {
 		return "", err
 	}
 
@@ -226,9 +227,27 @@ func writeTestFile(t *testing.T, name, content string, mode os.FileMode) {
 		t.Fatal(err)
 	}
 
+	if mode&0100 != 0 {
+		if err := writeExecutable(name, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+
+		return
+	}
+
 	if err := os.WriteFile(name, []byte(content), mode); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// writeExecutable keeps parallel tests from starting a process while the file
+// is open for writing. A child forked then inherits the descriptor, and Linux
+// refuses to run the file with "text file busy" until that child has exec'd.
+func writeExecutable(name string, content []byte, mode os.FileMode) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
+	return os.WriteFile(name, content, mode)
 }
 
 func fixtureInstallPath(requirement mise.ToolRequirement) string {
@@ -605,7 +624,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 
 		// The retry names the directory to inspect, such as after a rejected install credential.
 		_, err = service.Install(context.Background(), installation, nil)
-		if err == nil || !strings.Contains(err.Error(), "incomplete") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move only this installation directory aside") {
+		if err == nil || !strings.Contains(err.Error(), "did not finish") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move that one directory elsewhere") {
 			t.Fatalf("partial installation automatically retried or lacks recovery: %v", err)
 		}
 

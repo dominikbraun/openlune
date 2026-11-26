@@ -31,4 +31,8 @@ type Entry struct {
 	Object  string
 	Key     string
 	Content []byte
+	// SharingLimit says why another client renders the same declaration
+	// differently, and what resolves it. It is reported when such a client
+	// conflicts; it is not part of the entry.
+	SharingLimit string
 }

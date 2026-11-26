@@ -137,6 +137,46 @@ func TestHTTPMCPRejectsUnownedEntriesAndConflictingClients(t *testing.T) {
 	}
 }
 
+// Copilot enforces an HTTP server's tool list, and Claude Code skips an entry
+// that carries one. Neither client may replace the other's entry.
+func TestHTTPMCPRestrictedExposureIsNotSharedWithClaudeCode(t *testing.T) {
+	for _, first := range []client.ID{client.Copilot, client.ClaudeCode} {
+		t.Run(string(first), func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/manifest.yaml", []byte(httpManifest+"    tools: [lookup]\n"))
+			service := application.Service{Planner: planner(t)}
+			second := client.ClaudeCode
+			if first == second {
+				second = client.Copilot
+			}
+
+			if _, err := service.Apply(ctx, request(root, first)); err != nil {
+				t.Fatal(err)
+			}
+
+			if native := read(t, root, ".mcp.json"); bytes.Contains(native, []byte(`"lookup"`)) != (first == client.Copilot) {
+				t.Fatalf("restricted HTTP entry for %s: %s", first, native)
+			}
+
+			before := fileMetadata(t, root)
+			if _, err := service.Apply(ctx, request(root, second)); err == nil || !strings.Contains(err.Error(), "shared output conflict at .mcp.json") || !strings.Contains(err.Error(), "HTTP MCP server remote; remove its tools restriction") {
+				t.Fatalf("restricted HTTP entry was shared, or its conflict names no way out: %v", err)
+			}
+
+			assertMetadata(t, before, fileMetadata(t, root))
+
+			// The way out the conflict names sets up both clients.
+			write(t, root, "openlune/manifest.yaml", []byte(httpManifest))
+
+			for _, id := range []client.ID{first, second} {
+				if _, err := service.Apply(ctx, request(root, id)); err != nil {
+					t.Fatalf("apply %s without the restriction: %v", id, err)
+				}
+			}
+		})
+	}
+}
+
 func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 	for _, mixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("mixed=%t", mixed), func(t *testing.T) {
@@ -168,14 +208,19 @@ func TestMCPTransportChangesRemoveAndRestoreSavedLaunches(t *testing.T) {
 					}
 				}
 
-				launches := read(t, root, mcp.LaunchPath)
+				// Launch settings without a stdio server are removed.
+				launches, err := os.ReadFile(filepath.Join(root, mcp.LaunchPath))
+				if os.IsNotExist(err) != (content == remoteManifest && !mixed) {
+					t.Fatalf("launch settings after transport change: %v", err)
+				}
+
 				if bytes.Contains(launches, []byte(`"remote"`)) != (content == stdioManifest) || mixed && !bytes.Contains(launches, []byte(`"local"`)) {
 					t.Fatalf("transport change lost or retained the wrong launch binding: %s", launches)
 				}
 
 				if content == remoteManifest {
 					var output bytes.Buffer
-					if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "no saved launch") || output.Len() != 0 {
+					if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "remote", nil, &output, &output); err == nil || !strings.Contains(err.Error(), "saved") || output.Len() != 0 {
 						t.Fatalf("HTTP server retained a runnable stdio binding: %v %s", err, &output)
 					}
 				}

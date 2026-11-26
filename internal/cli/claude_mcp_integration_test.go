@@ -23,6 +23,8 @@ func TestClaudeMCPIntegration(t *testing.T) {
 	}
 
 	fixture := newNativeMCPFixture(t, nil, true)
+	fixture.declareHTTPServer("web_probe_tool")
+
 	config := filepath.Join(fixture.home, ".claude")
 	if err := os.MkdirAll(config, 0700); err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func TestClaudeMCPIntegration(t *testing.T) {
 		"projects": map[string]any{
 			fixture.root: map[string]any{
 				"hasTrustDialogAccepted": true,
-				"enabledMcpjsonServers":  []string{"smoke"},
+				"enabledMcpjsonServers":  []string{"smoke", "web"},
 			},
 		},
 	})
@@ -89,12 +91,14 @@ func TestClaudeMCPIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	connected := fixture.run(claude, fixture.environment, "mcp", "get", "smoke")
-	if !bytes.Contains(connected, []byte("Connected")) {
-		t.Fatalf("Claude did not connect to managed MCP: %s", connected)
+	for _, server := range []string{"smoke", "web"} {
+		connected := fixture.run(claude, fixture.environment, "mcp", "get", server)
+		if !bytes.Contains(connected, []byte("Connected")) {
+			t.Fatalf("Claude did not connect to MCP server %s: %s", server, connected)
+		}
 	}
 
 	fixture.checkConnection()
 	fixture.checkReuse()
-	t.Logf("Client: %s; host: %s/%s; managed MCP initialize/tools/list and unchanged reuse passed with mise unavailable. No model or MCP tool call.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH)
+	t.Logf("Client: %s; host: %s/%s; managed MCP initialize/tools/list and unchanged reuse passed with mise unavailable; local HTTP MCP connected. No model or MCP tool call.", strings.TrimSpace(string(version)), runtime.GOOS, runtime.GOARCH)
 }

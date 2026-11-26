@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -177,16 +178,95 @@ func TestAllEnvironmentSourcesMissing(t *testing.T) {
 
 		message := err.Error()
 
-		for _, want := range append([]string{"my-server", "MY_TOKEN"}, sources...) {
+		for _, want := range []string{"my-server", "MY_TOKEN"} {
 			if !strings.Contains(message, want) {
 				t.Fatalf("missing %q in %s", want, message)
 			}
 		}
 
 		for _, reference := range sources {
-			if strings.HasPrefix(reference, "env:") && !strings.Contains(message, "inherited launcher process environment") || strings.HasPrefix(reference, "secret:") && !strings.Contains(message, "openlune secret set") {
-				t.Fatalf("missing remediation in %s", message)
+			kind, source, _ := strings.Cut(reference, ":")
+
+			remedy := fmt.Sprintf("run openlune secret set %q", source)
+			if kind == "env" {
+				remedy = fmt.Sprintf("set %q in the client's environment", source)
 			}
+
+			if !strings.Contains(message, remedy) {
+				t.Fatalf("missing remedy %q in %s", remedy, message)
+			}
+		}
+	}
+}
+
+func TestCredentialGapsReportPresenceOnly(t *testing.T) {
+	const sentinel = "private-value-sentinel"
+	const inherited = "OPENLUNE_GAP_INHERITED"
+	t.Setenv(inherited, sentinel)
+
+	servers := []ServerPlan{
+		{
+			ID: "github",
+			EnvironmentFrom: map[string]spec.EnvironmentSources{
+				"ANY":      {"secret:missing", "secret:present"},
+				"ENV_ONLY": {"env:OPENLUNE_GAP_UNSET"},
+				"OPTIONAL": {"env:" + inherited, "secret:missing"},
+				"PRESENT":  {"secret:present"},
+				"REQUIRED": {"secret:missing", "secret:missing-again"},
+			},
+		},
+		{
+			ID:  "docs",
+			URL: "https://example.test/mcp",
+		},
+		{
+			ID:              "jira",
+			EnvironmentFrom: map[string]spec.EnvironmentSources{"TOKEN": {"secret:missing"}},
+		},
+	}
+	store := &sourceStore{values: map[string]string{"present": sentinel}}
+	gaps := CredentialGaps(servers, store)
+
+	if len(gaps) != 3 || gaps[0].ServerID != "github" || gaps[0].Target != "OPTIONAL" || gaps[1].Target != "REQUIRED" || gaps[2].ServerID != "jira" {
+		t.Fatalf("gaps = %#v", gaps)
+	}
+
+	// The launching client's environment decides an env: alternative, even
+	// when this process happens to have the variable.
+	optional := gaps[0].Message()
+	if gaps[0].Missing() || !strings.Contains(optional, `"OPTIONAL"`) || !strings.Contains(optional, inherited) || !strings.Contains(optional, `openlune secret set "missing"`) {
+		t.Fatalf("env alternative = %q", optional)
+	}
+
+	required := gaps[1].Message()
+	if !gaps[1].Missing() || !strings.Contains(required, `openlune secret set "missing" or openlune secret set "missing-again"`) || !gaps[2].Missing() {
+		t.Fatalf("missing = %q", required)
+	}
+
+	if !reflect.DeepEqual(store.reads, []string{"missing", "present", "missing-again"}) {
+		t.Fatalf("lookups = %v", store.reads)
+	}
+
+	store = &sourceStore{failures: map[string]error{
+		"missing":       errors.New(sentinel),
+		"missing-again": errors.New(sentinel),
+	}, values: map[string]string{"present": sentinel}}
+	gaps = CredentialGaps(servers, store)
+
+	if len(gaps) != 3 {
+		t.Fatalf("unavailable gaps = %#v", gaps)
+	}
+
+	for _, gap := range gaps {
+		message := gap.Message()
+		if gap.Missing() || gap.Unchecked != credentialstore.ErrUnavailable || !strings.Contains(message, "could not check") || !strings.Contains(message, credentialstore.ErrUnavailable.Error()) {
+			t.Fatalf("unavailable store reported as %q", message)
+		}
+	}
+
+	for _, gap := range append(gaps, CredentialGaps(servers, &sourceStore{values: map[string]string{"present": sentinel}})...) {
+		if strings.Contains(fmt.Sprintf("%#v %s", gap, gap.Message()), sentinel) {
+			t.Fatalf("gap exposed a value: %#v", gap)
 		}
 	}
 }

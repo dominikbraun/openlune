@@ -45,3 +45,14 @@ func ComposeTools(mapping CapabilityMapping, native []string) ([]string, error) 
 
 	return names, nil
 }
+
+// InheritedMCPDeviation reports an agent that lists servers but inherits its
+// tools: inherited tools include every server of the session, declared in the
+// setup or not, and no client narrows them to a selection.
+func InheritedMCPDeviation(agent spec.Agent) []string {
+	if agent.Capabilities != nil || len(agent.MCP) == 0 {
+		return nil
+	}
+
+	return []string{"This agent inherits its tools and can use every MCP server of the session, not only the listed ones."}
+}

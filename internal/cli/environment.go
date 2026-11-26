@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
-	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -32,7 +32,8 @@ type entry struct {
 	resource spec.Resource
 	kind     string
 	name     string
-	// action is "create", "update", or empty when configuration is unchanged.
+	// action is "create", "update", "remove", or empty when configuration is
+	// unchanged.
 	action string
 	// prepares reports installation, launch or initialization work beyond
 	// publishing configuration.
@@ -91,7 +92,7 @@ func (p *presenter) verification(result verification.Result) bool {
 	for _, finding := range result.Findings {
 		message := finding.Message
 
-		if p.details {
+		if p.details && finding.Path != "" {
 			message = finding.Path + ": " + finding.Message
 		}
 
@@ -133,16 +134,57 @@ func (p *presenter) verification(result verification.Result) bool {
 
 	p.blank()
 
+	for _, notice := range result.Notices {
+		p.note("MCP server " + notice.Resource.ID + " " + notice.Message)
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
 	if len(result.Findings) == 0 {
 		p.done("Setup matches the manifest.")
 
 		return true
 	}
 
-	p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
-	p.hint("Run openlune apply to bring it up to date.")
+	// Apply cannot store a credential, so it is named only for other findings.
+	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
+		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
+		p.hint("Run openlune apply to bring it up to date.")
+	} else {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
+		p.hint("Store them with openlune secret set, then verify again.")
+	}
 
 	return false
+}
+
+// credentialNotice lists launch credentials apply could not confirm. Apply
+// succeeds without them; the client's launch does not. A target the client's
+// environment may set is named only when apply changed its server, so a
+// contributor who supplies it that way is not told again on every run.
+func (p *presenter) credentialNotice(result planning.Result, secrets credentialstore.Store) {
+	changed := make(map[string]bool)
+
+	for _, server := range result.MCP.Servers {
+		changed[server.ID] = server.ConfigurationAction != "" || server.LaunchChanged
+	}
+
+	blank := true
+
+	for _, gap := range mcp.CredentialGaps(result.MCP.Servers, secrets) {
+		if gap.ClientEnvironment() && !changed[gap.ServerID] {
+			continue
+		}
+
+		if blank {
+			p.blank()
+			blank = false
+		}
+
+		p.note("MCP server " + gap.ServerID + " " + gap.Message())
+	}
 }
 
 // pendingWork reports whether apply would write, install, prepare or
@@ -164,17 +206,20 @@ func initializes(initializer *initialization.Plan) bool {
 }
 
 func changeSummary(entries []entry, result planning.Result) string {
-	added, updated := 0, 0
+	added, updated, removed := 0, 0, 0
 
 	for _, item := range entries {
-		if item.action == "create" {
+		switch {
+		case item.action == "create":
 			added++
-		} else if item.changes() {
+		case item.action == "remove":
+			removed++
+		case item.changes():
 			updated++
 		}
 	}
 
-	if added+updated != 0 {
+	if added+updated+removed != 0 {
 		var parts []string
 
 		for _, part := range []struct {
@@ -190,7 +235,11 @@ func changeSummary(entries []entry, result planning.Result) string {
 				label:  "to update",
 			},
 			{
-				number: len(entries) - added - updated,
+				number: removed,
+				label:  "to remove",
+			},
+			{
+				number: len(entries) - added - updated - removed,
 				label:  "unchanged",
 			},
 		} {
@@ -211,22 +260,9 @@ func changeSummary(entries []entry, result planning.Result) string {
 
 func (p *presenter) entries(result planning.Result) []entry {
 	var entries []entry
-	instructions := spec.Resource{Kind: spec.InstructionsKind}
 
-	if slices.ContainsFunc(result.Compilation.Files, func(file artifact.File) bool { return file.Resource == instructions }) {
-		item := entry{
-			resource: instructions,
-			kind:     "Instructions",
-			action:   result.ResourceActions[instructions],
-		}
-
-		for _, file := range result.Compilation.Files {
-			if p.details && file.Resource == instructions {
-				item.add("file", terminalText(file.Path))
-			}
-		}
-
-		entries = append(entries, item)
+	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Instructions)) {
+		entries = append(entries, p.instructions(result, id))
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(result.Compilation.Agents)) {
@@ -241,7 +277,78 @@ func (p *presenter) entries(result planning.Result) []entry {
 		entries = append(entries, p.server(result, server))
 	}
 
+	return removals(entries, result)
+}
+
+// removals names each file and native entry apply deletes on its
+// resource. Resources that are no longer declared follow the declared ones.
+func removals(entries []entry, result planning.Result) []entry {
+	for _, removed := range result.Removed {
+		if len(removed.KeptFor) != 0 {
+			continue
+		}
+
+		index := slices.IndexFunc(entries, func(item entry) bool { return item.resource == removed.Resource })
+		if index < 0 {
+			kind := "MCP launch settings"
+
+			switch removed.Resource.Kind {
+			case spec.InstructionsKind:
+				kind = "Instructions"
+			case spec.AgentKind:
+				kind = "Agent"
+			case spec.SkillKind:
+				kind = "Skill"
+			case spec.MCPKind:
+				kind = "MCP server"
+			}
+
+			index = len(entries)
+			entries = append(entries, entry{
+				resource: removed.Resource,
+				kind:     kind,
+				name:     removed.Resource.ID,
+				action:   "remove",
+			})
+		}
+
+		if removed.NativeName != "" {
+			entries[index].add("remove", terminalText(removed.NativeName+" in "+removed.Path))
+		} else {
+			entries[index].add("remove", terminalText(removed.Path))
+		}
+	}
+
 	return entries
+}
+
+func (p *presenter) instructions(result planning.Result, id string) entry {
+	resource := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   id,
+	}
+	item := entry{
+		resource: resource,
+		kind:     "Instructions",
+		name:     id,
+		action:   result.ResourceActions[resource],
+	}
+
+	if paths := result.Compilation.Instructions[id].Paths; paths != nil {
+		item.add("paths", terminalText(jsonText(paths)))
+	} else if p.details {
+		item.add("paths", p.styled(p.muted, "whole repository"))
+	}
+
+	if p.details {
+		for _, file := range result.Compilation.Files {
+			if file.Resource == resource {
+				item.add("file", terminalText(file.Path))
+			}
+		}
+	}
+
+	return item
 }
 
 func (p *presenter) agent(result planning.Result, id string) entry {
@@ -287,6 +394,22 @@ func (p *presenter) agent(result planning.Result, id string) entry {
 
 	if len(agent.NativeTools) != 0 {
 		item.add("native tools", terminalText(strings.Join(agent.NativeTools, ", ")))
+	}
+
+	if len(agent.Skills) != 0 {
+		item.add("skills", terminalText(strings.Join(agent.Skills, ", ")))
+	} else if agent.Skills != nil {
+		item.add("skills", "none")
+	} else if p.details {
+		item.add("skills", p.styled(p.muted, "client defaults"))
+	}
+
+	if len(agent.MCP) != 0 {
+		item.add("mcp", terminalText(strings.Join(agent.MCP, ", ")))
+	} else if agent.MCP != nil {
+		item.add("mcp", "none")
+	} else if p.details {
+		item.add("mcp", p.styled(p.muted, "client defaults"))
 	}
 
 	if p.details {
@@ -364,6 +487,17 @@ func (p *presenter) skill(result planning.Result, id string) entry {
 
 	item.add("invoke", terminalText(skillInvocationText(skill.InvocationNames)))
 
+	// allowed-tools pre-approves tools rather than restricting the skill to them.
+	if skill.Metadata.AllowedTools != nil {
+		tools := "none"
+
+		if strings.TrimSpace(*skill.Metadata.AllowedTools) != "" {
+			tools = terminalText(*skill.Metadata.AllowedTools)
+		}
+
+		item.add("pre-approves", tools)
+	}
+
 	if p.details {
 		skillDetails(&item, skill)
 	}
@@ -383,6 +517,7 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 		name:     displayName(exposure.NativeName, server.ID),
 		action:   result.ResourceActions[resource],
 		prepares: prepares(server),
+		notes:    exposure.Disclosures,
 	}
 
 	if item.action == "" {
@@ -391,6 +526,14 @@ func (p *presenter) server(result planning.Result, server mcp.ServerPlan) entry 
 
 	if server.URL != "" {
 		item.add("url", terminalText(server.URL))
+	}
+
+	declaredEnvironment(&item, "header", server.Headers)
+
+	// References are shown as declared; the client resolves them, not OpenLune.
+	for _, name := range slices.Sorted(maps.Keys(server.HeadersFrom)) {
+		declared := server.HeadersFrom[name].Render(func(variable string) string { return "${env:" + variable + "}" })
+		item.add("header from", terminalText(name)+"="+strconv.Quote(declared))
 	}
 
 	if !exposure.Inherited {
@@ -515,6 +658,8 @@ func (p *presenter) resources(entries []entry, result planning.Result, findings 
 			symbol, style = "✓", p.success
 		case item.action == "create":
 			symbol, style, expanded = "+", p.success, true
+		case item.action == "remove":
+			symbol, style, expanded = "-", p.failure, true
 		case item.changes():
 			symbol, style, expanded = "~", p.warning, true
 		}
@@ -601,28 +746,30 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 	}
 }
 
-// notices reports outputs kept after their declaration changed or went away.
+// notices reports undeclared outputs kept because another client still uses
+// them.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
 
-	for _, retained := range result.RetainedResources {
-		location := retained.Path
-
-		if retained.NativeName != "" {
-			location += " (" + retained.NativeName + ")"
+	for _, removed := range result.Removed {
+		if len(removed.KeptFor) == 0 {
+			continue
 		}
 
-		subject := strings.TrimSpace(string(retained.Resource.Kind) + " " + retained.Resource.ID)
+		location := removed.Path
 
-		switch retained.Resource.Kind {
-		case spec.MCPLaunchKind:
-			notices = append(notices, "Kept saved MCP launch settings in "+location+" from an earlier declaration.")
-		case spec.SkillKind:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover or run it.")
-		default:
-			notices = append(notices, "Kept "+location+" from an earlier declaration of "+subject+"; clients can still discover it.")
+		if removed.NativeName != "" {
+			location += " (" + removed.NativeName + ")"
 		}
+
+		users := make([]string, len(removed.KeptFor))
+
+		for index, id := range removed.KeptFor {
+			users[index] = clientName(id)
+		}
+
+		notices = append(notices, "Kept "+location+": "+strings.Join(users, ", ")+" still uses it. Only "+clientName(result.Client)+"'s record of it is removed.")
 	}
 
 	if p.details {
@@ -691,6 +838,64 @@ func displayName(name, id string) string {
 	}
 
 	return name + " (" + id + ")"
+}
+
+// checks prints one line per client and reports whether every client can be
+// set up from the manifest. Deviations are named, not failures, and so are
+// clients that one checkout cannot set up together.
+func (p *presenter) checks(checks []planning.ClientCheck) bool {
+	passed := true
+	width := 0
+
+	for _, check := range checks {
+		width = max(width, len(check.Client))
+	}
+
+	p.blank()
+
+	for _, check := range checks {
+		name := fmt.Sprintf("%-*s  ", width, check.Client)
+
+		switch {
+		case check.Err != nil:
+			passed = false
+			p.problem(name + "rejected: " + check.Err.Error())
+		case len(check.Deviations) != 0:
+			resources := deviatingResources(check.Deviations)
+			p.note(name + count(len(check.Deviations), "deviation") + ": " + strings.Join(resources, ", "))
+		default:
+			p.done(name + "fine")
+		}
+
+		if check.Err == nil {
+			for _, conflict := range sharedConflicts(check.Conflicts) {
+				p.note(name + conflict)
+			}
+		}
+	}
+
+	return passed
+}
+
+// sharedConflicts names, per other client, the declarations both render
+// differently into a shared output.
+func sharedConflicts(conflicts []planning.SharedConflict) []string {
+	resources := make(map[string][]string)
+
+	for _, conflict := range conflicts {
+		name := string(conflict.Resource.Kind) + " " + conflict.Resource.ID
+		if other := string(conflict.Client); !slices.Contains(resources[other], name) {
+			resources[other] = append(resources[other], name)
+		}
+	}
+
+	var lines []string
+
+	for _, other := range slices.Sorted(maps.Keys(resources)) {
+		lines = append(lines, "cannot share a checkout with "+other+": "+strings.Join(resources[other], ", "))
+	}
+
+	return lines
 }
 
 // deviatingResources names each affected declaration once, in plan order.

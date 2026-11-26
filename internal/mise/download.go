@@ -55,6 +55,14 @@ func pinnedRelease(goos, goarch string) (release, error) {
 			sha256:   "fa7d5e5cad227c0e76f893172eb873964c464785e0fcfbab818cdf058823457d",
 			size:     160816408,
 		}, nil
+	case "linux/arm64":
+		return release{
+			version:  TestedMiseVersion,
+			platform: "linux-arm64",
+			url:      "https://github.com/jdx/mise/releases/download/v" + TestedMiseVersion + "/mise-v" + TestedMiseVersion + "-linux-arm64-musl",
+			sha256:   "65ce2ff8e21bb84f111b184067240c833f469e18c6351c5bcf5d4c4226a7fadf",
+			size:     156713312,
+		}, nil
 	case "windows/amd64":
 		return release{
 			version:  TestedMiseVersion,

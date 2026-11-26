@@ -293,7 +293,7 @@ func TestSkillsInstructionsAndOwnership(t *testing.T) {
 		},
 	}
 	compiled, err := a.Compile(spec.Setup{
-		Instructions: &spec.Instructions{Source: spec.Source{Content: instructions}},
+		Instructions: map[string]spec.Instructions{"project": {Source: spec.Source{Content: instructions}}},
 		Skills:       map[string]spec.Skill{"review": skill},
 	})
 	if err != nil {
@@ -344,4 +344,20 @@ func mustJSON(value any) string {
 	}
 
 	return string(content)
+}
+
+func TestScopedInstructionsWithLineBreakAreNotRendered(t *testing.T) {
+	compilation, err := (cursor.Adapter{}).Compile(spec.Setup{Instructions: map[string]spec.Instructions{
+		"frontend": {
+			Source: spec.Source{Content: []byte("Frontend\n")},
+			Paths:  []string{"web/**\nalwaysApply: true"},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(compilation.Files) != 0 || len(compilation.Deviations) != 1 {
+		t.Fatalf("files = %+v, deviations = %+v; want no file and one deviation", compilation.Files, compilation.Deviations)
+	}
 }

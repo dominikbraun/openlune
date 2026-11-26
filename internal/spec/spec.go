@@ -14,9 +14,9 @@ const (
 	MCPLaunchKind    ResourceKind = "mcp-launch"
 )
 
-// Resource identifies a declaration separately from its native name. Project
-// instructions have an empty ID because there is only one such resource. Named
-// resources use their manifest map key. Changing an ID does not transfer ownership.
+// Resource identifies a declaration separately from its native name. Declared
+// resources use their manifest map key; the shared MCP launch settings have an
+// empty ID. Changing an ID does not transfer ownership.
 type Resource struct {
 	Kind ResourceKind
 	ID   string
@@ -31,8 +31,12 @@ type Source struct {
 	Content []byte
 }
 
+// Instructions applies Source to the files Paths match. Nil Paths applies it
+// to the whole repository; a non-nil list is never empty. Patterns are passed
+// to the client's native matcher unchanged.
 type Instructions struct {
 	Source Source
+	Paths  []string
 }
 
 // Capability declares a required ability. Adapters must check support for each
@@ -53,6 +57,14 @@ type Agent struct {
 	// NativeTools contains only the selected client's additions. Nil and empty
 	// add nothing. Nonempty additions require explicit Capabilities.
 	NativeTools []string
+	// Skills lists the declared skill IDs the agent uses. Nil leaves skill
+	// access to the client; non-nil empty requests none. A list grants skill
+	// access; no client limits an agent to the listed skills.
+	Skills []string
+	// MCP lists the declared server IDs the agent can use, each as exposed by
+	// its own Tools. Nil leaves MCP access to the client; non-nil empty requests
+	// none. Inherited tools already include every server.
+	MCP []string
 	// Model and effort come only from the selected client's manifest settings.
 	// Nil values intentionally inherit client/session defaults.
 	Model  *string
@@ -60,9 +72,9 @@ type Agent struct {
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource
-// IDs used for ownership. Agent access to MCP tools is not represented.
+// IDs used for ownership.
 type Setup struct {
-	Instructions *Instructions
+	Instructions map[string]Instructions
 	Agents       map[string]Agent
 	Skills       map[string]Skill
 	MCP          map[string]MCPServer
@@ -80,9 +92,13 @@ type Initializer struct {
 // MCPServer declares a stdio or HTTP server. Tools preserves omitted versus explicitly
 // empty exposure. Exposure does not grant an agent access to those tools.
 type MCPServer struct {
-	Name            string
-	Transport       string
-	URL             string
+	Name      string
+	Transport string
+	URL       string
+	// Headers holds literal HTTP request headers. HeadersFrom holds headers whose
+	// values reference variables the client reads from its own environment.
+	Headers         map[string]string
+	HeadersFrom     map[string]HeaderTemplate
 	Command         string
 	Arguments       []string
 	Environment     map[string]string

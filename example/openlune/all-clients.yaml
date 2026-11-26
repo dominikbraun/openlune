@@ -1,6 +1,7 @@
 version: "0.1"
 instructions:
-  source: instructions.md
+  project:
+    source: instructions.md
 agents:
   reviewer:
     description: Review changes for correctness and maintainability.

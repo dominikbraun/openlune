@@ -235,7 +235,13 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			value, exists := object[record.Key]
-			if !before.Exists || !exists || entryHash(value) != record.SHA256 {
+
+			// An undeclared entry that is already gone needs no restoring.
+			if !exists && !wantedEntries[recordIdentity(record)] {
+				continue
+			}
+
+			if !before.Exists || entryHash(value) != record.SHA256 {
 				return fmt.Errorf("managed %s entry %s is missing or locally modified; restore it before replanning", label, recordIdentity(record))
 			}
 		}
@@ -315,6 +321,40 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 		}
 
+		// The check above established that each claimed entry still matches its
+		// record. The document itself is never OpenLune's to delete.
+		for index, record := range ownership.Records {
+			if _, used := record.Claims[result.Compilation.Client]; !used || record.Path != name || record.Key == "" || seen[recordIdentity(record)] {
+				continue
+			}
+
+			if _, exists := document[record.Object].(map[string]any)[record.Key]; !exists {
+				delete(result.NextOwnership.Records[index].Claims, result.Compilation.Client)
+
+				continue
+			}
+
+			if !result.undeclared(index, record) {
+				continue
+			}
+
+			removedEntry := artifact.Entry{
+				Resource: record.Claims[result.Compilation.Client],
+				Path:     record.Path,
+				Format:   record.Format,
+				Object:   record.Object,
+				Key:      record.Key,
+			}
+			delete(document[record.Object].(map[string]any), record.Key)
+			changedEntries = append(changedEntries, removedEntry)
+
+			if !changed {
+				changedEntry = removedEntry
+			}
+
+			changed = true
+		}
+
 		if changed {
 			content, err := encodeDocument(document, before.Content, format, changedEntries)
 			if err != nil {
@@ -338,17 +378,6 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 					Content: content,
 				},
 				Action: action,
-			})
-		}
-	}
-
-	for _, record := range ownership.Records {
-		if _, used := record.Claims[result.Compilation.Client]; used && record.Key != "" && !seen[recordIdentity(record)] {
-			result.Retained = append(result.Retained, recordIdentity(record))
-			result.RetainedResources = append(result.RetainedResources, RetainedResource{
-				Resource:   record.Claims[result.Compilation.Client],
-				Path:       record.Path,
-				NativeName: record.Key,
 			})
 		}
 	}

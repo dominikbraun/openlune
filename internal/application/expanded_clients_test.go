@@ -154,7 +154,10 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 			t.Fatalf("%s unchanged apply: %#v, %v", id, result, err)
 		}
 
-		verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+		verified, err := (verification.Service{
+			Planner: planner,
+			Secrets: &launchSecrets{},
+		}).Verify(ctx, verification.Request{
 			RepositoryRoot: root,
 			Client:         id,
 		})
@@ -174,8 +177,8 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 		}
 	}
 
-	if bytes.Contains(read(t, root, mcp.LaunchPath), []byte(`"managed"`)) {
-		t.Fatal("HTTP transition retained obsolete stdio launch binding")
+	if _, err := os.Stat(filepath.Join(root, mcp.LaunchPath)); !os.IsNotExist(err) {
+		t.Fatal("HTTP transition kept launch settings no client uses", err)
 	}
 	if _, err := os.Stat(installation); err != nil {
 		t.Fatalf("HTTP transition discarded installed tools: %v", err)
@@ -215,7 +218,7 @@ func TestAntigravityAndCodexShareInstructionsAndSkills(t *testing.T) {
 	const instructions = "---\nsource: literal\n---\nKeep ${NAME}, $(literal), and @guide.md unchanged.\n"
 	const skill = "---\nname: review\ndescription: Review changes.\n---\nUse ${LITERAL} and @reference.md literally.\n"
 	const script = "#!/bin/sh\nprintf '%s\\n' '${LITERAL}; $(literal)'\n"
-	const manifest = "version: '0.1'\ninstructions: {source: instructions.md}\nskills:\n  review: {source: skills/review}\n"
+	const manifest = "version: '0.1'\ninstructions: {project: {source: instructions.md}}\nskills:\n  review: {source: skills/review}\n"
 
 	for _, first := range []client.ID{client.Codex, client.Antigravity} {
 		t.Run(string(first), func(t *testing.T) {

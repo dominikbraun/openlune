@@ -13,11 +13,11 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 
 | Client surface | Instructions | Agents | Skills | stdio MCP | HTTP MCP | OS credentials |
 | --- | --- | --- | --- | --- | --- | --- |
-| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | unverified | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | unverified | unverified |
+| Copilot CLI | unverified | 1.0.106-8 / macOS arm64 | 1.0.106-8 / macOS arm64 | 1.0.83, 1.0.106-8 / macOS arm64; 1.0.112 / Linux amd64 (emulated, root) | 1.0.83 / macOS arm64 | unverified |
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
-| Claude Code | unverified | unverified | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | unverified | unverified |
+| Claude Code | unverified | 2.1.323 / macOS arm64 | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | 2.1.323 / macOS arm64 | unverified |
 | Codex | unverified | unverified | unverified | unverified | unverified | unverified |
-| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
+| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10, 1.5.15 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
 | Antigravity App | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 |
 | Cursor desktop | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 |
 
@@ -27,6 +27,12 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   environment and named-tool filtering; 1.0.106-8: configuration discovery only.
   Linux Copilot and both Claude versions: connection and tool listing only.
   Claude accepted the shared all-tools entry; effective filtering is unverified.
+- Claude Code 2.1.323: connection to a local Streamable HTTP server and tool
+  listing only; remote servers, OAuth and tool calls are unverified.
+- Copilot CLI 1.0.83: a local Streamable HTTP server whose entry has no `tools`
+  connected and its tool reached the model request; 1.0.106-8 reports such an
+  entry as all tools without a connection. Remote servers, OAuth, HTTP tool
+  calls and the Desktop, VS Code and JetBrains surfaces are unverified.
 - Copilot Desktop: fresh repository stdio discovery and invocation with
   inherited environment; Keychain-backed GitHub invocation without an inherited
   credential source or OS prompt.
@@ -44,6 +50,19 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 - Copilot CLI agents: shell execution, URL fetch and child delegation succeeded
   with Sonnet 5.5 in noninteractive mode. Interactive shell input, PowerShell
   and web search are unverified.
+- Agent MCP selection, each agent run as a child and, for Copilot and
+  Antigravity, directly, with a stdio probe server per name. Claude Code 2.1.323
+  (Sonnet 5.5): `mcp__<name>__*` in `tools` reached only that server;
+  `disallowedTools: ["mcp__*"]` on inherited tools left no MCP tool listed or
+  searchable, a blind call untried. Copilot CLI 1.0.106-8 (Sonnet 5.5):
+  `<name>/*` reached only that server and matched the configured name,
+  including names with `.`, space, `/`, `@` and non-ASCII letters; two names
+  with the same tool-name form are unverified. Antigravity CLI 1.5.15, model
+  unrecorded: `inheritMcp: true` with explicit `tools` kept the listed tools
+  and reached every session server; `false` reached none, also on inherited
+  tools. Antigravity App is unverified.
+- Copilot CLI skills: explicit invocation from `.github/skills` by custom agents
+  in noninteractive mode, default model unrecorded.
 - Cursor: instructions, agent discovery and child invocation, explicit skill
   invocation, stdio and local Streamable HTTP calls, environment fallback and
   Keychain rotation to empty after native Reload. Tool inheritance, model/effort
@@ -75,8 +94,21 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   empty MCP tool list for Antigravity as a deviation.
 - Antigravity CLI 1.5.10 and App 2.32.2 do not expose the declared list, find
   and search tools to custom agents.
+- Claude Code 2.1.323 skips an HTTP MCP entry whose `tools` are a list of
+  names; stdio entries with one connect.
 - Copilot CLI 1.0.106-8 has no `write_bash` in noninteractive mode, even when
   explicitly selected.
+- Copilot CLI 1.0.106-8 keeps `skill` available to custom agents whatever their
+  tool list, including `tools: []`.
+- Copilot CLI 1.0.106-8 names MCP tools `<server>-<tool>`, replacing `.`,
+  space, `/` and `@` in the server name with `-` and encoding non-ASCII names
+  as Punycode. An agent's `<name>/*` grant still uses the configured name; the
+  tool-name form grants nothing.
+- Antigravity CLI 1.5.15 denies MCP calls in print mode without a permission
+  rule such as `mcp(<server>/<tool>)`.
+- Antigravity CLI 1.5.10 has no skill tool: a custom agent with an explicit tool
+  list reaches skills only with `view_file`. The profile's `skills` field alone,
+  by name or path, did not make a skill reachable.
 
 ## Replay
 

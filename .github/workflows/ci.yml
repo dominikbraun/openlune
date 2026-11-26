@@ -44,14 +44,23 @@ jobs:
       - name: Check module files
         run: go mod tidy -diff
 
+  # Each job is billed in whole minutes and macOS minutes cost about ten times
+  # Linux ones, so every platform gets one job and pull requests stay on Linux.
+  # Pushes to main cover the other platforms; Intel macOS, the slowest runner,
+  # runs on manual dispatch only.
   test:
-    name: Unit tests (${{ matrix.os }})
+    name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, macos-15-intel, windows-2025]
+        os: >-
+          ${{ fromJSON(
+            github.event_name == 'pull_request' && '["ubuntu-24.04"]' ||
+            github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "macos-15-intel", "windows-2025"]' ||
+            '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-2025"]'
+          ) }}
 
     steps:
       # Fixtures and embedded templates must keep their committed line endings on Windows.
@@ -72,38 +81,23 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # Pull requests have no macOS or Windows host, so their files are
+      # type-checked from Linux; their tests first run on main.
+      - name: Vet macOS and Windows files
+        if: github.event_name == 'pull_request'
+        run: |
+          GOOS=darwin go vet ./...
+          GOOS=windows go vet ./...
+
       - name: Run unit tests
         run: go test ./...
-
-  integration:
-    name: Integration tests (${{ matrix.os }})
-    if: github.event_name != 'pull_request'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, macos-15-intel, windows-2025]
-    env:
-      OPENLUNE_MISE_INTEGRATION: '1'
-      OPENLUNE_PROVISION_INTEGRATION: '1'
-
-    steps:
-      - name: Keep line endings
-        run: git config --global core.autocrlf false
-
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
 
       # Client MCP and OS credential store checks need signed-in clients and
       # stay manual; see QUALIFICATION.md.
       - name: Run integration tests
+        if: github.event_name != 'pull_request'
         shell: bash
+        env:
+          OPENLUNE_MISE_INTEGRATION: '1'
+          OPENLUNE_PROVISION_INTEGRATION: '1'
         run: go test ./internal/mise ./internal/provision -run 'Integration$' -count=1 -v

@@ -22,8 +22,11 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 		Version: 2,
 		Clients: map[client.ID]AppliedClient{client.ClaudeCode: {ManifestPath: "openlune/manifest.yaml"}},
 		Records: []Record{{
-			Path:   "CLAUDE.md",
-			Claims: map[client.ID]spec.Resource{client.ClaudeCode: {Kind: spec.InstructionsKind}},
+			Path: "CLAUDE.md",
+			Claims: map[client.ID]spec.Resource{client.ClaudeCode: {
+				Kind: spec.InstructionsKind,
+				ID:   "project",
+			}},
 		}},
 	}
 	for _, scenario := range []string{"valid", "version", "manifest-path", "unknown-client", "unknown-old-client", "unknown-gemini-client", "no-claims", "missing-client", "wrong-client-path", "duplicate", "partial-entry", "resource"} {
@@ -43,19 +46,22 @@ func TestOwnershipRejectsMalformedClientClaims(t *testing.T) {
 			case "no-claims":
 				ownership.Records[0].Claims = nil
 			case "missing-client":
-				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{
+					Kind: spec.InstructionsKind,
+					ID:   "project",
+				}
 			case "wrong-client-path":
 				ownership.Clients[client.Copilot] = AppliedClient{ManifestPath: "openlune/manifest.yaml"}
-				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{
+					Kind: spec.InstructionsKind,
+					ID:   "project",
+				}
 			case "duplicate":
 				ownership.Records = append(ownership.Records, ownership.Records[0])
 			case "partial-entry":
 				ownership.Records[0].Object = "mcpServers"
 			case "resource":
-				ownership.Records[0].Claims[client.ClaudeCode] = spec.Resource{
-					Kind: spec.InstructionsKind,
-					ID:   "invalid-singleton",
-				}
+				ownership.Records[0].Claims[client.ClaudeCode] = spec.Resource{Kind: spec.InstructionsKind}
 			}
 
 			content, err := json.Marshal(ownership)
@@ -102,7 +108,10 @@ func TestSkillOwnershipRequiresExecutableIntentAndMatchingID(t *testing.T) {
 			case "missing execute":
 				ownership.Records[0].Executable = nil
 			case "ordinary execute":
-				ownership.Records[0].Claims[client.Copilot] = spec.Resource{Kind: spec.InstructionsKind}
+				ownership.Records[0].Claims[client.Copilot] = spec.Resource{
+					Kind: spec.InstructionsKind,
+					ID:   "project",
+				}
 			case "wrong ID":
 				ownership.Records[0].Claims[client.Copilot] = spec.Resource{
 					Kind: spec.SkillKind,

@@ -113,7 +113,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	_, err = os.Lstat(directory)
 	if err == nil {
 		if _, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch); err != nil {
-			return "", fmt.Errorf("reuse installation at %s: %w; inspect and move only this installation directory aside before applying again; retain ownership and initialization attempts", directory, err)
+			return "", installationRecoveryError(recordPath, err)
 		}
 
 		return recordPath, nil

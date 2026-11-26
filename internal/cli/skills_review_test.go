@@ -18,7 +18,7 @@ import (
 )
 
 func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
-	license, compatibility := "MIT", "Git required."
+	license, compatibility, allowedTools := "MIT", "Git required.", "Read Grep"
 	data := []byte{'\x00', '\xff', 'a'}
 
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
@@ -29,6 +29,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 					Description:   "Review 日本語 changes.\x1b[2J",
 					License:       &license,
 					Compatibility: &compatibility,
+					AllowedTools:  &allowedTools,
 					Metadata:      map[string]string{"author": "Team\u202e"},
 				},
 				Source: spec.SkillSource{
@@ -77,7 +78,7 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 				actual := output.String()
 				joined := strings.Join(strings.Fields(actual), " ")
 
-				if strings.ContainsAny(actual, "\x1b\u202e\x00\xff") || !strings.Contains(joined, "Skill") || !strings.Contains(joined, "Review Changes") {
+				if strings.ContainsAny(actual, "\x1b\u202e\x00\xff") || !strings.Contains(joined, "Skill") || !strings.Contains(joined, "Review Changes") || !strings.Contains(joined, "pre-approves Read Grep") {
 					t.Fatalf("missing or unsafe skill review: %q", actual)
 				}
 

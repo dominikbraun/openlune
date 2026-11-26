@@ -192,10 +192,17 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 					Agents: map[string]adapter.AgentCompilation{
 						"reviewer": {
 							Capabilities: adapter.CapabilityMapping{Requested: []spec.Capability{}},
+							Skills:       []string{},
+							MCP:          []string{},
 							Model:        adapter.Setting{Value: "unsafe\x1b[31m"},
 							Effort:       adapter.Setting{Inherited: true},
 						},
 						"defaults": {Capabilities: adapter.CapabilityMapping{Inherited: true}},
+						"writer": {
+							Capabilities: adapter.CapabilityMapping{Inherited: true},
+							Skills:       []string{"notes", "release"},
+							MCP:          []string{"probe"},
+						},
 					},
 				},
 				Changes: []planning.Change{
@@ -205,7 +212,6 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 						After:  state.Snapshot{Content: []byte("日本語\x1b[2J\nlast line")},
 					},
 				},
-				Retained: []string{"old.md"},
 			})
 			actual := output.String()
 
@@ -219,7 +225,7 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 
 			plain := strings.Join(strings.Fields(ansi.Strip(actual)), " ")
 
-			for _, want := range []string{"OpenLune plan · Claude Code", "tools none", "tools client defaults", "effort client default", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line \\ No newline at end of file", "= old.md kept; no longer declared", "Next: openlune apply"} {
+			for _, want := range []string{"OpenLune plan · Claude Code", "tools none", "tools client defaults", "skills none", "skills client defaults", "skills notes, release", "mcp none", "mcp client defaults", "mcp probe", "effort client default", `warning\x1b[2J\u202e`, `+日本語\x1b[2J`, "+last line \\ No newline at end of file", "Next: openlune apply"} {
 				if !strings.Contains(plain, want) {
 					t.Fatalf("missing %q in %s", want, plain)
 				}

@@ -59,6 +59,12 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 			}
 
 			native["url"] = server.URL
+
+			if headers := adapter.NativeHeaders(server, func(variable string) string { return "${env:" + variable + "}" }); headers != nil {
+				native["headers"] = headers
+			}
+
+			exposure.Disclosures = adapter.HeaderEnvironmentDisclosures("Cursor", server.HeadersFrom)
 		default:
 			return fmt.Errorf("cursor MCP server %q: unsupported transport %q", id, server.Transport)
 		}

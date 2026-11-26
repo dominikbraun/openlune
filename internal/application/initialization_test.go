@@ -74,7 +74,7 @@ printf '%s\n' "$PWD" "$MODE" "$1" "$2" "$3" > effects
 case "$MODE" in
  fail) exit 19 ;;
  wait) printf 'ready\n'; exec /bin/sleep 600 ;;
- edit) printf '\ninstructions: {source: changed.md}\n' >> openlune/manifest.yaml ;;
+ edit) printf '\ninstructions: {project: {source: changed.md}}\n' >> openlune/manifest.yaml ;;
 esac
 `
 

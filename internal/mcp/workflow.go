@@ -47,6 +47,8 @@ type ServerPlan struct {
 	LaunchPending       bool
 	ID                  string
 	URL                 string
+	Headers             map[string]string
+	HeadersFrom         map[string]spec.HeaderTemplate
 	Recipe              *provision.Recipe
 	Installation        *provision.Installation
 	RecordPath          string
@@ -58,6 +60,9 @@ type ServerPlan struct {
 type Plan struct {
 	Servers    []ServerPlan
 	LaunchFile *artifact.File
+	// LaunchUnused reports that the client declares no stdio server: LaunchFile
+	// only drops bindings, and the client has no further use for the file.
+	LaunchUnused bool
 }
 
 // Recipe copies declared managed requirements and literal launch settings into
@@ -96,10 +101,14 @@ func Validate(server spec.MCPServer) error {
 			return fmt.Errorf("HTTP servers use url; command, args, env, envFrom, install and initialize apply only to stdio servers")
 		}
 		// The client owns URL syntax and any native variable interpolation.
-		return nil
+		return validateHeaders(server)
 	case "stdio":
 		if server.URL != "" {
 			return fmt.Errorf("url applies only to HTTP servers")
+		}
+
+		if server.Headers != nil || server.HeadersFrom != nil {
+			return fmt.Errorf("headers and headersFrom apply only to HTTP servers")
 		}
 	default:
 		return fmt.Errorf("transport must be stdio or http")
@@ -157,9 +166,13 @@ func literal(value string) bool {
 type Overrides struct {
 	LaunchState          *state.Snapshot
 	InstallationStatuses map[string]ServerStatus
-	// ClaimedServers includes retained server IDs used by this client. Bindings
-	// absent from current declarations must survive prospective state changes.
+	// ClaimedServers lists the server IDs published for this client, including
+	// ones its manifest no longer declares. Until the client applies that
+	// removal, their bindings must survive prospective state changes.
 	ClaimedServers []string
+	// RemovedServers lists server IDs no client claims any more. Their saved
+	// bindings are dropped so the launcher can no longer start them.
+	RemovedServers []string
 }
 
 // Prepare reads external prerequisites and installation metadata. It
@@ -177,9 +190,9 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	result := Plan{}
 
-	// A client without active declarations still checks its retained bindings
+	// A client without active declarations still checks its published bindings
 	// against prospective state, without requiring a launcher or installations.
-	if len(servers) == 0 && overrides.LaunchState == nil {
+	if len(servers) == 0 && overrides.LaunchState == nil && len(overrides.RemovedServers) == 0 {
 		return result, servers, nil
 	}
 
@@ -244,7 +257,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 		for _, id := range overrides.ClaimedServers {
 			if _, active := servers[id]; !active && !reflect.DeepEqual(launches.Servers[id], proposed.Servers[id]) {
-				return Plan{}, nil, fmt.Errorf("shared output conflict for retained MCP server %s; restore its declaration before changing its launch binding", id)
+				return Plan{}, nil, fmt.Errorf("shared output conflict for MCP server %s: that client's manifest no longer declares it, but the removal is not applied; apply that client first, or restore the declaration, before changing the launch binding", id)
 			}
 		}
 
@@ -253,6 +266,14 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	resolved := maps.Clone(servers)
 	writeLaunches := hasStdio || overrides.LaunchState != nil
+
+	for _, id := range overrides.RemovedServers {
+		if _, exists := launches.Servers[id]; exists {
+			delete(launches.Servers, id)
+			writeLaunches = true
+		}
+	}
+
 	ids := slices.Sorted(maps.Keys(servers))
 	// Several server IDs may use the same private environment. Recheck it on
 	// every plan, but inspect it only once within this plan.
@@ -271,9 +292,11 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 			}
 
 			result.Servers = append(result.Servers, ServerPlan{
-				ID:     id,
-				URL:    server.URL,
-				Status: HTTP,
+				ID:          id,
+				URL:         server.URL,
+				Headers:     server.Headers,
+				HeadersFrom: server.HeadersFrom,
+				Status:      HTTP,
 			})
 
 			continue
@@ -427,6 +450,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		return Plan{}, nil, err
 	}
 
+	result.LaunchUnused = !hasStdio && overrides.LaunchState == nil
 	result.LaunchFile = &artifact.File{
 		Resource: spec.Resource{Kind: spec.MCPLaunchKind},
 		Path:     LaunchPath,

@@ -59,7 +59,11 @@ type AgentCompilation struct {
 	// NativeTools preserves explicit requests separately from portable grants.
 	NativeTools []string
 	// Tools is the final ordered allowlist. Nil means client inheritance.
-	Tools  []string
+	Tools []string
+	// Skills preserves the declared skill IDs. Nil means client inheritance.
+	Skills []string
+	// MCP preserves the declared server IDs. Nil means client inheritance.
+	MCP    []string
 	Model  Setting
 	Effort Setting
 }
@@ -86,21 +90,24 @@ type SkillFileMapping struct {
 // MCPCompilation describes server exposure separately from agent access.
 // Inherited exposure includes all tools the server advertises, including future
 // additions. Tools preserves an explicit selection, including ["*"] for all.
+// Disclosures follow the same rule as CapabilityMapping.
 type MCPCompilation struct {
-	NativeName string
-	Tools      []string
-	Inherited  bool
+	NativeName  string
+	Tools       []string
+	Inherited   bool
+	Disclosures []string
 }
 
 // Compilation contains desired artifacts and review information. Resource maps
 // are keyed by source resource ID. It is not an executable or approved plan.
 type Compilation struct {
-	Client  client.ID
-	Files   []artifact.File
-	Entries []artifact.Entry
-	Agents  map[string]AgentCompilation
-	Skills  map[string]SkillCompilation
-	MCP     map[string]MCPCompilation
+	Client       client.ID
+	Files        []artifact.File
+	Entries      []artifact.Entry
+	Instructions map[string]InstructionsCompilation
+	Agents       map[string]AgentCompilation
+	Skills       map[string]SkillCompilation
+	MCP          map[string]MCPCompilation
 	// Deviations stays nil when the client expresses every declaration.
 	Deviations []Deviation
 }

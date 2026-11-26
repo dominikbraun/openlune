@@ -79,7 +79,7 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	}
 
 	if !observed.Exists {
-		return launchRecord{}, fmt.Errorf("missing launch record (installation may be incomplete)")
+		return launchRecord{}, fmt.Errorf("an earlier installation did not finish (no launch record)")
 	}
 
 	var record launchRecord

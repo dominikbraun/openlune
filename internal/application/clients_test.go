@@ -78,7 +78,7 @@ func TestClientsKeepDifferentManifestLocations(t *testing.T) {
 	root := fixture(t)
 	planner := planner(t)
 	service := application.Service{Planner: planner}
-	write(t, root, "other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 	write(t, root, "other/instructions.md", []byte("Claude's instructions.\n"))
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func TestManagedMCPClientsShareToolsWithIndependentLaunchSettings(t *testing.T) 
 	}
 }
 
-func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
+func TestUnappliedMCPRemovalProtectsItsSavedBinding(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
 	firstManifest := "version: \"0.1\"\nmcp:\n  echo:\n    name: copilot-echo\n    transport: stdio\n    command: /bin/cat\n"
@@ -259,28 +259,37 @@ func TestRetainedMCPClaimProtectsItsSavedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Claude keeps its native echo entry but replaces that declaration with
-	// another server. The retained entry still launches through the echo ID.
+	// Claude replaces the echo declaration with another server. Until Claude
+	// applies, its published entry still launches through the echo ID.
 	write(t, root, "claude/manifest.yaml", []byte(strings.Replace(secondManifest, "  echo:", "  other:", 1)))
 	if _, err := service.Apply(ctx, claude); err == nil {
-		t.Fatal("reusing a retained native name with a new ID should conflict")
+		t.Fatal("reusing a published native name with a new ID should conflict")
 	}
 
 	write(t, root, "claude/manifest.yaml", []byte(strings.ReplaceAll(strings.Replace(secondManifest, "  echo:", "  other:", 1), "claude-echo", "claude-other")))
+	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
+	before := fileMetadata(t, root)
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "MCP server echo: that client's manifest no longer declares it") {
+		t.Fatalf("another client's launch binding was replaced: %v", err)
+	}
+
+	assertMetadata(t, before, fileMetadata(t, root))
+
+	// Applying Claude's removal releases the binding.
+	write(t, root, "openlune/manifest.yaml", []byte(firstManifest))
+
 	if _, err := service.Apply(ctx, claude); err != nil {
 		t.Fatal(err)
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
-	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "retained MCP server echo") {
-		t.Fatalf("retained client's launch binding was replaced: %v", err)
-	}
 
-	assertMetadata(t, before, fileMetadata(t, root))
+	if _, err := service.Apply(ctx, request(root, client.Copilot)); err != nil {
+		t.Fatal("released binding still blocked its remaining client", err)
+	}
 }
 
-func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testing.T) {
+func TestUnappliedMCPRemovalProtectsOnlyItsOwnBindings(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
 	firstManifest := "version: \"0.1\"\nmcp:\n  first:\n    name: copilot-first\n    transport: stdio\n    command: /bin/cat\n"
@@ -299,11 +308,8 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 		t.Fatal(err)
 	}
 
-	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write(t, root, "claude/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 	write(t, root, "claude/instructions.md", []byte("Claude instructions.\n"))
-	if _, err := service.Apply(ctx, claude); err != nil {
-		t.Fatal("removing the final MCP declaration failed", err)
-	}
 
 	var beforeLaunches struct {
 		Servers map[string]json.RawMessage `json:"servers"`
@@ -315,7 +321,7 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 	thirdDeclaration := "  third:\n    name: copilot-third\n    transport: stdio\n    command: /bin/cat\n"
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+thirdDeclaration))
 	if _, err := service.Apply(ctx, copilot); err != nil {
-		t.Fatal("retained bindings prevented adding an unrelated server", err)
+		t.Fatal("another client's bindings prevented adding an unrelated server", err)
 	}
 
 	var afterLaunches struct {
@@ -326,29 +332,26 @@ func TestClientWithoutActiveMCPDeclarationsProtectsOnlyRetainedBindings(t *testi
 	}
 
 	if len(afterLaunches.Servers) != 3 || !bytes.Equal(beforeLaunches.Servers["second"], afterLaunches.Servers["second"]) {
-		t.Fatal("retained binding changed or unrelated binding was not added", afterLaunches.Servers)
+		t.Fatal("another client's binding changed or unrelated binding was not added", afterLaunches.Servers)
 	}
 
-	for _, req := range []application.Request{copilot, claude} {
-		if result, err := service.Apply(ctx, req); err != nil || result != (application.Result{}) {
-			t.Fatalf("repeat apply did not converge: %#v, %v", result, err)
-		}
+	if result, err := service.Apply(ctx, copilot); err != nil || result != (application.Result{}) {
+		t.Fatalf("repeat apply did not converge: %#v, %v", result, err)
+	}
 
-		verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
-			RepositoryRoot: root,
-			ManifestPath:   req.ManifestPath,
-			Client:         req.Client,
-		})
-		if err != nil || len(verified.Findings) != 0 {
-			t.Fatalf("verify with retained MCP bindings: %#v, %v", verified, err)
-		}
+	verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+		RepositoryRoot: root,
+		Client:         client.Copilot,
+	})
+	if err != nil || len(verified.Findings) != 0 {
+		t.Fatalf("verify beside another client's bindings: %#v, %v", verified, err)
 	}
 
 	changedRetained := "  second:\n    name: copilot-second\n    transport: stdio\n    command: /bin/cat\n    args: [changed]\n"
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+thirdDeclaration+changedRetained))
 	before := fileMetadata(t, root)
-	if _, err := service.Apply(ctx, copilot); err == nil || !strings.Contains(err.Error(), "retained MCP server second") {
-		t.Fatalf("retained binding changed while its client had no active servers: %v", err)
+	if _, err := service.Apply(ctx, copilot); err == nil || !strings.Contains(err.Error(), "MCP server second: that client's manifest no longer declares it") {
+		t.Fatalf("binding changed before its client applied the removal: %v", err)
 	}
 
 	assertMetadata(t, before, fileMetadata(t, root))

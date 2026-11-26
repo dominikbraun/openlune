@@ -62,6 +62,16 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 			}
 
 			native["serverUrl"] = server.URL
+
+			if len(server.Headers) != 0 {
+				native["headers"] = server.Headers
+			}
+
+			// Antigravity documents literal headers only; environment
+			// interpolation in workspace configuration is not established.
+			for _, header := range slices.Sorted(maps.Keys(server.HeadersFrom)) {
+				result.Deviate(spec.MCPKind, id, fmt.Sprintf("Antigravity cannot read the %s header from the environment; the header is omitted and the server will likely refuse requests.", header))
+			}
 		default:
 			return fmt.Errorf("antigravity MCP server %q: unsupported transport %q", id, server.Transport)
 		}

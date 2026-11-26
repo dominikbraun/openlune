@@ -224,6 +224,56 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 	}
 }
 
+// Check exits by whether every client can be set up: deviations are named but
+// pass, a rejection or an unreadable manifest fails, and no client is saved.
+func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
+	root, app := workflow(t)
+	var stdout, stderr bytes.Buffer
+	run := func(arguments ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+
+		return cli.Run(context.Background(), append([]string{"check"}, arguments...), root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		})
+	}
+
+	if code := run(); code != 0 || !strings.Contains(stdout.String(), "✓ copilot      fine\n") || !strings.Contains(stdout.String(), "! cursor       1 deviation: agent reviewer\n") || strings.Count(stdout.String(), "\n") != 6 {
+		t.Fatalf("deviating manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
+	if code := run("--manifest", "openlune/all-clients.yaml"); code != 0 || strings.Count(stdout.String(), "fine\n") != 5 {
+		t.Fatalf("clean manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
+	rejected := "version: \"0.1\"\nagents:\n  reviewer:\n    description: Review changes.\n    instructions: agents/reviewer.md\n    clients:\n      copilot:\n        nativeTools: [web]\n"
+	if err := os.WriteFile(filepath.Join(root, "openlune/rejected.yaml"), []byte(rejected), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if code := run("--manifest", "openlune/rejected.yaml"); code != 1 || !strings.Contains(stdout.String(), "✗ copilot      rejected: ") || !strings.Contains(stdout.String(), "✓ claude-code  fine\n") {
+		t.Fatalf("rejected manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
+	restricted := "version: \"0.1\"\nmcp:\n  remote:\n    transport: http\n    url: https://mcp.example.invalid/mcp\n    tools: [lookup]\n"
+	if err := os.WriteFile(filepath.Join(root, "openlune/restricted.yaml"), []byte(restricted), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if code := run("--manifest", "openlune/restricted.yaml"); code != 0 || !strings.Contains(stdout.String(), "! copilot      cannot share a checkout with claude-code: mcp remote\n") {
+		t.Fatalf("restricted HTTP manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
+	if code := run("--manifest", "openlune/missing.yaml"); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "openlune/missing.yaml") {
+		t.Fatalf("missing manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".openlune")); !os.IsNotExist(err) {
+		t.Fatal("check saved state in the checkout", err)
+	}
+}
+
 func TestCLIModelAndEffortWorkflow(t *testing.T) {
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, test := range []struct {
@@ -501,12 +551,16 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 	}
 
 	return adapter.Compilation{
-		Client: implementation.Definition().Client,
+		Client:       implementation.Definition().Client,
+		Instructions: map[string]adapter.InstructionsCompilation{"project": {}},
 		Files: []artifact.File{
 			{
-				Resource: spec.Resource{Kind: spec.InstructionsKind},
-				Path:     implementation.file,
-				Content:  append([]byte("custom native format\n"), setup.Instructions.Source.Content...),
+				Resource: spec.Resource{
+					Kind: spec.InstructionsKind,
+					ID:   "project",
+				},
+				Path:    implementation.file,
+				Content: append([]byte("custom native format\n"), setup.Instructions["project"].Source.Content...),
 			},
 		},
 	}, nil

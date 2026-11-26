@@ -62,7 +62,7 @@ func TestOfflineRenderers(t *testing.T) {
 				t.Fatal("adapter changed native output locations")
 			}
 
-			if !bytes.Equal(compilation.Files[0].Content, setup.Instructions.Source.Content) {
+			if !bytes.Equal(compilation.Files[0].Content, setup.Instructions["project"].Source.Content) {
 				t.Fatal("project instructions changed")
 			}
 
@@ -144,7 +144,7 @@ func TestAgentTemplatePreservesNativeBytes(t *testing.T) {
 						"{{.Name}} {{template \"missing\"}} ${HOME} <tag>&\n---\n",
 					} {
 						setup := spec.Setup{
-							Instructions: &spec.Instructions{Source: spec.Source{Content: []byte(body)}},
+							Instructions: map[string]spec.Instructions{"project": {Source: spec.Source{Content: []byte(body)}}},
 							Agents: map[string]spec.Agent{"reviewer": {
 								Name:         "reviewer",
 								Description:  description,

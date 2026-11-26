@@ -32,9 +32,12 @@ func (a sharedInstructionsAdapter) Compile(setup spec.Setup) (adapter.Compilatio
 	compilation := adapter.Compilation{Client: a.Definition().Client}
 	if setup.Instructions != nil {
 		compilation.Files = []artifact.File{{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     a.file,
-			Content:  append([]byte(a.decoration), setup.Instructions.Source.Content...),
+			Resource: spec.Resource{
+				Kind: spec.InstructionsKind,
+				ID:   "project",
+			},
+			Path:    a.file,
+			Content: append([]byte(a.decoration), setup.Instructions["project"].Source.Content...),
 		}}
 	}
 
@@ -204,7 +207,7 @@ func TestSharedUpdatesCheckOtherManifestsAndRetainedClaims(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  source: instructions.md\n"))
+	write("other/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\n"))
 	write("other/instructions.md", source)
 	for _, request := range []application.Request{first, second} {
 		if _, err := app.Apply(context.Background(), request); err != nil {

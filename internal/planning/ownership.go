@@ -15,8 +15,8 @@ import (
 )
 
 // Record owns one whole file or shared-document entry. Its hash is stored once. Claims map
-// each client using it to that client's resource identity. Removed claims remain
-// protected until an explicit cleanup workflow is implemented.
+// each client using it to that client's resource identity. A client's claim is released
+// when it applies without declaring the output; the last release removes it.
 type Record struct {
 	Path   string
 	SHA256 [32]byte
@@ -146,9 +146,9 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 				valid = resource.Kind == spec.MCPKind && resource.ID != "" && allowsEntry(implementation, record.Path, record.Format, record.Object, record.Key)
 			} else {
 				switch resource.Kind {
-				case spec.InstructionsKind, spec.MCPLaunchKind:
+				case spec.MCPLaunchKind:
 					valid = resource.ID == ""
-				case spec.AgentKind, spec.SkillKind:
+				case spec.InstructionsKind, spec.AgentKind, spec.SkillKind:
 					valid = resource.ID != ""
 				}
 

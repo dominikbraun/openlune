@@ -80,6 +80,48 @@ func TestTOMLMergingPreservesNativeConfigurationAndUnchangedReapply(t *testing.T
 	}
 }
 
+func TestTOMLNestedTablesStayInsideTheOwnedEntry(t *testing.T) {
+	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp","http_headers":{"X-Workspace":"acme","odd name":"kept"},"env_http_headers":{"X-Api-Key":"TRACKER_KEY"}}`)
+	before := state.Snapshot{
+		Exists:  true,
+		Content: []byte("model = 'custom'\n\n[mcp_servers.unrelated]\ncommand = 'keep'\n"),
+	}
+	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: before}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after := initial.Changes[0].After
+	var document map[string]any
+	if err := toml.Unmarshal(after.Content, &document); err != nil {
+		t.Fatal(err)
+	}
+
+	entry := readTOMLProbe(t, after.Content)
+	static, _ := entry["http_headers"].(map[string]any)
+	sourced, _ := entry["env_http_headers"].(map[string]any)
+
+	if len(document) != 2 || static["X-Workspace"] != "acme" || static["odd name"] != "kept" || sourced["X-Api-Key"] != "TRACKER_KEY" {
+		t.Fatalf("nested tables left the entry: %s", after.Content)
+	}
+
+	repeated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil || len(repeated.Changes) != 0 {
+		t.Fatalf("unchanged nested entry reapply writes: %#v %v", repeated.Changes, err)
+	}
+
+	compilation.Entries[0].Content = []byte(`{"url":"https://example.invalid/mcp","http_headers":{"X-Workspace":"other"}}`)
+	updated, err := planning.Reconcile(compilation, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: after}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entry = readTOMLProbe(t, updated.Changes[0].After.Content)
+	if static, _ := entry["http_headers"].(map[string]any); static["X-Workspace"] != "other" || len(static) != 1 || entry["env_http_headers"] != nil {
+		t.Fatalf("nested update retained obsolete headers: %s", updated.Changes[0].After.Content)
+	}
+}
+
 func TestTOMLValidNativeLayoutsCanUpdateOwnedEntry(t *testing.T) {
 	compilation := tomlCompilation(`{"args":[],"command":"old"}`)
 	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
@@ -155,7 +197,7 @@ func TestTOMLAddingEntryToExistingInlineContainer(t *testing.T) {
 	}
 }
 
-func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
+func TestTOMLOwnershipProtectsEditsAndCollisions(t *testing.T) {
 	compilation := tomlCompilation(`{"url":"https://example.invalid/mcp"}`)
 	initial, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
 	if err != nil {
@@ -163,18 +205,25 @@ func TestTOMLOwnershipProtectsEditsCollisionsAndRetainedEntries(t *testing.T) {
 	}
 
 	for _, content := range []string{"", "[mcp_servers]\n", "[mcp_servers.probe]\nurl='https://local-edit.invalid'\n"} {
-		_, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: {
+		observed := map[string]state.Snapshot{codexConfigPath: {
 			Exists:  content != "",
 			Content: []byte(content),
-		}}, nil, nil)
-		if err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
-			t.Fatalf("retained local edit accepted or wrong context: %v", err)
-		}
-	}
+		}}
 
-	retained, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, map[string]state.Snapshot{codexConfigPath: initial.Changes[0].After}, nil, nil)
-	if err != nil || len(retained.Retained) != 1 || len(retained.Changes) != 0 {
-		t.Fatalf("removed TOML declaration not retained: %#v %v", retained, err)
+		if _, err := planning.Reconcile(compilation, initial.NextOwnership, observed, nil, nil); err == nil || !strings.Contains(err.Error(), "managed TOML entry") || !strings.Contains(err.Error(), "missing or locally modified") {
+			t.Fatalf("missing or edited entry accepted or wrong context: %v", err)
+		}
+
+		// Undeclared, an edited entry still stops planning; one that is
+		// already gone only releases its ownership.
+		released, err := planning.Reconcile(adapter.Compilation{Client: compilation.Client}, initial.NextOwnership, observed, nil, nil)
+		if strings.Contains(content, "probe") {
+			if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+				t.Fatalf("undeclared local edit accepted: %v", err)
+			}
+		} else if err != nil || len(released.Changes) != 0 || len(released.NextOwnership.Records) != 0 {
+			t.Fatalf("absent undeclared entry was not released: %#v %v", released, err)
+		}
 	}
 
 	for _, content := range []string{

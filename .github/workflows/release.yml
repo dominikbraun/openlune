@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir dist
 
-          for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
             export GOOS="${target%/*}" GOARCH="${target#*/}"
             name="openlune_${VERSION}_${GOOS}_${GOARCH}"
 
@@ -69,3 +69,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag
+
+  install:
+    name: Install on ${{ matrix.os }}
+    needs: release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+    env:
+      OPENLUNE_VERSION: ${{ github.ref_name }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Piped like the documented commands, which run the script in the shell.
+      # Each script runs again to replace its first installation, as an update
+      # does, and without OPENLUNE_VERSION to look up the latest release; the
+      # third Windows run removes the binary the second moved aside.
+      - name: Run install.sh
+        if: runner.os != 'Windows'
+        run: |
+          bash < docs/public/install.sh
+          OPENLUNE_VERSION= bash < docs/public/install.sh
+
+      - name: Run install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          $env:OPENLUNE_VERSION = $null
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression

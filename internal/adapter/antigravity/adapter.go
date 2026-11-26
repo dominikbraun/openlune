@@ -3,7 +3,8 @@
 // CLI/App share discovery locations and precedence:
 // https://antigravity.google/docs/customization-discovery/
 // Markdown profiles use native model tiers and explicit tools, with mandatory
-// collaboration control and optional exclusion of default components:
+// collaboration control and optional exclusion of default components and
+// inherited MCP servers:
 // https://antigravity.google/docs/subagents/
 // https://antigravity.google/docs/build-plugins/#subagents
 // https://antigravity.google/docs/hooks/#supported-tools
@@ -16,7 +17,6 @@
 package antigravity
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -101,13 +101,11 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     "AGENTS.md",
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	// Glob-activated rules are not rendered until their documented form is
+	// confirmed for the CLI and App.
+	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(string, spec.Instructions) (artifact.File, string) {
+		return artifact.File{}, "OpenLune does not render Antigravity glob rules; these instructions are not applied."
+	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
@@ -153,7 +151,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		for _, tool := range agent.NativeTools {
 			if strings.HasPrefix(strings.TrimSpace(tool), "mcp_") || tool == "call_mcp_tool" || tool == "read_resource" || tool == "list_resources" {
-				return adapter.Compilation{}, fmt.Errorf("antigravity agent %q nativeTools: MCP access is outside native-tool additions: %q", id, tool)
+				return adapter.Compilation{}, fmt.Errorf("antigravity agent %q nativeTools: MCP access is outside native-tool additions: %q; list declared servers in the agent's mcp field", id, tool)
 			}
 		}
 
@@ -162,13 +160,50 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
 		}
 
+		// There is no skill tool: an explicit tool list reaches skills only by
+		// reading their files.
+		if len(agent.Skills) != 0 && !mapping.Inherited && !slices.Contains(tools, "view_file") {
+			tools = append(tools, "view_file")
+			result.Deviate(spec.AgentKind, id, "Antigravity agents reach skills only by reading files; \"view_file\" is added and also grants files.read.")
+		}
+
 		if slices.Contains(agent.Capabilities, "web.fetch") {
 			mapping.Disclosures = append(mapping.Disclosures, "Antigravity may not offer read_url_content to custom agents, leaving this agent unable to fetch URLs.")
 		}
 
+		// inheritMcp is the only switch for an agent's MCP access, and it is all
+		// or nothing: every server of the session, or none.
+		//
+		//   tools      mcp      inheritMcp   reaches
+		//   inherited  omitted  (default)    every server
+		//   inherited  listed   (default)    every server, a deviation
+		//   inherited  []       false        none
+		//   explicit   omitted  false        none
+		//   explicit   listed   true         every server, a deviation
+		//   explicit   []       false        none
+		//
+		// An explicit tool list excludes MCP unless the agent lists servers, so
+		// only that case needs true; the listed tools stay as they are.
+		grantsMCP := !mapping.Inherited && len(agent.MCP) != 0
+
+		// A list never narrows access to its servers. That deviates even when
+		// it names every declared server: the session can hold servers the
+		// setup does not declare. InheritedMCPDeviation covers inherited tools.
+		if grantsMCP {
+			result.Deviate(spec.AgentKind, id, "Antigravity grants MCP servers to an agent all or nothing; this agent can use every MCP server of the session, not only the listed ones.")
+		}
+
+		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent)...)
+
 		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\nsubagent: true\n")
 		if !mapping.Inherited {
-			content = append(content, []byte("tools: "+jsonValue(tools)+"\nexcludeDefaultComponents: true\ninheritMcp: false\n")...)
+			content = append(content, []byte("tools: "+jsonValue(tools)+"\nexcludeDefaultComponents: true\n")...)
+		}
+
+		if grantsMCP {
+			content = append(content, []byte("inheritMcp: true\n")...)
+		} else if !mapping.Inherited || agent.MCP != nil && len(agent.MCP) == 0 {
+			content = append(content, []byte("inheritMcp: false\n")...)
 		}
 
 		if !model.Inherited {
@@ -191,6 +226,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			Capabilities: mapping,
 			NativeTools:  slices.Clone(agent.NativeTools),
 			Tools:        tools,
+			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       adapter.Setting{Inherited: true},
 		}

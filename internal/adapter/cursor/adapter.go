@@ -5,13 +5,15 @@
 // https://cursor.com/docs/subagents
 // Skills require matching directory/native names and permit nested discovery:
 // https://cursor.com/docs/skills
+// Rules applied to specific files are .mdc files with comma-separated globs and
+// alwaysApply false:
+// https://cursor.com/docs/rules
 // Desktop MCP configuration has no documented per-server exposure allowlist;
 // enablement and approval belong to the client:
 // https://cursor.com/docs/mcp
 package cursor
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -25,7 +27,11 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-const skillDirectory = ".cursor/skills"
+const (
+	ruleDirectory  = ".cursor/rules/"
+	ruleSuffix     = ".mdc"
+	skillDirectory = ".cursor/skills"
+)
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
@@ -46,13 +52,23 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	if setup.Instructions != nil {
-		result.Files = append(result.Files, artifact.File{
-			Resource: spec.Resource{Kind: spec.InstructionsKind},
-			Path:     "AGENTS.md",
-			Content:  bytes.Clone(setup.Instructions.Source.Content),
-		})
-	}
+	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(id string, instructions spec.Instructions) (artifact.File, string) {
+		globs, expressible := adapter.CommaSeparatedPaths(instructions.Paths)
+		if !expressible {
+			return artifact.File{}, "Cursor splits globs at commas and cannot express a pattern that contains one; these instructions are not applied."
+		}
+
+		// Cursor writes globs unquoted and may keep quotes as part of the
+		// pattern, so the value has to fit on its line as written.
+		if strings.ContainsAny(globs, "\r\n") {
+			return artifact.File{}, "Cursor reads globs from a single line and cannot express a pattern that contains a line break; these instructions are not applied."
+		}
+
+		return artifact.File{
+			Path:    ruleDirectory + id + ruleSuffix,
+			Content: append([]byte("---\nglobs: "+globs+"\nalwaysApply: false\n---\n\n"), instructions.Source.Content...),
+		}, ""
+	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
@@ -62,6 +78,19 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
 			result.Deviate(spec.AgentKind, id, "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
+		}
+
+		// Skills are inherited too, so only an empty selection goes unexpressed.
+		if agent.Skills != nil && len(agent.Skills) == 0 {
+			result.Deviate(spec.AgentKind, id, "Cursor cannot withhold skills from this agent; the agent inherits the skills of the parent session.")
+		}
+
+		// MCP servers are inherited too; a selection that leaves out a declared
+		// server or requests none goes unexpressed.
+		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent)...)
+
+		if agent.MCP != nil && len(agent.MCP) == 0 {
+			result.Deviate(spec.AgentKind, id, "Cursor cannot withhold MCP servers from this agent; the agent inherits the MCP servers of the parent session.")
 		}
 
 		model, effort, nativeModel, err := modelSettings(agent.Model, agent.Effort)
@@ -88,6 +117,8 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeName:   agent.Name,
 			Description:  agent.Description,
 			Capabilities: adapter.CapabilityMapping{Inherited: true},
+			Skills:       slices.Clone(agent.Skills),
+			MCP:          slices.Clone(agent.MCP),
 			Model:        model,
 			Effort:       effort,
 		}
@@ -131,6 +162,12 @@ func jsonValue(value any) string {
 func (Adapter) AllowsNativePath(name string) bool {
 	if name == "AGENTS.md" || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
+	}
+
+	if base, found := strings.CutPrefix(name, ruleDirectory); found {
+		base, suffix := strings.CutSuffix(base, ruleSuffix)
+
+		return suffix && spec.ValidResourceID(base)
 	}
 
 	base, found := strings.CutPrefix(name, ".cursor/agents/")

@@ -121,10 +121,14 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		return nil
 	}
 
-	if document.setup.Instructions != nil {
-		if err := loadSource(&document.setup.Instructions.Source, "instructions.source"); err != nil {
+	for _, id := range slices.Sorted(maps.Keys(document.setup.Instructions)) {
+		instructions := document.setup.Instructions[id]
+
+		if err := loadSource(&instructions.Source, "instructions."+id+".source"); err != nil {
 			return Manifest{}, err
 		}
+
+		document.setup.Instructions[id] = instructions
 	}
 
 	ids := make([]string, 0, len(document.setup.Agents))
@@ -186,8 +190,15 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 	setup := spec.Setup{Agents: make(map[string]spec.Agent, len(m.setup.Agents))}
 
-	if m.setup.Instructions != nil {
-		setup.Instructions = &spec.Instructions{Source: cloneSource(m.setup.Instructions.Source)}
+	if len(m.setup.Instructions) != 0 {
+		setup.Instructions = make(map[string]spec.Instructions, len(m.setup.Instructions))
+
+		for id, instructions := range m.setup.Instructions {
+			setup.Instructions[id] = spec.Instructions{
+				Source: cloneSource(instructions.Source),
+				Paths:  slices.Clone(instructions.Paths),
+			}
+		}
 	}
 
 	for agentID, agent := range m.setup.Agents {
@@ -199,6 +210,8 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		agent.Instructions = cloneSource(agent.Instructions)
 		agent.Capabilities = slices.Clone(agent.Capabilities)
+		agent.Skills = slices.Clone(agent.Skills)
+		agent.MCP = slices.Clone(agent.MCP)
 		agent.NativeTools = slices.Clone(settings.NativeTools)
 		agent.Model = cloneString(settings.Model)
 		agent.Effort = cloneString(settings.Effort)
@@ -211,6 +224,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 		for skillID, skill := range m.setup.Skills {
 			skill.Metadata.License = cloneString(skill.Metadata.License)
 			skill.Metadata.Compatibility = cloneString(skill.Metadata.Compatibility)
+			skill.Metadata.AllowedTools = cloneString(skill.Metadata.AllowedTools)
 			skill.Metadata.Metadata = maps.Clone(skill.Metadata.Metadata)
 			skill.Source.Files = slices.Clone(skill.Source.Files)
 
@@ -227,6 +241,8 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		for id, server := range m.setup.MCP {
 			server.Arguments = slices.Clone(server.Arguments)
+			server.Headers = maps.Clone(server.Headers)
+			server.HeadersFrom = maps.Clone(server.HeadersFrom)
 			server.Environment = maps.Clone(server.Environment)
 			server.EnvironmentFrom = spec.CloneEnvironmentFrom(server.EnvironmentFrom)
 			server.Tools = slices.Clone(server.Tools)

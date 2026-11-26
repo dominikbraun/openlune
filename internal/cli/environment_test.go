@@ -173,6 +173,48 @@ func TestUnchangedResourcesCollapseUntilDetails(t *testing.T) {
 	}
 }
 
+func TestServerDisclosuresAreReviewedWithTheChangedServer(t *testing.T) {
+	resource := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "tracker",
+	}
+	result := planning.Result{
+		ResourceActions: map[spec.Resource]string{resource: "create"},
+		Compilation: adapter.Compilation{MCP: map[string]adapter.MCPCompilation{"tracker": {
+			NativeName:  "tracker",
+			Inherited:   true,
+			Disclosures: []string{"Set TRACKER_TOKEN in the environment the client is launched from."},
+		}}},
+		MCP: mcp.Plan{Servers: []mcp.ServerPlan{{
+			ID:      "tracker",
+			URL:     "https://mcp.example.com/mcp",
+			Headers: map[string]string{"X-Workspace": "acme"},
+			HeadersFrom: map[string]spec.HeaderTemplate{"Authorization": {
+				{Literal: "Bearer "},
+				{Variable: "TRACKER_TOKEN"},
+			}},
+			Status: mcp.HTTP,
+		}}},
+	}
+
+	text := words(review(result, Terminal{}, false))
+	for _, want := range []string{
+		"! Set TRACKER_TOKEN in the environment the client is launched from.",
+		`header X-Workspace="acme"`,
+		`header from Authorization="Bearer ${env:TRACKER_TOKEN}"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("changed server omitted %q: %s", want, text)
+		}
+	}
+
+	result.ResourceActions = nil
+
+	if text := review(result, Terminal{}, false); strings.Contains(text, "TRACKER_TOKEN") {
+		t.Fatalf("unchanged server repeated its disclosure: %s", text)
+	}
+}
+
 func TestInitializerOverviewStates(t *testing.T) {
 	for _, test := range []struct {
 		requirement initialization.Requirement
@@ -371,15 +413,50 @@ func TestTreeKeepsStemAndStyleAcrossWrappedLines(t *testing.T) {
 	}
 }
 
+func TestReviewShowsInstructionScopeAndUnexpressedEntries(t *testing.T) {
+	frontend := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   "frontend",
+	}
+	deviation := adapter.Deviation{
+		Resource: frontend,
+		Message:  "Codex cannot scope instructions to path patterns; these instructions are not applied.",
+	}
+	result := planning.Result{
+		Compilation: adapter.Compilation{
+			Instructions: map[string]adapter.InstructionsCompilation{"frontend": {Paths: []string{"web/**", "src/*.{ts,tsx}"}}},
+			Deviations:   []adapter.Deviation{deviation},
+		},
+		UnacceptedDeviations: []adapter.Deviation{deviation},
+	}
+	var output bytes.Buffer
+
+	view := newPresenter(&output, Terminal{}, "never", true)
+	view.details = true
+	view.plan("plan", ".", "openlune/manifest.yaml", result)
+
+	review := words(output.String())
+
+	for _, want := range []string{"Instructions frontend", `paths ["web/**","src/*.{ts,tsx}"]`, "Deviation: " + deviation.Message} {
+		if !strings.Contains(review, want) {
+			t.Fatalf("review lacks %q:\n%s", want, output.String())
+		}
+	}
+}
+
 func TestReviewColorPreservesPlainText(t *testing.T) {
-	instructions := spec.Resource{Kind: spec.InstructionsKind}
+	instructions := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   "project",
+	}
 	result := planning.Result{
 		ResourceActions: map[spec.Resource]string{
 			instructions:              "create",
 			agentResource("reviewer"): "update",
 		},
 		Compilation: adapter.Compilation{
-			Files: []artifact.File{{Resource: instructions}},
+			Files:        []artifact.File{{Resource: instructions}},
+			Instructions: map[string]adapter.InstructionsCompilation{"project": {}},
 			Agents: map[string]adapter.AgentCompilation{"reviewer": {
 				NativeName:   "Review café\x1b[2J\u202e",
 				Description:  "Review 日本語 and literal \\n safely.",

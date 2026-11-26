@@ -56,6 +56,26 @@ relative links are supported. Preserve literal prompt and instruction bytes,
 including frontmatter-shaped text. Do not evaluate templates,
 URLs or shell substitutions in source content.
 
+### Instructions
+
+`instructions` maps resource IDs to a source and optional `paths`. Each entry is
+published and owned separately under its ID; scope comes from `paths`, not the
+name. Omitted `paths` applies an entry to the whole repository and goes to the
+client's project-wide file, so at most one entry may omit it; `[]` is rejected
+rather than read as omitted. Patterns pass unchanged to the client's native
+matcher; OpenLune evaluates no globs. Claude Code renders `.claude/rules/<id>.md`
+with a `paths` list, Copilot `.github/instructions/<id>.instructions.md` with
+`applyTo`, and Cursor `.cursor/rules/<id>.mdc` with unquoted `globs` and `alwaysApply:
+false`, the source bytes following the frontmatter. Copilot and Cursor split
+their field at commas, so a pattern containing one is a deviation. Codex scopes
+only by directory through nested `AGENTS.md` files, and Antigravity's glob rules
+are not rendered; there a scoped entry is a deviation. A scoped entry a client
+cannot express is not applied rather than widened to the whole repository,
+which would merge it into the shared project-wide file. The project-wide file
+is the same for every ID, so moving the whole-repository role to another ID,
+by renaming the entry or by scoping it and adding a new one, is an ownership
+identity conflict until the old entry's output is removed.
+
 ### Agents and tool choices
 
 Omitted capabilities inherit client defaults; `[]` requests no portable tools.
@@ -87,18 +107,51 @@ Antigravity agent models use native tier selectors and have no independent
 effort control; a declared effort is a deviation. Its Markdown profile uses
 documented native file tools for portable read, find, search and write
 selections. Explicit agent tools replace native defaults and exclude inherited
-MCP; its mandatory collaboration control remains available. Agent MCP grants and
-all-tool additions remain outside the current scope. Where a client can express
-them, preserve empty selections and disclose client launch limits instead of
-substituting inherited tools.
+MCP unless the agent lists servers; its mandatory collaboration control remains
+available. All-tool additions remain outside the current scope. Where a client
+can express them, preserve empty selections and disclose client launch limits
+instead of substituting inherited tools.
+
+An agent's `skills` list names declared skills by resource ID; the loader
+rejects unknown IDs. Omitted leaves skill access to the client and `[]` requests
+none. A list grants skill access, not a restriction to the listed skills: no
+client limits an agent to specific skills. Claude adds `Skill` to an explicit
+tool list and removes it from inherited tools for `[]`; it does not preload
+skill content. Copilot agents always keep their skill tool, so `[]` is a
+deviation. Antigravity agents reach skills by reading files; an explicit tool
+list without `view_file` gains it as a deviation. Codex and Cursor agents
+inherit skills with their parent's tools, so `[]` is its own deviation.
+
+An agent's `mcp` list names declared servers by resource ID; the loader rejects
+unknown IDs. Omitted leaves MCP access to the client and `[]` requests none. A
+listed server is granted as exposed by its own `tools`, with that server's
+exposure deviation; there is no per-agent tool list. MCP names in `nativeTools`
+stay rejected in favor of this list. Inherited tools reach every server of the
+session, declared or not, and no client narrows them, so a list is a deviation
+there. Claude adds `mcp__<name>__*` to an explicit tool list and
+disallows `mcp__*` on inherited tools for `[]`; a grant needs a server name of
+letters, digits, hyphens and underscores, the only names Claude documents as
+unchanged in tool names. Copilot adds `<name>/*` to an explicit list, matching
+the configured server name whatever form its tool names take; inherited tools
+cannot drop servers, so `[]` there is a deviation. Antigravity's `inheritMcp`
+is all or nothing: listed servers set it to true on an explicit tool list,
+which keeps its own tools and reaches every session server, the same
+deviation; `[]`, or no list on explicit tools, sets it to false. Its
+profile `mcpServers` field is not rendered while its documentation pages
+disagree on profile fields. Codex and Cursor agents inherit the session's
+servers, so `[]` is a deviation. [QUALIFICATION.md](QUALIFICATION.md) lists the
+observed forms.
 
 ### Skills
 
 Local skill directories supply `SKILL.md` metadata and supporting files. The
-loader accepts descriptive metadata; behavior-changing frontmatter is currently
-unsupported and must not be silently stripped. Copy literal bytes and execute
-intent without running scripts. Links must stay within the skill. Reject
-source/output overlap that would change the next source snapshot.
+loader accepts descriptive metadata and the Agent Skills `allowed-tools` string,
+which plan shows; its native tool names are not interpreted, and a client that
+ignores this pre-approval broadens nothing, so it is no deviation.
+Client-specific frontmatter is currently unsupported and must not be silently
+stripped. Copy literal bytes and execute intent without running scripts. Links
+must stay within the skill. Reject source/output overlap that would change the
+next source snapshot.
 
 Publish separately owned files under the resource ID. Owning files does not grant
 ownership of the directory. Client discovery can overlap or be overridden by
@@ -119,9 +172,16 @@ Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
 so only new or changed ones are asked again.
 
+Check renders the manifest for every registered client from the manifest and
+its sources alone. It reads no selection, ownership, installation or existing
+output and writes nothing, so its result does not depend on the checkout or
+host. A rejection by any client fails it; deviations do not. It also names
+clients that render a shared output differently from the manifest, which one
+checkout cannot set up together; each is still valid alone, so this passes.
+
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
-Unchanged resources stay on one line. Deviations, retained outputs and actionable
+Unchanged resources stay on one line. Deviations, removals and actionable
 failures always remain visible. Unchanged resources in full, file diffs, hashes
 and repository notices belong behind `--details`. A note is printed only where a
 declaration behaves differently on the selected client than it reads, such as a
@@ -137,7 +197,17 @@ traffic.
 Protect unmanaged destinations and local edits. Shared files and native configuration entries require
 agreement among participating clients; private outputs stay independent. Preserve
 unrelated JSON and TOML values. Native entries and saved launch bindings must agree.
-Removed declarations retain outputs and ownership until removal/adoption exists.
+Planning turns each owned output the selected client no longer declares into a
+removal, which apply performs with the other changes and rolls back with them.
+It deletes an owned file, removes an owned entry from a shared document without
+deleting the document, drops the saved launch binding of a server no client
+claims, and releases only the selected client's claim on an output another
+client claims. Launch settings are removed with their last stdio server. A
+locally edited output stops planning before anything is removed; one that is
+already gone only releases its ownership. Directories
+emptied by a removed skill's files are removed up to the skill's directory.
+Verify reports a pending removal like any other unapplied change. Adoption does
+not exist.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening
@@ -216,8 +286,15 @@ direct child, without descendant supervision.
 [Process commands](internal/processcommand) and
 [external lookup](internal/externalcommand) own platform details.
 
-Copilot and Claude can share an exposure entry in `.mcp.json`; Claude renders
-the declared tool list there although it does not filter by it. Copilot
+Copilot and Claude can share an exposure entry in `.mcp.json`. Claude does not
+filter by a tool list; its stdio entry still renders the declared one, which
+Copilot enforces. Claude skips an HTTP entry whose `tools` are names, so its HTTP
+entry has none, and Copilot's omits an unrestricted list, which it reads as all
+tools. A restricted HTTP declaration renders differently for the two, and a
+checkout with one of them set up rejects the other as a shared output conflict
+rather than broaden Copilot's filter. The adapter states that limit on the
+entry, so the conflict names the server and the way out: drop the restriction.
+Copilot
 also emits matching `.github/mcp.json` entries for JetBrains Copilot CLI sessions;
 Copilot's same-name root-file precedence avoids duplicate registration. VS Code
 coverage targets its native Copilot harness, not deprecated editor-managed Local
@@ -230,12 +307,23 @@ Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those
 declarations are deviations that expose every server tool. Server exposure does
-not grant agent MCP access. Verify checks files and declared executable
+not grant agent MCP access; an agent's `mcp` list does. Verify checks files and declared executable
 prerequisites offline; it does not require an installed AI CLI to check desktop
 configuration.
 
 HTTP MCP declares a URL, emitted unchanged into native client configuration.
 Clients own URL interpretation, connections, authentication and credential storage.
+`headers` are literal values. `headersFrom` values are templates of literal text
+and `${env:NAME}` references, parsed once by the loader; each
+[adapter](internal/adapter) writes the references in its client's native form
+and the client resolves them when it connects. OpenLune never reads those
+variables. Any other `${`, and a bare `$NAME`, is rejected in both maps: clients
+expand these forms in header strings and document no escape, so the text could
+not stay literal. `secret:`
+references are unavailable because no OpenLune process sits between the client
+and an HTTP server. A header the client cannot source from its environment is
+omitted as a deviation rather than rendered as unresolved text. Plan names the
+variables the client must find in its own environment.
 Plan, apply and verify do not contact HTTP servers. HTTP entries have no installation,
 initializer or launch binding and do not require an OpenLune launcher. Changing a
 stdio declaration to HTTP removes its saved launch binding while retaining any
@@ -260,6 +348,18 @@ environment; they never enter recipes, saved state or review output. Launch
 reference edits are launch-only and obey the same host aliases and managed
 isolation rules as literal targets. They do not affect executable discovery or
 initializer inputs.
+After a successful apply, and in verify, OpenLune asks the store whether each
+launch target's `secret:` references exist. It reports presence only and
+resolves nothing. A target is satisfied when any referenced credential is
+stored. A target with none stored is a verify finding and an apply notice,
+never an apply failure. If it also has an `env:` reference, or the store cannot
+answer, it is a notice in both, because only the launching client's environment
+or a working store can decide. Apply repeats the notice for an `env:` target
+only when it changed that server; verify always shows it. The lookup must not raise an OS prompt: Keychain
+is asked for item attributes and Secret Service is searched without unlocking,
+neither reading a value. A locked Secret Service collection that returns no
+match cannot answer, since it need not list its items while locked; Windows Credential Manager, which never prompts, has
+its value read and discarded.
 Clients own server lifecycle; OpenLune is not a supervisor. SIGINT or SIGTERM
 before the server starts aborts the launch. Afterwards, `mcp run` forwards every
 SIGINT, SIGTERM, SIGHUP and SIGQUIT to the direct child and waits for it to exit,
@@ -275,7 +375,7 @@ The credential-store boundary also serves `secret set/delete`. Its fixed per-use
 OS namespace is independent of clients, repositories and executable paths.
 `secret set` takes hidden terminal input; MCP launch never takes credential input
 from stdin or writes diagnostics to stdout. The OS may show its own unlock/access
-UI. The OS adapter uses Keychain, Windows Credential Manager or Linux Secret
+UI when a value is read or written. The OS adapter uses Keychain, Windows Credential Manager or Linux Secret
 Service without disk fallback. Provider errors are reduced to safe categories
 before presentation; arbitrary provider text must not expose credential data.
 Hidden input reuses the CLI's terminal framework and refuses its process-wide
@@ -320,6 +420,21 @@ the check delays exit. Failures are silent. There is no check for development
 builds, `mcp run`, a standard error that is not a terminal, a nonempty `CI`, or
 a nonempty `OPENLUNE_NO_UPDATE_CHECK`. The notice prints the install command for
 the host, which replaces the binary, and links to the releases page.
+
+## Install scripts
+
+`docs/public/install.sh` (macOS, Linux) and `install.ps1` (Windows) are served
+from the website root and are both the install and the update path. They take
+the latest release, or the tag in `OPENLUNE_VERSION`, check the host's archive
+against the release's `checksums.txt` and replace only the binary, at a fixed
+per-user path outside user state: `~/.local/bin/openlune` or
+`%LocalAppData%\Programs\OpenLune\openlune.exe`. The path stays fixed because
+applied client configurations launch MCP servers by the absolute executable
+path. A binary that serves MCP can be replaced while it runs: by
+rename on Unix, and on Windows by moving it aside under a unique
+`openlune.exe.*.old` name, which a later run removes once nothing runs it. The
+scripts print a PATH hint rather than edit shell profiles or the user PATH, and
+do not verify build provenance.
 
 ## Website
 

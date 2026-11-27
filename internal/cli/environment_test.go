@@ -7,6 +7,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/mise"
@@ -231,11 +232,11 @@ func TestInitializerOverviewStates(t *testing.T) {
 		},
 		{
 			requirement: initialization.RetryRequired,
-			want:        "retry required: --retry-init index",
+			want:        "failed last time; pass --retry-init index",
 		},
 		{
 			requirement: initialization.RerunRequired,
-			want:        "rerun required: --rerun-init index",
+			want:        "inputs changed; pass --rerun-init index",
 		},
 		{
 			requirement: initialization.Unchanged,
@@ -247,7 +248,7 @@ func TestInitializerOverviewStates(t *testing.T) {
 			decision:    initialization.Retry,
 			want:        "will retry (explicitly requested)",
 		},
-		{want: "preparation pending"},
+		{want: "checked after installation"},
 	} {
 		if actual := initializerStatus("index", &initialization.Plan{
 			Requirement: test.requirement,
@@ -287,7 +288,7 @@ func TestLaunchOnlyChangesRemainVisibleWithoutReinstallation(t *testing.T) {
 				LaunchPending: true,
 				Launch:        &provision.LaunchSpec{Command: "new-command"},
 			},
-			want: []string{"discover launch command", "tools are reused", "command new-command"},
+			want: []string{"find the command in the existing installation", "nothing is reinstalled", "command new-command"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -517,5 +518,63 @@ func TestReviewColorPreservesPlainText(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A plan without resource changes still has to say why apply is the next step.
+func TestPlanExplainsApplyWithoutResourceChanges(t *testing.T) {
+	deviation := adapter.Deviation{
+		Resource: spec.Resource{
+			Kind: spec.InstructionsKind,
+			ID:   "project",
+		},
+		Message: "Codex cannot scope instructions to path patterns; these instructions are not applied.",
+	}
+	declared := adapter.Compilation{Instructions: map[string]adapter.InstructionsCompilation{"project": {}}}
+	deviating := declared
+	deviating.Deviations = []adapter.Deviation{deviation}
+
+	for _, test := range []struct {
+		name   string
+		result planning.Result
+		want   string
+	}{
+		{
+			name: "first use of a client",
+			result: planning.Result{
+				Client:           client.Codex,
+				Compilation:      declared,
+				OwnershipChanged: true,
+			},
+			want: "No resource changes; apply only records that Codex is set up here.",
+		},
+		{
+			name: "new deviation",
+			result: planning.Result{
+				Client:               client.Codex,
+				Compilation:          deviating,
+				UnacceptedDeviations: []adapter.Deviation{deviation},
+			},
+			want: "No resource changes; apply asks you to accept the deviations above.",
+		},
+		{
+			name: "empty manifest",
+			result: planning.Result{
+				Client:           client.Codex,
+				OwnershipChanged: true,
+			},
+			want: "The manifest declares no resources; apply only records that Codex is set up here.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output bytes.Buffer
+
+			view := newPresenter(&output, Terminal{Width: 200}, "never", true)
+			view.plan("plan", ".", "openlune/manifest.yaml", test.result)
+
+			if !strings.Contains(output.String(), test.want) || !strings.Contains(output.String(), "Next: openlune apply") {
+				t.Fatalf("plan lacks %q or the next step:\n%s", test.want, output.String())
+			}
+		})
 	}
 }

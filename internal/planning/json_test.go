@@ -195,7 +195,7 @@ func TestJSONRejectsCollisionsAmbiguityAndMalformedDocuments(t *testing.T) {
 	}{
 		{
 			content: `{"mcpServers":{"first":{"command":"/first","args":["one"]}}}`,
-			want:    "unmanaged collision",
+			want:    "OpenLune did not write it",
 		},
 		{
 			content: `{"mcpServers":{},"mcpServers":{}}`,
@@ -241,7 +241,7 @@ func TestJSONRejectsMissingOrEditedOwnedEntries(t *testing.T) {
 			Exists:  content != "",
 			Content: []byte(content),
 		}}, nil, nil)
-		if err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+		if err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 			t.Fatalf("missing or edited entry bypassed drift: %v", err)
 		}
 	}

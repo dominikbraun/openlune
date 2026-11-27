@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -61,6 +62,8 @@ type agentDeclaration struct {
 	Clients      map[client.ID]agentSettings `yaml:"clients"`
 }
 
+var unknownFieldType = regexp.MustCompile(`^(line \d+: field .+ not found) in type \S+$`)
+
 func decode(content []byte, manifestPath string) (Manifest, error) {
 	reader := yaml.NewDecoder(bytes.NewReader(content))
 	reader.KnownFields(true)
@@ -69,6 +72,19 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 	if err := reader.Decode(&declared); err != nil {
 		if singleInstructionSource(content) {
 			return Manifest{}, fmt.Errorf("instructions.source: instructions is a map of named entries; declare the file as instructions.<id>.source, for example instructions.project.source")
+		}
+
+		// The decoder reports each mismatch on its own line and names the Go
+		// type an unknown field was looked up in.
+		var mismatches *yaml.TypeError
+		if errors.As(err, &mismatches) {
+			problems := make([]string, len(mismatches.Errors))
+
+			for index, problem := range mismatches.Errors {
+				problems[index] = unknownFieldType.ReplaceAllString(problem, "$1")
+			}
+
+			return Manifest{}, fmt.Errorf("decode YAML: %s", strings.Join(problems, "; "))
 		}
 
 		return Manifest{}, fmt.Errorf("decode YAML: %w", err)

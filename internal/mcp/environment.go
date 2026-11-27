@@ -168,8 +168,8 @@ func (gap CredentialGap) Missing() bool {
 	return gap.Unchecked == nil && !gap.ClientEnvironment()
 }
 
-// Message names the target, its references and the setup commands, without the
-// server, which callers show as context.
+// Message names the variable the server needs, its references and the setup
+// commands, without the server, which callers show as context.
 func (gap CredentialGap) Message() string {
 	var secrets, variables, commands []string
 
@@ -192,11 +192,11 @@ func (gap CredentialGap) Message() string {
 
 	switch {
 	case gap.Unchecked != nil:
-		return fmt.Sprintf("target %q: could not check %s: %s", gap.Target, subject, gap.Unchecked)
+		return fmt.Sprintf("could not check %s for %q: %s", subject, gap.Target, gap.Unchecked)
 	case len(variables) != 0:
-		return fmt.Sprintf("target %q: %s; the launch works only if the client's environment sets %s, otherwise run %s", gap.Target, subject+state, strings.Join(variables, " or "), command)
+		return fmt.Sprintf("%s for %q%s; set %s in the environment the client is launched from, or run %s", subject, gap.Target, state, strings.Join(variables, " or "), command)
 	default:
-		return fmt.Sprintf("target %q: %s; run %s", gap.Target, subject+state, command)
+		return fmt.Sprintf("%s for %q%s; run %s", subject, gap.Target, state, command)
 	}
 }
 

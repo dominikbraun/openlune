@@ -349,7 +349,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		if !snapshot.Exists || !record.requirements().equal(actual) {
-			return Result{}, fmt.Errorf("managed artifact %s is missing or locally modified (contents or tracked owner-execute bit); restore it before replanning", record.Path)
+			return Result{}, fmt.Errorf("%s was changed or deleted after OpenLune wrote it; undo that change and edit the manifest's sources instead, then run the command again", record.Path)
 		}
 	}
 
@@ -384,7 +384,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		if !owned && before.Exists {
-			return Result{}, fmt.Errorf("unmanaged collision at %s (even matching bytes cannot be adopted); review and relocate/remove the file before replanning", file.Path)
+			return Result{}, fmt.Errorf("%s already exists and OpenLune did not write it; move or delete it, then run the command again", file.Path)
 		}
 
 		after := state.Snapshot{

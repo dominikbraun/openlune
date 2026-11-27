@@ -6,8 +6,10 @@ package manifest
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -84,6 +86,9 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	// Pin the directory rather than checking a path and later reading it
 	// through an unrestricted filesystem operation.
 	directory, err := repository.OpenRoot(path.Dir(manifestPath))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Manifest{}, Missing(manifestPath, req.RepositoryRoot)
+	}
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: open directory: %w", manifestPath, err)
 	}
@@ -91,6 +96,9 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 
 	manifestName := path.Base(manifestPath)
 	content, err := readRegular(directory, manifestName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Manifest{}, Missing(manifestPath, req.RepositoryRoot)
+	}
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
 	}
@@ -317,6 +325,12 @@ func normalizeRelativePath(value string) (string, error) {
 	}
 
 	return path.Clean(value), nil
+}
+
+// Missing reports a manifest that is not in the repository, which usually
+// means the wrong directory or a mistyped path.
+func Missing(manifestPath, repositoryRoot string) error {
+	return fmt.Errorf("manifest %q does not exist in %s; create it, or check the manifest path and project directory", manifestPath, repositoryRoot)
 }
 
 func readRegular(root *os.Root, name string) ([]byte, error) {

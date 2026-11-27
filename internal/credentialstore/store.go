@@ -18,7 +18,7 @@ const Service = "io.openlune.secrets"
 const keychainNamePrefix = "openlune-encoded:"
 
 var (
-	ErrNotFound    = errors.New("secret is missing; run openlune secret set NAME")
+	ErrNotFound    = errors.New("secret is missing; run openlune secret set <name>")
 	ErrTooLarge    = errors.New("secret exceeds the OS credential store size limit")
 	ErrUnavailable = errors.New("OS credential store is unavailable or access was denied; unlock it and check access for OpenLune")
 )

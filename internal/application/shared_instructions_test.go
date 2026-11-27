@@ -166,7 +166,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 	}
 
 	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
-		if _, err := app.Apply(context.Background(), clientApply(root, id, manifestPath)); err == nil || !strings.Contains(err.Error(), "missing or locally modified") {
+		if _, err := app.Apply(context.Background(), clientApply(root, id, manifestPath)); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 			t.Fatalf("shared local edit was not protected for %s: %v", id, err)
 		}
 	}

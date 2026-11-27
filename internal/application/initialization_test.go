@@ -206,7 +206,7 @@ func TestInitializationFailureRetryAndRerun(t *testing.T) {
 	req := request(root, client.Copilot)
 
 	result, err := service.Apply(t.Context(), req)
-	if err == nil || result.Initialized != 0 || !strings.Contains(err.Error(), "no MCP launch bindings") {
+	if err == nil || result.Initialized != 0 || !strings.Contains(err.Error(), "no client configuration was written") {
 		t.Fatalf("failed initialization apply = %#v, %v", result, err)
 	}
 

@@ -74,7 +74,7 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 		}
 
 		if utf8.RuneCountInString(skill.Metadata.Description) > 1536 {
-			skill.Disclosures = []string{"Claude Code shows only the first 1536 characters of this description in its skill listing."}
+			skill.Disclosures = []string{"Claude Code shows only the first 1536 characters of this description in its skill listing; shorten it or lead with what matters."}
 		}
 
 		compiled[id] = skill

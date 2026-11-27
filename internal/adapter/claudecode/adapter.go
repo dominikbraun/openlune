@@ -245,7 +245,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if tools != nil && len(tools) == 0 {
-			mapping.Disclosures = append(mapping.Disclosures, "Claude Code can refuse to launch a subagent whose tool list is empty.")
+			mapping.Disclosures = append(mapping.Disclosures, "Claude Code can refuse to launch a subagent whose tool list is empty; declare at least one capability if that happens.")
 		}
 
 		for _, selector := range agent.NativeTools {

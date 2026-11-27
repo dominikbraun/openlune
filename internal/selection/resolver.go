@@ -4,7 +4,11 @@ package selection
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
@@ -29,8 +33,9 @@ type Request struct {
 }
 
 // Resolve selects each explicit value over its saved value. An absent manifest
-// uses the default path. Plan/apply save the pair before executing the command;
-// ReadOnly requests never prompt or save. Reusing saved choices writes nothing.
+// uses the default path. An explicit manifest must be a file. Plan/apply save the
+// pair before executing the command; ReadOnly requests never prompt or save.
+// Reusing saved choices writes nothing.
 // Explicit client selection can replace malformed metadata, using the explicit
 // manifest or default path when the old choices cannot be decoded. Save still
 // checks state-file paths. This does not confer ownership or approve an apply.
@@ -76,9 +81,26 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 	}
 
 	chosen.ManifestPath = manifestPath
+
+	// A mistyped path must not replace the remembered manifest: every later
+	// command would fail until the contributor passed --manifest again.
+	if req.ExplicitManifest != "" && !req.ReadOnly {
+		info, err := os.Stat(filepath.Join(req.RepositoryRoot, filepath.FromSlash(manifestPath)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return state.Selection{}, manifest.Missing(manifestPath, req.RepositoryRoot)
+		}
+		if err != nil {
+			return state.Selection{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
+		}
+
+		if !info.Mode().IsRegular() {
+			return state.Selection{}, fmt.Errorf("manifest %q is not a file", manifestPath)
+		}
+	}
+
 	if chosen.Client == "" {
 		if r.Prompt == nil || req.ReadOnly {
-			return state.Selection{}, fmt.Errorf("no client selected: specify --client copilot, claude-code, codex, antigravity, or cursor in a noninteractive environment")
+			return state.Selection{}, fmt.Errorf("no client selected; pass --client copilot, claude-code, codex, antigravity or cursor")
 		}
 
 		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor})
@@ -88,7 +110,7 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 	}
 
 	if !chosen.Client.Valid() {
-		return state.Selection{}, fmt.Errorf("select client: unknown client %q", chosen.Client)
+		return state.Selection{}, fmt.Errorf("unknown client %q; use copilot, claude-code, codex, antigravity or cursor", chosen.Client)
 	}
 
 	if err := ctx.Err(); err != nil {

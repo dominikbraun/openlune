@@ -81,7 +81,7 @@ func TestMCPDirectoryErrors(t *testing.T) {
 	}{
 		{
 			args: []string{"--directory", root},
-			want: "requires --server",
+			want: "pass --server",
 		},
 		{
 			args: []string{"--root", root, "-C", root, "--server", "echo"},

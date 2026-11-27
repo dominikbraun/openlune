@@ -3,6 +3,8 @@ package selection_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -11,6 +13,28 @@ import (
 	"github.com/dominikbraun/openlune/internal/selection"
 	"github.com/dominikbraun/openlune/internal/state"
 )
+
+// repository returns a directory containing the explicitly chosen manifest,
+// which must exist to be remembered.
+func repository(t *testing.T, manifestPath string) string {
+	t.Helper()
+
+	root := t.TempDir()
+	if manifestPath == "" {
+		return root
+	}
+
+	name := filepath.Join(root, filepath.FromSlash(manifestPath))
+	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(name, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	return root
+}
 
 func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 	for _, test := range []struct {
@@ -112,7 +136,7 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 			store := &recordingStore{saved: test.saved}
 			resolver := selection.Resolver{Store: store}
 			chosen, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot:   t.TempDir(),
+				RepositoryRoot:   repository(t, test.explicitManifest),
 				ExplicitClient:   test.explicitClient,
 				ExplicitManifest: test.explicitManifest,
 				ReadOnly:         test.readOnly,
@@ -137,7 +161,7 @@ func TestExplicitSelectionRepairsMalformedState(t *testing.T) {
 		store := &recordingStore{loadError: errors.New("corrupt state")}
 		resolver := selection.Resolver{Store: store}
 		chosen, err := resolver.Resolve(context.Background(), selection.Request{
-			RepositoryRoot:   t.TempDir(),
+			RepositoryRoot:   repository(t, explicitManifest),
 			ExplicitClient:   client.ClaudeCode,
 			ExplicitManifest: explicitManifest,
 		})
@@ -165,7 +189,7 @@ func TestInteractiveSelectionRemembersManifest(t *testing.T) {
 		},
 	}
 	chosen, err := resolver.Resolve(context.Background(), selection.Request{
-		RepositoryRoot:   t.TempDir(),
+		RepositoryRoot:   repository(t, "custom.yaml"),
 		ExplicitManifest: "custom.yaml",
 	})
 	if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != "custom.yaml" || !reflect.DeepEqual(store.saves, []state.Selection{chosen}) {
@@ -219,6 +243,26 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			store: &recordingStore{saved: state.Selection{Client: "unknown"}},
 		},
 		{
+			name: "missing explicit manifest keeps the saved one",
+			store: &recordingStore{saved: state.Selection{
+				Client:       client.Copilot,
+				ManifestPath: manifest.DefaultPath,
+			}},
+			manifest: "mistyped.yaml",
+		},
+		{
+			name:     "explicit manifest is a directory",
+			store:    &recordingStore{},
+			explicit: client.Copilot,
+			manifest: "directory",
+		},
+		{
+			name:     "explicit manifest below a file",
+			store:    &recordingStore{},
+			explicit: client.Copilot,
+			manifest: "file/manifest.yaml",
+		},
+		{
 			name:     "unsafe explicit manifest",
 			store:    &recordingStore{},
 			explicit: client.Copilot,
@@ -260,8 +304,13 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 				Store:  test.store,
 				Prompt: test.prompt,
 			}
+			root := repository(t, "file")
+			if err := os.Mkdir(filepath.Join(root, "directory"), 0700); err != nil {
+				t.Fatal(err)
+			}
+
 			chosen, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot:   t.TempDir(),
+				RepositoryRoot:   root,
 				ExplicitClient:   test.explicit,
 				ExplicitManifest: test.manifest,
 				ReadOnly:         test.readOnly,
@@ -283,7 +332,7 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 }
 
 func TestResolverWithRealStore(t *testing.T) {
-	root := t.TempDir()
+	root := repository(t, "custom/manifest.yaml")
 	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 	request := selection.Request{
 		RepositoryRoot:   root,

@@ -72,7 +72,7 @@ func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 			Content: []byte(strings.Replace(test.before, "/bin/cat", "/bin/edited", 1)),
 		}}
 
-		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil, nil); err == nil || !strings.Contains(err.Error(), "locally modified") {
+		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil, nil); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
 			t.Fatalf("edited entry was removed: %v", err)
 		}
 	}

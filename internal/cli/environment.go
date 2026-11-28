@@ -748,8 +748,12 @@ func (p *presenter) resources(entries []entry, result planning.Result, findings 
 				continue
 			}
 
+			// A listed client's deviations in place were dealt with by whoever
+			// committed its outputs, not necessarily in this checkout.
 			if slices.Contains(result.UnacceptedDeviations, deviation) {
 				child(p.styled(p.warning, "! "), p.styled(p.warning, terminalText("Deviation: "+deviation.Message)))
+			} else if result.Listed {
+				child("", p.styled(p.muted, terminalText("Deviation: "+deviation.Message)))
 			} else {
 				child("", p.styled(p.muted, terminalText("Accepted deviation: "+deviation.Message)))
 			}

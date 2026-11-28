@@ -85,4 +85,9 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 	if run("plan") != 0 || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! Replaces CLAUDE.md, which this checkout has no record of writing.") {
 		t.Fatal("plan did not name the unrecorded content it replaces", &stdout, &stderr)
 	}
+
+	// Nobody in this checkout accepted the deviation of the outputs in place.
+	if !strings.Contains(stdout.String(), "Deviation: Codex cannot restrict") || strings.Contains(stdout.String(), "Accepted deviation") {
+		t.Fatal("plan called a committed deviation accepted", &stdout, &stderr)
+	}
 }

@@ -99,11 +99,15 @@ type Result struct {
 	Changes              []Change
 	NextOwnership        Ownership
 	OwnershipChanged     bool
-	// RecordOnly reports that the ownership change only records listed
-	// clients' outputs, which the manifest decides rather than the record.
-	// It needs no review.
+	// RecordOnly reports that the ownership change of listed clients releases
+	// no output that still exists: it records outputs in place, outputs
+	// already gone and deviations, which the manifest decides rather than the
+	// record. It needs no review.
 	RecordOnly bool
-	MCP        mcp.Plan
+	// Listed reports a client the manifest commits. Its deviations are
+	// accepted only when apply writes its outputs, not merely recorded.
+	Listed bool
+	MCP    mcp.Plan
 }
 
 type Service struct {
@@ -496,12 +500,16 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		}
 	}
 
+	// Listed outputs follow the manifest. Recording them, their deviations
+	// and the outputs already gone needs no review; releasing an output that
+	// is still there does, and is listed in Removed. Outputs already in place
+	// were accepted by whoever committed them; only writing them needs
+	// acceptance.
 	if listed {
-		result.RecordOnly = result.OwnershipChanged && recordsOnly(ownership, result.NextOwnership, req.Client)
+		result.Listed = true
+		result.RecordOnly = result.OwnershipChanged && len(result.Removed) == 0
 
-		// A checkout that has not recorded the client yet finds its outputs
-		// accepted by whoever committed them; writing them needs acceptance.
-		if _, recorded := ownership.Clients[req.Client]; !recorded && !slices.ContainsFunc(result.Changes, writesOutput) {
+		if !slices.ContainsFunc(result.Changes, writesOutput) {
 			result.UnacceptedDeviations = nil
 		}
 	}
@@ -541,31 +549,6 @@ func (r *run) file(name string) (state.Snapshot, bool) {
 	snapshot, found := r.files[name]
 
 	return snapshot, found
-}
-
-// recordsOnly reports that next only records the client's outputs: it keeps
-// every claim the client holds in ownership and, once the client is recorded,
-// its applied entry.
-func recordsOnly(ownership, next Ownership, id client.ID) bool {
-	if applied, recorded := ownership.Clients[id]; recorded && !reflect.DeepEqual(applied, next.Clients[id]) {
-		return false
-	}
-
-	claimed := make(map[string]bool)
-
-	for _, record := range next.Records {
-		if _, used := record.Claims[id]; used {
-			claimed[recordIdentity(record)] = true
-		}
-	}
-
-	for _, record := range ownership.Records {
-		if _, used := record.Claims[id]; used && !claimed[recordIdentity(record)] {
-			return false
-		}
-	}
-
-	return true
 }
 
 // writesOutput reports a change that writes one of the client's outputs

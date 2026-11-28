@@ -22,6 +22,9 @@ type Prompt func(context.Context, []client.ID) (client.ID, error)
 type Resolver struct {
 	Store  state.SelectionStore
 	Prompt Prompt
+	// Manifests, when set, is consulted only when no client is chosen: a
+	// manifest that commits clients covers them without one.
+	Manifests manifest.Loader
 }
 
 type Request struct {
@@ -39,6 +42,8 @@ type Request struct {
 // Explicit client selection can replace malformed metadata, using the explicit
 // manifest or default path when the old choices cannot be decoded. Save still
 // checks state-file paths. This does not confer ownership or approve an apply.
+// Without an explicit or saved client, a manifest that commits clients yields
+// an empty Client without prompting, and nothing is saved.
 func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, error) {
 	if err := ctx.Err(); err != nil {
 		return state.Selection{}, err
@@ -95,6 +100,18 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 
 		if !info.Mode().IsRegular() {
 			return state.Selection{}, fmt.Errorf("manifest %q is not a file", manifestPath)
+		}
+	}
+
+	if chosen.Client == "" && r.Manifests != nil {
+		// A manifest that does not load is reported by the command itself,
+		// with the same result as before this check.
+		document, err := r.Manifests.Load(ctx, manifest.Request{
+			RepositoryRoot: req.RepositoryRoot,
+			Path:           manifestPath,
+		})
+		if err == nil && document.Committed() != nil {
+			return chosen, nil
 		}
 	}
 

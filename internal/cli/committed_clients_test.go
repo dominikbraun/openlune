@@ -1,0 +1,88 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/cli"
+)
+
+func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
+	root, app := workflow(t)
+	manifestPath := filepath.Join(root, "openlune/manifest.yaml")
+	content, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(manifestPath, append(content, "commit: [claude-code, codex]\n"...), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+
+		// An interactive run that prompted would read EOF and fail.
+		return cli.Run(context.Background(), args, root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+			Interactive: true,
+		})
+	}
+
+	if run("plan") != 0 || !strings.Contains(stdout.String(), "OpenLune plan · Claude Code and Codex") || strings.Contains(stderr.String(), "Which") {
+		t.Fatal("plan of committed clients", &stdout, &stderr)
+	}
+
+	if run("apply", "--yes") != 1 || !strings.Contains(stderr.String(), "1 deviation needs acceptance (agent reviewer)") {
+		t.Fatal("apply wrote a deviating client's outputs without acceptance", &stdout, &stderr)
+	}
+
+	if run("apply", "--yes", "--deviate") != 0 || strings.Count(stdout.String(), "OpenLune apply") != 1 || !strings.Contains(stdout.String(), "Setup applied for Claude Code and Codex.") {
+		t.Fatal("one reviewed apply for both clients", &stdout, &stderr)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".openlune/selection.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("a run without a choice saved one", err)
+	}
+
+	// A clone without local records only records what is in place, which
+	// needs no approval.
+	if err := os.RemoveAll(filepath.Join(root, ".openlune")); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("verify") != 0 {
+		t.Fatal("verify of committed outputs without records", &stdout, &stderr)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+
+	if cli.Run(context.Background(), []string{"apply"}, root, app, cli.Options{
+		Output:      &stdout,
+		ErrorOutput: &stderr,
+	}) != 0 || !strings.Contains(stdout.String(), "✓ Up to date.") || strings.Contains(stdout.String(), "Setup applied") {
+		t.Fatal("recording committed outputs asked for approval", &stdout, &stderr)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".openlune/ownership.json")); err != nil {
+		t.Fatal("apply did not record the outputs in place", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("hand-written\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("plan") != 0 || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! Replaces CLAUDE.md, which this checkout has no record of writing.") {
+		t.Fatal("plan did not name the unrecorded content it replaces", &stdout, &stderr)
+	}
+}

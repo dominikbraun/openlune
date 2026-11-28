@@ -60,6 +60,17 @@ mcp:
 		t.Fatal(err)
 	}
 
+	// Committed files can hold only one rendering; a pair that is not both
+	// listed keeps the passing note.
+	for name, listed := range map[string]string{
+		"both-committed.yaml": "[claude-code, copilot]",
+		"one-committed.yaml":  "[copilot, cursor]",
+	} {
+		if err := os.WriteFile(filepath.Join(root, "openlune", name), []byte(restricted+"commit: "+listed+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// An unmanaged file at a client's output path would stop plan and apply.
 	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("unmanaged\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -114,6 +125,31 @@ mcp:
 		{
 			// Copilot enforces the list in the entry Claude Code cannot carry it in.
 			manifest: "openlune/restricted.yaml",
+			deviations: map[client.ID][]spec.Resource{
+				client.ClaudeCode: {remote},
+				client.Cursor:     {remote},
+			},
+			conflicts: map[client.ID][]SharedConflict{
+				client.ClaudeCode: {{
+					Client:   client.Copilot,
+					Resource: remote,
+				}},
+				client.Copilot: {{
+					Client:   client.ClaudeCode,
+					Resource: remote,
+				}},
+			},
+		},
+		{
+			manifest: "openlune/both-committed.yaml",
+			deviations: map[client.ID][]spec.Resource{
+				client.ClaudeCode: {remote},
+				client.Cursor:     {remote},
+			},
+			rejectedBy: map[client.ID]string{client.Copilot: "commit lists claude-code and copilot, which render .mcp.json#/mcpServers/remote differently for mcp remote; list only one of them"},
+		},
+		{
+			manifest: "openlune/one-committed.yaml",
 			deviations: map[client.ID][]spec.Resource{
 				client.ClaudeCode: {remote},
 				client.Cursor:     {remote},

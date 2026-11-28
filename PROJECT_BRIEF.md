@@ -93,10 +93,18 @@ qualification, and Linux arm64 has no runtime observation yet; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 
-OpenLune protects unmanaged configuration and local edits. Removing a
-declaration from the manifest is part of the reviewed setup: plan shows the
-selected client's outputs of that declaration as removals, and apply removes
-them with the same approval as other changes. Only outputs that still match what
+A manifest can list clients under `commit` whose generated files the repository
+commits. Plan, apply and verify then cover all of them in one run, and a
+contributor's own client is set up beside them for that checkout. Stdio MCP
+entries still launch through the checkout's OpenLune, so they do not yet work
+in other checkouts.
+
+OpenLune protects unmanaged configuration and local edits, except outputs of
+listed clients: the manifest decides those, so apply replaces a differing one
+after review, and plan says when this checkout has no record of writing it.
+Removing a declaration from the manifest is part of the reviewed setup: plan
+shows the covered clients' outputs of that declaration as removals, and apply
+removes them with the same approval as other changes. Only outputs that still match what
 OpenLune published are removed, and an output another client still uses stays.
 Outputs of a previously selected client, a whole-checkout uninstall and adoption
 of existing files are not implemented. Package and initializer effects can

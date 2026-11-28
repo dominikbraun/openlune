@@ -62,8 +62,9 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // client's private outputs are left alone. A declaration a client removed but
 // has not applied keeps its applied bytes. The shared MCP launch map compares
 // each client's bindings so such servers do not prevent changes to unrelated
-// server IDs.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string]OutputRequirements, error) {
+// server IDs. Servers the plan removes are released by every client claiming
+// them in the same run, so they are not that client's to keep.
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
 		return nil, err
@@ -89,7 +90,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 				var servers []string
 
 				for _, owned := range ownership.Records {
-					if resource, used := owned.Claims[other]; used && resource.Kind == spec.MCPKind {
+					if resource, used := owned.Claims[other]; used && resource.Kind == spec.MCPKind && !slices.Contains(overrides.RemovedServers, resource.ID) {
 						servers = append(servers, resource.ID)
 					}
 				}
@@ -97,7 +98,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 				slices.Sort(servers)
 				servers = slices.Compact(servers)
 				outputs, err = s.clientOutputs(ctx, req.RepositoryRoot, other, ownership.Clients[other].ManifestPath, dependencies, mcp.Overrides{
-					InstallationStatuses: installationStatuses,
+					InstallationStatuses: overrides.InstallationStatuses,
 					ClaimedServers:       servers,
 				})
 				if err != nil {

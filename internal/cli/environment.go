@@ -57,10 +57,20 @@ func (e entry) changes() bool {
 // plan reviews what apply would change. Unchanged resources stay on one line;
 // --details expands every resource and adds file diffs.
 func (p *presenter) plan(command, directory, manifestPath string, result planning.Result) {
-	p.header(command, result.Client, directory, manifestPath)
-	entries := p.entries(result)
-	p.resources(entries, result, nil)
-	p.notices(result)
+	p.header(command, result, directory, manifestPath)
+	var entries []entry
+
+	// A run that covers several clients reviews each client's resources.
+	for _, setup := range covered(result) {
+		if result.Clients != nil {
+			p.section(clientName(setup.Client))
+		}
+
+		clientEntries := p.entries(setup)
+		p.resources(clientEntries, setup, nil)
+		p.notices(setup)
+		entries = append(entries, clientEntries...)
+	}
 
 	if p.details {
 		p.changes(result)
@@ -68,6 +78,11 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 
 	pending := pendingWork(result) || slices.ContainsFunc(entries, entry.changes)
 	counts := changeCounts(entries)
+	recorded := clientNames(result) + " is set up here."
+
+	if result.Clients != nil {
+		recorded = clientNames(result) + " are set up here."
+	}
 
 	// Apply's resource markers already say what changes, and its checklist
 	// follows the list.
@@ -79,7 +94,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 
 	switch {
 	case len(entries) == 0 && pending:
-		p.hint("The manifest declares no resources; apply only records that " + clientName(result.Client) + " is set up here.")
+		p.hint("The manifest declares no resources; apply only records that " + recorded)
 	case len(entries) == 0:
 		p.hint("The manifest declares no resources.")
 	case !pending:
@@ -91,7 +106,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	case len(result.UnacceptedDeviations) != 0:
 		p.hint("No resource changes; apply asks you to accept the deviations above.")
 	default:
-		p.hint("No resource changes; apply only records that " + clientName(result.Client) + " is set up here.")
+		p.hint("No resource changes; apply only records that " + recorded)
 	}
 
 	if command == "plan" && pending {
@@ -102,44 +117,59 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 // verification marks each resource as matching or failing and reports whether
 // the applied setup matches. Findings outside listed resources follow the list.
 func (p *presenter) verification(result verification.Result) bool {
-	entries := p.entries(result.Environment)
-	findings := make(map[spec.Resource][]string)
 	var unlisted []string
 
-	for _, finding := range result.Findings {
-		message := finding.Message
+	for _, setup := range covered(result.Environment) {
+		entries := p.entries(setup)
+		findings := make(map[spec.Resource][]string)
 
-		if p.details && finding.Path != "" {
-			message = finding.Path + ": " + finding.Message
-		}
-
-		if slices.ContainsFunc(entries, func(item entry) bool { return item.resource == finding.Resource }) {
-			if !slices.Contains(findings[finding.Resource], message) {
-				findings[finding.Resource] = append(findings[finding.Resource], message)
+		for _, finding := range result.Findings {
+			if finding.Client != "" && finding.Client != setup.Client {
+				continue
 			}
 
-			continue
-		}
+			message := finding.Message
 
-		if !p.details {
-			label := strings.TrimSpace(string(finding.Resource.Kind) + " " + finding.Resource.ID)
-
-			if finding.Resource.Kind == spec.MCPLaunchKind {
-				label = "MCP launch settings"
-			} else if label == "" {
-				label = "Local records"
+			if p.details && finding.Path != "" {
+				message = finding.Path + ": " + finding.Message
 			}
 
-			message = label + ": " + message
+			if slices.ContainsFunc(entries, func(item entry) bool { return item.resource == finding.Resource }) {
+				if !slices.Contains(findings[finding.Resource], message) {
+					findings[finding.Resource] = append(findings[finding.Resource], message)
+				}
+
+				continue
+			}
+
+			if !p.details {
+				label := strings.TrimSpace(string(finding.Resource.Kind) + " " + finding.Resource.ID)
+
+				if finding.Resource.Kind == spec.MCPLaunchKind {
+					label = "MCP launch settings"
+				} else if label == "" {
+					label = "Local records"
+				}
+
+				message = label + ": " + message
+			}
+
+			if result.Environment.Clients != nil && finding.Client != "" {
+				message = clientName(finding.Client) + " " + message
+			}
+
+			if !slices.Contains(unlisted, message) {
+				unlisted = append(unlisted, message)
+			}
 		}
 
-		if !slices.Contains(unlisted, message) {
-			unlisted = append(unlisted, message)
+		if result.Environment.Clients != nil {
+			p.section(clientName(setup.Client))
 		}
+
+		p.resources(entries, setup, findings)
+		p.notices(setup)
 	}
-
-	p.resources(entries, result.Environment, findings)
-	p.notices(result.Environment)
 
 	if len(unlisted) != 0 {
 		p.blank()
@@ -205,9 +235,10 @@ func (p *presenter) credentialNotice(result planning.Result, secrets credentials
 }
 
 // pendingWork reports whether apply would write, install, prepare or
-// initialize anything, or needs a deviation accepted.
+// initialize anything, or needs a deviation accepted. Recording listed
+// clients' outputs is not reviewed work.
 func pendingWork(result planning.Result) bool {
-	if len(result.Changes) != 0 || result.OwnershipChanged || len(result.UnacceptedDeviations) != 0 {
+	if len(result.Changes) != 0 || result.OwnershipChanged && !result.RecordOnly || len(result.UnacceptedDeviations) != 0 {
 		return true
 	}
 
@@ -292,7 +323,28 @@ func (p *presenter) entries(result planning.Result) []entry {
 		entries = append(entries, p.server(result, server))
 	}
 
-	return removals(entries, result)
+	return replacements(removals(entries, result), result)
+}
+
+// replacements warns on each resource whose listed output apply replaces
+// although this checkout has no record of writing it, so a hand-written file
+// is not replaced unnoticed.
+func replacements(entries []entry, result planning.Result) []entry {
+	for _, replaced := range result.Replaced {
+		index := slices.IndexFunc(entries, func(item entry) bool { return item.resource == replaced.Resource })
+		if index < 0 {
+			continue
+		}
+
+		location := replaced.Path
+		if replaced.NativeName != "" {
+			location = replaced.NativeName + " in " + replaced.Path
+		}
+
+		entries[index].notes = append(entries[index].notes, "Replaces "+location+", which this checkout has no record of writing.")
+	}
+
+	return entries
 }
 
 // removals names each file and native entry apply deletes on its

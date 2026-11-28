@@ -1,0 +1,329 @@
+package application_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/spec"
+	"github.com/dominikbraun/openlune/internal/verification"
+)
+
+// committedFixture lists clients in the instructions-and-agents manifest.
+// Codex cannot restrict the reviewer's tools, which is a deviation.
+func committedFixture(t *testing.T, listed string, extra string) string {
+	t.Helper()
+	root := fixture(t)
+	content := append(read(t, root, "openlune/manifest.yaml"), []byte("commit: "+listed+"\n"+extra)...)
+	write(t, root, "openlune/manifest.yaml", content)
+
+	return root
+}
+
+func verifyFindings(t *testing.T, service planning.Service, root string, id client.ID) []verification.Finding {
+	t.Helper()
+	verified, err := (verification.Service{Planner: service}).Verify(ctx, verification.Request{
+		RepositoryRoot: root,
+		Client:         id,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return verified.Findings
+}
+
+func TestCommittedClientsApplyInOneReviewedRun(t *testing.T) {
+	root := committedFixture(t, "[claude-code, codex]", "")
+	service := planner(t)
+	applier := application.Service{Planner: service}
+	var reviews []planning.Result
+	apply := application.Request{
+		RepositoryRoot: root,
+		Confirm: func(_ context.Context, result planning.Result) (bool, error) {
+			reviews = append(reviews, result)
+
+			return true, nil
+		},
+	}
+
+	result, err := applier.Apply(ctx, apply)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(reviews) != 1 || len(reviews[0].Clients) != 2 || reviews[0].Clients[0].Client != client.ClaudeCode || reviews[0].Clients[1].Client != client.Codex {
+		t.Fatalf("reviews = %#v", reviews)
+	}
+
+	// Writing the deviating client's outputs needs its deviation accepted.
+	if deviations := reviews[0].UnacceptedDeviations; len(deviations) != 1 || deviations[0].Resource.ID != "reviewer" {
+		t.Fatalf("unaccepted deviations = %#v", deviations)
+	}
+
+	// AGENTS.md is Codex's alone here; CLAUDE.md is Claude Code's.
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", ".claude/agents/reviewer.md", ".codex/agents/reviewer.toml"} {
+		read(t, root, name)
+	}
+
+	if result.Changed != 4 || !result.OwnershipChanged {
+		t.Fatalf("apply result = %#v", result)
+	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+		t.Fatalf("verify after apply: %#v", findings)
+	}
+
+	again := plan(t, service, root, "")
+	if len(again.Changes) != 0 || again.OwnershipChanged || len(again.UnacceptedDeviations) != 0 {
+		t.Fatalf("converged run: %#v", again)
+	}
+
+	// A listed client chosen for the checkout changes nothing.
+	if listed := plan(t, service, root, client.Codex); !reflect.DeepEqual(listed, again) {
+		t.Fatal("choosing a listed client changed the run")
+	}
+}
+
+func TestFreshCloneOfCommittedOutputsHasNothingToApply(t *testing.T) {
+	source := committedFixture(t, "[claude-code, codex]", "")
+	service := planner(t)
+	applier := application.Service{Planner: service}
+	if _, err := applier.Apply(ctx, request(source, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A clone has the committed tree but no local records.
+	clone := t.TempDir()
+	if err := os.CopyFS(clone, os.DirFS(source)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(clone, ".openlune")); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := plan(t, service, clone, "")
+	if len(fresh.Changes) != 0 || len(fresh.UnacceptedDeviations) != 0 || !fresh.OwnershipChanged || !fresh.RecordOnly || len(fresh.Clients[1].Replaced) != 0 {
+		t.Fatalf("fresh clone plan: %#v", fresh)
+	}
+
+	if findings := verifyFindings(t, service, clone, ""); len(findings) != 0 {
+		t.Fatalf("fresh clone verify: %#v", findings)
+	}
+
+	// Apply records the outputs it found, so a later removal can find them.
+	recorded, err := applier.Apply(ctx, request(clone, ""))
+	if err != nil || recorded.Changed != 0 || !recorded.OwnershipChanged {
+		t.Fatalf("record outputs: %#v, %v", recorded, err)
+	}
+
+	write(t, clone, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [claude-code, codex]\n"))
+	removal := plan(t, service, clone, "")
+	var removed []string
+
+	for _, change := range removal.Changes {
+		if change.Action == "remove" {
+			removed = append(removed, change.File.Path)
+		}
+	}
+
+	slices.Sort(removed)
+
+	if !reflect.DeepEqual(removed, []string{".claude/agents/reviewer.md", ".codex/agents/reviewer.toml"}) {
+		t.Fatalf("removals = %v", removed)
+	}
+}
+
+func TestListedOutputsFollowTheRenderingNotTheRecord(t *testing.T) {
+	root := committedFixture(t, "[claude-code]", "mcp:\n  docs:\n    transport: http\n    url: https://docs.example.invalid/mcp\n")
+	service := planner(t)
+	applier := application.Service{Planner: service}
+	rendered := plan(t, service, root, "")
+	var claude []byte
+
+	for _, change := range rendered.Changes {
+		if change.File.Path == "CLAUDE.md" {
+			claude = change.After.Content
+		}
+	}
+
+	// Hand-written content and an unrelated entry already exist.
+	write(t, root, "CLAUDE.md", []byte("hand-written\n"))
+	write(t, root, ".mcp.json", []byte(`{"mcpServers":{"docs":{"type":"stdio","command":"old"},"other":{"command":"keep"}}}`))
+	replacing := plan(t, service, root, "")
+	project := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   "project",
+	}
+	docs := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "docs",
+	}
+	want := []planning.ReplacedOutput{
+		{
+			Resource: project,
+			Path:     "CLAUDE.md",
+		},
+		{
+			Resource:   docs,
+			Path:       ".mcp.json",
+			NativeName: "docs",
+		},
+	}
+
+	if !reflect.DeepEqual(replacing.Replaced, want) || replacing.ResourceActions[project] != "update" || replacing.ResourceActions[docs] != "update" {
+		t.Fatalf("replacing plan: %#v, actions %#v", replacing.Replaced, replacing.ResourceActions)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	var document struct {
+		MCPServers map[string]map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(read(t, root, ".mcp.json"), &document); err != nil {
+		t.Fatal(err)
+	}
+
+	if document.MCPServers["other"]["command"] != "keep" || document.MCPServers["docs"]["url"] != "https://docs.example.invalid/mcp" || string(read(t, root, "CLAUDE.md")) != string(claude) {
+		t.Fatalf("applied outputs: %#v", document)
+	}
+
+	// A recorded output this checkout wrote is replaced without the warning.
+	write(t, root, "openlune/instructions.md", []byte("Updated guidance.\n"))
+	updated := plan(t, service, root, "")
+	if len(updated.Changes) != 1 || updated.Changes[0].File.Path != "CLAUDE.md" || len(updated.Replaced) != 0 {
+		t.Fatalf("recorded update: %#v", updated)
+	}
+
+	// A pulled output that equals the rendering is up to date though the
+	// record still names the old bytes.
+	write(t, root, "CLAUDE.md", updated.Changes[0].After.Content)
+	pulled := plan(t, service, root, "")
+	if len(pulled.Changes) != 0 || !pulled.RecordOnly {
+		t.Fatalf("pulled output: %#v", pulled)
+	}
+
+	// Local edits and deletions are reviewed changes, not refusals.
+	write(t, root, "CLAUDE.md", []byte("local edit\n"))
+	if edited := plan(t, service, root, ""); len(edited.Changes) != 1 || len(edited.Replaced) != 1 {
+		t.Fatalf("edited output: %#v", edited)
+	}
+
+	if err := os.Remove(filepath.Join(root, "CLAUDE.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	if deleted := plan(t, service, root, ""); len(deleted.Changes) != 1 || deleted.Changes[0].Action != "create" || len(deleted.Replaced) != 0 {
+		t.Fatalf("deleted output: %#v", deleted)
+	}
+}
+
+func TestPersonalClientKeepsTodaysOwnershipRules(t *testing.T) {
+	root := committedFixture(t, "[claude-code]", "")
+	service := planner(t)
+
+	// Cursor reads the AGENTS.md Codex would also write; it is Cursor's alone.
+	write(t, root, "AGENTS.md", []byte("hand-written\n"))
+	if _, err := service.Plan(ctx, planning.Request{
+		RepositoryRoot: root,
+		Client:         client.Cursor,
+	}); err == nil || !strings.Contains(err.Error(), "client cursor: AGENTS.md already exists and OpenLune did not write it") {
+		t.Fatalf("personal client replaced an unrecorded file: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.Cursor))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.Changed != 4 {
+		t.Fatalf("listed and personal outputs: %#v", result)
+	}
+
+	write(t, root, "AGENTS.md", []byte("local edit\n"))
+	if _, err := service.Plan(ctx, planning.Request{
+		RepositoryRoot: root,
+		Client:         client.Cursor,
+	}); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+		t.Fatalf("personal client's edited output: %v", err)
+	}
+}
+
+func TestSharedOutputsThatListedClientsRenderDifferently(t *testing.T) {
+	restricted := "mcp:\n  docs:\n    transport: http\n    url: https://docs.example.invalid/mcp\n    tools: [search]\n"
+	service := planner(t)
+
+	// Copilot and Claude Code share .mcp.json but not a tool restriction.
+	both := committedFixture(t, "[claude-code, copilot]", restricted)
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(both, "")); err == nil || !strings.Contains(err.Error(), "commit lists claude-code and copilot, which render .mcp.json#/mcpServers/docs differently for mcp docs") {
+		t.Fatalf("listed pair conflict: %v", err)
+	}
+
+	// A personal client is refused for the resource, as a second client is.
+	one := committedFixture(t, "[claude-code]", restricted)
+	if _, err := service.Plan(ctx, planning.Request{
+		RepositoryRoot: one,
+		Client:         client.Copilot,
+	}); err == nil || !strings.Contains(err.Error(), "client copilot: shared output conflict at .mcp.json#/mcpServers/docs") {
+		t.Fatalf("personal client conflict: %v", err)
+	}
+}
+
+// A server the run removes is released by every listed client in the same
+// apply, including the launch settings they share.
+func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
+	command, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	instructions := "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [claude-code, cursor]\n"
+	root, service := mcpFixture(t, instructions+"mcp:\n  probe:\n    transport: stdio\n    command: '"+command+"'\n")
+	write(t, root, "openlune/instructions.md", []byte("Guidance.\n"))
+	applier := application.Service{Planner: service}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte(instructions))
+	removal := plan(t, service, root, "")
+	var removed []string
+
+	for _, setup := range removal.Clients {
+		for _, output := range setup.Removed {
+			removed = append(removed, string(setup.Client)+" "+output.Path)
+		}
+	}
+
+	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json", "cursor .openlune/mcp.json"}) {
+		t.Fatalf("removed = %v", removed)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".openlune/mcp.json")); !os.IsNotExist(err) {
+		t.Fatal("launch settings outlived their last server", err)
+	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+		t.Fatalf("verify after removal: %#v", findings)
+	}
+}

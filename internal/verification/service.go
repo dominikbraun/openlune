@@ -20,8 +20,10 @@ type Request struct {
 
 // Finding states a problem relative to its Resource and Path. An empty
 // Resource concerns OpenLune's local records rather than a declaration. An
-// empty Path concerns no file.
+// empty Path concerns no file. Client names the client whose setup has the
+// problem; it is empty for MCP preparation all covered clients share.
 type Finding struct {
+	Client   client.ID
 	Resource spec.Resource
 	Path     string
 	Message  string
@@ -70,38 +72,50 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	}
 
 	result := Result{Environment: plan}
+	covered := plan.Clients
 
-	for _, change := range plan.Changes {
-		result.Findings = append(result.Findings, Finding{
-			Resource: change.File.Resource,
-			Path:     change.File.Path,
-			Message:  Unapplied(change.Action),
-		})
+	if covered == nil {
+		covered = []planning.Result{plan}
 	}
 
-	// An output another client still uses is kept, so no change names it.
-	for _, removed := range plan.Removed {
-		if len(removed.KeptFor) == 0 {
-			continue
+	for _, setup := range covered {
+		found := len(result.Findings)
+
+		for _, change := range setup.Changes {
+			result.Findings = append(result.Findings, Finding{
+				Client:   setup.Client,
+				Resource: change.File.Resource,
+				Path:     change.File.Path,
+				Message:  Unapplied(change.Action),
+			})
 		}
 
-		location := removed.Path
-		if removed.NativeName != "" {
-			location += " (" + removed.NativeName + ")"
+		// An output another client still uses is kept, so no change names it.
+		for _, removed := range setup.Removed {
+			if len(removed.KeptFor) == 0 {
+				continue
+			}
+
+			location := removed.Path
+			if removed.NativeName != "" {
+				location += " (" + removed.NativeName + ")"
+			}
+
+			result.Findings = append(result.Findings, Finding{
+				Client:   setup.Client,
+				Resource: removed.Resource,
+				Path:     location,
+				Message:  Unapplied("remove"),
+			})
 		}
 
-		result.Findings = append(result.Findings, Finding{
-			Resource: removed.Resource,
-			Path:     location,
-			Message:  Unapplied("remove"),
-		})
-	}
-
-	if plan.OwnershipChanged && len(result.Findings) == 0 {
-		result.Findings = append(result.Findings, Finding{
-			Path:    planning.OwnershipPath,
-			Message: "this client's setup is not recorded yet",
-		})
+		if setup.OwnershipChanged && !setup.RecordOnly && len(result.Findings) == found {
+			result.Findings = append(result.Findings, Finding{
+				Client:  setup.Client,
+				Path:    planning.OwnershipPath,
+				Message: "this client's setup is not recorded yet",
+			})
+		}
 	}
 
 	for _, server := range plan.MCP.Servers {

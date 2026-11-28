@@ -48,6 +48,12 @@ never prompts or saves. Public targets are `copilot`, `claude-code`, `codex`,
 `antigravity` and `cursor`. No client is selected silently. `-C`/`--directory`
 selects the project root for one invocation.
 
+The optional top-level `commit` lists the clients whose generated outputs the
+repository commits; omitted commits nothing, and `[]`, unknown and duplicate IDs
+are rejected. With it, one plan, apply or verify covers every listed client
+without prompting, with one review and one confirmation. A chosen client the
+list omits is set up beside them for this checkout and keeps the rules below.
+
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
 unimplemented fields fail rather than disappear. IDs are lowercase portable path
 components validated by the loader; native name and directory constraints belong
@@ -170,7 +176,9 @@ adapter renders the client's closest behavior and reports the resource and the
 outcome; invalid input still fails. Plan flags each deviation on its resource.
 Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
-so only new or changed ones are asked again.
+so only new or changed ones are asked again. A listed client's deviations need
+acceptance only when apply writes its outputs; outputs already in place were
+accepted by whoever committed them.
 
 Check renders the manifest for every registered client from the manifest and
 its sources alone. It reads no selection, ownership, installation or existing
@@ -178,6 +186,8 @@ output and writes nothing, so its result does not depend on the checkout or
 host. A rejection by any client fails it; deviations do not. It also names
 clients that render a shared output differently from the manifest, which one
 checkout cannot set up together; each is still valid alone, so this passes.
+Committed files hold one rendering, so two listed clients that differ there
+fail check, and plan and apply reject the manifest.
 
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
@@ -208,6 +218,14 @@ already gone only releases its ownership. Directories
 emptied by a removed skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.
+
+Listed clients' outputs follow the rendering, not the checkout's record. One
+equal to the rendering is up to date whoever wrote it; one that differs or is
+missing is a reviewed change, and plan warns when it replaces content this
+checkout has no record of writing. Unrelated shared-document entries stay.
+Apply records the listed outputs it writes or finds in place; recording alone
+needs no approval. Outputs no longer rendered are removed only with a record,
+as above. MCP launch settings stay checkout-local under the usual rules.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening

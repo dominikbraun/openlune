@@ -22,6 +22,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
 	"github.com/dominikbraun/openlune/internal/initialization"
+	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/releasecheck"
@@ -221,7 +222,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	reader := &promptReader{input: options.Input}
 	defer reader.close()
 
-	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
+	resolver := selection.Resolver{
+		Store:     state.FileSelectionStore{},
+		Manifests: manifest.FileLoader{},
+	}
 
 	if options.Interactive && command != "verify" {
 		resolver.Prompt = func(ctx context.Context, choices []client.ID) (client.ID, error) {
@@ -337,14 +341,16 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 		if pendingWork(reviewed) {
 			leadIn()
-			view.done("Setup applied for " + clientName(chosen.Client) + ".")
+			view.done("Setup applied for " + clientNames(reviewed) + ".")
 
 			if summary := applySummary(result); *details && summary != "" {
 				view.hint(summary)
 			}
 
-			if slices.ContainsFunc(view.entries(reviewed), func(item entry) bool { return item.resource.Kind == spec.MCPKind && item.changes() }) {
-				view.hint(connectionCheck(chosen.Client))
+			for _, setup := range covered(reviewed) {
+				if slices.ContainsFunc(view.entries(setup), func(item entry) bool { return item.resource.Kind == spec.MCPKind && item.changes() }) {
+					view.hint(connectionCheck(setup.Client))
+				}
 			}
 		}
 
@@ -360,7 +366,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		view.header(command, chosen.Client, directory, chosen.ManifestPath)
+		view.header(command, result.Environment, directory, chosen.ManifestPath)
 
 		if !view.verification(result) {
 			return 1

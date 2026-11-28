@@ -62,8 +62,9 @@ type tomlEdit struct {
 	content []byte
 }
 
-// Edits are limited to entry declarations or their enclosing inline values. A
-// nil value removes the entry.
+// replaceTOMLEntry edits only the entry. Its own lines go as whole lines, with
+// the comments on and between them, whether it is removed (a nil value) or
+// rewritten; an entry inside an inline value is re-encoded with that value.
 // Re-encoding the whole document would discard comments and normalize unrelated
 // literal strings, numbers and dates in contributor configuration.
 func replaceTOMLEntry(content []byte, target []string, value any, document map[string]any) ([]byte, error) {
@@ -127,8 +128,8 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 		return nil, err
 	}
 
-	// A rewritten entry is removed like an undeclared one and appended again
-	// below, so the lines it leaves do not pile up with each rewrite.
+	// The old lines of a rewritten entry go like those of a removed one; left
+	// behind as blank lines, they would pile up with each rewrite.
 	edits = wholeLineRemovals(content, edits)
 
 	slices.SortFunc(edits, func(left, right tomlEdit) int { return right.start - left.start })
@@ -159,11 +160,15 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 			return nil, err
 		}
 
-		if len(content) != 0 && content[len(content)-1] != '\n' {
+		// A blank line sets the entry apart from what precedes it.
+		if len(content) != 0 {
+			if content[len(content)-1] != '\n' {
+				content = append(content, '\n')
+			}
+
 			content = append(content, '\n')
 		}
 
-		content = append(content, '\n')
 		content = append(content, header.Bytes()...)
 		content = append(content, encoded.Bytes()...)
 	}
@@ -203,9 +208,10 @@ func hasKeyPrefix(value, prefix []string) bool {
 
 // wholeLineRemovals widens the deletions of an entry's lines to complete lines
 // and joins neighbouring ones, so the entry leaves no run of blank lines where
-// it stood. Blank lines before it go with it, as do comment lines between its
-// own lines, which would otherwise read as describing the next entry. Other
-// bytes are untouched.
+// it stood. Blank lines before it go with it, except one where no blank line
+// follows it, which keeps what stood around it apart. Comment lines between its
+// own lines go too; they would otherwise read as describing the next entry.
+// Other bytes are untouched.
 func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
 	slices.SortFunc(edits, func(left, right tomlEdit) int { return left.start - right.start })
 	var result []tomlEdit
@@ -246,7 +252,14 @@ func wholeLineRemovals(content []byte, edits []tomlEdit) []tomlEdit {
 			edit.start = 0
 			edit.end = len(content) - len(bytes.TrimLeft(content[edit.end:], "\r\n"))
 		} else {
-			edit.start = kept + bytes.IndexByte(content[kept:edit.start], '\n') + 1
+			blank := kept + bytes.IndexByte(content[kept:edit.start], '\n') + 1
+			following := bytes.TrimLeft(content[edit.end:], " \t\r")
+
+			if blank < edit.start && len(following) != 0 && following[0] != '\n' {
+				blank += bytes.IndexByte(content[blank:edit.start], '\n') + 1
+			}
+
+			edit.start = blank
 		}
 	}
 

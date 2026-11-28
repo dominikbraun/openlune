@@ -183,10 +183,27 @@ func TestTOMLRewrittenEntryLeavesNoLinesBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if len(owned.Changes) != 1 {
+		t.Fatalf("want one change creating the document, got %d", len(owned.Changes))
+	}
+
+	if created := owned.Changes[0].After.Content; bytes.HasPrefix(created, []byte("\n")) {
+		t.Fatalf("created document starts with a blank line: %q", created)
+	}
+
 	for _, test := range []struct {
 		before string
 		rest   string
 	}{
+		{
+			before: "[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n",
+			rest:   "",
+		},
+		{
+			// The blank line before the entry keeps its neighbours apart.
+			before: "model = 'm'\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n[mcp_servers.other]\ncommand = 'keep'\n",
+			rest:   "model = 'm'\n\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
 		{
 			before: "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n",
 			rest:   "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n",
@@ -223,9 +240,13 @@ func TestTOMLRewrittenEntryLeavesNoLinesBehind(t *testing.T) {
 				t.Fatalf("%q: %v", content, err)
 			}
 
+			if len(fresh.Changes) != 1 || len(rewritten.Changes) != 1 {
+				t.Fatalf("%q: want one change each, got %d and %d", content, len(fresh.Changes), len(rewritten.Changes))
+			}
+
 			want := string(fresh.Changes[0].After.Content)
-			if len(rewritten.Changes) != 1 || string(rewritten.Changes[0].After.Content) != want {
-				t.Fatalf("rewrote %q into %q, want %q", content, rewritten.Changes[0].After.Content, want)
+			if got := string(rewritten.Changes[0].After.Content); got != want {
+				t.Fatalf("rewrote %q into %q, want %q", content, got, want)
 			}
 
 			ownership = rewritten.NextOwnership

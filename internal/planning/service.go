@@ -89,6 +89,10 @@ type Result struct {
 	// Notices describes repository conditions that do not change what apply
 	// does: other clients' instruction files and outputs shared between clients.
 	Notices []string
+	// Unlaunched lists clients outside the plan whose entries still start MCP
+	// servers through OpenLune, although the plan drops the saved launches they
+	// use. They work again once those clients are applied.
+	Unlaunched []client.ID
 	// UnacceptedDeviations lists compiled deviations the client's last apply did
 	// not publish. Apply requires their explicit acceptance.
 	UnacceptedDeviations []adapter.Deviation
@@ -145,6 +149,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 // each sees the files and ownership the earlier ones leave.
 type run struct {
 	committed      []client.ID
+	covered        []client.ID
 	ownership      Ownership
 	files          map[string]state.Snapshot
 	removedServers []string
@@ -189,6 +194,7 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 	// bindings of the ones it releases once, for all clients together.
 	progress := &run{
 		committed:      committed,
+		covered:        covered,
 		ownership:      ownership,
 		files:          make(map[string]state.Snapshot),
 		removedServers: unclaimedServers(ownership, covered, setup.MCP),
@@ -220,6 +226,10 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 		return results[0], nil
 	}
 
+	for index := range results {
+		results[index].Removed = keptAfterRun(results[index].Removed, results[index+1:])
+	}
+
 	last := results[len(results)-1]
 	combined := Result{
 		Clients:          results,
@@ -240,6 +250,35 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 	combined.RecordOnly = combined.RecordOnly && combined.OwnershipChanged
 
 	return combined, nil
+}
+
+// keptAfterRun drops the clients that release an output later in the run
+// from the clients it is kept for. An output none of them keeps is reported
+// by the client that removes it.
+func keptAfterRun(removed []RemovedOutput, later []Result) []RemovedOutput {
+	var outputs []RemovedOutput
+
+	for _, output := range removed {
+		if len(output.KeptFor) == 0 {
+			outputs = append(outputs, output)
+
+			continue
+		}
+
+		output.KeptFor = slices.DeleteFunc(slices.Clone(output.KeptFor), func(id client.ID) bool {
+			return slices.ContainsFunc(later, func(result Result) bool {
+				return result.Client == id && slices.ContainsFunc(result.Removed, func(other RemovedOutput) bool {
+					return other.Path == output.Path && other.NativeName == output.NativeName
+				})
+			})
+		})
+
+		if len(output.KeptFor) != 0 {
+			outputs = append(outputs, output)
+		}
+	}
+
+	return outputs
 }
 
 // runChanges merges the clients' changes into one per file: what the file
@@ -442,6 +481,13 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 
 	if mcpPlan.LaunchFile != nil && mcpPlan.LaunchUnused {
 		result.releaseLaunchFile()
+
+		covered := []client.ID{req.Client}
+		if progress != nil {
+			covered = progress.covered
+		}
+
+		result.Unlaunched = result.unlaunchedClients(covered)
 	}
 
 	if skills, ok := implementation.(adapter.SkillAdapter); ok {
@@ -464,12 +510,12 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		}
 	}
 
-	// Listed outputs already in place were accepted by whoever committed
-	// them; only writing them needs acceptance.
 	if listed {
-		result.RecordOnly = result.OwnershipChanged
+		result.RecordOnly = result.OwnershipChanged && recordsOnly(ownership, result.NextOwnership, req.Client)
 
-		if !slices.ContainsFunc(result.Changes, writesOutput) {
+		// A checkout that has not recorded the client yet finds its outputs
+		// accepted by whoever committed them; writing them needs acceptance.
+		if _, recorded := ownership.Clients[req.Client]; !recorded && !slices.ContainsFunc(result.Changes, writesOutput) {
 			result.UnacceptedDeviations = nil
 		}
 	}
@@ -509,6 +555,31 @@ func (r *run) file(name string) (state.Snapshot, bool) {
 	snapshot, found := r.files[name]
 
 	return snapshot, found
+}
+
+// recordsOnly reports that next only records the client's outputs: it keeps
+// every claim the client holds in ownership and, once the client is recorded,
+// its applied entry.
+func recordsOnly(ownership, next Ownership, id client.ID) bool {
+	if applied, recorded := ownership.Clients[id]; recorded && !reflect.DeepEqual(applied, next.Clients[id]) {
+		return false
+	}
+
+	claimed := make(map[string]bool)
+
+	for _, record := range next.Records {
+		if _, used := record.Claims[id]; used {
+			claimed[recordIdentity(record)] = true
+		}
+	}
+
+	for _, record := range ownership.Records {
+		if _, used := record.Claims[id]; used && !claimed[recordIdentity(record)] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // writesOutput reports a change that writes one of the client's outputs
@@ -805,6 +876,28 @@ func (r *Result) releaseLaunchFile() {
 		Action: "remove",
 	})
 	r.ResourceActions[launch] = "remove"
+}
+
+// unlaunchedClients lists the clients outside covered that still claim launch
+// settings this plan rewrites. The rewrite only drops bindings, so their
+// entries lose the saved launches they start.
+func (r Result) unlaunchedClients(covered []client.ID) []client.ID {
+	index := slices.IndexFunc(r.NextOwnership.Records, func(record Record) bool { return record.Path == mcp.LaunchPath })
+	rewrites := slices.ContainsFunc(r.Changes, func(change Change) bool { return change.File.Path == mcp.LaunchPath })
+
+	if index < 0 || !rewrites {
+		return nil
+	}
+
+	var unlaunched []client.ID
+
+	for _, id := range slices.Sorted(maps.Keys(r.NextOwnership.Records[index].Claims)) {
+		if !slices.Contains(covered, id) {
+			unlaunched = append(unlaunched, id)
+		}
+	}
+
+	return unlaunched
 }
 
 // unclaimedServers lists the MCP servers the covered clients published and no

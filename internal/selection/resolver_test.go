@@ -426,18 +426,38 @@ func TestCommittedClientsNeedNoChoice(t *testing.T) {
 		t.Fatalf("saved client beside committed ones: %#v, %v", chosen, err)
 	}
 
-	// Without commit, or with a manifest that does not load, choosing stays required.
-	for _, content := range []string{"version: \"0.1\"\n", "version: \"0.1\"\ncommit: []\n"} {
+	// Without commit, choosing stays required.
+	if err := os.WriteFile(name, []byte("version: \"0.1\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (selection.Resolver{
+		Store:     &recordingStore{},
+		Manifests: manifest.FileLoader{},
+	}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
+	if err == nil || !strings.Contains(err.Error(), "no client selected") {
+		t.Fatalf("manifest without commit: %v", err)
+	}
+
+	// A manifest that does not load is reported before a client is asked
+	// for or saved.
+	for _, content := range []string{"version: \"0.1\"\ncommit: []\n", "version: \"0.1\"\ncommit: [claude]\n"} {
 		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
 
+		store := &recordingStore{}
 		_, err := (selection.Resolver{
-			Store:     &recordingStore{},
+			Store:     store,
 			Manifests: manifest.FileLoader{},
+			Prompt: func(context.Context, []client.ID) (client.ID, error) {
+				t.Fatal("prompted for a client of a manifest that does not load")
+
+				return "", nil
+			},
 		}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
-		if err == nil || !strings.Contains(err.Error(), "no client selected") {
-			t.Fatalf("%q: %v", content, err)
+		if err == nil || !strings.Contains(err.Error(), "commit") || len(store.saves) != 0 {
+			t.Fatalf("%q: %v, %#v", content, err, store.saves)
 		}
 	}
 }

@@ -176,9 +176,9 @@ adapter renders the client's closest behavior and reports the resource and the
 outcome; invalid input still fails. Plan flags each deviation on its resource.
 Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
-so only new or changed ones are asked again. A listed client's deviations need
-acceptance only when apply writes its outputs; outputs already in place were
-accepted by whoever committed them.
+so only new or changed ones are asked again. A listed client this checkout has
+not recorded yet needs acceptance only when apply writes its outputs; outputs
+already in place were accepted by whoever committed them.
 
 Check renders the manifest for every registered client from the manifest and
 its sources. It reads no selection, ownership or installation and writes
@@ -334,9 +334,10 @@ through `mcp run`. With it, every client gets a plain entry of the declared
 command, arguments and literal environment, without a working-directory
 setting. Each `envFrom` target reads one variable of the client's environment:
 its first `env:` source, otherwise the variable named like the target. Claude
-Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`; Codex forwards
-it through `env_vars` only under its own name, and Antigravity has no
-reference, so other targets are omitted as deviations. Literal entry text a
+Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`. Codex can
+forward a variable through `env_vars` only under its own name, so it forwards a
+target that has no `env:` source or names itself among them. Antigravity has no
+reference. Targets a client cannot pass are omitted as deviations. Literal entry text a
 client would expand is rejected for that client, as header text is; Codex and
 Antigravity pass it literally. Plain servers install nothing, run no
 initializer and have no launch binding; bindings saved before are dropped as

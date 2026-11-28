@@ -32,10 +32,21 @@ type Finding struct {
 	Resource spec.Resource
 	Path     string
 	Message  string
-	// MissingCredential marks a finding that storing a credential resolves;
-	// apply resolves the others.
-	MissingCredential bool
+	Remedy   Remedy
 }
+
+// Remedy names what resolves a finding.
+type Remedy int
+
+const (
+	// Apply resolves the finding.
+	Apply Remedy = iota
+	// StoreCredential: storing the missing credential resolves the finding.
+	StoreCredential
+	// InstallCommand: installing the command where the client that starts the
+	// MCP server finds it resolves the finding.
+	InstallCommand
+)
 
 type Result struct {
 	Findings []Finding
@@ -146,7 +157,8 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			if _, err := externalcommand.Lookup(root, server.Launch.Command, environment["PATH"], environment["PATHEXT"]); err != nil {
 				result.Findings = append(result.Findings, Finding{
 					Resource: resource,
-					Message:  fmt.Sprintf("%v; install it where the client that starts the server finds it", err),
+					Message:  err.Error(),
+					Remedy:   InstallCommand,
 				})
 			}
 
@@ -208,7 +220,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		}
 
 		if gap.Missing() {
-			finding.MissingCredential = true
+			finding.Remedy = StoreCredential
 			result.Findings = append(result.Findings, finding)
 		} else {
 			result.Notices = append(result.Notices, finding)

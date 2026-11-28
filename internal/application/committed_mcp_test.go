@@ -86,7 +86,7 @@ func TestCommittedStdioServerInstallsAndInitializesNothing(t *testing.T) {
 
 	// The client cannot start the command, but nothing is installed,
 	// initialized or stored, so verify names nothing else.
-	if findings := verifyFindings(t, service, root, ""); len(findings) != 1 || findings[0].Resource.ID != "tracker" || findings[0].Path != "" || !strings.Contains(findings[0].Message, `command "openlune-test-command-not-on-this-machine" was not found`) {
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 1 || findings[0].Resource.ID != "tracker" || findings[0].Path != "" || findings[0].Remedy != verification.InstallCommand || !strings.Contains(findings[0].Message, `command "openlune-test-command-not-on-this-machine" was not found`) {
 		t.Fatalf("verify: %#v", findings)
 	}
 

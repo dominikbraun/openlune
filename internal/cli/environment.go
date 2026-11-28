@@ -195,13 +195,29 @@ func (p *presenter) verification(result verification.Result) bool {
 		return true
 	}
 
-	// Apply cannot store a credential, so it is named only for other findings.
-	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
+	remedies := make(map[verification.Remedy]bool)
+
+	for _, finding := range result.Findings {
+		remedies[finding.Remedy] = true
+	}
+
+	// Apply neither stores a credential nor installs a command a client
+	// starts, so those are named only when apply has nothing left to do.
+	if remedies[verification.Apply] {
 		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
 		p.hint("Run openlune apply to bring it up to date.")
-	} else {
+
+		return false
+	}
+
+	if remedies[verification.StoreCredential] {
 		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
 		p.hint("Store them with openlune secret set, then verify again.")
+	}
+
+	if remedies[verification.InstallCommand] {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but commands MCP servers start are missing."))
+		p.hint("Install them where the clients that start the servers find them, then verify again.")
 	}
 
 	return false

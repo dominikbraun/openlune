@@ -206,18 +206,24 @@ func (s *recordingServices) Verify(ctx context.Context, req verification.Request
 }
 
 // The closing advice follows the findings: apply resolves everything except a
-// credential that is not stored.
+// credential that is not stored and a command a client starts that is missing.
 func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
 	pending := verification.Finding{Message: "initializer is not prepared yet"}
 	credential := verification.Finding{
-		Message:           "secret is not stored",
-		MissingCredential: true,
+		Message: "secret is not stored",
+		Remedy:  verification.StoreCredential,
+	}
+	command := verification.Finding{
+		Message: `command "tracker-mcp" was not found in its effective PATH`,
+		Remedy:  verification.InstallCommand,
 	}
 
 	for _, test := range []struct {
-		name     string
-		findings []verification.Finding
-		apply    bool
+		name       string
+		findings   []verification.Finding
+		apply      bool
+		credential bool
+		command    bool
 	}{
 		{
 			name:     "pending work",
@@ -225,13 +231,25 @@ func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
 			apply:    true,
 		},
 		{
-			name:     "pending work and credential",
-			findings: []verification.Finding{credential, pending},
+			name:     "pending work, credential and command",
+			findings: []verification.Finding{credential, command, pending},
 			apply:    true,
 		},
 		{
-			name:     "credential only",
-			findings: []verification.Finding{credential},
+			name:       "credential only",
+			findings:   []verification.Finding{credential},
+			credential: true,
+		},
+		{
+			name:     "command only",
+			findings: []verification.Finding{command},
+			command:  true,
+		},
+		{
+			name:       "credential and command",
+			findings:   []verification.Finding{command, credential},
+			credential: true,
+			command:    true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -242,7 +260,7 @@ func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
 				Output:      &output,
 				ErrorOutput: &errorOutput,
 			})
-			if code != 1 || strings.Contains(output.String(), "Run openlune apply") != test.apply || strings.Contains(output.String(), "credentials are missing") == test.apply {
+			if code != 1 || strings.Contains(output.String(), "Run openlune apply") != test.apply || strings.Contains(output.String(), "openlune secret set") != test.credential || strings.Contains(output.String(), "Install them where the clients that start the servers find them") != test.command {
 				t.Fatalf("exit=%d / %q / %q", code, &output, &errorOutput)
 			}
 		})

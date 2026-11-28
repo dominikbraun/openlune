@@ -238,6 +238,19 @@ func TestPresentationColorPolicyAndSafeReview(t *testing.T) {
 	}
 }
 
+func TestPlanNamesClientsLeftWithoutTheirLaunches(t *testing.T) {
+	var output bytes.Buffer
+	view := newPresenter(&output, Terminal{}, "never", true)
+	view.plan("plan", "", "openlune/manifest.yaml", planning.Result{
+		Client:     client.ClaudeCode,
+		Unlaunched: []client.ID{client.Codex},
+	})
+
+	if !strings.Contains(output.String(), "! Codex still starts MCP servers through OpenLune") || !strings.Contains(output.String(), "apply Codex again") {
+		t.Fatal("plan did not name the client left without its launches", output.String())
+	}
+}
+
 func TestProgressLeavesHonestPermanentStatus(t *testing.T) {
 	var output bytes.Buffer
 	view := newPresenter(&output, Terminal{}, "auto", false)

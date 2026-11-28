@@ -317,7 +317,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				NativeName:  server.Name,
 				Tools:       slices.Clone(server.Tools),
 				Inherited:   server.Tools == nil,
-				Disclosures: adapter.HeaderEnvironmentDisclosures("Claude Code", server.HeadersFrom),
+				Disclosures: append(adapter.HeaderEnvironmentDisclosures("Claude Code", server.HeadersFrom), adapter.PlainEnvironmentDisclosures("Claude Code", adapter.PlainVariables(server))...),
 			}
 
 			if server.Tools != nil && !slices.Contains(server.Tools, "*") {

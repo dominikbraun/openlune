@@ -27,7 +27,10 @@ const OwnershipPath = ".openlune/ownership.json"
 type Request struct {
 	RepositoryRoot string
 	ManifestPath   string
-	Client         client.ID
+	// Client is the contributor's client. A manifest that commits clients
+	// covers those; Client may then be empty, and a client it does not list
+	// is set up beside them for this checkout.
+	Client client.ID
 	// Apply supplies explicit per-server choices. Plan and verify leave this nil.
 	InitializationDecisions map[string]initialization.Decision
 }
@@ -54,11 +57,30 @@ type RemovedOutput struct {
 	KeptFor    []client.ID
 }
 
+// ReplacedOutput is an output of a listed client whose current content apply
+// replaces although this checkout has no record of writing it. NativeName
+// identifies a shared-document entry.
+type ReplacedOutput struct {
+	Resource   spec.Resource
+	Path       string
+	NativeName string
+}
+
 // Result is a preview kept in memory. Apply computes it again after confirmation.
 // It is not a saved plan and does not guarantee that all writes succeed together.
+//
+// A run that covers several clients has one Result per client in Clients, in
+// run order. The run's Result then holds what apply does for all of them:
+// Changes (one per file), Ownership, NextOwnership, OwnershipChanged,
+// RecordOnly, UnacceptedDeviations and MCP, the plan the clients share; the
+// client Results leave MCP empty.
 type Result struct {
+	Clients []Result
 	// Removed lists the undeclared outputs apply removes or releases.
 	Removed []RemovedOutput
+	// Replaced lists listed clients' outputs whose current content this
+	// checkout has no record of writing.
+	Replaced []ReplacedOutput
 	// ResourceActions contains "create" or "update" for changed resources and
 	// "remove" for a resource whose last outputs are removed.
 	// Absence means unchanged. Shared JSON entries are compared independently
@@ -67,6 +89,10 @@ type Result struct {
 	// Notices describes repository conditions that do not change what apply
 	// does: other clients' instruction files and outputs shared between clients.
 	Notices []string
+	// Unlaunched lists clients outside the plan whose entries still start MCP
+	// servers through OpenLune, although the plan drops the saved launches they
+	// use. They work again once those clients are applied.
+	Unlaunched []client.ID
 	// UnacceptedDeviations lists compiled deviations the client's last apply did
 	// not publish. Apply requires their explicit acceptance.
 	UnacceptedDeviations []adapter.Deviation
@@ -77,7 +103,18 @@ type Result struct {
 	Changes              []Change
 	NextOwnership        Ownership
 	OwnershipChanged     bool
-	MCP                  mcp.Plan
+	// RecordOnly reports that the ownership change concerns only listed
+	// outputs and releases none that still exists: it records listed outputs
+	// in place, renamed or already gone, and a listed client's deviations,
+	// which the manifest decides rather than the record. It needs no review.
+	RecordOnly bool
+	// Listed reports a client the manifest commits. Its deviations are
+	// accepted only when the run writes its outputs, not merely recorded.
+	Listed bool
+	MCP    mcp.Plan
+	// writes maps the identity of each output the client's changes write,
+	// not remove, to "create" or "update".
+	writes map[string]string
 }
 
 type Service struct {
@@ -108,6 +145,246 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
+	if document.Committed() != nil {
+		return s.planRun(ctx, req, document)
+	}
+
+	return s.planClient(ctx, req, document, nil)
+}
+
+// run carries one run's earlier clients into the plan of the next one, so
+// each sees the files and ownership the earlier ones leave. Listed holds the
+// identities of the listed outputs: those a listed client renders or has a
+// record of. They follow the manifest for every client that renders them.
+type run struct {
+	committed      []client.ID
+	covered        []client.ID
+	ownership      Ownership
+	files          map[string]state.Snapshot
+	removedServers []string
+	listed         map[string]bool
+}
+
+// planRun plans the listed clients, then a contributor's client the manifest
+// does not list, as one run.
+func (s Service) planRun(ctx context.Context, req Request, document manifest.Manifest) (Result, error) {
+	committed := document.Committed()
+	covered := slices.Clone(committed)
+
+	if req.Client != "" && !slices.Contains(covered, req.Client) {
+		covered = append(covered, req.Client)
+	}
+
+	if err := s.checkCommitted(req.RepositoryRoot, document); err != nil {
+		return Result{}, err
+	}
+
+	setup, err := document.Resolve(covered[0])
+	if err != nil {
+		return Result{}, err
+	}
+
+	workspace, err := state.OpenWorkspace(req.RepositoryRoot)
+	if err != nil {
+		return Result{}, err
+	}
+	defer workspace.Close()
+
+	ownershipSnapshot, err := workspace.Read(OwnershipPath)
+	if err != nil {
+		return Result{}, err
+	}
+
+	ownership, err := decodeOwnership(ownershipSnapshot, s.Registry)
+	if err != nil {
+		return Result{}, err
+	}
+
+	// Servers are declared alike for every client, so the run drops the
+	// bindings of the ones it releases once, for all clients together.
+	progress := &run{
+		committed:      committed,
+		covered:        covered,
+		ownership:      ownership,
+		files:          make(map[string]state.Snapshot),
+		removedServers: unclaimedServers(ownership, covered, setup.MCP),
+		listed:         make(map[string]bool),
+	}
+	var results []Result
+
+	for _, record := range ownership.Records {
+		for id := range record.Claims {
+			if slices.Contains(committed, id) && record.Path != mcp.LaunchPath {
+				progress.listed[recordIdentity(record)] = true
+			}
+		}
+	}
+
+	for _, id := range covered {
+		clientRequest := req
+		clientRequest.Client = id
+		result, err := s.planClient(ctx, clientRequest, document, progress)
+		if err != nil {
+			if len(covered) == 1 {
+				return Result{}, err
+			}
+
+			return Result{}, fmt.Errorf("client %s: %w", id, err)
+		}
+
+		progress.ownership = result.NextOwnership
+
+		for _, change := range result.Changes {
+			progress.files[change.File.Path] = change.After
+		}
+
+		results = append(results, result)
+	}
+
+	// The run writes a shared output once, for the first of its clients that
+	// finds it differing; the later ones find it written.
+	written := make(map[string]string)
+
+	for _, result := range results {
+		for identity, action := range result.writes {
+			if _, found := written[identity]; !found {
+				written[identity] = action
+			}
+		}
+	}
+
+	for index := range results {
+		results[index].Removed = keptAfterRun(results[index].Removed, results[index+1:])
+		results[index].followRun(written)
+	}
+
+	if len(results) == 1 {
+		return results[0], nil
+	}
+
+	last := results[len(results)-1]
+	combined := Result{
+		Clients:          results,
+		Changes:          runChanges(results),
+		Ownership:        ownershipSnapshot,
+		NextOwnership:    last.NextOwnership,
+		OwnershipChanged: !reflect.DeepEqual(ownership, last.NextOwnership),
+		RecordOnly:       true,
+		MCP:              results[0].MCP,
+	}
+
+	for index := range results {
+		combined.UnacceptedDeviations = append(combined.UnacceptedDeviations, results[index].UnacceptedDeviations...)
+		combined.RecordOnly = combined.RecordOnly && (!results[index].OwnershipChanged || results[index].RecordOnly)
+		results[index].MCP = mcp.Plan{}
+	}
+
+	combined.RecordOnly = combined.RecordOnly && combined.OwnershipChanged
+
+	return combined, nil
+}
+
+// keptAfterRun drops the clients that release an output later in the run
+// from the clients it is kept for. An output none of them keeps is reported
+// by the client that removes it.
+func keptAfterRun(removed []RemovedOutput, later []Result) []RemovedOutput {
+	var outputs []RemovedOutput
+
+	for _, output := range removed {
+		if len(output.KeptFor) == 0 {
+			outputs = append(outputs, output)
+
+			continue
+		}
+
+		output.KeptFor = slices.DeleteFunc(slices.Clone(output.KeptFor), func(id client.ID) bool {
+			return slices.ContainsFunc(later, func(result Result) bool {
+				return result.Client == id && slices.ContainsFunc(result.Removed, func(other RemovedOutput) bool {
+					return other.Path == output.Path && other.NativeName == output.NativeName
+				})
+			})
+		})
+
+		if len(output.KeptFor) != 0 {
+			outputs = append(outputs, output)
+		}
+	}
+
+	return outputs
+}
+
+// followRun marks the client's outputs the run writes, whichever of its
+// clients writes them, so the client's own review shows them changing. A
+// listed client's deviations need acceptance only when the run writes one of
+// its outputs.
+func (r *Result) followRun(written map[string]string) {
+	writes := false
+	mark := func(resource spec.Resource, identity string) {
+		action, found := written[identity]
+		if !found {
+			return
+		}
+
+		writes = true
+
+		if r.ResourceActions[resource] == "" {
+			r.ResourceActions[resource] = action
+		}
+	}
+
+	for _, file := range r.Compilation.Files {
+		if file.Resource.Kind != spec.MCPLaunchKind {
+			mark(file.Resource, file.Path)
+		}
+	}
+
+	for _, entry := range r.Compilation.Entries {
+		mark(entry.Resource, entryIdentity(entry))
+	}
+
+	if r.Listed && !writes {
+		r.UnacceptedDeviations = nil
+	}
+}
+
+// runChanges merges the clients' changes into one per file: what the file
+// is before the run and after its last client.
+func runChanges(results []Result) []Change {
+	var changes []Change
+	positions := make(map[string]int)
+
+	for _, result := range results {
+		for _, change := range result.Changes {
+			position, found := positions[change.File.Path]
+			if !found {
+				positions[change.File.Path] = len(changes)
+				changes = append(changes, change)
+
+				continue
+			}
+
+			merged := &changes[position]
+			merged.File = change.File
+			merged.After = change.After
+			merged.SkillDirectory = change.SkillDirectory
+
+			switch {
+			case !merged.After.Exists:
+				merged.Action = "remove"
+			case merged.Before.Exists:
+				merged.Action = "update"
+			default:
+				merged.Action = "create"
+			}
+		}
+	}
+
+	return slices.DeleteFunc(changes, func(change Change) bool { return state.EqualSnapshot(change.Before, change.After) })
+}
+
+// planClient plans one client. Within a run it starts from the files and
+// ownership the run's earlier clients leave.
+func (s Service) planClient(ctx context.Context, req Request, document manifest.Manifest, progress *run) (Result, error) {
 	setup, err := document.Resolve(req.Client)
 	if err != nil {
 		return Result{}, err
@@ -134,10 +411,22 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
+	removedServers := unclaimedServers(ownership, []client.ID{req.Client}, setup.MCP)
+	listed := false
+	var listedOutputs map[string]bool
+
+	if progress != nil {
+		ownership = progress.ownership
+		removedServers = progress.removedServers
+		listed = slices.Contains(progress.committed, req.Client)
+		listedOutputs = progress.listed
+	}
+
 	installationStatuses := make(map[string]mcp.ServerStatus)
 	overrides := mcp.Overrides{
 		InstallationStatuses: installationStatuses,
-		RemovedServers:       unclaimedServers(ownership, req.Client, setup.MCP),
+		RemovedServers:       removedServers,
+		Plain:                document.Committed() != nil,
 	}
 
 	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
@@ -224,6 +513,12 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		var snapshot state.Snapshot
 		var err error
 
+		if pending, found := progress.file(name); found {
+			observed[name] = pending
+
+			continue
+		}
+
 		if trackExecutable[name] {
 			snapshot, err = workspace.ReadExecutable(name)
 		} else {
@@ -241,19 +536,38 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, installationStatuses)
+	if listed {
+		for _, file := range compilation.Files {
+			if file.Resource.Kind != spec.MCPLaunchKind {
+				listedOutputs[file.Path] = true
+			}
+		}
+
+		for _, entry := range compilation.Entries {
+			listedOutputs[entryIdentity(entry)] = true
+		}
+	}
+
+	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, overrides, listedOutputs)
 	if err != nil {
 		return Result{}, err
 	}
 
 	jsonc, _ := implementation.(adapter.JSONCAdapter)
-	result, err := Reconcile(compilation, ownership, observed, agreements, jsonc)
+	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed, listedOutputs)
 	if err != nil {
 		return Result{}, err
 	}
 
 	if mcpPlan.LaunchFile != nil && mcpPlan.LaunchUnused {
 		result.releaseLaunchFile()
+
+		covered := []client.ID{req.Client}
+		if progress != nil {
+			covered = progress.covered
+		}
+
+		result.Unlaunched = result.unlaunchedClients(covered)
 	}
 
 	if skills, ok := implementation.(adapter.SkillAdapter); ok {
@@ -274,6 +588,16 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		if !slices.Contains(ownership.Clients[req.Client].AcceptedDeviations, deviation) {
 			result.UnacceptedDeviations = append(result.UnacceptedDeviations, deviation)
 		}
+	}
+
+	// Listed outputs follow the manifest. Recording them, renamed or in
+	// place, a listed client's deviations and the outputs already gone needs
+	// no review; releasing an output that is still there does, and is listed
+	// in Removed. A personal client's own outputs and deviations keep the
+	// record's rules. The run decides which deviations need acceptance.
+	if progress != nil {
+		result.Listed = listed
+		result.RecordOnly = result.OwnershipChanged && len(result.Removed) == 0 && (listed || onlyListedRecords(req.Client, ownership, result.NextOwnership, listedOutputs))
 	}
 
 	for _, record := range result.NextOwnership.Records {
@@ -303,6 +627,46 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 	return result, nil
 }
 
+func (r *run) file(name string) (state.Snapshot, bool) {
+	if r == nil {
+		return state.Snapshot{}, false
+	}
+
+	snapshot, found := r.files[name]
+
+	return snapshot, found
+}
+
+// onlyListedRecords reports whether a personal client's plan leaves its
+// applied setup as it is and changes only records of listed outputs.
+func onlyListedRecords(id client.ID, previous, next Ownership, listed map[string]bool) bool {
+	applied, found := previous.Clients[id]
+	if !found || !reflect.DeepEqual(applied, next.Clients[id]) {
+		return false
+	}
+
+	records := func(ownership Ownership) map[string]Record {
+		byIdentity := make(map[string]Record)
+
+		for _, record := range ownership.Records {
+			byIdentity[recordIdentity(record)] = record
+		}
+
+		return byIdentity
+	}
+	before, after := records(previous), records(next)
+
+	for _, identities := range []map[string]Record{before, after} {
+		for identity := range identities {
+			if !listed[identity] && !reflect.DeepEqual(before[identity], after[identity]) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
 // Reconcile compares desired files with observed files and recorded ownership.
 // Local edits, missing owned files and unowned destinations block apply, even if
 // an unowned file already has the desired bytes. Outputs the client no longer
@@ -312,17 +676,31 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 // a shared output. The caller must check their manifests before reconciliation.
 // JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
 func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
+	return reconcile(compilation, ownership, observed, agreements, jsonc, false, nil)
+}
+
+// reconcile applies the rule for a listed client's outputs when listed is
+// set: the rendering, not this checkout's record, decides whether an output
+// is up to date, so an unrecorded or differing output is a reviewed change
+// rather than a refusal. Outputs it no longer renders keep the record's rule.
+// A claim on one of the listedOutputs, for any client, follows a resource
+// renamed in the manifest instead of conflicting with it.
+func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
 		Observed:        observed,
 		NextOwnership:   ownership.clone(),
+		writes:          make(map[string]string),
 	}
 	records := make(map[string]int)
 	desiredPaths := make(map[string]bool)
+	committedPaths := make(map[string]bool)
 
 	for _, file := range compilation.Files {
 		desiredPaths[file.Path] = true
+		// Launch settings hold this checkout's paths and stay local.
+		committedPaths[file.Path] = listed && file.Resource.Kind != spec.MCPLaunchKind
 	}
 
 	for index, record := range ownership.Records {
@@ -339,7 +717,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		// An undeclared output that is already gone needs no restoring: an
 		// interrupted apply or the contributor removed it first.
-		if !snapshot.Exists && !desiredPaths[record.Path] {
+		if !snapshot.Exists && !desiredPaths[record.Path] || committedPaths[record.Path] {
 			continue
 		}
 
@@ -378,12 +756,12 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				SHA256:     sha256.Sum256(file.Content),
 				Executable: file.Executable,
 			}
-			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, file.Resource, desired, agreements); err != nil {
+			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, file.Resource, desired, agreements, listedOutputs[file.Path]); err != nil {
 				return Result{}, err
 			}
 		}
 
-		if !owned && before.Exists {
+		if !owned && before.Exists && !committedPaths[file.Path] {
 			return Result{}, fmt.Errorf("%s already exists and OpenLune did not write it; move or delete it, then run the command again", file.Path)
 		}
 
@@ -396,12 +774,26 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		if !state.EqualSnapshot(before, after) {
 			action := "create"
 
-			if owned {
+			if before.Exists {
 				action = "update"
+			}
+
+			if committedPaths[file.Path] && before.Exists && !(owned && ownership.Records[recordIndex].requirements().equal(OutputRequirements{
+				SHA256:     sha256.Sum256(before.Content),
+				Executable: before.Executable,
+			})) {
+				result.Replaced = append(result.Replaced, ReplacedOutput{
+					Resource: file.Resource,
+					Path:     file.Path,
+				})
 			}
 
 			if result.ResourceActions[file.Resource] != "update" {
 				result.ResourceActions[file.Resource] = action
+			}
+
+			if file.Resource.Kind != spec.MCPLaunchKind {
+				result.writes[file.Path] = action
 			}
 
 			result.Changes = append(result.Changes, Change{
@@ -452,7 +844,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc, listed, listedOutputs); err != nil {
 		return Result{}, err
 	}
 
@@ -572,10 +964,32 @@ func (r *Result) releaseLaunchFile() {
 	r.ResourceActions[launch] = "remove"
 }
 
-// unclaimedServers lists the MCP servers the client published and no longer
-// declares, unless another client still claims them. Their saved launch
+// unlaunchedClients lists the clients outside covered that still claim launch
+// settings this plan rewrites. The rewrite only drops bindings, so their
+// entries lose the saved launches they start.
+func (r Result) unlaunchedClients(covered []client.ID) []client.ID {
+	index := slices.IndexFunc(r.NextOwnership.Records, func(record Record) bool { return record.Path == mcp.LaunchPath })
+	rewrites := slices.ContainsFunc(r.Changes, func(change Change) bool { return change.File.Path == mcp.LaunchPath })
+
+	if index < 0 || !rewrites {
+		return nil
+	}
+
+	var unlaunched []client.ID
+
+	for _, id := range slices.Sorted(maps.Keys(r.NextOwnership.Records[index].Claims)) {
+		if !slices.Contains(covered, id) {
+			unlaunched = append(unlaunched, id)
+		}
+	}
+
+	return unlaunched
+}
+
+// unclaimedServers lists the MCP servers the covered clients published and no
+// longer declare, unless a client outside them still claims them. Their saved launch
 // bindings are removed with their native entries.
-func unclaimedServers(ownership Ownership, selected client.ID, declared map[string]spec.MCPServer) []string {
+func unclaimedServers(ownership Ownership, covered []client.ID, declared map[string]spec.MCPServer) []string {
 	published := make(map[string]bool)
 	shared := make(map[string]bool)
 
@@ -585,7 +999,7 @@ func unclaimedServers(ownership Ownership, selected client.ID, declared map[stri
 				continue
 			}
 
-			if id == selected {
+			if slices.Contains(covered, id) {
 				published[resource.ID] = true
 			} else {
 				shared[resource.ID] = true

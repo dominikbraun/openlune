@@ -26,6 +26,14 @@ func recordIdentity(record Record) string {
 	return record.Path + "#/" + record.Object + "/" + record.Key
 }
 
+func entryIdentity(entry artifact.Entry) string {
+	return recordIdentity(Record{
+		Path:   entry.Path,
+		Object: entry.Object,
+		Key:    entry.Key,
+	})
+}
+
 // Read JSON tokens so duplicate members cannot hide a conflicting definition.
 // UseNumber preserves numbers instead of rounding unrelated user settings.
 func decodeJSON(content []byte) (any, error) {
@@ -109,7 +117,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) error {
 	paths := make(map[string]string)
 	setFormat := func(path, format string) error {
 		if previous, found := paths[path]; found && previous != format {
@@ -150,11 +158,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 	wantedEntries := make(map[string]bool)
 
 	for _, entry := range result.Compilation.Entries {
-		wantedEntries[recordIdentity(Record{
-			Path:   entry.Path,
-			Object: entry.Object,
-			Key:    entry.Key,
-		})] = true
+		wantedEntries[entryIdentity(entry)] = true
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
@@ -237,8 +241,9 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			value, exists := object[record.Key]
 
-			// An undeclared entry that is already gone needs no restoring.
-			if !exists && !wantedEntries[recordIdentity(record)] {
+			// An undeclared entry that is already gone needs no restoring. A
+			// listed client's entry is decided by the rendering instead.
+			if !exists && !wantedEntries[recordIdentity(record)] || listed && wantedEntries[recordIdentity(record)] {
 				continue
 			}
 
@@ -279,7 +284,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				return fmt.Errorf("conflicting shared-document formats at %s", name)
 			}
 			previous, exists := object[entry.Key]
-			if !owned && exists {
+			if !owned && exists && !listed {
 				return fmt.Errorf("%s already exists and OpenLune did not write it; rename or remove that entry, then run the command again", identity)
 			}
 
@@ -294,12 +299,20 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			record.SHA256 = entryHash(value)
 			if owned {
-				if err := checkClaim(ownership.Records[index], result.Compilation.Client, entry.Resource, record.requirements(), agreements); err != nil {
+				if err := checkClaim(ownership.Records[index], result.Compilation.Client, entry.Resource, record.requirements(), agreements, listedOutputs[identity]); err != nil {
 					return err
 				}
 			}
 
 			if !exists || entryHash(previous) != record.SHA256 {
+				if listed && exists && !(owned && entryHash(previous) == ownership.Records[index].SHA256) {
+					result.Replaced = append(result.Replaced, ReplacedOutput{
+						Resource:   entry.Resource,
+						Path:       entry.Path,
+						NativeName: entry.Key,
+					})
+				}
+
 				object[entry.Key] = value
 				changed = true
 				changedEntry = entry
@@ -311,6 +324,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 				}
 
 				result.ResourceActions[entry.Resource] = action
+				result.writes[identity] = action
 			}
 
 			if owned {

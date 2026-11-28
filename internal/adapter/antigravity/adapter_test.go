@@ -291,7 +291,7 @@ func TestMCPTransportsExposureAndLaunchBoundary(t *testing.T) {
 					Environment:     map[string]string{"TOKEN": "never-render"},
 					EnvironmentFrom: map[string]spec.EnvironmentSources{"TOKEN": {"secret:token", "env:TOKEN"}},
 					Tools:           tools,
-					Launcher: spec.MCPLauncher{
+					Launcher: &spec.MCPLauncher{
 						Command:   "/absolute/path with spaces/openlune",
 						Arguments: []string{"mcp", "launch", "--binding", "saved-binding"},
 					},
@@ -337,11 +337,11 @@ func TestMCPTransportsExposureAndLaunchBoundary(t *testing.T) {
 	for _, server := range []spec.MCPServer{
 		{
 			Name:      "server",
-			Transport: "stdio",
+			Transport: "http",
 		},
 		{
 			Name:      "server",
-			Transport: "http",
+			Transport: "unknown",
 		},
 	} {
 		if _, err := (antigravity.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "antigravity MCP server \"server\"") {
@@ -358,7 +358,7 @@ func TestEmptyMCPExposureDeviatesToAllTools(t *testing.T) {
 				Transport: transport,
 				URL:       "https://example.invalid/mcp",
 				Tools:     []string{},
-				Launcher:  spec.MCPLauncher{Command: "/absolute/openlune"},
+				Launcher:  &spec.MCPLauncher{Command: "/absolute/openlune"},
 			}}})
 			if err != nil || len(compiled.Deviations) != 1 || compiled.Deviations[0].Resource.ID != "server" || !strings.Contains(compiled.Deviations[0].Message, "every tool") {
 				t.Fatalf("empty exposure was rejected or silently broadened: %#v %v", compiled.Deviations, err)

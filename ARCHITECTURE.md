@@ -48,6 +48,13 @@ never prompts or saves. Public targets are `copilot`, `claude-code`, `codex`,
 `antigravity` and `cursor`. No client is selected silently. `-C`/`--directory`
 selects the project root for one invocation.
 
+The optional top-level `commit` lists the clients whose generated outputs the
+repository commits; omitted commits nothing, and `[]`, unknown and duplicate IDs
+are rejected. With it, one plan, apply or verify covers every listed client
+without prompting, with one review and one confirmation. A chosen client the
+list omits is set up beside them for this checkout and keeps the rules below,
+except for the listed outputs it shares.
+
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
 unimplemented fields fail rather than disappear. IDs are lowercase portable path
 components validated by the loader; native name and directory constraints belong
@@ -74,7 +81,8 @@ cannot express is not applied rather than widened to the whole repository,
 which would merge it into the shared project-wide file. The project-wide file
 is the same for every ID, so moving the whole-repository role to another ID,
 by renaming the entry or by scoping it and adding a new one, is an ownership
-identity conflict until the old entry's output is removed.
+identity conflict until the old entry's output is removed. A listed output's
+record follows the rename instead.
 
 ### Agents and tool choices
 
@@ -170,14 +178,27 @@ adapter renders the client's closest behavior and reports the resource and the
 outcome; invalid input still fails. Plan flags each deviation on its resource.
 Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
-so only new or changed ones are asked again.
+so only new or changed ones are asked again. A listed client's deviations need
+acceptance only when apply writes its outputs; outputs already in place were
+accepted by whoever committed them.
 
 Check renders the manifest for every registered client from the manifest and
-its sources alone. It reads no selection, ownership, installation or existing
-output and writes nothing, so its result does not depend on the checkout or
-host. A rejection by any client fails it; deviations do not. It also names
+its sources. It reads no selection, ownership or installation and writes
+nothing; without `commit` it reads no existing output either, so its result
+does not depend on the checkout or host. For a committing manifest it compares
+each listed client's outputs in the working tree with the rendering by the
+listed-output rule, without ownership: whole files with a skill file's
+owner-execute bit, shared-document entries alone. A clean clone gets the same
+result wherever Git checks files out with the line endings they were committed
+with. A rejection by any client, or a differing or missing
+listed output, fails it; deviations do not. Each stdio server of a committing
+manifest gets one passing note naming its `install.tools`, `secret:` sources
+and `initialize`, which have no effect without OpenLune. It also names
 clients that render a shared output differently from the manifest, which one
 checkout cannot set up together; each is still valid alone, so this passes.
+Committed files hold one rendering, so two listed clients that differ there
+fail check, and plan and apply reject the manifest. Check renders a committing
+manifest's plain stdio entries, the ones the repository commits.
 
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
@@ -208,6 +229,19 @@ already gone only releases its ownership. Directories
 emptied by a removed skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.
+
+Listed clients' outputs follow the rendering, not the checkout's record. One
+equal to the rendering is up to date whoever wrote it; one that differs or is
+missing is a reviewed change, and plan warns when it replaces content this
+checkout has no record of writing. Unrelated shared-document entries stay.
+An output a listed client renders is a listed output for every client of the
+run that renders it. Apply records the listed outputs it writes or finds in
+place, under the resource that renders them now, and drops records of ones
+already gone; recording alone needs no approval. A contributor's own client
+keeps the record's rules for its other outputs and its deviations. Outputs no
+longer rendered are removed only with a record, as above. A committing
+repository has no MCP launch settings; ones saved before are removed under the
+usual rules.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening
@@ -302,7 +336,23 @@ sessions. Codex uses project TOML configuration; Antigravity CLI/App and Cursor
 use their native project JSON settings. Merge and protect separately owned
 entries while preserving unrelated native settings.
 
-Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
+Without `commit`, stdio entries invoke the stable absolute OpenLune binary
+through `mcp run`. With it, every client gets a plain entry of the declared
+command, arguments and literal environment, without a working-directory
+setting. Each `envFrom` target reads one variable of the client's environment:
+its first `env:` source, otherwise the variable named like the target. Claude
+Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`. Codex can
+forward a variable through `env_vars` only under its own name, so it forwards a
+target that has no `env:` source or names itself among them. Antigravity has no
+reference. Targets a client cannot pass are omitted as deviations. Literal entry text a
+client would expand is rejected for that client, as header text is; Codex and
+Antigravity pass it literally. Plain servers install nothing, run no
+initializer and have no launch binding; bindings saved before are dropped as
+for an HTTP server. Only verify looks up their command, by the rules external
+commands follow, and a missing one is a finding apply does not resolve; a
+variable an entry reads that verify's own environment lacks is a notice, as an
+`env:` target is. Where each client starts a project-level server is not yet
+observed.
 Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those

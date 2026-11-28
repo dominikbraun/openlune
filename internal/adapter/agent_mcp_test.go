@@ -208,7 +208,7 @@ func TestAgentMCPAccess(t *testing.T) {
 						Name:      serverName,
 						Transport: "stdio",
 						Command:   "python3",
-						Launcher:  spec.MCPLauncher{Command: "/bin/openlune"},
+						Launcher:  &spec.MCPLauncher{Command: "/bin/openlune"},
 					},
 				},
 			})

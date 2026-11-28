@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/client"
@@ -377,4 +378,86 @@ func (s *recordingStore) SaveSelection(_ context.Context, _ string, chosen state
 	s.saves = append(s.saves, chosen)
 
 	return s.saveError
+}
+
+func TestCommittedClientsNeedNoChoice(t *testing.T) {
+	root := t.TempDir()
+	name := filepath.Join(root, filepath.FromSlash(manifest.DefaultPath))
+	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(name, []byte("version: \"0.1\"\ncommit: [claude-code]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, readOnly := range []bool{false, true} {
+		store := &recordingStore{}
+		resolver := selection.Resolver{
+			Store:     store,
+			Manifests: manifest.FileLoader{},
+			Prompt: func(context.Context, []client.ID) (client.ID, error) {
+				t.Fatal("committing manifest prompted for a client")
+
+				return "", nil
+			},
+		}
+		chosen, err := resolver.Resolve(context.Background(), selection.Request{
+			RepositoryRoot: root,
+			ReadOnly:       readOnly,
+		})
+		want := state.Selection{ManifestPath: manifest.DefaultPath}
+
+		if err != nil || chosen != want || len(store.saves) != 0 {
+			t.Fatalf("read-only %t: %#v, %v, %#v", readOnly, chosen, err, store.saves)
+		}
+	}
+
+	// A saved or explicit client is still the personal choice.
+	store := &recordingStore{saved: state.Selection{
+		Client:       client.Cursor,
+		ManifestPath: manifest.DefaultPath,
+	}}
+	chosen, err := (selection.Resolver{
+		Store:     store,
+		Manifests: manifest.FileLoader{},
+	}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
+	if err != nil || chosen.Client != client.Cursor {
+		t.Fatalf("saved client beside committed ones: %#v, %v", chosen, err)
+	}
+
+	// Without commit, choosing stays required.
+	if err := os.WriteFile(name, []byte("version: \"0.1\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (selection.Resolver{
+		Store:     &recordingStore{},
+		Manifests: manifest.FileLoader{},
+	}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
+	if err == nil || !strings.Contains(err.Error(), "no client selected") {
+		t.Fatalf("manifest without commit: %v", err)
+	}
+
+	// A manifest that does not load is reported before a client is asked
+	// for or saved.
+	for _, content := range []string{"version: \"0.1\"\ncommit: []\n", "version: \"0.1\"\ncommit: [claude]\n"} {
+		if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		store := &recordingStore{}
+		_, err := (selection.Resolver{
+			Store:     store,
+			Manifests: manifest.FileLoader{},
+			Prompt: func(context.Context, []client.ID) (client.ID, error) {
+				t.Fatal("prompted for a client of a manifest that does not load")
+
+				return "", nil
+			},
+		}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
+		if err == nil || !strings.Contains(err.Error(), "commit") || len(store.saves) != 0 {
+			t.Fatalf("%q: %v, %#v", content, err, store.saves)
+		}
+	}
 }

@@ -106,9 +106,11 @@ type MCPServer struct {
 	Initialize      *Initializer
 	Install         *MCPInstallation
 	Tools           []string
-	// Launcher is supplied by planning. Adapters render only this saved launch
-	// command, keeping literal server settings out of native interpolation rules.
-	Launcher MCPLauncher
+	// Launcher is supplied by planning for a stdio server of a repository that
+	// commits no generated files. Adapters then render only this saved launch
+	// command, keeping literal server settings out of native interpolation
+	// rules. Nil renders a plain entry of the declared command, args and env.
+	Launcher *MCPLauncher
 }
 
 // MCPInstallation declares managed tools and the environment for installing

@@ -38,6 +38,7 @@ type Manifest struct {
 	Path    string
 	setup   spec.Setup
 	clients map[string]map[client.ID]agentSettings
+	commit  []client.ID
 }
 
 type agentSettings struct {
@@ -275,6 +276,12 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 	}
 
 	return setup, nil
+}
+
+// Committed lists the clients whose generated outputs the repository commits,
+// in declared order. Nil means the manifest omits commit: nothing is committed.
+func (m Manifest) Committed() []client.ID {
+	return slices.Clone(m.commit)
 }
 
 func cloneSource(source spec.Source) spec.Source {

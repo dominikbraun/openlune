@@ -16,7 +16,9 @@ Contributors choose an AI client, review the setup and apply it.
   configuration and prerequisites without claiming actual client discovery.
 - Let maintainers see what every client makes of a manifest before
   contributors do. `check` reports each client's deviations and rejections
-  without selecting a client or reading the checkout's setup.
+  without selecting a client or reading the checkout's setup. Where the
+  repository commits generated files, it also fails when they differ from the
+  manifest.
 - Reuse working state. Unchanged apply writes nothing, launch-only edits do not
   reinstall tools, and switching clients does not repeat successful initialization.
 - Keep package resolution with mise and discovery, permissions, authentication
@@ -66,7 +68,9 @@ an agent MCP selection its inherited tools or Antigravity's all-or-nothing grant
 exceed, restricted MCP exposure on Claude Code and Cursor, empty MCP exposure
 on Antigravity, whose empty allowlist exposes all tools, and HTTP MCP headers
 read from the environment that Antigravity cannot express at all and Codex can
-express only as a whole value or an `Authorization` bearer token; such a header is omitted. Plan
+express only as a whole value or an `Authorization` bearer token; such a header is omitted.
+Likewise, a plain stdio entry omits a variable Antigravity cannot pass at all
+and Codex can pass only under its own name. Plan
 names each deviation and what the client does instead. Apply sets up the complete environment once the contributor
 accepts them; `--yes` alone does not. Accepted deviations are remembered per
 client until they change.
@@ -93,10 +97,21 @@ qualification, and Linux arm64 has no runtime observation yet; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 
-OpenLune protects unmanaged configuration and local edits. Removing a
-declaration from the manifest is part of the reviewed setup: plan shows the
-selected client's outputs of that declaration as removals, and apply removes
-them with the same approval as other changes. Only outputs that still match what
+A manifest can list clients under `commit` whose generated files the repository
+commits. Plan, apply and verify then cover all of them in one run, and a
+contributor's own client is set up beside them for that checkout. Every client
+then gets plain stdio MCP entries that work without OpenLune: the declared
+command, arguments and literal environment, with each inherited or stored
+credential read from a variable of the client's environment. Managed tools,
+initializers and the credential store are not used at launch; contributors
+bring the runtime and set the variables.
+
+OpenLune protects unmanaged configuration and local edits, except outputs of
+listed clients: the manifest decides those, so apply replaces a differing one
+after review, and plan says when this checkout has no record of writing it.
+Removing a declaration from the manifest is part of the reviewed setup: plan
+shows the covered clients' outputs of that declaration as removals, and apply
+removes them with the same approval as other changes. Only outputs that still match what
 OpenLune published are removed, and an output another client still uses stays.
 Outputs of a previously selected client, a whole-checkout uninstall and adoption
 of existing files are not implemented. Package and initializer effects can

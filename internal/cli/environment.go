@@ -57,10 +57,20 @@ func (e entry) changes() bool {
 // plan reviews what apply would change. Unchanged resources stay on one line;
 // --details expands every resource and adds file diffs.
 func (p *presenter) plan(command, directory, manifestPath string, result planning.Result) {
-	p.header(command, result.Client, directory, manifestPath)
-	entries := p.entries(result)
-	p.resources(entries, result, nil)
-	p.notices(result)
+	p.header(command, result, directory, manifestPath)
+	var entries []entry
+
+	// A run that covers several clients reviews each client's resources.
+	for _, setup := range covered(result) {
+		if result.Clients != nil {
+			p.section(clientName(setup.Client))
+		}
+
+		clientEntries := p.entries(setup)
+		p.resources(clientEntries, setup, nil)
+		p.notices(setup)
+		entries = append(entries, clientEntries...)
+	}
 
 	if p.details {
 		p.changes(result)
@@ -68,6 +78,11 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 
 	pending := pendingWork(result) || slices.ContainsFunc(entries, entry.changes)
 	counts := changeCounts(entries)
+	recorded := clientNames(result) + " is set up here."
+
+	if result.Clients != nil {
+		recorded = clientNames(result) + " are set up here."
+	}
 
 	// Apply's resource markers already say what changes, and its checklist
 	// follows the list.
@@ -79,7 +94,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 
 	switch {
 	case len(entries) == 0 && pending:
-		p.hint("The manifest declares no resources; apply only records that " + clientName(result.Client) + " is set up here.")
+		p.hint("The manifest declares no resources; apply only records that " + recorded)
 	case len(entries) == 0:
 		p.hint("The manifest declares no resources.")
 	case !pending:
@@ -91,7 +106,7 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 	case len(result.UnacceptedDeviations) != 0:
 		p.hint("No resource changes; apply asks you to accept the deviations above.")
 	default:
-		p.hint("No resource changes; apply only records that " + clientName(result.Client) + " is set up here.")
+		p.hint("No resource changes; apply only records that " + recorded)
 	}
 
 	if command == "plan" && pending {
@@ -102,44 +117,59 @@ func (p *presenter) plan(command, directory, manifestPath string, result plannin
 // verification marks each resource as matching or failing and reports whether
 // the applied setup matches. Findings outside listed resources follow the list.
 func (p *presenter) verification(result verification.Result) bool {
-	entries := p.entries(result.Environment)
-	findings := make(map[spec.Resource][]string)
 	var unlisted []string
 
-	for _, finding := range result.Findings {
-		message := finding.Message
+	for _, setup := range covered(result.Environment) {
+		entries := p.entries(setup)
+		findings := make(map[spec.Resource][]string)
 
-		if p.details && finding.Path != "" {
-			message = finding.Path + ": " + finding.Message
-		}
-
-		if slices.ContainsFunc(entries, func(item entry) bool { return item.resource == finding.Resource }) {
-			if !slices.Contains(findings[finding.Resource], message) {
-				findings[finding.Resource] = append(findings[finding.Resource], message)
+		for _, finding := range result.Findings {
+			if finding.Client != "" && finding.Client != setup.Client {
+				continue
 			}
 
-			continue
-		}
+			message := finding.Message
 
-		if !p.details {
-			label := strings.TrimSpace(string(finding.Resource.Kind) + " " + finding.Resource.ID)
-
-			if finding.Resource.Kind == spec.MCPLaunchKind {
-				label = "MCP launch settings"
-			} else if label == "" {
-				label = "Local records"
+			if p.details && finding.Path != "" {
+				message = finding.Path + ": " + finding.Message
 			}
 
-			message = label + ": " + message
+			if slices.ContainsFunc(entries, func(item entry) bool { return item.resource == finding.Resource }) {
+				if !slices.Contains(findings[finding.Resource], message) {
+					findings[finding.Resource] = append(findings[finding.Resource], message)
+				}
+
+				continue
+			}
+
+			if !p.details {
+				label := strings.TrimSpace(string(finding.Resource.Kind) + " " + finding.Resource.ID)
+
+				if finding.Resource.Kind == spec.MCPLaunchKind {
+					label = "MCP launch settings"
+				} else if label == "" {
+					label = "Local records"
+				}
+
+				message = label + ": " + message
+			}
+
+			if result.Environment.Clients != nil && finding.Client != "" {
+				message = clientName(finding.Client) + " " + message
+			}
+
+			if !slices.Contains(unlisted, message) {
+				unlisted = append(unlisted, message)
+			}
 		}
 
-		if !slices.Contains(unlisted, message) {
-			unlisted = append(unlisted, message)
+		if result.Environment.Clients != nil {
+			p.section(clientName(setup.Client))
 		}
+
+		p.resources(entries, setup, findings)
+		p.notices(setup)
 	}
-
-	p.resources(entries, result.Environment, findings)
-	p.notices(result.Environment)
 
 	if len(unlisted) != 0 {
 		p.blank()
@@ -165,13 +195,29 @@ func (p *presenter) verification(result verification.Result) bool {
 		return true
 	}
 
-	// Apply cannot store a credential, so it is named only for other findings.
-	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
+	remedies := make(map[verification.Remedy]bool)
+
+	for _, finding := range result.Findings {
+		remedies[finding.Remedy] = true
+	}
+
+	// Apply neither stores a credential nor installs a command a client
+	// starts, so those are named only when apply has nothing left to do.
+	if remedies[verification.Apply] {
 		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
 		p.hint("Run openlune apply to bring it up to date.")
-	} else {
+
+		return false
+	}
+
+	if remedies[verification.StoreCredential] {
 		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
 		p.hint("Store them with openlune secret set, then verify again.")
+	}
+
+	if remedies[verification.InstallCommand] {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but commands MCP servers start are missing."))
+		p.hint("Install them where the clients that start the servers find them, then verify again.")
 	}
 
 	return false
@@ -205,9 +251,10 @@ func (p *presenter) credentialNotice(result planning.Result, secrets credentials
 }
 
 // pendingWork reports whether apply would write, install, prepare or
-// initialize anything, or needs a deviation accepted.
+// initialize anything, or needs a deviation accepted. Recording listed
+// clients' outputs is not reviewed work.
 func pendingWork(result planning.Result) bool {
-	if len(result.Changes) != 0 || result.OwnershipChanged || len(result.UnacceptedDeviations) != 0 {
+	if len(result.Changes) != 0 || result.OwnershipChanged && !result.RecordOnly || len(result.UnacceptedDeviations) != 0 {
 		return true
 	}
 
@@ -292,7 +339,28 @@ func (p *presenter) entries(result planning.Result) []entry {
 		entries = append(entries, p.server(result, server))
 	}
 
-	return removals(entries, result)
+	return replacements(removals(entries, result), result)
+}
+
+// replacements warns on each resource whose listed output apply replaces
+// although this checkout has no record of writing it, so a hand-written file
+// is not replaced unnoticed.
+func replacements(entries []entry, result planning.Result) []entry {
+	for _, replaced := range result.Replaced {
+		index := slices.IndexFunc(entries, func(item entry) bool { return item.resource == replaced.Resource })
+		if index < 0 {
+			continue
+		}
+
+		location := replaced.Path
+		if replaced.NativeName != "" {
+			location = replaced.NativeName + " in " + replaced.Path
+		}
+
+		entries[index].notes = append(entries[index].notes, "Replaces "+location+", which this checkout has no record of writing.")
+	}
+
+	return entries
 }
 
 // removals names each file and native entry apply deletes on its
@@ -696,8 +764,12 @@ func (p *presenter) resources(entries []entry, result planning.Result, findings 
 				continue
 			}
 
+			// A listed client's deviations in place were dealt with by whoever
+			// committed its outputs, not necessarily in this checkout.
 			if slices.Contains(result.UnacceptedDeviations, deviation) {
 				child(p.styled(p.warning, "! "), p.styled(p.warning, terminalText("Deviation: "+deviation.Message)))
+			} else if result.Listed {
+				child("", p.styled(p.muted, terminalText("Deviation: "+deviation.Message)))
 			} else {
 				child("", p.styled(p.muted, terminalText("Accepted deviation: "+deviation.Message)))
 			}
@@ -762,7 +834,7 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 }
 
 // notices reports undeclared outputs kept because another client still uses
-// them.
+// them, and clients outside the plan whose saved launches it drops.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
@@ -785,6 +857,10 @@ func (p *presenter) notices(result planning.Result) {
 		}
 
 		notices = append(notices, "Kept "+location+": "+strings.Join(users, ", ")+" still uses it. Only "+clientName(result.Client)+"'s record of it is removed.")
+	}
+
+	for _, id := range result.Unlaunched {
+		notices = append(notices, clientName(id)+" still starts MCP servers through OpenLune, and their saved launches are dropped; apply "+clientName(id)+" again to update its entries.")
 	}
 
 	if p.details {
@@ -855,20 +931,23 @@ func displayName(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// checks reports per client whether it can be set up from the manifest.
-// Deviations are listed with what the client does instead; they are not
-// failures, and neither are clients that one checkout cannot set up together.
-func (p *presenter) checks(checks []planning.ClientCheck) bool {
+// checks reports per client whether it can be set up from the manifest and,
+// for a listed client, whether the working tree holds its outputs as
+// rendered. Deviations are listed with what the client does instead; they are
+// not failures, and neither are clients that one checkout cannot set up
+// together, nor the notices.
+func (p *presenter) checks(result planning.CheckResult) bool {
 	passed := true
+	stale := false
 	width := 0
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		width = max(width, len(check.Client))
 	}
 
 	p.blank()
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		name := fmt.Sprintf("%-*s  ", width, check.Client)
 
 		switch {
@@ -881,7 +960,7 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 			for _, deviation := range check.Deviations {
 				p.line(margin+strings.Repeat(" ", width+4), terminalText(string(deviation.Resource.Kind)+" "+deviation.Resource.ID+": "+deviation.Message))
 			}
-		default:
+		case len(check.Stale) == 0:
 			p.done(name + "no deviations")
 		}
 
@@ -890,6 +969,39 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 				p.note(name + conflict)
 			}
 		}
+
+		for _, output := range check.Stale {
+			passed, stale = false, true
+			location := output.Path
+			if output.NativeName != "" {
+				location += " entry " + output.NativeName
+			}
+
+			state := "differs from the manifest"
+
+			switch {
+			case output.Unreadable != nil:
+				state = "cannot be read as " + clientName(check.Client) + "'s format: " + output.Unreadable.Error()
+			case output.Missing:
+				state = "is missing"
+			}
+
+			p.problem(name + location + " " + state)
+		}
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
+	for _, notice := range result.Notices {
+		p.note(notice)
+	}
+
+	if stale {
+		p.blank()
+		p.line(margin, p.styled(p.failure, "Committed generated files differ from the manifest."))
+		p.hint("Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.")
 	}
 
 	return passed

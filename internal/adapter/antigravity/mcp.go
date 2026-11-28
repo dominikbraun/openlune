@@ -50,12 +50,25 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 
 		switch server.Transport {
 		case "stdio":
-			if server.Launcher.Command == "" {
-				return fmt.Errorf("antigravity MCP server %q requires a prepared stdio launcher", id)
+			if server.Launcher != nil {
+				native["command"] = server.Launcher.Command
+				native["args"] = append([]string{}, server.Launcher.Arguments...)
+
+				break
 			}
 
-			native["command"] = server.Launcher.Command
-			native["args"] = append([]string{}, server.Launcher.Arguments...)
+			// Antigravity passes entry text literally and documents no
+			// reference to its own environment.
+			native["command"] = server.Command
+			native["args"] = append([]string{}, server.Arguments...)
+
+			if len(server.Environment) != 0 {
+				native["env"] = server.Environment
+			}
+
+			for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
+				result.Deviate(spec.MCPKind, id, fmt.Sprintf("Antigravity cannot pass the %s variable from its environment to the server; it is omitted and the server starts without it.", target))
+			}
 		case "http":
 			if server.URL == "" {
 				return fmt.Errorf("antigravity MCP server %q requires an HTTP url", id)

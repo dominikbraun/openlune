@@ -22,7 +22,7 @@ func TestMCPNativeEntriesAndExposure(t *testing.T) {
 					Transport: transport,
 					Command:   "unrendered-server",
 					Arguments: []string{"${literal-server-argument}"},
-					Launcher: spec.MCPLauncher{
+					Launcher: &spec.MCPLauncher{
 						Command:   "/openlune",
 						Arguments: []string{"mcp", "run", "--root", "/repo", "--server", "stable-id"},
 					},

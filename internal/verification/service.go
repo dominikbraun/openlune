@@ -3,12 +3,17 @@ package verification
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
+	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -20,20 +25,34 @@ type Request struct {
 
 // Finding states a problem relative to its Resource and Path. An empty
 // Resource concerns OpenLune's local records rather than a declaration. An
-// empty Path concerns no file.
+// empty Path concerns no file. Client names the client whose setup has the
+// problem; it is empty for MCP preparation all covered clients share.
 type Finding struct {
+	Client   client.ID
 	Resource spec.Resource
 	Path     string
 	Message  string
-	// MissingCredential marks a finding that storing a credential resolves;
-	// apply resolves the others.
-	MissingCredential bool
+	Remedy   Remedy
 }
+
+// Remedy names what resolves a finding.
+type Remedy int
+
+const (
+	// Apply resolves the finding.
+	Apply Remedy = iota
+	// StoreCredential: storing the missing credential resolves the finding.
+	StoreCredential
+	// InstallCommand: installing the command where the client that starts the
+	// MCP server finds it resolves the finding.
+	InstallCommand
+)
 
 type Result struct {
 	Findings []Finding
 	// Notices name credentials whose presence verify cannot decide: a target
-	// the launching client's environment may set, or a store that did not answer.
+	// the launching client's environment may set, a store that did not answer,
+	// or a variable a plain stdio entry reads that verify's environment lacks.
 	Notices []Finding
 	// Environment is the offline preview used for these checks.
 	Environment planning.Result
@@ -70,49 +89,94 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	}
 
 	result := Result{Environment: plan}
+	covered := plan.Clients
 
-	for _, change := range plan.Changes {
-		result.Findings = append(result.Findings, Finding{
-			Resource: change.File.Resource,
-			Path:     change.File.Path,
-			Message:  Unapplied(change.Action),
-		})
+	if covered == nil {
+		covered = []planning.Result{plan}
 	}
 
-	// An output another client still uses is kept, so no change names it.
-	for _, removed := range plan.Removed {
-		if len(removed.KeptFor) == 0 {
-			continue
+	for _, setup := range covered {
+		for _, change := range setup.Changes {
+			result.Findings = append(result.Findings, Finding{
+				Client:   setup.Client,
+				Resource: change.File.Resource,
+				Path:     change.File.Path,
+				Message:  Unapplied(change.Action),
+			})
 		}
 
-		location := removed.Path
-		if removed.NativeName != "" {
-			location += " (" + removed.NativeName + ")"
+		// An output another client still uses is kept, so no change names it.
+		for _, removed := range setup.Removed {
+			if len(removed.KeptFor) == 0 {
+				continue
+			}
+
+			location := removed.Path
+			if removed.NativeName != "" {
+				location += " (" + removed.NativeName + ")"
+			}
+
+			result.Findings = append(result.Findings, Finding{
+				Client:   setup.Client,
+				Resource: removed.Resource,
+				Path:     location,
+				Message:  Unapplied("remove"),
+			})
 		}
 
-		result.Findings = append(result.Findings, Finding{
-			Resource: removed.Resource,
-			Path:     location,
-			Message:  Unapplied("remove"),
-		})
 	}
 
-	if plan.OwnershipChanged && len(result.Findings) == 0 {
-		result.Findings = append(result.Findings, Finding{
-			Path:    planning.OwnershipPath,
-			Message: "this client's setup is not recorded yet",
-		})
+	// A record left to update is a finding only when nothing else in the run
+	// is: a client releasing what a later one removes needs no own report.
+	for _, setup := range covered {
+		if len(result.Findings) == 0 && setup.OwnershipChanged && !setup.RecordOnly {
+			result.Findings = append(result.Findings, Finding{
+				Client:  setup.Client,
+				Path:    planning.OwnershipPath,
+				Message: "this client's setup is not recorded yet",
+			})
+		}
+	}
+
+	root, err := filepath.Abs(req.RepositoryRoot)
+	if err != nil {
+		return Result{}, err
 	}
 
 	for _, server := range plan.MCP.Servers {
+		resource := spec.Resource{
+			Kind: spec.MCPKind,
+			ID:   server.ID,
+		}
+
+		// The client starts a plain entry's command itself, so it is found by
+		// the rules external commands follow; only that client's environment
+		// decides the variables, which is why they are notices.
+		if server.Status == mcp.Plain {
+			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Launch.Environment)
+			if _, err := externalcommand.Lookup(root, server.Launch.Command, environment["PATH"], environment["PATHEXT"]); err != nil {
+				result.Findings = append(result.Findings, Finding{
+					Resource: resource,
+					Message:  err.Error(),
+					Remedy:   InstallCommand,
+				})
+			}
+
+			for _, variable := range server.Variables {
+				if _, set := os.LookupEnv(variable); !set {
+					result.Notices = append(result.Notices, Finding{
+						Resource: resource,
+						Message:  fmt.Sprintf("%q is not set here; set it in the environment the client is launched from", variable),
+					})
+				}
+			}
+		}
+
 		if server.LaunchPending {
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    server.RecordPath,
-				Message: "launch command is not prepared yet",
+				Resource: resource,
+				Path:     server.RecordPath,
+				Message:  "launch command is not prepared yet",
 			})
 		}
 
@@ -130,23 +194,17 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			}
 
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    path,
-				Message: message,
+				Resource: resource,
+				Path:     path,
+				Message:  message,
 			})
 		}
 
 		if server.Recipe != nil && server.Status != mcp.Reuse {
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    server.RecordPath,
-				Message: "declared tools are not installed",
+				Resource: resource,
+				Path:     server.RecordPath,
+				Message:  "declared tools are not installed",
 			})
 		}
 	}
@@ -162,7 +220,7 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		}
 
 		if gap.Missing() {
-			finding.MissingCredential = true
+			finding.Remedy = StoreCredential
 			result.Findings = append(result.Findings, finding)
 		} else {
 			result.Notices = append(result.Notices, finding)

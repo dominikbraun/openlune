@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -180,10 +181,10 @@ func (p *presenter) section(title string) {
 	p.line(margin, p.styled(p.strong, title))
 }
 
-// header names the command and the choices it runs with. The directory and
-// manifest appear only when they differ from the defaults.
-func (p *presenter) header(command string, id client.ID, directory, manifestPath string) {
-	choices := []string{clientName(id)}
+// header names the command and the choices it runs with: the clients it
+// covers, and the directory and manifest when they differ from the defaults.
+func (p *presenter) header(command string, result planning.Result, directory, manifestPath string) {
+	choices := []string{clientNames(result)}
 
 	if directory != "" && directory != "." {
 		choices = append(choices, directory)
@@ -195,6 +196,37 @@ func (p *presenter) header(command string, id client.ID, directory, manifestPath
 
 	p.blank()
 	p.line(margin, p.styled(p.accent, "OpenLune")+" "+command+p.styled(p.muted, " · "+terminalText(strings.Join(choices, " · "))))
+}
+
+// covered lists a plan's client results in run order, each with the MCP plan
+// the run's clients share.
+func covered(result planning.Result) []planning.Result {
+	if result.Clients == nil {
+		return []planning.Result{result}
+	}
+
+	clients := slices.Clone(result.Clients)
+
+	for index := range clients {
+		clients[index].MCP = result.MCP
+	}
+
+	return clients
+}
+
+// clientNames names the clients a plan covers, as in "Claude Code and Cursor".
+func clientNames(result planning.Result) string {
+	var names []string
+
+	for _, setup := range covered(result) {
+		names = append(names, clientName(setup.Client))
+	}
+
+	if len(names) == 1 {
+		return names[0]
+	}
+
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 func clientName(id client.ID) string {

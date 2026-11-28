@@ -134,7 +134,7 @@ func TestMCPTransportsExposureAndSavedLaunch(t *testing.T) {
 				Environment:     map[string]string{"TOKEN": "do-not-export"},
 				EnvironmentFrom: map[string]spec.EnvironmentSources{"TOKEN": {"secret:key", "env:TOKEN"}},
 				Tools:           tools,
-				Launcher: spec.MCPLauncher{
+				Launcher: &spec.MCPLauncher{
 					Command:   "/stable path/openlune",
 					Arguments: []string{"mcp", "run", "--root", "/project path", "--server", "probe"},
 				},
@@ -203,7 +203,7 @@ func TestMCPNamesFollowCodexCharacterSet(t *testing.T) {
 						Name:      name,
 						Transport: transport,
 						URL:       "https://example.invalid/mcp",
-						Launcher:  spec.MCPLauncher{Command: "/openlune"},
+						Launcher:  &spec.MCPLauncher{Command: "/openlune"},
 					},
 				}})
 				if err != nil || compiled.Entries[0].Key != name {
@@ -219,7 +219,7 @@ func TestMCPNamesFollowCodexCharacterSet(t *testing.T) {
 						Name:      name,
 						Transport: transport,
 						URL:       "https://example.invalid/mcp",
-						Launcher:  spec.MCPLauncher{Command: "/openlune"},
+						Launcher:  &spec.MCPLauncher{Command: "/openlune"},
 					},
 				}})
 				if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"stable-id\"") || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), `^[a-zA-Z0-9_:@/.-]+$`) {
@@ -294,7 +294,7 @@ func TestMCPForwardsAllEnvironmentSourceNamesOnlyForStdio(t *testing.T) {
 					Transport:       test.transport,
 					URL:             "https://example.invalid/mcp",
 					EnvironmentFrom: test.sources,
-					Launcher:        spec.MCPLauncher{Command: "/stable/openlune"},
+					Launcher:        &spec.MCPLauncher{Command: "/stable/openlune"},
 				},
 			}})
 			if err != nil {
@@ -328,13 +328,8 @@ func TestMCPForwardsAllEnvironmentSourceNamesOnlyForStdio(t *testing.T) {
 	}
 }
 
-func TestMCPRequiresPreparedLauncherOrHTTPURL(t *testing.T) {
+func TestMCPRequiresHTTPURLAndKnownTransport(t *testing.T) {
 	for _, server := range []spec.MCPServer{
-		{
-			Name:      "probe",
-			Transport: "stdio",
-			Command:   "unprepared-command",
-		},
 		{
 			Name:      "probe",
 			Transport: "http",

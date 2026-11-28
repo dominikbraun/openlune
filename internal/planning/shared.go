@@ -43,12 +43,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 			return nil, fmt.Errorf("decode desired entry %s: %w", entry.Path, err)
 		}
 
-		identity := recordIdentity(Record{
-			Path:   entry.Path,
-			Object: entry.Object,
-			Key:    entry.Key,
-		})
-		outputs[identity] = desiredOutput{
+		outputs[entryIdentity(entry)] = desiredOutput{
 			resource:     entry.Resource,
 			requirements: OutputRequirements{SHA256: entryHash(value)},
 			sharingLimit: entry.SharingLimit,
@@ -62,8 +57,11 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // client's private outputs are left alone. A declaration a client removed but
 // has not applied keeps its applied bytes. The shared MCP launch map compares
 // each client's bindings so such servers do not prevent changes to unrelated
-// server IDs.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, installationStatuses map[string]mcp.ServerStatus) (map[string]OutputRequirements, error) {
+// server IDs. Servers the plan removes are released by every client claiming
+// them in the same run, so they are not that client's to keep. Another
+// client's claim on one of the listed outputs may name a resource the
+// manifest has since renamed.
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides, listed map[string]bool) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
 		return nil, err
@@ -89,7 +87,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 				var servers []string
 
 				for _, owned := range ownership.Records {
-					if resource, used := owned.Claims[other]; used && resource.Kind == spec.MCPKind {
+					if resource, used := owned.Claims[other]; used && resource.Kind == spec.MCPKind && !slices.Contains(overrides.RemovedServers, resource.ID) {
 						servers = append(servers, resource.ID)
 					}
 				}
@@ -97,7 +95,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 				slices.Sort(servers)
 				servers = slices.Compact(servers)
 				outputs, err = s.clientOutputs(ctx, req.RepositoryRoot, other, ownership.Clients[other].ManifestPath, dependencies, mcp.Overrides{
-					InstallationStatuses: installationStatuses,
+					InstallationStatuses: overrides.InstallationStatuses,
 					ClaimedServers:       servers,
 				})
 				if err != nil {
@@ -109,7 +107,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 
 			expected := record.requirements()
 			if output, active := outputs[identity]; active {
-				if output.resource != record.Claims[other] {
+				if output.resource != record.Claims[other] && !listed[identity] {
 					return nil, fmt.Errorf("ownership identity conflict for client %s at %s", other, identity)
 				}
 
@@ -146,11 +144,13 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		return nil, err
 	}
 
+	overrides.Plain = document.Committed() != nil
+
 	// Clients sharing a server ID must agree on its declared recipe before
-	// installation or publication.
+	// installation or publication. Plain entries install and initialize nothing.
 	for _, selected := range dependencies.Servers {
 		server, shared := setup.MCP[selected.ID]
-		if !shared {
+		if !shared || overrides.Plain {
 			continue
 		}
 

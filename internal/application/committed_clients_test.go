@@ -386,3 +386,33 @@ func TestListedClientsShareWholeFiles(t *testing.T) {
 		t.Fatal("shared skill outlived its removal", err)
 	}
 }
+
+// Releasing a claim is reviewed work for a listed client, as for any other.
+func TestListedClientReleasingAClaimNeedsReview(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte(skillManifest+"commit: [antigravity]\n"))
+	service := planner(t)
+
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.Codex)); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [antigravity]\n"))
+	release := plan(t, service, root, "")
+
+	if len(release.Changes) != 0 || len(release.Removed) != 3 || !release.OwnershipChanged || release.RecordOnly {
+		t.Fatalf("release: %#v", release)
+	}
+}
+
+// A personal client's record needs approval though the listed clients' only
+// records what is in place.
+func TestPersonalClientsRecordNeedsApproval(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [claude-code]\n"))
+	run := plan(t, planner(t), root, client.Codex)
+
+	if len(run.Changes) != 0 || !run.Clients[0].RecordOnly || !run.OwnershipChanged || run.RecordOnly {
+		t.Fatalf("run: %#v", run)
+	}
+}

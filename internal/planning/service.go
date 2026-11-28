@@ -499,7 +499,7 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 	// Listed outputs already in place were accepted by whoever committed
 	// them; only writing them needs acceptance.
 	if listed {
-		result.RecordOnly = result.OwnershipChanged
+		result.RecordOnly = result.OwnershipChanged && recordsOnly(ownership, result.NextOwnership, req.Client)
 
 		if !slices.ContainsFunc(result.Changes, writesOutput) {
 			result.UnacceptedDeviations = nil
@@ -541,6 +541,31 @@ func (r *run) file(name string) (state.Snapshot, bool) {
 	snapshot, found := r.files[name]
 
 	return snapshot, found
+}
+
+// recordsOnly reports that next only records the client's outputs: it keeps
+// every claim the client holds in ownership and, once the client is recorded,
+// its applied entry.
+func recordsOnly(ownership, next Ownership, id client.ID) bool {
+	if applied, recorded := ownership.Clients[id]; recorded && !reflect.DeepEqual(applied, next.Clients[id]) {
+		return false
+	}
+
+	claimed := make(map[string]bool)
+
+	for _, record := range next.Records {
+		if _, used := record.Claims[id]; used {
+			claimed[recordIdentity(record)] = true
+		}
+	}
+
+	for _, record := range ownership.Records {
+		if _, used := record.Claims[id]; used && !claimed[recordIdentity(record)] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // writesOutput reports a change that writes one of the client's outputs

@@ -285,7 +285,7 @@ func TestSharedOutputsThatListedClientsRenderDifferently(t *testing.T) {
 }
 
 // A server the run removes is released by every listed client in the same
-// apply, including the launch settings they share.
+// apply.
 func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 	command, err := os.Executable()
 	if err != nil {
@@ -311,16 +311,12 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json", "cursor .openlune/mcp.json"}) {
+	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json"}) {
 		t.Fatalf("removed = %v", removed)
 	}
 
 	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
 		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(filepath.Join(root, ".openlune/mcp.json")); !os.IsNotExist(err) {
-		t.Fatal("launch settings outlived their last server", err)
 	}
 
 	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {

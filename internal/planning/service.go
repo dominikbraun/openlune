@@ -319,6 +319,7 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 	overrides := mcp.Overrides{
 		InstallationStatuses: installationStatuses,
 		RemovedServers:       removedServers,
+		Plain:                document.Committed() != nil,
 	}
 
 	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)

@@ -71,6 +71,29 @@ mcp:
 		}
 	}
 
+	// A committing repository's plain stdio entries carry the declared text,
+	// which Copilot would expand, and read variables only some clients can.
+	// Claude Code and Copilot render the same entry, so both can be listed.
+	stdio := `version: "0.1"
+commit: [claude-code, copilot]
+mcp:
+  tracker:
+    transport: stdio
+    command: tracker-mcp
+    envFrom:
+      TRACKER_TOKEN: env:OTHER_TOKEN
+`
+	expanding := "    args: [$HOME]\n"
+	for name, content := range map[string]string{
+		"launched-stdio.yaml":  strings.Replace(stdio, "commit: [claude-code, copilot]\n", "", 1) + expanding,
+		"committed-stdio.yaml": stdio,
+		"expanding-stdio.yaml": stdio + expanding,
+	} {
+		if err := os.WriteFile(filepath.Join(root, "openlune", name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// An unmanaged file at a client's output path would stop plan and apply.
 	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("unmanaged\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -103,6 +126,10 @@ mcp:
 		Kind: spec.MCPKind,
 		ID:   "remote",
 	}
+	tracker := []spec.Resource{{
+		Kind: spec.MCPKind,
+		ID:   "tracker",
+	}}
 
 	for _, test := range []struct {
 		manifest   string
@@ -164,6 +191,22 @@ mcp:
 					Resource: remote,
 				}},
 			},
+		},
+		{manifest: "openlune/launched-stdio.yaml"},
+		{
+			manifest: "openlune/committed-stdio.yaml",
+			deviations: map[client.ID][]spec.Resource{
+				client.Antigravity: tracker,
+				client.Codex:       tracker,
+			},
+		},
+		{
+			manifest: "openlune/expanding-stdio.yaml",
+			deviations: map[client.ID][]spec.Resource{
+				client.Antigravity: tracker,
+				client.Codex:       tracker,
+			},
+			rejectedBy: map[client.ID]string{client.Copilot: "MCP server tracker args[0]: Copilot expands"},
 		},
 		{
 			manifest:   "openlune/rejected.yaml",

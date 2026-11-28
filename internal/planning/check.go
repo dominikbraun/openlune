@@ -160,11 +160,12 @@ func (s Service) checkClient(repositoryRoot string, document manifest.Manifest, 
 		return nil, err
 	}
 
-	// Adapters render a stdio server only through its saved launch command.
-	// Plan derives that command from the checkout and its installations; this
-	// stand-in keeps the result independent of both.
+	// Without commit, adapters render a stdio server only through its saved
+	// launch command. Plan derives that command from the checkout and its
+	// installations; this stand-in keeps the result independent of both. A
+	// committing repository renders the plain entries it commits.
 	for serverID, server := range setup.MCP {
-		if server.Transport == "stdio" {
+		if server.Transport == "stdio" && document.Committed() == nil {
 			server.Launcher = &spec.MCPLauncher{
 				Command:   "openlune",
 				Arguments: []string{"mcp", "run", "--server", serverID},

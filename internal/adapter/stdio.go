@@ -90,7 +90,7 @@ func PlainEnvironmentDisclosures(clientName string, variables []string) []string
 	variables = slices.Sorted(slices.Values(variables))
 	variables = slices.Compact(variables)
 
-	return []string{fmt.Sprintf("Set %s in the environment %s is launched from; it passes them to the server it starts. OpenLune does not read or store them.", strings.Join(variables, ", "), clientName)}
+	return []string{fmt.Sprintf("Set %s in the environment %s is launched from; the server it starts reads them from there. OpenLune does not read or store their values.", strings.Join(variables, ", "), clientName)}
 }
 
 // PlainVariables lists the variables of the client's environment that the

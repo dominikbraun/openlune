@@ -1,0 +1,158 @@
+package application_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/dominikbraun/openlune/internal/application"
+	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/mcp"
+	"github.com/dominikbraun/openlune/internal/planning"
+)
+
+const committedStdioManifest = `version: "0.1"
+commit: [claude-code, copilot, codex]
+mcp:
+  tracker:
+    transport: stdio
+    command: openlune-test-command-not-on-this-machine
+    args: [serve]
+    env: {MODE: read-only}
+    envFrom:
+      TRACKER_TOKEN: secret:tracker-token
+    install:
+      tools:
+        - tool: node
+          version: "22"
+    initialize:
+      command: openlune-test-command-not-on-this-machine
+      args: [setup]
+`
+
+func TestCommittedStdioServerInstallsAndInitializesNothing(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "openlune/manifest.yaml", []byte(committedStdioManifest))
+	// No launcher: a committing repository's entries do not invoke OpenLune.
+	service := planner(t)
+	applier := application.Service{
+		Planner: service,
+		ProvisionerFor: func(string) (application.Provisioner, error) {
+			t.Fatal("apply asked for provisioning")
+
+			return nil, nil
+		},
+	}
+
+	reviewed := plan(t, service, root, "")
+	if len(reviewed.MCP.Servers) != 1 {
+		t.Fatalf("servers = %#v", reviewed.MCP.Servers)
+	}
+
+	if server := reviewed.MCP.Servers[0]; server.Status != mcp.Plain || server.Recipe != nil || server.Installation != nil || server.Initialization != nil || server.EnvironmentFrom != nil || server.Launch.Command != "openlune-test-command-not-on-this-machine" {
+		t.Fatalf("plain server plan = %#v", server)
+	}
+
+	result, err := applier.Apply(ctx, request(root, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.Installed != 0 || result.Initialized != 0 {
+		t.Fatalf("apply result = %#v", result)
+	}
+
+	for _, name := range []string{mcp.LaunchPath, ".openlune/initialization", ".openlune/provision"} {
+		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s exists after a committing apply: %v", name, err)
+		}
+	}
+
+	for _, name := range []string{".mcp.json", ".codex/config.toml"} {
+		if content := read(t, root, name); !bytes.Contains(content, []byte("openlune-test-command-not-on-this-machine")) || bytes.Contains(content, []byte("--server")) {
+			t.Fatalf("%s is not a plain entry: %s", name, content)
+		}
+	}
+
+	if !bytes.Contains(read(t, root, ".mcp.json"), []byte(`"TRACKER_TOKEN": "${TRACKER_TOKEN}"`)) || !bytes.Contains(read(t, root, ".codex/config.toml"), []byte("env_vars = ['TRACKER_TOKEN']")) {
+		t.Fatalf("variable references missing: %s %s", read(t, root, ".mcp.json"), read(t, root, ".codex/config.toml"))
+	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+		t.Fatalf("verify: %#v", findings)
+	}
+
+	if again, err := applier.Apply(ctx, request(root, "")); err != nil || again.Changed != 0 || again.OwnershipChanged {
+		t.Fatalf("unchanged apply: %#v %v", again, err)
+	}
+}
+
+// A checkout set up before the manifest committed keeps launch settings and
+// bindings. Plain entries release them, whether the client is listed or the
+// contributor's own.
+func TestCommitReleasesLaunchSettingsFromBefore(t *testing.T) {
+	for _, test := range []struct {
+		commit string
+		client client.ID
+	}{
+		{
+			commit: "[claude-code, cursor]",
+		},
+		{
+			commit: "[cursor]",
+			client: client.ClaudeCode,
+		},
+	} {
+		t.Run(test.commit, func(t *testing.T) {
+			root, service := mcpFixture(t, "version: '0.1'\n")
+			launched := fmt.Sprintf("version: '0.1'\nmcp:\n  probe:\n    transport: stdio\n    command: %q\n", service.Executable)
+			write(t, root, "openlune/manifest.yaml", []byte(launched))
+			applier := application.Service{Planner: service}
+
+			if _, err := applier.Apply(ctx, request(root, client.ClaudeCode)); err != nil {
+				t.Fatal(err)
+			}
+
+			read(t, root, mcp.LaunchPath)
+			write(t, root, "openlune/manifest.yaml", []byte(launched+"commit: "+test.commit+"\n"))
+			command, _ := json.Marshal(service.Executable)
+			service.Executable = ""
+
+			release := plan(t, service, root, test.client)
+			if !slices.ContainsFunc(release.Clients, func(setup planning.Result) bool {
+				return slices.ContainsFunc(setup.Removed, func(output planning.RemovedOutput) bool { return output.Path == mcp.LaunchPath })
+			}) {
+				t.Fatalf("plan does not remove the launch settings: %#v", release.Clients)
+			}
+
+			if _, err := applier.Apply(ctx, request(root, test.client)); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := os.Stat(filepath.Join(root, mcp.LaunchPath)); !os.IsNotExist(err) {
+				t.Fatalf("launch settings outlived the launcher: %v", err)
+			}
+
+			var output bytes.Buffer
+			if err := (mcp.Runner{Secrets: &launchSecrets{}}).Run(ctx, root, "probe", nil, &output, &output); err == nil {
+				t.Fatal("a plain server kept a runnable binding")
+			}
+
+			if entry := read(t, root, ".mcp.json"); bytes.Contains(entry, []byte("--server")) || !bytes.Contains(entry, append([]byte(`"command": `), command...)) {
+				t.Fatalf("entry still launches through OpenLune: %s", entry)
+			}
+
+			if findings := verifyFindings(t, service, root, test.client); len(findings) != 0 {
+				t.Fatalf("verify: %#v", findings)
+			}
+
+			if again, err := applier.Apply(ctx, request(root, test.client)); err != nil || again.Changed != 0 || again.OwnershipChanged {
+				t.Fatalf("unchanged apply: %#v %v", again, err)
+			}
+		})
+	}
+}

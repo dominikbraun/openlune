@@ -147,11 +147,13 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		return nil, err
 	}
 
+	overrides.Plain = document.Committed() != nil
+
 	// Clients sharing a server ID must agree on its declared recipe before
-	// installation or publication.
+	// installation or publication. Plain entries install and initialize nothing.
 	for _, selected := range dependencies.Servers {
 		server, shared := setup.MCP[selected.ID]
-		if !shared {
+		if !shared || overrides.Plain {
 			continue
 		}
 

@@ -327,9 +327,10 @@ through `mcp run`. With it, every client gets a plain entry of the declared
 command, arguments and literal environment, without a working-directory
 setting. Each `envFrom` target reads one variable of the client's environment:
 its first `env:` source, otherwise the variable named like the target. Claude
-Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`; Codex forwards
-it through `env_vars` only under its own name, and Antigravity has no
-reference, so other targets are omitted as deviations. Literal entry text a
+Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`. Codex can
+forward a variable through `env_vars` only under its own name, so it forwards a
+target that has no `env:` source or names itself among them. Antigravity has no
+reference. Targets a client cannot pass are omitted as deviations. Literal entry text a
 client would expand is rejected for that client, as header text is; Codex and
 Antigravity pass it literally. Plain servers look up no command, install
 nothing, run no initializer and have no launch binding; bindings saved before

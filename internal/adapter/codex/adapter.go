@@ -243,8 +243,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 // plainStdio writes a plain stdio entry into native and returns its
 // disclosures. Codex passes entry text literally and has no reference syntax:
-// env_vars forwards a variable under its own name, so a target that reads a
-// differently named variable is omitted.
+// env_vars forwards a variable under its own name. A target is forwarded when
+// its own name is one of its env: sources or it has none; otherwise it is
+// omitted.
 func plainStdio(id string, server spec.MCPServer, native map[string]any, result *adapter.Compilation) []string {
 	native["command"] = server.Command
 	native["args"] = append([]string{}, server.Arguments...)
@@ -256,8 +257,9 @@ func plainStdio(id string, server spec.MCPServer, native map[string]any, result 
 	var forwarded []string
 
 	for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-		variable := adapter.PlainVariable(target, server.EnvironmentFrom[target])
-		if variable == target {
+		sources := server.EnvironmentFrom[target]
+		variable := adapter.PlainVariable(target, sources)
+		if variable == target || slices.Contains(sources, "env:"+target) {
 			forwarded = append(forwarded, target)
 
 			continue

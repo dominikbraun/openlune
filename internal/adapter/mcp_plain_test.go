@@ -28,6 +28,8 @@ func plainServer() spec.MCPServer {
 			// A secret alone reads the variable of the target's own name.
 			"TRACKER_TOKEN": {"secret:tracker-token"},
 			"REGION":        {"env:REGION"},
+			// Codex forwards a target whose own name is a later source.
+			"SESSION_ID": {"env:SESSION", "env:SESSION_ID"},
 		},
 		Install: &spec.MCPInstallation{Tools: []spec.MCPToolRequirement{{
 			Tool:    "node",
@@ -73,7 +75,7 @@ func compilePlain(t *testing.T, implementation adapter.Adapter, server spec.MCPS
 func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 	declared := plainServer()
 	arguments := []string{"-y", "tracker-mcp", "$5 {literal}", ""}
-	disclosure := "Set REGION, TRACKER_KEY, TRACKER_TOKEN in the environment"
+	disclosure := "Set REGION, SESSION, TRACKER_KEY, TRACKER_TOKEN in the environment"
 
 	tests := []struct {
 		implementation adapter.Adapter
@@ -89,6 +91,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 				"API_KEY":       "${TRACKER_KEY}",
 				"TRACKER_TOKEN": "${TRACKER_TOKEN}",
 				"REGION":        "${REGION}",
+				"SESSION_ID":    "${SESSION}",
 			},
 			disclosure: disclosure,
 		},
@@ -99,6 +102,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 				"API_KEY":       "${TRACKER_KEY}",
 				"TRACKER_TOKEN": "${TRACKER_TOKEN}",
 				"REGION":        "${REGION}",
+				"SESSION_ID":    "${SESSION}",
 			},
 			disclosure: disclosure,
 		},
@@ -109,15 +113,16 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 				"API_KEY":       "${env:TRACKER_KEY}",
 				"TRACKER_TOKEN": "${env:TRACKER_TOKEN}",
 				"REGION":        "${env:REGION}",
+				"SESSION_ID":    "${env:SESSION}",
 			},
 			disclosure: disclosure,
 		},
 		{
 			implementation: codex.Adapter{},
 			environment:    map[string]string{"MODE": "read-only"},
-			forwarded:      []string{"REGION", "TRACKER_TOKEN"},
+			forwarded:      []string{"REGION", "SESSION_ID", "TRACKER_TOKEN"},
 			deviations:     []string{"API_KEY, which reads TRACKER_KEY, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (API_KEY: env:API_KEY)."},
-			disclosure:     "Set REGION, TRACKER_TOKEN in the environment",
+			disclosure:     "Set REGION, SESSION_ID, TRACKER_TOKEN in the environment",
 		},
 		{
 			implementation: antigravity.Adapter{},
@@ -125,6 +130,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 			deviations: []string{
 				"the API_KEY variable",
 				"the REGION variable",
+				"the SESSION_ID variable",
 				"the TRACKER_TOKEN variable",
 			},
 		},

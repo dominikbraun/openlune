@@ -10,7 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
+	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
+	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/artifact"
+	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
@@ -345,4 +349,57 @@ func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A run publishes the changes of all its clients as one: a write that fails
+// midway undoes the earlier clients' writes too.
+func TestRunPublicationFailureRestoresEveryClientsWrites(t *testing.T) {
+	root, workspace := publicationFixture(t)
+	registry, err := adapter.NewRegistry(claudecode.Adapter{}, codex.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	service := planning.Service{
+		Loader:   manifest.FileLoader{},
+		Registry: registry,
+	}
+	for name, content := range map[string]string{
+		"openlune/manifest.yaml":   "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [claude-code, codex]\n",
+		"openlune/instructions.md": "Guidance.\n",
+		"CLAUDE.md":                "Earlier guidance.\n",
+		"AGENTS.md":                "Earlier guidance.\n",
+	} {
+		if err := workspace.Replace(name, state.Snapshot{}, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	current, err := service.Plan(t.Context(), planning.Request{RepositoryRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(current.Changes) != 2 || current.Changes[0].File.Path != "CLAUDE.md" || current.Changes[1].File.Path != "AGENTS.md" {
+		t.Fatalf("run changes = %#v", current.Changes)
+	}
+
+	failure := errors.New("AGENTS.md publication failed")
+	workspace.beforeReplace = func(name string) error {
+		if name == "AGENTS.md" {
+			return failure
+		}
+
+		return nil
+	}
+
+	if _, err := publish(t.Context(), workspace, current, Result{}); !errors.Is(err, failure) || !strings.Contains(err.Error(), "restored or removed 1 of 1") {
+		t.Fatalf("publication failure: %v", err)
+	}
+
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md"} {
+		assertPublicationContent(t, workspace, name, publicationSnapshot("Earlier guidance.\n"))
+	}
+
+	assertPublicationContent(t, workspace, planning.OwnershipPath, state.Snapshot{})
 }

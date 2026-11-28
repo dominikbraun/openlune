@@ -568,7 +568,7 @@ mcp:
 
 			var want []string
 			if test.manifest == "openlune/committed.yaml" {
-				want = []string{"MCP server probe: install.tools, the secret: sources of envFrom.PROBE_TOKEN and initialize have no effect without OpenLune; contributors bring the command and set the variables it reads."}
+				want = []string{"MCP server probe: install.tools, the secret: source of envFrom.PROBE_TOKEN and initialize have no effect without OpenLune; contributors bring the command and set the variables it reads."}
 			}
 
 			if !reflect.DeepEqual(result.Notices, want) {

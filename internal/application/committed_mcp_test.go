@@ -305,3 +305,22 @@ func TestCommitNamesClientsLeftWithoutTheirLaunches(t *testing.T) {
 		t.Fatalf("a plan that drops no launches names %v", clients)
 	}
 }
+
+// Without commit, a plan that drops saved launches also names the clients
+// set up before whose entries still start them.
+func TestPlanNamesClientsLeftWithoutTheirLaunchesWithoutCommit(t *testing.T) {
+	root, service := mcpFixture(t, "version: '0.1'\n")
+	write(t, root, "openlune/manifest.yaml", []byte(fmt.Sprintf("version: '0.1'\nmcp:\n  probe:\n    transport: stdio\n    command: %q\n", service.Executable)))
+	applier := application.Service{Planner: service}
+
+	for _, id := range []client.ID{client.ClaudeCode, client.Cursor} {
+		if _, err := applier.Apply(ctx, request(root, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\nmcp:\n  probe:\n    transport: http\n    url: https://probe.example.invalid/mcp\n"))
+	if unlaunched := plan(t, service, root, client.ClaudeCode).Unlaunched; !slices.Equal(unlaunched, []client.ID{client.Cursor}) {
+		t.Fatalf("unlaunched = %v", unlaunched)
+	}
+}

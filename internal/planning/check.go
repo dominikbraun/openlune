@@ -168,7 +168,7 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 	// Without ownership, every output that exists and differs is one this
 	// checkout has no record of writing, so Replaced tells it from a missing one.
 	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) {
-		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true)
+		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true, nil)
 		if err != nil {
 			if !slices.ContainsFunc(stale, func(named StaleOutput) bool { return named.Path == output.Path && named.Unreadable != nil }) {
 				stale = append(stale, StaleOutput{
@@ -248,14 +248,19 @@ func unusedLaunchDeclarations(servers map[string]spec.MCPServer) []string {
 		}
 
 		var unused []string
+		plural := false
 
 		if server.Install != nil {
 			unused = append(unused, "install.tools")
 		}
 
 		for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-			if slices.ContainsFunc(server.EnvironmentFrom[target], func(source string) bool { return strings.HasPrefix(source, "secret:") }) {
+			switch secrets := len(slices.DeleteFunc(slices.Clone(server.EnvironmentFrom[target]), func(source string) bool { return !strings.HasPrefix(source, "secret:") })); {
+			case secrets == 1:
+				unused = append(unused, "the secret: source of envFrom."+target)
+			case secrets > 1:
 				unused = append(unused, "the secret: sources of envFrom."+target)
+				plural = true
 			}
 		}
 
@@ -268,7 +273,7 @@ func unusedLaunchDeclarations(servers map[string]spec.MCPServer) []string {
 		}
 
 		verb := "has"
-		if len(unused) > 1 {
+		if plural || len(unused) > 1 {
 			verb = "have"
 		}
 

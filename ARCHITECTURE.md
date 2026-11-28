@@ -187,7 +187,8 @@ host. A rejection by any client fails it; deviations do not. It also names
 clients that render a shared output differently from the manifest, which one
 checkout cannot set up together; each is still valid alone, so this passes.
 Committed files hold one rendering, so two listed clients that differ there
-fail check, and plan and apply reject the manifest.
+fail check, and plan and apply reject the manifest. Check renders a committing
+manifest's plain stdio entries, the ones the repository commits.
 
 Default review expands only the resources apply would change, with their
 commands, literal arguments and declared overrides, including launch-only edits.
@@ -225,7 +226,8 @@ missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
 Apply records the listed outputs it writes or finds in place; recording alone
 needs no approval. Outputs no longer rendered are removed only with a record,
-as above. MCP launch settings stay checkout-local under the usual rules.
+as above. A committing repository has no MCP launch settings; ones saved
+before are removed under the usual rules.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening
@@ -320,7 +322,19 @@ sessions. Codex uses project TOML configuration; Antigravity CLI/App and Cursor
 use their native project JSON settings. Merge and protect separately owned
 entries while preserving unrelated native settings.
 
-Stdio entries invoke the stable absolute OpenLune binary through `mcp run`.
+Without `commit`, stdio entries invoke the stable absolute OpenLune binary
+through `mcp run`. With it, every client gets a plain entry of the declared
+command, arguments and literal environment, without a working-directory
+setting. Each `envFrom` target reads one variable of the client's environment:
+its first `env:` source, otherwise the variable named like the target. Claude
+Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`; Codex forwards
+it through `env_vars` only under its own name, and Antigravity has no
+reference, so other targets are omitted as deviations. Literal entry text a
+client would expand is rejected for that client, as header text is; Codex and
+Antigravity pass it literally. Plain servers look up no command, install
+nothing, run no initializer and have no launch binding; bindings saved before
+are dropped as for an HTTP server. Where each client starts a project-level
+server is not yet observed.
 Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those

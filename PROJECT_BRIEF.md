@@ -66,7 +66,9 @@ an agent MCP selection its inherited tools or Antigravity's all-or-nothing grant
 exceed, restricted MCP exposure on Claude Code and Cursor, empty MCP exposure
 on Antigravity, whose empty allowlist exposes all tools, and HTTP MCP headers
 read from the environment that Antigravity cannot express at all and Codex can
-express only as a whole value or an `Authorization` bearer token; such a header is omitted. Plan
+express only as a whole value or an `Authorization` bearer token; such a header is omitted.
+Likewise, a plain stdio entry omits a variable Antigravity cannot pass at all
+and Codex can pass only under its own name. Plan
 names each deviation and what the client does instead. Apply sets up the complete environment once the contributor
 accepts them; `--yes` alone does not. Accepted deviations are remembered per
 client until they change.
@@ -95,9 +97,12 @@ instructions.
 
 A manifest can list clients under `commit` whose generated files the repository
 commits. Plan, apply and verify then cover all of them in one run, and a
-contributor's own client is set up beside them for that checkout. Stdio MCP
-entries still launch through the checkout's OpenLune, so they do not yet work
-in other checkouts.
+contributor's own client is set up beside them for that checkout. Every client
+then gets plain stdio MCP entries that work without OpenLune: the declared
+command, arguments and literal environment, with each inherited or stored
+credential read from a variable of the client's environment. Managed tools,
+initializers and the credential store are not used at launch; contributors
+bring the runtime and set the variables.
 
 OpenLune protects unmanaged configuration and local edits, except outputs of
 listed clients: the manifest decides those, so apply replaces a differing one

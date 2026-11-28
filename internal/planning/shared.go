@@ -59,9 +59,9 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // each client's bindings so such servers do not prevent changes to unrelated
 // server IDs. Servers the plan removes are released by every client claiming
 // them in the same run, so they are not that client's to keep. Another
-// client's claim on one of the listed outputs may name a resource the
-// manifest has since renamed.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides, listed map[string]bool) (map[string]OutputRequirements, error) {
+// client's claim may name a resource its manifest has since renamed; the
+// output it renders now decides.
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
 		return nil, err
@@ -107,10 +107,6 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 
 			expected := record.requirements()
 			if output, active := outputs[identity]; active {
-				if output.resource != record.Claims[other] && !listed[identity] {
-					return nil, fmt.Errorf("ownership identity conflict for client %s at %s", other, identity)
-				}
-
 				expected = output.requirements
 			}
 

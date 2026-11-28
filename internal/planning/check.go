@@ -168,7 +168,7 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 	// Without ownership, every output that exists and differs is one this
 	// checkout has no record of writing, so Replaced tells it from a missing one.
 	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) {
-		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true, nil)
+		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true)
 		if err != nil {
 			if !slices.ContainsFunc(stale, func(named StaleOutput) bool { return named.Path == output.Path && named.Unreadable != nil }) {
 				stale = append(stale, StaleOutput{

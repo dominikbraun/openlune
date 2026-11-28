@@ -261,11 +261,6 @@ func TestUnappliedMCPRemovalProtectsItsSavedBinding(t *testing.T) {
 
 	// Claude replaces the echo declaration with another server. Until Claude
 	// applies, its published entry still launches through the echo ID.
-	write(t, root, "claude/manifest.yaml", []byte(strings.Replace(secondManifest, "  echo:", "  other:", 1)))
-	if _, err := service.Apply(ctx, claude); err == nil {
-		t.Fatal("reusing a published native name with a new ID should conflict")
-	}
-
 	write(t, root, "claude/manifest.yaml", []byte(strings.ReplaceAll(strings.Replace(secondManifest, "  echo:", "  other:", 1), "claude-echo", "claude-other")))
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
 	before := fileMetadata(t, root)

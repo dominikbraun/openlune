@@ -34,6 +34,23 @@ These are complete alternatives. Use a fresh copy when switching manifests.
 | `client-settings.yaml` | Client overrides and inherited/empty tool lists |
 | `file-changes.yaml` | An agent with file-editing access |
 | `native-tools.yaml` | Client-native web tools |
+| `committed-files.yaml` | Generated files committed for Claude Code and Codex |
+
+## Committed files
+
+In a fresh copy with its own Git repository, apply `committed-files.yaml`. One
+run sets up Claude Code and Codex without asking for a client:
+
+```sh
+./bin/openlune apply -C <copy> --manifest openlune/committed-files.yaml
+./bin/openlune check -C <copy> --manifest openlune/committed-files.yaml
+```
+
+Remove the `.gitignore` entries of both clients and commit the generated files.
+A clone of that repository has nothing to apply. Edit `CLAUDE.md` there; check
+should fail and name the file. `apply --client cursor` adds Cursor for that
+checkout only. This directory ignores the files of all five clients, so its own
+generated files stay out of the OpenLune repository.
 
 ## Updates and drift
 

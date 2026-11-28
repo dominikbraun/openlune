@@ -97,8 +97,11 @@ qualification, and Linux arm64 has no runtime observation yet; the
 [qualification guide](QUALIFICATION.md) owns observed results and replay
 instructions.
 
-A manifest can list clients under `commit` whose generated files the repository
-commits. Plan, apply and verify then cover all of them in one run, and a
+OpenLune is required to manage the environment, not necessarily to use it.
+Generated files stay local to a checkout unless the maintainer chooses
+otherwise: a manifest can list clients under `commit` whose generated files the
+repository commits, and contributors who use one of them need no OpenLune.
+Plan, apply and verify then cover all of them in one run, and a
 contributor's own client is set up beside them for that checkout. Every client
 then gets plain stdio MCP entries that work without OpenLune: the declared
 command, arguments and literal environment, with each inherited or stored

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -259,9 +260,9 @@ func TestUnappliedMCPRemovalProtectsItsSavedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Claude replaces the echo declaration with another server. Until Claude
-	// applies, its published entry still launches through the echo ID.
-	write(t, root, "claude/manifest.yaml", []byte(strings.ReplaceAll(strings.Replace(secondManifest, "  echo:", "  other:", 1), "claude-echo", "claude-other")))
+	// Claude renames the echo declaration and keeps its native name. Until
+	// Claude applies, its published entry still launches through the echo ID.
+	write(t, root, "claude/manifest.yaml", []byte(strings.Replace(secondManifest, "  echo:", "  other:", 1)))
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))
 	before := fileMetadata(t, root)
 	if _, err := service.Apply(ctx, request(root, client.Copilot)); err == nil || !strings.Contains(err.Error(), "MCP server echo: that client's manifest no longer declares it") {
@@ -270,11 +271,32 @@ func TestUnappliedMCPRemovalProtectsItsSavedBinding(t *testing.T) {
 
 	assertMetadata(t, before, fileMetadata(t, root))
 
-	// Applying Claude's removal releases the binding.
+	// Applying Claude's rename moves its entry to the new ID and releases the
+	// echo binding to Copilot, which still launches through it.
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest))
 
 	if _, err := service.Apply(ctx, claude); err != nil {
 		t.Fatal(err)
+	}
+
+	var native struct {
+		Servers map[string]struct {
+			Args []string `json:"args"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(read(t, root, ".mcp.json"), &native); err != nil {
+		t.Fatal(err)
+	}
+
+	var launches struct {
+		Servers map[string]json.RawMessage `json:"servers"`
+	}
+	if err := json.Unmarshal(read(t, root, mcp.LaunchPath), &launches); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(native.Servers["claude-echo"].Args, "other") || len(launches.Servers) != 2 || launches.Servers["echo"] == nil {
+		t.Fatalf("renamed entry or the other client's binding: %#v %v", native.Servers, launches.Servers)
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte(firstManifest+"    args: [changed]\n"))

@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -507,6 +508,15 @@ mcp:
 			}},
 		},
 		{
+			name:     "unreadable shared document",
+			manifest: "openlune/committed.yaml",
+			change:   func(t *testing.T, root string) { write(t, root, ".mcp.json", "{\n") },
+			stale: map[client.ID][]StaleOutput{client.ClaudeCode: {{
+				Path:       ".mcp.json",
+				Unreadable: errUnreadable,
+			}}},
+		},
+		{
 			// Without commit, check reads the manifest and its sources only.
 			name:     "no commit",
 			manifest: "openlune/local.yaml",
@@ -544,6 +554,12 @@ mcp:
 					t.Errorf("%s: %v", check.Client, check.Err)
 				}
 
+				for index, output := range check.Stale {
+					if output.Unreadable != nil {
+						check.Stale[index].Unreadable = errUnreadable
+					}
+				}
+
 				// Clients the manifest does not list are never compared.
 				if !reflect.DeepEqual(check.Stale, test.stale[check.Client]) {
 					t.Errorf("%s: stale %+v, want %+v", check.Client, check.Stale, test.stale[check.Client])
@@ -565,6 +581,9 @@ mcp:
 		})
 	}
 }
+
+// errUnreadable stands in for the parse error of an unreadable output.
+var errUnreadable = errors.New("unreadable")
 
 // sharedDocument adds an unrelated server to a JSON MCP document and, when
 // edit is set, changes the named server's command.

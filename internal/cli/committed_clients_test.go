@@ -107,4 +107,12 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ codex        .codex/config.toml entry probe is missing\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! MCP server probe: initialize has no effect without OpenLune;") {
 		t.Fatal("check did not name a missing entry and the server's unused declarations", &stdout, &stderr)
 	}
+
+	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte("{\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ claude-code  .mcp.json cannot be read as Claude Code's format: ") || strings.Contains(stdout.String(), "rejected") {
+		t.Fatal("check did not name a committed file it cannot read", &stdout, &stderr)
+	}
 }

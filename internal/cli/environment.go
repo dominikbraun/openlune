@@ -978,7 +978,11 @@ func (p *presenter) checks(result planning.CheckResult) bool {
 			}
 
 			state := "differs from the manifest"
-			if output.Missing {
+
+			switch {
+			case output.Unreadable != nil:
+				state = "cannot be read as " + clientName(check.Client) + "'s format: " + output.Unreadable.Error()
+			case output.Missing:
 				state = "is missing"
 			}
 

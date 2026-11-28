@@ -52,6 +52,10 @@ type StaleOutput struct {
 	Path       string
 	NativeName string
 	Missing    bool
+	// Unreadable is why the committed file at Path cannot be read in the
+	// client's format, which leaves its entries uncompared. Such an output
+	// names the file once, with no Resource or NativeName.
+	Unreadable error
 }
 
 // SharedConflict names another client that renders an output of Resource
@@ -162,18 +166,23 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 
 	// Without ownership, every output that exists and differs is one this
 	// checkout has no record of writing, so Replaced tells it from a missing one.
-	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) error {
+	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) {
 		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true)
 		if err != nil {
-			return fmt.Errorf("compare committed output %s: %w", output.Path, err)
+			if !slices.ContainsFunc(stale, func(named StaleOutput) bool { return named.Path == output.Path && named.Unreadable != nil }) {
+				stale = append(stale, StaleOutput{
+					Path:       output.Path,
+					Unreadable: err,
+				})
+			}
+
+			return
 		}
 
 		if len(result.Changes) != 0 {
 			output.Missing = len(result.Replaced) == 0
 			stale = append(stale, output)
 		}
-
-		return nil
 	}
 
 	for _, file := range compilation.Files {
@@ -195,9 +204,8 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 			Resource: file.Resource,
 			Path:     file.Path,
 		}
-		if err := compare(alone, output, snapshot); err != nil {
-			return nil, err
-		}
+
+		compare(alone, output, snapshot)
 	}
 
 	for _, entry := range compilation.Entries {
@@ -215,9 +223,8 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 			Path:       entry.Path,
 			NativeName: entry.Key,
 		}
-		if err := compare(alone, output, snapshot); err != nil {
-			return nil, err
-		}
+
+		compare(alone, output, snapshot)
 	}
 
 	slices.SortFunc(stale, func(left, right StaleOutput) int {

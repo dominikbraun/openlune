@@ -177,6 +177,63 @@ func TestTOMLValidNativeLayoutsCanUpdateOwnedEntry(t *testing.T) {
 	}
 }
 
+func TestTOMLRewrittenEntryLeavesNoLinesBehind(t *testing.T) {
+	owned, err := planning.Reconcile(tomlCompilation(`{"command":"/bin/cat","args":["0"]}`), planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		before string
+		rest   string
+	}{
+		{
+			before: "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n",
+			rest:   "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "model = 'm'\n\n[mcp_servers.probe]\ncommand = '/bin/cat' # local note\nargs = ['0']\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+			rest:   "model = 'm'\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "[mcp_servers]\nprobe.command = '/bin/cat'\nprobe.args = ['0']\nother.command = 'keep'\n",
+			rest:   "[mcp_servers]\nother.command = 'keep'\n",
+		},
+	} {
+		ownership := owned.NextOwnership
+		content := test.before
+
+		// Every rewrite must read like the first write into the rest of the
+		// document, however often the entry was rewritten before.
+		for _, argument := range []string{"1", "2", "3"} {
+			compilation := tomlCompilation(`{"command":"/bin/cat","args":["` + argument + `"]}`)
+			fresh, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {
+				Exists:  true,
+				Content: []byte(test.rest),
+			}}, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			rewritten, err := planning.Reconcile(compilation, ownership, map[string]state.Snapshot{codexConfigPath: {
+				Exists:  true,
+				Content: []byte(content),
+			}}, nil, nil)
+			if err != nil {
+				t.Fatalf("%q: %v", content, err)
+			}
+
+			want := string(fresh.Changes[0].After.Content)
+			if len(rewritten.Changes) != 1 || string(rewritten.Changes[0].After.Content) != want {
+				t.Fatalf("rewrote %q into %q, want %q", content, rewritten.Changes[0].After.Content, want)
+			}
+
+			ownership = rewritten.NextOwnership
+			content = want
+		}
+	}
+}
+
 func TestTOMLAddingEntryToExistingInlineContainer(t *testing.T) {
 	for _, native := range []string{
 		"mcp_servers = {}\n",

@@ -127,9 +127,9 @@ func replaceTOMLEntry(content []byte, target []string, value any, document map[s
 		return nil, err
 	}
 
-	if value == nil {
-		edits = wholeLineRemovals(content, edits)
-	}
+	// A rewritten entry is removed like an undeclared one and appended again
+	// below, so the lines it leaves do not pile up with each rewrite.
+	edits = wholeLineRemovals(content, edits)
 
 	slices.SortFunc(edits, func(left, right tomlEdit) int { return right.start - left.start })
 
@@ -201,7 +201,7 @@ func hasKeyPrefix(value, prefix []string) bool {
 	return len(value) >= len(prefix) && slices.Equal(value[:len(prefix)], prefix)
 }
 
-// wholeLineRemovals widens the deletions of a removed entry to complete lines
+// wholeLineRemovals widens the deletions of an entry's lines to complete lines
 // and joins neighbouring ones, so the entry leaves no run of blank lines where
 // it stood. Blank lines before it go with it, as do comment lines between its
 // own lines, which would otherwise read as describing the next entry. Other

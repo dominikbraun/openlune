@@ -26,6 +26,7 @@ type declaration struct {
 	Agents       map[string]agentDeclaration       `yaml:"agents"`
 	Skills       map[string]skillDeclaration       `yaml:"skills"`
 	MCP          map[string]mcpDeclaration         `yaml:"mcp"`
+	Commit       []client.ID                       `yaml:"commit"`
 }
 
 type skillDeclaration struct {
@@ -115,6 +116,23 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			MCP:          make(map[string]spec.MCPServer, len(declared.MCP)),
 		},
 		clients: make(map[string]map[client.ID]agentSettings, len(declared.Agents)),
+		commit:  declared.Commit,
+	}
+
+	// Omitted commits nothing; an empty list would read the same way, so it
+	// is rejected rather than guessed.
+	if declared.Commit != nil && len(declared.Commit) == 0 {
+		return Manifest{}, fmt.Errorf("commit: expected at least one client; omit commit to keep generated files local")
+	}
+
+	for index, id := range declared.Commit {
+		if !id.Valid() {
+			return Manifest{}, fmt.Errorf("commit[%d]: unknown client %q; use copilot, claude-code, codex, antigravity or cursor", index, id)
+		}
+
+		if slices.Contains(declared.Commit[:index], id) {
+			return Manifest{}, fmt.Errorf("commit[%d]: duplicate client %q", index, id)
+		}
 	}
 
 	// Every client has a single project-wide instruction file.

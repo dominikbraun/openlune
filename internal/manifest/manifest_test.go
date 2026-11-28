@@ -262,6 +262,22 @@ func TestStrictSchema(t *testing.T) {
 			want:    "instructions.scoped.paths: expected at least one pattern",
 		},
 		{
+			content: minimal + "commit: []\n",
+			want:    "commit: expected at least one client",
+		},
+		{
+			content: minimal + "commit: [claude-code, vscode]\n",
+			want:    "commit[1]: unknown client \"vscode\"",
+		},
+		{
+			content: minimal + "commit: [copilot, claude-code, copilot]\n",
+			want:    "commit[2]: duplicate client \"copilot\"",
+		},
+		{
+			content: minimal + "commit: claude-code\n",
+			want:    "cannot unmarshal",
+		},
+		{
 			content: minimal + "  scoped: {source: scoped.md, paths: [\"web/**\", \" \"]}\n",
 			want:    "instructions.scoped.paths[1]",
 		},
@@ -874,5 +890,25 @@ func TestScopedInstructionsKeepDeclaredPatterns(t *testing.T) {
 	write(t, root, manifest.DefaultPath, "version: \"0.1\"\ninstructions:\n  frontend:\n    source: frontend.md\n    paths: [web]\n")
 	if setup, err := load(t, root, "").Resolve(client.Copilot); err != nil || len(setup.Instructions) != 1 {
 		t.Fatalf("scoped instructions without a repository-wide entry: %#v, %v", setup.Instructions, err)
+	}
+}
+
+func TestCommitListsClientsInDeclaredOrder(t *testing.T) {
+	root := repository(t, minimal)
+	if committed := load(t, root, "").Committed(); committed != nil {
+		t.Fatalf("omitted commit lists %#v", committed)
+	}
+
+	write(t, root, manifest.DefaultPath, minimal+"commit: [cursor, claude-code]\n")
+	document := load(t, root, "")
+	committed := document.Committed()
+
+	if !slices.Equal(committed, []client.ID{client.Cursor, client.ClaudeCode}) {
+		t.Fatalf("committed = %#v", committed)
+	}
+
+	committed[0] = client.Codex
+	if document.Committed()[0] != client.Cursor {
+		t.Fatal("Committed aliases the manifest's list")
 	}
 }

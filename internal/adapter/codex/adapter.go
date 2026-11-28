@@ -257,14 +257,13 @@ func plainStdio(id string, server spec.MCPServer, native map[string]any, result 
 	var forwarded []string
 
 	for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-		sources := server.EnvironmentFrom[target]
-		variable := adapter.PlainVariable(target, sources)
-		if variable == target || slices.Contains(sources, "env:"+target) {
+		if adapter.ReadsOwnName(target, server.EnvironmentFrom[target]) {
 			forwarded = append(forwarded, target)
 
 			continue
 		}
 
+		variable := adapter.PlainVariable(target, server.EnvironmentFrom[target])
 		result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (%s: env:%s).", target, variable, target, target))
 	}
 

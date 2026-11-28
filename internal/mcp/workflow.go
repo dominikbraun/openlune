@@ -57,8 +57,8 @@ type ServerPlan struct {
 	Status              ServerStatus
 	External            *ExternalLaunch
 	Initialization      *initialization.Plan
-	// Variables lists, sorted, the variables of the client's environment a
-	// plain stdio entry reads.
+	// Variables lists, sorted, the variables of the client's environment that
+	// a plain stdio entry reads in any client.
 	Variables []string
 }
 
@@ -317,7 +317,18 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 					Arguments:   slices.Clone(server.Arguments),
 					Environment: maps.Clone(server.Environment),
 				}
-				operation.Variables = slices.Compact(slices.Sorted(slices.Values(adapter.PlainVariables(server))))
+
+				// A client that forwards variables only under their own name
+				// reads such a target from that name instead.
+				variables := adapter.PlainVariables(server)
+
+				for target, sources := range server.EnvironmentFrom {
+					if adapter.ReadsOwnName(target, sources) {
+						variables = append(variables, target)
+					}
+				}
+
+				operation.Variables = slices.Compact(slices.Sorted(slices.Values(variables)))
 			}
 
 			result.Servers = append(result.Servers, operation)

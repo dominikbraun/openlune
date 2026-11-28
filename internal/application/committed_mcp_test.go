@@ -96,9 +96,9 @@ func TestCommittedStdioServerInstallsAndInitializesNothing(t *testing.T) {
 }
 
 // Verify finds a plain entry's command by the rules external commands
-// follow. A variable the entry reads is a notice when verify's environment
-// lacks it, since only the launching client's environment decides, and its
-// value is never reported.
+// follow. A variable an entry reads in any client is a notice when verify's
+// environment lacks it, since only the launching client's environment
+// decides, and its value is never reported.
 func TestVerifyOfAPlainStdioServer(t *testing.T) {
 	const sentinel = "tracker-token-value-that-must-not-appear"
 
@@ -106,27 +106,29 @@ func TestVerifyOfAPlainStdioServer(t *testing.T) {
 		name     string
 		command  string
 		location string
-		token    bool
+		set      []string
 		findings int
-		notices  int
+		unset    []string
 	}{
 		{
 			name:     "missing command",
 			command:  "tracker-mcp.exe",
 			findings: 1,
-			notices:  1,
+			unset:    []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"},
 		},
 		{
 			name:     "command on PATH",
 			command:  "tracker-mcp.exe",
 			location: "PATH",
-			token:    true,
+			set:      []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"},
 		},
 		{
+			// Claude Code reads TRACKER_KEY for API_KEY; Codex reads API_KEY.
 			name:     "command relative to the project root",
 			command:  "./tools/tracker-mcp.exe",
 			location: "tools",
-			notices:  1,
+			set:      []string{"TRACKER_KEY"},
+			unset:    []string{"API_KEY", "TRACKER_TOKEN"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -134,8 +136,9 @@ func TestVerifyOfAPlainStdioServer(t *testing.T) {
 			bin := t.TempDir()
 			t.Setenv("PATH", "")
 
-			// The entry reads TRACKER_TOKEN, whatever its secret: source.
-			manifest := "version: \"0.1\"\ncommit: [claude-code, codex]\nmcp:\n  tracker:\n    transport: stdio\n    command: " + test.command + "\n    envFrom:\n      TRACKER_TOKEN: secret:tracker-token\n"
+			// TRACKER_TOKEN reads the variable of its own name, whatever its
+			// secret: source.
+			manifest := "version: \"0.1\"\ncommit: [claude-code, codex]\nmcp:\n  tracker:\n    transport: stdio\n    command: " + test.command + "\n    envFrom:\n      TRACKER_TOKEN: secret:tracker-token\n      API_KEY: [env:TRACKER_KEY, env:API_KEY]\n"
 			write(t, root, "openlune/manifest.yaml", []byte(manifest))
 
 			switch test.location {
@@ -152,11 +155,12 @@ func TestVerifyOfAPlainStdioServer(t *testing.T) {
 				}
 			}
 
-			if test.token {
-				t.Setenv("TRACKER_TOKEN", sentinel)
-			} else {
-				t.Setenv("TRACKER_TOKEN", "")
-				os.Unsetenv("TRACKER_TOKEN")
+			for _, variable := range []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"} {
+				t.Setenv(variable, sentinel)
+
+				if !slices.Contains(test.set, variable) {
+					os.Unsetenv(variable)
+				}
 			}
 
 			service := planner(t)
@@ -169,14 +173,23 @@ func TestVerifyOfAPlainStdioServer(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(verified.Findings) != test.findings || len(verified.Notices) != test.notices || strings.Contains(fmt.Sprintf("%#v", verified), sentinel) {
+			if len(verified.Findings) != test.findings || strings.Contains(fmt.Sprintf("%#v", verified), sentinel) {
 				t.Fatalf("verify = %#v / %#v", verified.Findings, verified.Notices)
 			}
 
+			var unset []string
+
 			for _, notice := range verified.Notices {
-				if notice.Resource.ID != "tracker" || !strings.Contains(notice.Message, `"TRACKER_TOKEN" is not set`) {
+				variable, _, found := strings.Cut(notice.Message, " is not set here")
+				if notice.Resource.ID != "tracker" || !found {
 					t.Fatalf("notice = %#v", notice)
 				}
+
+				unset = append(unset, strings.Trim(variable, `"`))
+			}
+
+			if !slices.Equal(unset, test.unset) {
+				t.Fatalf("unset variables = %q, want %q", unset, test.unset)
 			}
 		})
 	}

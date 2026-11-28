@@ -496,12 +496,12 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		}
 	}
 
-	// Listed outputs already in place were accepted by whoever committed
-	// them; only writing them needs acceptance.
 	if listed {
 		result.RecordOnly = result.OwnershipChanged && recordsOnly(ownership, result.NextOwnership, req.Client)
 
-		if !slices.ContainsFunc(result.Changes, writesOutput) {
+		// A checkout that has not recorded the client yet finds its outputs
+		// accepted by whoever committed them; writing them needs acceptance.
+		if _, recorded := ownership.Clients[req.Client]; !recorded && !slices.ContainsFunc(result.Changes, writesOutput) {
 			result.UnacceptedDeviations = nil
 		}
 	}

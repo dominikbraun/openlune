@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -414,5 +415,26 @@ func TestPersonalClientsRecordNeedsApproval(t *testing.T) {
 
 	if len(run.Changes) != 0 || !run.Clients[0].RecordOnly || !run.OwnershipChanged || run.RecordOnly {
 		t.Fatalf("run: %#v", run)
+	}
+}
+
+// A checkout that recorded a listed client is asked about its new
+// deviations, though its outputs do not change.
+func TestRecordedListedClientIsAskedAboutNewDeviations(t *testing.T) {
+	root := committedFixture(t, "[codex]", "")
+	manifest := read(t, root, "openlune/manifest.yaml")
+	restricted := []byte("    capabilities: [files.read, files.find, files.search]\n")
+	write(t, root, "openlune/manifest.yaml", bytes.Replace(manifest, restricted, nil, 1))
+	service := planner(t)
+
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", manifest)
+	restricting := plan(t, service, root, "")
+
+	if len(restricting.Changes) != 0 || len(restricting.UnacceptedDeviations) != 1 || restricting.RecordOnly {
+		t.Fatalf("new deviation: %#v", restricting)
 	}
 }

@@ -34,7 +34,10 @@ export default defineConfig({
 			editLink: {
 				baseUrl: 'https://github.com/dominikbraun/openlune/edit/main/docs/',
 			},
-			sidebar: [{ label: 'Overview', slug: 'docs' }],
+			sidebar: [
+				{ label: 'Overview', slug: 'docs' },
+				{ label: 'Committing generated files', slug: 'docs/committing-generated-files' },
+			],
 			tableOfContents: false,
 			pagination: false,
 			credits: false,

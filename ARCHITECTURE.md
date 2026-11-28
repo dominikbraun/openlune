@@ -491,7 +491,8 @@ do not verify build provenance.
 One static Astro project in `docs/`, with a custom homepage at `/` and Starlight
 at `/docs/` ([website README](docs/README.md)). Use Markdown and supported routing,
 minimal branding changes and master artwork from `assets/`. Keep dependencies
-separate from the Go CLI. Documentation content is still a placeholder.
+separate from the Go CLI. Documentation has one guide so far; the overview is
+still a placeholder.
 
 GitHub Pages through Actions is proposed, not configured. Confirm hosting/domain
 control before deployment; local work does not require DNS. Pull requests validate

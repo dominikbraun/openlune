@@ -104,7 +104,7 @@ func TestMCPNamesFollowClientRules(t *testing.T) {
 				compilation, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"stable-id": {
 					Name:      test.name,
 					Transport: "stdio",
-					Launcher:  spec.MCPLauncher{Command: "/openlune"},
+					Launcher:  &spec.MCPLauncher{Command: "/openlune"},
 				}}})
 				entries := implementation.(adapter.JSONAdapter)
 				if (err == nil) != allowed || entries.AllowsJSONEntry(".mcp.json", "mcpServers", test.name) != allowed {

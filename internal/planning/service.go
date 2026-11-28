@@ -89,6 +89,10 @@ type Result struct {
 	// Notices describes repository conditions that do not change what apply
 	// does: other clients' instruction files and outputs shared between clients.
 	Notices []string
+	// Unlaunched lists clients outside the plan whose entries still start MCP
+	// servers through OpenLune, although the plan drops the saved launches they
+	// use. They work again once those clients are applied.
+	Unlaunched []client.ID
 	// UnacceptedDeviations lists compiled deviations the client's last apply did
 	// not publish. Apply requires their explicit acceptance.
 	UnacceptedDeviations []adapter.Deviation
@@ -149,6 +153,7 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 // each sees the files and ownership the earlier ones leave.
 type run struct {
 	committed      []client.ID
+	covered        []client.ID
 	ownership      Ownership
 	files          map[string]state.Snapshot
 	removedServers []string
@@ -193,6 +198,7 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 	// bindings of the ones it releases once, for all clients together.
 	progress := &run{
 		committed:      committed,
+		covered:        covered,
 		ownership:      ownership,
 		files:          make(map[string]state.Snapshot),
 		removedServers: unclaimedServers(ownership, covered, setup.MCP),
@@ -356,6 +362,7 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 	overrides := mcp.Overrides{
 		InstallationStatuses: installationStatuses,
 		RemovedServers:       removedServers,
+		Plain:                document.Committed() != nil,
 	}
 
 	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
@@ -478,6 +485,13 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 
 	if mcpPlan.LaunchFile != nil && mcpPlan.LaunchUnused {
 		result.releaseLaunchFile()
+
+		covered := []client.ID{req.Client}
+		if progress != nil {
+			covered = progress.covered
+		}
+
+		result.Unlaunched = result.unlaunchedClients(covered)
 	}
 
 	if skills, ok := implementation.(adapter.SkillAdapter); ok {
@@ -845,6 +859,28 @@ func (r *Result) releaseLaunchFile() {
 		Action: "remove",
 	})
 	r.ResourceActions[launch] = "remove"
+}
+
+// unlaunchedClients lists the clients outside covered that still claim launch
+// settings this plan rewrites. The rewrite only drops bindings, so their
+// entries lose the saved launches they start.
+func (r Result) unlaunchedClients(covered []client.ID) []client.ID {
+	index := slices.IndexFunc(r.NextOwnership.Records, func(record Record) bool { return record.Path == mcp.LaunchPath })
+	rewrites := slices.ContainsFunc(r.Changes, func(change Change) bool { return change.File.Path == mcp.LaunchPath })
+
+	if index < 0 || !rewrites {
+		return nil
+	}
+
+	var unlaunched []client.ID
+
+	for _, id := range slices.Sorted(maps.Keys(r.NextOwnership.Records[index].Claims)) {
+		if !slices.Contains(covered, id) {
+			unlaunched = append(unlaunched, id)
+		}
+	}
+
+	return unlaunched
 }
 
 // unclaimedServers lists the MCP servers the covered clients published and no

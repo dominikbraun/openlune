@@ -195,13 +195,29 @@ func (p *presenter) verification(result verification.Result) bool {
 		return true
 	}
 
-	// Apply cannot store a credential, so it is named only for other findings.
-	if slices.ContainsFunc(result.Findings, func(finding verification.Finding) bool { return !finding.MissingCredential }) {
+	remedies := make(map[verification.Remedy]bool)
+
+	for _, finding := range result.Findings {
+		remedies[finding.Remedy] = true
+	}
+
+	// Apply neither stores a credential nor installs a command a client
+	// starts, so those are named only when apply has nothing left to do.
+	if remedies[verification.Apply] {
 		p.line(margin, p.styled(p.failure, "Setup differs from the manifest."))
 		p.hint("Run openlune apply to bring it up to date.")
-	} else {
+
+		return false
+	}
+
+	if remedies[verification.StoreCredential] {
 		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but stored credentials are missing."))
 		p.hint("Store them with openlune secret set, then verify again.")
+	}
+
+	if remedies[verification.InstallCommand] {
+		p.line(margin, p.styled(p.failure, "Setup matches the manifest, but commands MCP servers start are missing."))
+		p.hint("Install them where the clients that start the servers find them, then verify again.")
 	}
 
 	return false
@@ -818,7 +834,7 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 }
 
 // notices reports undeclared outputs kept because another client still uses
-// them.
+// them, and clients outside the plan whose saved launches it drops.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
@@ -841,6 +857,10 @@ func (p *presenter) notices(result planning.Result) {
 		}
 
 		notices = append(notices, "Kept "+location+": "+strings.Join(users, ", ")+" still uses it. Only "+clientName(result.Client)+"'s record of it is removed.")
+	}
+
+	for _, id := range result.Unlaunched {
+		notices = append(notices, clientName(id)+" still starts MCP servers through OpenLune, and their saved launches are dropped; apply "+clientName(id)+" again to update its entries.")
 	}
 
 	if p.details {
@@ -911,20 +931,23 @@ func displayName(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// checks reports per client whether it can be set up from the manifest.
-// Deviations are listed with what the client does instead; they are not
-// failures, and neither are clients that one checkout cannot set up together.
-func (p *presenter) checks(checks []planning.ClientCheck) bool {
+// checks reports per client whether it can be set up from the manifest and,
+// for a listed client, whether the working tree holds its outputs as
+// rendered. Deviations are listed with what the client does instead; they are
+// not failures, and neither are clients that one checkout cannot set up
+// together, nor the notices.
+func (p *presenter) checks(result planning.CheckResult) bool {
 	passed := true
+	stale := false
 	width := 0
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		width = max(width, len(check.Client))
 	}
 
 	p.blank()
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		name := fmt.Sprintf("%-*s  ", width, check.Client)
 
 		switch {
@@ -937,7 +960,7 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 			for _, deviation := range check.Deviations {
 				p.line(margin+strings.Repeat(" ", width+4), terminalText(string(deviation.Resource.Kind)+" "+deviation.Resource.ID+": "+deviation.Message))
 			}
-		default:
+		case len(check.Stale) == 0:
 			p.done(name + "no deviations")
 		}
 
@@ -946,6 +969,39 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 				p.note(name + conflict)
 			}
 		}
+
+		for _, output := range check.Stale {
+			passed, stale = false, true
+			location := output.Path
+			if output.NativeName != "" {
+				location += " entry " + output.NativeName
+			}
+
+			state := "differs from the manifest"
+
+			switch {
+			case output.Unreadable != nil:
+				state = "cannot be read as " + clientName(check.Client) + "'s format: " + output.Unreadable.Error()
+			case output.Missing:
+				state = "is missing"
+			}
+
+			p.problem(name + location + " " + state)
+		}
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
+	for _, notice := range result.Notices {
+		p.note(notice)
+	}
+
+	if stale {
+		p.blank()
+		p.line(margin, p.styled(p.failure, "Committed generated files differ from the manifest."))
+		p.hint("Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.")
 	}
 
 	return passed

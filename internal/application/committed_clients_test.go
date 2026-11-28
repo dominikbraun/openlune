@@ -121,6 +121,27 @@ func TestFreshCloneOfCommittedOutputsHasNothingToApply(t *testing.T) {
 		t.Fatalf("fresh clone verify: %#v", findings)
 	}
 
+	// The rendering, not a record, decides a listed output: an edit in a
+	// clone that never applied is a finding as an unapplied change is.
+	edited := t.TempDir()
+	if err := os.CopyFS(edited, os.DirFS(clone)); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, edited, "CLAUDE.md", []byte("edited by hand\n"))
+	want := []verification.Finding{{
+		Client: client.ClaudeCode,
+		Resource: spec.Resource{
+			Kind: spec.InstructionsKind,
+			ID:   "project",
+		},
+		Path:    "CLAUDE.md",
+		Message: "differs from the manifest",
+	}}
+	if findings := verifyFindings(t, service, edited, ""); !reflect.DeepEqual(findings, want) {
+		t.Fatalf("verify of an edited clone: %#v", findings)
+	}
+
 	// Apply records the outputs it found, so a later removal can find them.
 	recorded, err := applier.Apply(ctx, request(clone, ""))
 	if err != nil || recorded.Changed != 0 || !recorded.OwnershipChanged {
@@ -286,7 +307,7 @@ func TestSharedOutputsThatListedClientsRenderDifferently(t *testing.T) {
 }
 
 // A server the run removes is released by every listed client in the same
-// apply, including the launch settings they share.
+// apply.
 func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 	command, err := os.Executable()
 	if err != nil {
@@ -312,16 +333,12 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json", "cursor .openlune/mcp.json"}) {
+	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json"}) {
 		t.Fatalf("removed = %v", removed)
 	}
 
 	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
 		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(filepath.Join(root, ".openlune/mcp.json")); !os.IsNotExist(err) {
-		t.Fatal("launch settings outlived their last server", err)
 	}
 
 	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
@@ -474,19 +491,22 @@ func TestRecordedCheckoutFollowsAPull(t *testing.T) {
 }
 
 // Launch settings hold this checkout's paths, so the listed rule leaves them
-// under the record.
+// under the record. A committing manifest writes none; a listed client only
+// releases those saved before it committed.
 func TestListedClientsLaunchSettingsKeepTheRecordsRules(t *testing.T) {
 	command, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	root, service := mcpFixture(t, "version: \"0.1\"\ncommit: [claude-code]\nmcp:\n  probe:\n    transport: stdio\n    command: '"+command+"'\n")
-	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+	launched := "version: \"0.1\"\nmcp:\n  probe:\n    transport: stdio\n    command: '" + command + "'\n"
+	root, service := mcpFixture(t, launched)
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.ClaudeCode)); err != nil {
 		t.Fatal(err)
 	}
 
 	write(t, root, ".openlune/mcp.json", append(read(t, root, ".openlune/mcp.json"), ' '))
+	write(t, root, "openlune/manifest.yaml", []byte(launched+"commit: [claude-code]\n"))
 	if _, err := service.Plan(ctx, planning.Request{RepositoryRoot: root}); err == nil || !strings.Contains(err.Error(), ".openlune/mcp.json was changed or deleted after OpenLune wrote it") {
 		t.Fatalf("edited launch settings: %v", err)
 	}

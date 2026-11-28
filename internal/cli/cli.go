@@ -36,7 +36,7 @@ type Application interface {
 	Plan(context.Context, planning.Request) (planning.Result, error)
 	Apply(context.Context, application.Request) (application.Result, error)
 	Verify(context.Context, verification.Request) (verification.Result, error)
-	Check(context.Context, planning.CheckRequest) ([]planning.ClientCheck, error)
+	Check(context.Context, planning.CheckRequest) (planning.CheckResult, error)
 }
 
 // Options supplies caller-owned streams and whether prompts are permitted.
@@ -204,7 +204,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	if command == "check" {
-		checks, err := app.Check(ctx, planning.CheckRequest{
+		result, err := app.Check(ctx, planning.CheckRequest{
 			RepositoryRoot: repositoryRoot,
 			ManifestPath:   *manifestPath,
 		})
@@ -212,7 +212,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			return fail(err)
 		}
 
-		if !view.checks(checks) {
+		if !view.checks(result) {
 			return 1
 		}
 

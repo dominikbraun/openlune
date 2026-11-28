@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
+
+// plainExpansion matches the ${...} form Claude Code expands in stdio entries.
+var plainExpansion = regexp.MustCompile(`\$\{`)
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
 	return path == ".mcp.json" && object == "mcpServers" && spec.ValidateNativeName(key) == nil
@@ -29,10 +33,6 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 
 		switch server.Transport {
 		case "stdio":
-			if server.Launcher.Command == "" {
-				return nil, fmt.Errorf("MCP server %s requires a prepared stdio launcher", id)
-			}
-
 			// Claude Code does not filter by tools. The declared list still renders
 			// so the entry stays shareable with Copilot, which enforces it.
 			tools := server.Tools
@@ -41,8 +41,25 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 			}
 
 			native["tools"] = tools
-			native["command"] = server.Launcher.Command
-			native["args"] = server.Launcher.Arguments
+
+			if server.Launcher != nil {
+				native["command"] = server.Launcher.Command
+				native["args"] = server.Launcher.Arguments
+
+				break
+			}
+
+			if err := adapter.CheckPlainStdio("Claude Code", server, plainExpansion, "${...}"); err != nil {
+				return nil, fmt.Errorf("MCP server %s %w", id, err)
+			}
+
+			// Both clients sharing .mcp.json expand ${NAME} inside env values.
+			native["command"] = server.Command
+			native["args"] = append([]string{}, server.Arguments...)
+
+			if environment := adapter.PlainEnvironment(server, func(variable string) string { return "${" + variable + "}" }); environment != nil {
+				native["env"] = environment
+			}
 		case "http":
 			if server.URL == "" {
 				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)

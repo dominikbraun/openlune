@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
@@ -12,6 +13,10 @@ import (
 )
 
 const mcpPath = ".cursor/mcp.json"
+
+// plainExpansion matches the ${...} forms Cursor expands in stdio entries, such
+// as ${env:NAME} and ${workspaceFolder}.
+var plainExpansion = regexp.MustCompile(`\$\{`)
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
 	return path == mcpPath && object == "mcpServers" && spec.ValidateNativeName(key) == nil
@@ -46,13 +51,27 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 		native := make(map[string]any)
 		switch server.Transport {
 		case "stdio":
-			if server.Launcher.Command == "" {
-				return fmt.Errorf("cursor MCP server %q requires a prepared stdio launcher", id)
+			native["type"] = "stdio"
+
+			if server.Launcher != nil {
+				native["command"] = server.Launcher.Command
+				native["args"] = server.Launcher.Arguments
+
+				break
 			}
 
-			native["type"] = "stdio"
-			native["command"] = server.Launcher.Command
-			native["args"] = server.Launcher.Arguments
+			if err := adapter.CheckPlainStdio("Cursor", server, plainExpansion, "${...}"); err != nil {
+				return fmt.Errorf("cursor MCP server %q %w", id, err)
+			}
+
+			native["command"] = server.Command
+			native["args"] = append([]string{}, server.Arguments...)
+
+			if environment := adapter.PlainEnvironment(server, func(variable string) string { return "${env:" + variable + "}" }); environment != nil {
+				native["env"] = environment
+			}
+
+			exposure.Disclosures = adapter.PlainEnvironmentDisclosures("Cursor", adapter.PlainVariables(server))
 		case "http":
 			if server.URL == "" {
 				return fmt.Errorf("cursor MCP server %q requires an HTTP url", id)

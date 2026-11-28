@@ -17,6 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
@@ -35,6 +36,7 @@ const (
 	Install  ServerStatus = "install declared tools"
 	Reuse    ServerStatus = "reuse verified installation"
 	External ServerStatus = "external (user managed; inherited environment plus declared env)"
+	Plain    ServerStatus = "plain (the client starts the declared command; nothing is installed or initialized)"
 	HTTP     ServerStatus = "HTTP (client connection and authentication)"
 )
 
@@ -55,6 +57,9 @@ type ServerPlan struct {
 	Status              ServerStatus
 	External            *ExternalLaunch
 	Initialization      *initialization.Plan
+	// Variables lists, sorted, the variables of the client's environment that
+	// a plain stdio entry reads in any client.
+	Variables []string
 }
 
 type Plan struct {
@@ -173,11 +178,16 @@ type Overrides struct {
 	// RemovedServers lists server IDs no client claims any more. Their saved
 	// bindings are dropped so the launcher can no longer start them.
 	RemovedServers []string
+	// Plain plans stdio servers for a repository that commits generated files:
+	// clients start the declared command, so nothing is looked up, installed or
+	// initialized, and saved bindings are dropped as for an HTTP server.
+	Plain bool
 }
 
 // Prepare reads external prerequisites and installation metadata. It
-// returns a new server map with stable launcher commands and shares the remaining
-// caller-owned server data without changing it.
+// returns a new server map with stable launcher commands, unless
+// overrides.Plain, and shares the remaining caller-owned server data without
+// changing it.
 //
 // A nil locator selects the checkout's own Storage. The locator runs only when
 // a managed installation is declared or saved.
@@ -212,7 +222,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	hasStdio := false
 	for _, server := range servers {
-		hasStdio = hasStdio || server.Transport == "stdio"
+		hasStdio = hasStdio || server.Transport == "stdio" && !overrides.Plain
 	}
 
 	if hasStdio {
@@ -284,20 +294,44 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 
 	for _, id := range ids {
 		server := servers[id]
-		if server.Transport == "http" {
-			// A transport change must stop the old saved command from launching.
+		if server.Transport == "http" || overrides.Plain {
+			// A transport change or a plain entry must stop the old saved
+			// command from launching.
 			if _, exists := launches.Servers[id]; exists {
 				delete(launches.Servers, id)
 				writeLaunches = true
 			}
 
-			result.Servers = append(result.Servers, ServerPlan{
+			operation := ServerPlan{
 				ID:          id,
 				URL:         server.URL,
 				Headers:     server.Headers,
 				HeadersFrom: server.HeadersFrom,
 				Status:      HTTP,
-			})
+			}
+
+			if server.Transport == "stdio" {
+				operation.Status = Plain
+				operation.Launch = &provision.LaunchSpec{
+					Command:     server.Command,
+					Arguments:   slices.Clone(server.Arguments),
+					Environment: maps.Clone(server.Environment),
+				}
+
+				// A client that forwards variables only under their own name
+				// reads such a target from that name instead.
+				variables := adapter.PlainVariables(server)
+
+				for target, sources := range server.EnvironmentFrom {
+					if adapter.ReadsOwnName(target, sources) {
+						variables = append(variables, target)
+					}
+				}
+
+				operation.Variables = slices.Compact(slices.Sorted(slices.Values(variables)))
+			}
+
+			result.Servers = append(result.Servers, operation)
 
 			continue
 		}
@@ -433,7 +467,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		}
 
 		launches.Servers[id] = launch
-		server.Launcher = spec.MCPLauncher{
+		server.Launcher = &spec.MCPLauncher{
 			Command:   executable,
 			Arguments: []string{"mcp", "run", "--root", root, "--server", id},
 		}

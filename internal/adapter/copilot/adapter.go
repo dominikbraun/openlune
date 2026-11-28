@@ -228,7 +228,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				NativeName:  server.Name,
 				Tools:       slices.Clone(server.Tools),
 				Inherited:   server.Tools == nil,
-				Disclosures: adapter.HeaderEnvironmentDisclosures("Copilot", server.HeadersFrom),
+				Disclosures: append(adapter.HeaderEnvironmentDisclosures("Copilot", server.HeadersFrom), adapter.PlainEnvironmentDisclosures("Copilot", adapter.PlainVariables(server))...),
 			}
 		}
 	}

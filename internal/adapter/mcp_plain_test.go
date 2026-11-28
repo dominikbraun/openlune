@@ -116,7 +116,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 			implementation: codex.Adapter{},
 			environment:    map[string]string{"MODE": "read-only"},
 			forwarded:      []string{"REGION", "TRACKER_TOKEN"},
-			deviations:     []string{"API_KEY, which reads TRACKER_KEY, is omitted"},
+			deviations:     []string{"API_KEY, which reads TRACKER_KEY, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (API_KEY: env:API_KEY)."},
 			disclosure:     "Set REGION, TRACKER_TOKEN in the environment",
 		},
 		{

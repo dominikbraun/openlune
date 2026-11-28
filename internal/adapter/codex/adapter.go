@@ -263,7 +263,7 @@ func plainStdio(id string, server spec.MCPServer, native map[string]any, result 
 			continue
 		}
 
-		result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, name the envFrom target %s.", target, variable, variable))
+		result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (%s: env:%s).", target, variable, target, target))
 	}
 
 	if forwarded != nil {

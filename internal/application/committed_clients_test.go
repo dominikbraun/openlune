@@ -400,6 +400,10 @@ func TestListedClientReleasingAClaimNeedsReview(t *testing.T) {
 	if len(release.Changes) != 0 || len(release.Removed) != 3 || !release.OwnershipChanged || release.RecordOnly {
 		t.Fatalf("release: %#v", release)
 	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 3 {
+		t.Fatalf("verify of the release: %#v", findings)
+	}
 }
 
 // A personal client's record needs approval though the listed clients' only
@@ -414,24 +418,54 @@ func TestPersonalClientsRecordNeedsApproval(t *testing.T) {
 	}
 }
 
-// A checkout that recorded a listed client is asked about its new
-// deviations, though its outputs do not change.
-func TestRecordedListedClientIsAskedAboutNewDeviations(t *testing.T) {
+// A checkout that already applied pulls commits that changed the listed
+// outputs. Recording what the pull left needs no review: the deviations the
+// committer dealt with, and generated files already gone.
+func TestRecordedCheckoutFollowsAPull(t *testing.T) {
 	root := committedFixture(t, "[codex]", "")
-	manifest := read(t, root, "openlune/manifest.yaml")
-	restricted := []byte("    capabilities: [files.read, files.find, files.search]\n")
-	write(t, root, "openlune/manifest.yaml", bytes.Replace(manifest, restricted, nil, 1))
+	restricting := read(t, root, "openlune/manifest.yaml")
+	unrestricted := bytes.Replace(restricting, []byte("    capabilities: [files.read, files.find, files.search]\n"), nil, 1)
+	write(t, root, "openlune/manifest.yaml", unrestricted)
 	service := planner(t)
+	applier := application.Service{Planner: service}
 
-	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
 		t.Fatal(err)
 	}
 
-	write(t, root, "openlune/manifest.yaml", manifest)
-	restricting := plan(t, service, root, "")
+	settled := func(pull string) {
+		t.Helper()
+		result := plan(t, service, root, "")
 
-	if len(restricting.Changes) != 0 || len(restricting.UnacceptedDeviations) != 1 || restricting.RecordOnly {
-		t.Fatalf("new deviation: %#v", restricting)
+		if len(result.Changes) != 0 || len(result.UnacceptedDeviations) != 0 || !result.OwnershipChanged || !result.RecordOnly {
+			t.Fatalf("%s: %d changes, unaccepted %v, ownership changed %t, record only %t", pull, len(result.Changes), result.UnacceptedDeviations, result.OwnershipChanged, result.RecordOnly)
+		}
+
+		if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+			t.Fatalf("%s: verify %#v", pull, findings)
+		}
+
+		if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Codex cannot restrict tools, so its committed outputs stay as they are.
+	write(t, root, "openlune/manifest.yaml", restricting)
+	settled("pull that adds a deviation")
+
+	write(t, root, "openlune/manifest.yaml", unrestricted)
+	settled("pull that removes a deviation")
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [codex]\n"))
+	if err := os.Remove(filepath.Join(root, ".codex/agents/reviewer.toml")); err != nil {
+		t.Fatal(err)
+	}
+
+	settled("pull that removes a generated file")
+
+	if strings.Contains(string(read(t, root, ".openlune/ownership.json")), "reviewer") {
+		t.Fatal("the record still claims the removed file")
 	}
 }
 

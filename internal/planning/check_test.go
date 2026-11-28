@@ -2,10 +2,12 @@ package planning
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -222,13 +224,13 @@ mcp:
 		},
 	} {
 		t.Run(test.manifest, func(t *testing.T) {
-			checks, err := service.Check(context.Background(), CheckRequest{
+			result, err := service.Check(context.Background(), CheckRequest{
 				RepositoryRoot: root,
 				ManifestPath:   test.manifest,
 			})
 			if test.loadError {
-				if err == nil || checks != nil {
-					t.Fatalf("checks=%v err=%v, want a load failure", checks, err)
+				if err == nil || result.Clients != nil {
+					t.Fatalf("result=%v err=%v, want a load failure", result, err)
 				}
 
 				return
@@ -240,7 +242,7 @@ mcp:
 
 			var clients []client.ID
 
-			for _, check := range checks {
+			for _, check := range result.Clients {
 				clients = append(clients, check.Client)
 				var deviating []spec.Resource
 
@@ -301,4 +303,294 @@ func checkoutFiles(t *testing.T, root string) map[string]string {
 	}
 
 	return files
+}
+
+// A committing manifest's check compares the listed clients' outputs in the
+// working tree with what it renders, reading no ownership record, and names
+// what its stdio servers declare that has no effect without OpenLune.
+func TestCheckComparesCommittedOutputs(t *testing.T) {
+	committed := `version: "0.1"
+commit: [claude-code, codex]
+instructions:
+  project:
+    source: instructions.md
+skills:
+  repository-notes:
+    source: skills/repository-notes
+mcp:
+  probe:
+    transport: stdio
+    command: python3
+    args: [openlune/probe.py]
+    envFrom:
+      PROBE_TOKEN: secret:probe-token
+    install:
+      tools:
+        - tool: python
+          version: "3.13.9"
+    initialize:
+      command: python3
+      args: [openlune/probe.py, --init]
+  plain:
+    transport: stdio
+    command: plain-mcp
+`
+	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	service := Service{
+		Loader:   manifest.FileLoader{},
+		Registry: registry,
+	}
+	write := func(t *testing.T, root, name, content string) {
+		t.Helper()
+
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// checkout holds exactly what the listed clients render, as a clone of
+	// the committing repository does, and no records of this checkout.
+	checkout := func(t *testing.T) string {
+		t.Helper()
+		root := t.TempDir()
+
+		if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
+			t.Fatal(err)
+		}
+
+		write(t, root, "openlune/committed.yaml", committed)
+		write(t, root, "openlune/local.yaml", strings.Replace(committed, "commit: [claude-code, codex]\n", "", 1))
+
+		plan, err := service.Plan(context.Background(), Request{
+			RepositoryRoot: root,
+			ManifestPath:   "openlune/committed.yaml",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, change := range plan.Changes {
+			if change.File.Path == OwnershipPath {
+				continue
+			}
+
+			write(t, root, change.File.Path, string(change.After.Content))
+
+			mode := os.FileMode(0600)
+			if change.After.Executable != nil && *change.After.Executable {
+				mode = 0700
+			}
+
+			if err := os.Chmod(filepath.Join(root, change.File.Path), mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Check must not read the checkout's ownership.
+		write(t, root, OwnershipPath, "not a record\n")
+
+		return root
+	}
+
+	instructions := spec.Resource{
+		Kind: spec.InstructionsKind,
+		ID:   "project",
+	}
+	probe := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "probe",
+	}
+	notes := spec.Resource{
+		Kind: spec.SkillKind,
+		ID:   "repository-notes",
+	}
+
+	for _, test := range []struct {
+		name     string
+		manifest string
+		change   func(t *testing.T, root string)
+		stale    map[client.ID][]StaleOutput
+		windows  bool
+	}{
+		{
+			name:     "up to date",
+			manifest: "openlune/committed.yaml",
+		},
+		{
+			name:     "differing file",
+			manifest: "openlune/committed.yaml",
+			change:   func(t *testing.T, root string) { write(t, root, "CLAUDE.md", "edited by hand\n") },
+			stale: map[client.ID][]StaleOutput{client.ClaudeCode: {{
+				Resource: instructions,
+				Path:     "CLAUDE.md",
+			}}},
+		},
+		{
+			name:     "missing file",
+			manifest: "openlune/committed.yaml",
+			change: func(t *testing.T, root string) {
+				if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			stale: map[client.ID][]StaleOutput{client.Codex: {{
+				Resource: instructions,
+				Path:     "AGENTS.md",
+				Missing:  true,
+			}}},
+		},
+		{
+			name:     "skill file that lost its owner-execute bit",
+			manifest: "openlune/committed.yaml",
+			change: func(t *testing.T, root string) {
+				if err := os.Chmod(filepath.Join(root, ".claude/skills/repository-notes/scripts/status.sh"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			stale: map[client.ID][]StaleOutput{client.ClaudeCode: {{
+				Resource: notes,
+				Path:     ".claude/skills/repository-notes/scripts/status.sh",
+			}}},
+			windows: true,
+		},
+		{
+			name:     "unrelated shared-document entry",
+			manifest: "openlune/committed.yaml",
+			change: func(t *testing.T, root string) {
+				write(t, root, ".mcp.json", sharedDocument(t, root, ".mcp.json", "probe", false))
+			},
+		},
+		{
+			name:     "differing entry beside an unrelated entry",
+			manifest: "openlune/committed.yaml",
+			change: func(t *testing.T, root string) {
+				write(t, root, ".mcp.json", sharedDocument(t, root, ".mcp.json", "probe", true))
+			},
+			stale: map[client.ID][]StaleOutput{client.ClaudeCode: {{
+				Resource:   probe,
+				Path:       ".mcp.json",
+				NativeName: "probe",
+			}}},
+		},
+		{
+			name:     "missing shared document",
+			manifest: "openlune/committed.yaml",
+			change: func(t *testing.T, root string) {
+				if err := os.Remove(filepath.Join(root, ".codex/config.toml")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			stale: map[client.ID][]StaleOutput{client.Codex: {
+				{
+					Resource: spec.Resource{
+						Kind: spec.MCPKind,
+						ID:   "plain",
+					},
+					Path:       ".codex/config.toml",
+					NativeName: "plain",
+					Missing:    true,
+				},
+				{
+					Resource:   probe,
+					Path:       ".codex/config.toml",
+					NativeName: "probe",
+					Missing:    true,
+				},
+			}},
+		},
+		{
+			// Without commit, check reads the manifest and its sources only.
+			name:     "no commit",
+			manifest: "openlune/local.yaml",
+			change: func(t *testing.T, root string) {
+				write(t, root, "CLAUDE.md", "edited by hand\n")
+
+				if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.windows && runtime.GOOS == "windows" {
+				t.Skip("Windows has no owner-execute bit")
+			}
+
+			root := checkout(t)
+
+			if test.change != nil {
+				test.change(t, root)
+			}
+
+			before := checkoutFiles(t, root)
+			result, err := service.Check(context.Background(), CheckRequest{
+				RepositoryRoot: root,
+				ManifestPath:   test.manifest,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, check := range result.Clients {
+				if check.Err != nil {
+					t.Errorf("%s: %v", check.Client, check.Err)
+				}
+
+				// Clients the manifest does not list are never compared.
+				if !reflect.DeepEqual(check.Stale, test.stale[check.Client]) {
+					t.Errorf("%s: stale %+v, want %+v", check.Client, check.Stale, test.stale[check.Client])
+				}
+			}
+
+			var want []string
+			if test.manifest == "openlune/committed.yaml" {
+				want = []string{"MCP server probe: install.tools, the secret: sources of envFrom.PROBE_TOKEN and initialize have no effect without OpenLune; contributors bring the command and set the variables it reads."}
+			}
+
+			if !reflect.DeepEqual(result.Notices, want) {
+				t.Errorf("notices = %q, want %q", result.Notices, want)
+			}
+
+			if !reflect.DeepEqual(before, checkoutFiles(t, root)) {
+				t.Fatal("check changed the checkout")
+			}
+		})
+	}
+}
+
+// sharedDocument adds an unrelated server to a JSON MCP document and, when
+// edit is set, changes the named server's command.
+func sharedDocument(t *testing.T, root, name, server string, edit bool) string {
+	t.Helper()
+
+	content, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var document map[string]map[string]map[string]any
+	if err := json.Unmarshal(content, &document); err != nil {
+		t.Fatal(err)
+	}
+
+	document["mcpServers"]["unrelated"] = map[string]any{"command": "unrelated-mcp"}
+
+	if edit {
+		document["mcpServers"][server]["command"] = "edited-mcp"
+	}
+
+	content, err = json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(content)
 }

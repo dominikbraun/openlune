@@ -54,6 +54,10 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 		t.Fatal("a run without a choice saved one", err)
 	}
 
+	if run("check") != 0 || strings.Contains(stdout.String(), "✗") {
+		t.Fatal("check of committed outputs in place", &stdout, &stderr)
+	}
+
 	// A clone without local records only records what is in place, which
 	// needs no approval.
 	if err := os.RemoveAll(filepath.Join(root, ".openlune")); err != nil {
@@ -84,5 +88,18 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 
 	if run("plan") != 0 || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! Replaces CLAUDE.md, which this checkout has no record of writing.") {
 		t.Fatal("plan did not name the unrecorded content it replaces", &stdout, &stderr)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ claude-code  CLAUDE.md differs from the manifest\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.") {
+		t.Fatal("check did not fail on a directly edited generated file", &stdout, &stderr)
+	}
+
+	server := "mcp:\n  probe:\n    transport: stdio\n    command: probe-mcp\n    initialize:\n      command: probe-mcp\n"
+	if err := os.WriteFile(manifestPath, append(content, ("commit: [claude-code, codex]\n"+server)...), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ codex        .codex/config.toml entry probe is missing\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! MCP server probe: initialize has no effect without OpenLune;") {
+		t.Fatal("check did not name a missing entry and the server's unused declarations", &stdout, &stderr)
 	}
 }

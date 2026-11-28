@@ -249,10 +249,10 @@ func TestVerifyAdviceFollowsTheFindings(t *testing.T) {
 	}
 }
 
-func (s *recordingServices) Check(ctx context.Context, req planning.CheckRequest) ([]planning.ClientCheck, error) {
+func (s *recordingServices) Check(ctx context.Context, req planning.CheckRequest) (planning.CheckResult, error) {
 	s.calls = append(s.calls, call{"check", req.RepositoryRoot, req.ManifestPath, "", ctx})
 
-	return nil, s.err
+	return planning.CheckResult{}, s.err
 }
 
 // Successful interactive configuration commands report a newer release after

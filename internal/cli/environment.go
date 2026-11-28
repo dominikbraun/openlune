@@ -907,20 +907,23 @@ func displayName(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// checks reports per client whether it can be set up from the manifest.
-// Deviations are listed with what the client does instead; they are not
-// failures, and neither are clients that one checkout cannot set up together.
-func (p *presenter) checks(checks []planning.ClientCheck) bool {
+// checks reports per client whether it can be set up from the manifest and,
+// for a listed client, whether the working tree holds its outputs as
+// rendered. Deviations are listed with what the client does instead; they are
+// not failures, and neither are clients that one checkout cannot set up
+// together, nor the notices.
+func (p *presenter) checks(result planning.CheckResult) bool {
 	passed := true
+	stale := false
 	width := 0
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		width = max(width, len(check.Client))
 	}
 
 	p.blank()
 
-	for _, check := range checks {
+	for _, check := range result.Clients {
 		name := fmt.Sprintf("%-*s  ", width, check.Client)
 
 		switch {
@@ -933,7 +936,7 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 			for _, deviation := range check.Deviations {
 				p.line(margin+strings.Repeat(" ", width+4), terminalText(string(deviation.Resource.Kind)+" "+deviation.Resource.ID+": "+deviation.Message))
 			}
-		default:
+		case len(check.Stale) == 0:
 			p.done(name + "no deviations")
 		}
 
@@ -942,6 +945,35 @@ func (p *presenter) checks(checks []planning.ClientCheck) bool {
 				p.note(name + conflict)
 			}
 		}
+
+		for _, output := range check.Stale {
+			passed, stale = false, true
+			location := output.Path
+			if output.NativeName != "" {
+				location += " entry " + output.NativeName
+			}
+
+			state := "differs from the manifest"
+			if output.Missing {
+				state = "is missing"
+			}
+
+			p.problem(name + location + " " + state)
+		}
+	}
+
+	if len(result.Notices) != 0 {
+		p.blank()
+	}
+
+	for _, notice := range result.Notices {
+		p.note(notice)
+	}
+
+	if stale {
+		p.blank()
+		p.line(margin, p.styled(p.failure, "Committed generated files differ from the manifest."))
+		p.hint("Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.")
 	}
 
 	return passed

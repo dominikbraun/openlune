@@ -69,9 +69,9 @@ type SharedConflict struct {
 // It reads the manifest and its sources and, for a committing manifest, the
 // working tree's outputs of the listed clients. It does not read a saved
 // selection, ownership or installations, and writes nothing, so a clean clone
-// gives the same result wherever Git checks the sources and the generated
-// files out with the same line endings. A manifest that fails to load is the
-// returned error.
+// gives the same result wherever Git checks files out with the line endings
+// they were committed with. A manifest that fails to load is the returned
+// error.
 func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return CheckResult{}, err

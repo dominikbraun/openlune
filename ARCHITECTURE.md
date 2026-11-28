@@ -187,8 +187,8 @@ does not depend on the checkout or host. For a committing manifest it compares
 each listed client's outputs in the working tree with the rendering by the
 listed-output rule, without ownership: whole files with a skill file's
 owner-execute bit, shared-document entries alone. A clean clone gets the same
-result wherever Git checks the manifest's sources and the generated files out
-with the same line endings. A rejection by any client, or a differing or missing
+result wherever Git checks files out with the line endings they were committed
+with. A rejection by any client, or a differing or missing
 listed output, fails it; deviations do not. Each stdio server of a committing
 manifest gets one passing note naming its `install.tools`, `secret:` sources
 and `initialize`, which have no effect without OpenLune. It also names

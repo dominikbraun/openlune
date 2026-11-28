@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/verification"
 )
 
 const committedStdioManifest = `version: "0.1"
@@ -82,12 +84,101 @@ func TestCommittedStdioServerInstallsAndInitializesNothing(t *testing.T) {
 		t.Fatalf("variable references missing: %s %s", read(t, root, ".mcp.json"), read(t, root, ".codex/config.toml"))
 	}
 
-	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+	// The client cannot start the command, but nothing is installed,
+	// initialized or stored, so verify names nothing else.
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 1 || findings[0].Resource.ID != "tracker" || findings[0].Path != "" || !strings.Contains(findings[0].Message, `command "openlune-test-command-not-on-this-machine" was not found`) {
 		t.Fatalf("verify: %#v", findings)
 	}
 
 	if again, err := applier.Apply(ctx, request(root, "")); err != nil || again.Changed != 0 || again.OwnershipChanged {
 		t.Fatalf("unchanged apply: %#v %v", again, err)
+	}
+}
+
+// Verify finds a plain entry's command by the rules external commands
+// follow. A variable the entry reads is a notice when verify's environment
+// lacks it, since only the launching client's environment decides, and its
+// value is never reported.
+func TestVerifyOfAPlainStdioServer(t *testing.T) {
+	const sentinel = "tracker-token-value-that-must-not-appear"
+
+	for _, test := range []struct {
+		name     string
+		command  string
+		location string
+		token    bool
+		findings int
+		notices  int
+	}{
+		{
+			name:     "missing command",
+			command:  "tracker-mcp.exe",
+			findings: 1,
+			notices:  1,
+		},
+		{
+			name:     "command on PATH",
+			command:  "tracker-mcp.exe",
+			location: "PATH",
+			token:    true,
+		},
+		{
+			name:     "command relative to the project root",
+			command:  "./tools/tracker-mcp.exe",
+			location: "tools",
+			notices:  1,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			bin := t.TempDir()
+			t.Setenv("PATH", "")
+
+			// The entry reads TRACKER_TOKEN, whatever its secret: source.
+			manifest := "version: \"0.1\"\ncommit: [claude-code, codex]\nmcp:\n  tracker:\n    transport: stdio\n    command: " + test.command + "\n    envFrom:\n      TRACKER_TOKEN: secret:tracker-token\n"
+			write(t, root, "openlune/manifest.yaml", []byte(manifest))
+
+			switch test.location {
+			case "PATH":
+				t.Setenv("PATH", bin)
+				write(t, bin, "tracker-mcp.exe", []byte("#!/bin/sh\n"))
+			case "tools":
+				write(t, root, "tools/tracker-mcp.exe", []byte("#!/bin/sh\n"))
+			}
+
+			for _, directory := range []string{bin, filepath.Join(root, "tools")} {
+				if err := os.Chmod(filepath.Join(directory, "tracker-mcp.exe"), 0700); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+
+			if test.token {
+				t.Setenv("TRACKER_TOKEN", sentinel)
+			} else {
+				t.Setenv("TRACKER_TOKEN", "")
+				os.Unsetenv("TRACKER_TOKEN")
+			}
+
+			service := planner(t)
+			if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			verified, err := (verification.Service{Planner: service}).Verify(ctx, verification.Request{RepositoryRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(verified.Findings) != test.findings || len(verified.Notices) != test.notices || strings.Contains(fmt.Sprintf("%#v", verified), sentinel) {
+				t.Fatalf("verify = %#v / %#v", verified.Findings, verified.Notices)
+			}
+
+			for _, notice := range verified.Notices {
+				if notice.Resource.ID != "tracker" || !strings.Contains(notice.Message, `"TRACKER_TOKEN" is not set`) {
+					t.Fatalf("notice = %#v", notice)
+				}
+			}
+		})
 	}
 }
 

@@ -3,12 +3,17 @@ package verification
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
+	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/processenv"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -35,7 +40,8 @@ type Finding struct {
 type Result struct {
 	Findings []Finding
 	// Notices name credentials whose presence verify cannot decide: a target
-	// the launching client's environment may set, or a store that did not answer.
+	// the launching client's environment may set, a store that did not answer,
+	// or a variable a plain stdio entry reads that verify's environment lacks.
 	Notices []Finding
 	// Environment is the offline preview used for these checks.
 	Environment planning.Result
@@ -118,15 +124,44 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 
+	root, err := filepath.Abs(req.RepositoryRoot)
+	if err != nil {
+		return Result{}, err
+	}
+
 	for _, server := range plan.MCP.Servers {
+		resource := spec.Resource{
+			Kind: spec.MCPKind,
+			ID:   server.ID,
+		}
+
+		// The client starts a plain entry's command itself, so it is found by
+		// the rules external commands follow; only that client's environment
+		// decides the variables, which is why they are notices.
+		if server.Status == mcp.Plain {
+			environment := processenv.Values(initialization.EnvironmentMap(os.Environ()), server.Launch.Environment)
+			if _, err := externalcommand.Lookup(root, server.Launch.Command, environment["PATH"], environment["PATHEXT"]); err != nil {
+				result.Findings = append(result.Findings, Finding{
+					Resource: resource,
+					Message:  fmt.Sprintf("%v; install it where the client that starts the server finds it", err),
+				})
+			}
+
+			for _, variable := range server.Variables {
+				if _, set := os.LookupEnv(variable); !set {
+					result.Notices = append(result.Notices, Finding{
+						Resource: resource,
+						Message:  fmt.Sprintf("%q is not set here; set it in the environment the client is launched from", variable),
+					})
+				}
+			}
+		}
+
 		if server.LaunchPending {
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    server.RecordPath,
-				Message: "launch command is not prepared yet",
+				Resource: resource,
+				Path:     server.RecordPath,
+				Message:  "launch command is not prepared yet",
 			})
 		}
 
@@ -144,23 +179,17 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			}
 
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    path,
-				Message: message,
+				Resource: resource,
+				Path:     path,
+				Message:  message,
 			})
 		}
 
 		if server.Recipe != nil && server.Status != mcp.Reuse {
 			result.Findings = append(result.Findings, Finding{
-				Resource: spec.Resource{
-					Kind: spec.MCPKind,
-					ID:   server.ID,
-				},
-				Path:    server.RecordPath,
-				Message: "declared tools are not installed",
+				Resource: resource,
+				Path:     server.RecordPath,
+				Message:  "declared tools are not installed",
 			})
 		}
 	}

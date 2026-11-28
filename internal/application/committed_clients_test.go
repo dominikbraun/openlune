@@ -120,6 +120,27 @@ func TestFreshCloneOfCommittedOutputsHasNothingToApply(t *testing.T) {
 		t.Fatalf("fresh clone verify: %#v", findings)
 	}
 
+	// The rendering, not a record, decides a listed output: an edit in a
+	// clone that never applied is a finding as an unapplied change is.
+	edited := t.TempDir()
+	if err := os.CopyFS(edited, os.DirFS(clone)); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, edited, "CLAUDE.md", []byte("edited by hand\n"))
+	want := []verification.Finding{{
+		Client: client.ClaudeCode,
+		Resource: spec.Resource{
+			Kind: spec.InstructionsKind,
+			ID:   "project",
+		},
+		Path:    "CLAUDE.md",
+		Message: "differs from the manifest",
+	}}
+	if findings := verifyFindings(t, service, edited, ""); !reflect.DeepEqual(findings, want) {
+		t.Fatalf("verify of an edited clone: %#v", findings)
+	}
+
 	// Apply records the outputs it found, so a later removal can find them.
 	recorded, err := applier.Apply(ctx, request(clone, ""))
 	if err != nil || recorded.Changed != 0 || !recorded.OwnershipChanged {

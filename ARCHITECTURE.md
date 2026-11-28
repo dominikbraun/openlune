@@ -186,8 +186,9 @@ nothing; without `commit` it reads no existing output either, so its result
 does not depend on the checkout or host. For a committing manifest it compares
 each listed client's outputs in the working tree with the rendering by the
 listed-output rule, without ownership: whole files with a skill file's
-owner-execute bit, shared-document entries alone. A clean clone therefore gets
-the same result anywhere. A rejection by any client, or a differing or missing
+owner-execute bit, shared-document entries alone. A clean clone gets the same
+result wherever Git checks the manifest's sources and the generated files out
+with the same line endings. A rejection by any client, or a differing or missing
 listed output, fails it; deviations do not. Each stdio server of a committing
 manifest gets one passing note naming its `install.tools`, `secret:` sources
 and `initialize`, which have no effect without OpenLune. It also names
@@ -342,9 +343,10 @@ client would expand is rejected for that client, as header text is; Codex and
 Antigravity pass it literally. Plain servers install nothing, run no
 initializer and have no launch binding; bindings saved before are dropped as
 for an HTTP server. Only verify looks up their command, by the rules external
-commands follow, and a missing one is a finding; a variable an entry reads that
-verify's own environment lacks is a notice, as an `env:` target is. Where each client starts a project-level
-server is not yet observed.
+commands follow, and a missing one is a finding apply does not resolve; a
+variable an entry reads that verify's own environment lacks is a notice, as an
+`env:` target is. Where each client starts a project-level server is not yet
+observed.
 Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those

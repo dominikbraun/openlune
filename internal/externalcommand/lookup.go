@@ -2,7 +2,9 @@
 package externalcommand
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +51,7 @@ func Lookup(repositoryRoot, command, searchPath, pathExt string) (string, error)
 		candidate := filepath.Join(directory, command)
 		selected, err := selectExecutable(candidate, pathExt)
 		if err != nil {
-			if !os.IsNotExist(err) {
+			if !errors.Is(err, fs.ErrNotExist) {
 				prerequisiteError = err
 			}
 
@@ -86,19 +88,31 @@ func selectExecutable(path, pathExt string) (string, error) {
 		return path, Validate(path)
 	}
 
+	// A candidate that exists but cannot run is the error to report; a
+	// missing one is reported only when no candidate exists.
+	var problem error
+
+	note := func(err error) {
+		if problem == nil || !errors.Is(err, fs.ErrNotExist) {
+			problem = err
+		}
+	}
+
 	// As in Go's Windows LookPath, an existing explicit extension is tried first;
 	// PATHEXT also permits names such as tool.cmd.exe.
 	if filepath.Ext(path) != "" {
-		if err := Validate(path); err == nil {
+		err := Validate(path)
+		if err == nil {
 			return path, nil
 		}
+
+		note(err)
 	}
 
 	if pathExt == "" {
 		pathExt = ".COM;.EXE;.BAT;.CMD"
 	}
 
-	var lastError error
 	for extension := range strings.SplitSeq(pathExt, ";") {
 		if extension == "" {
 			continue
@@ -109,15 +123,16 @@ func selectExecutable(path, pathExt string) (string, error) {
 		}
 
 		candidate := path + extension
-		if err := Validate(candidate); err == nil {
+		err := Validate(candidate)
+		if err == nil {
 			return candidate, nil
-		} else {
-			lastError = err
 		}
+
+		note(err)
 	}
 
-	if lastError != nil {
-		return "", lastError
+	if problem != nil {
+		return "", problem
 	}
 
 	return "", fmt.Errorf("inspect executable %s: no executable extension in PATHEXT", path)

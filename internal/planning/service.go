@@ -548,13 +548,13 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		}
 	}
 
-	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, overrides, listedOutputs)
+	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, overrides)
 	if err != nil {
 		return Result{}, err
 	}
 
 	jsonc, _ := implementation.(adapter.JSONCAdapter)
-	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed, listedOutputs)
+	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed)
 	if err != nil {
 		return Result{}, err
 	}
@@ -676,16 +676,14 @@ func onlyListedRecords(id client.ID, previous, next Ownership, listed map[string
 // a shared output. The caller must check their manifests before reconciliation.
 // JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
 func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
-	return reconcile(compilation, ownership, observed, agreements, jsonc, false, nil)
+	return reconcile(compilation, ownership, observed, agreements, jsonc, false)
 }
 
 // reconcile applies the rule for a listed client's outputs when listed is
 // set: the rendering, not this checkout's record, decides whether an output
 // is up to date, so an unrecorded or differing output is a reviewed change
 // rather than a refusal. Outputs it no longer renders keep the record's rule.
-// A claim on one of the listedOutputs, for any client, follows a resource
-// renamed in the manifest instead of conflicting with it.
-func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) (Result, error) {
+func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -756,7 +754,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				SHA256:     sha256.Sum256(file.Content),
 				Executable: file.Executable,
 			}
-			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, file.Resource, desired, agreements, listedOutputs[file.Path]); err != nil {
+			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, desired, agreements); err != nil {
 				return Result{}, err
 			}
 		}
@@ -844,7 +842,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc, listed, listedOutputs); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc, listed); err != nil {
 		return Result{}, err
 	}
 

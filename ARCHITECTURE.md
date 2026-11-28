@@ -80,9 +80,8 @@ are not rendered; there a scoped entry is a deviation. A scoped entry a client
 cannot express is not applied rather than widened to the whole repository,
 which would merge it into the shared project-wide file. The project-wide file
 is the same for every ID, so moving the whole-repository role to another ID,
-by renaming the entry or by scoping it and adding a new one, is an ownership
-identity conflict until the old entry's output is removed. A listed output's
-record follows the rename instead.
+by renaming the entry or by scoping it and adding a new one, moves its record
+to the new entry and rewrites the file only if its content changes.
 
 ### Agents and tool choices
 
@@ -223,10 +222,12 @@ removal, which apply performs with the other changes and rolls back with them.
 It deletes an owned file, removes an owned entry from a shared document without
 deleting the document, drops the saved launch binding of a server no client
 claims, and releases only the selected client's claim on an output another
-client claims. Launch settings are removed with their last stdio server. A
-locally edited output stops planning before anything is removed; one that is
-already gone only releases its ownership. Directories
-emptied by a removed skill's files are removed up to the skill's directory.
+client claims. A client's claim names the resource that renders the output
+now, so a renamed resource keeps its output; two resources rendering one output
+at once are rejected. Launch settings are removed with their last stdio server.
+A locally edited output stops planning before anything is removed; one that is
+already gone only releases its ownership. Directories emptied by a removed
+skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.
 
@@ -236,12 +237,11 @@ missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
 An output a listed client renders is a listed output for every client of the
 run that renders it. Apply records the listed outputs it writes or finds in
-place, under the resource that renders them now, and drops records of ones
-already gone; recording alone needs no approval. A contributor's own client
-keeps the record's rules for its other outputs and its deviations. Outputs no
-longer rendered are removed only with a record, as above. A committing
-repository has no MCP launch settings; ones saved before are removed under the
-usual rules.
+place and drops records of ones already gone; recording alone needs no
+approval. A contributor's own client keeps the record's rules for its other
+outputs and its deviations. Outputs no longer rendered are removed only with a
+record, as above. A committing repository has no MCP launch settings; ones
+saved before are removed under the usual rules.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening

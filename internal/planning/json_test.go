@@ -182,9 +182,46 @@ func TestJSONEntryOwnershipPreservesSiblingsAndRemovedEntries(t *testing.T) {
 		t.Fatalf("entry update kept the undeclared entry or erased unrelated data: %#v %v", updated, err)
 	}
 
+	// A renamed resource that renders the same entry takes over its claim.
 	compiled.Entries[0].Resource.ID = "replacement"
-	if _, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil); err == nil || !strings.Contains(err.Error(), "identity conflict") {
-		t.Fatalf("changed identity took ownership: %v", err)
+	renamed, err := planning.Reconcile(compiled, initial.NextOwnership, map[string]state.Snapshot{".mcp.json": after}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if records := renamed.NextOwnership.Records; len(records) != 1 || records[0].Key != "first" || records[0].Claims[client.ClaudeCode] != compiled.Entries[0].Resource {
+		t.Fatalf("renamed entry claim: %#v", records)
+	}
+}
+
+func TestOutputsRenderedTwiceAreRejected(t *testing.T) {
+	ownership := planning.Ownership{
+		Version: 2,
+		Clients: map[client.ID]planning.AppliedClient{},
+	}
+
+	entries := compilation()
+	entries.Entries[1].Key = entries.Entries[0].Key
+	if _, err := planning.Reconcile(entries, ownership, map[string]state.Snapshot{".mcp.json": {}}, nil, nil); err == nil || !strings.Contains(err.Error(), "duplicate JSON output .mcp.json#/mcpServers/first") {
+		t.Fatalf("entry rendered by two resources: %v", err)
+	}
+
+	file := func(id string) artifact.File {
+		return artifact.File{
+			Resource: spec.Resource{
+				Kind: spec.InstructionsKind,
+				ID:   id,
+			},
+			Path:    "CLAUDE.md",
+			Content: []byte(id),
+		}
+	}
+	files := adapter.Compilation{
+		Client: client.ClaudeCode,
+		Files:  []artifact.File{file("project"), file("main")},
+	}
+	if _, err := planning.Reconcile(files, ownership, map[string]state.Snapshot{"CLAUDE.md": {}}, nil, nil); err == nil || !strings.Contains(err.Error(), "duplicate output CLAUDE.md") {
+		t.Fatalf("file rendered by two resources: %v", err)
 	}
 }
 

@@ -117,7 +117,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool) error {
 	paths := make(map[string]string)
 	setFormat := func(path, format string) error {
 		if previous, found := paths[path]; found && previous != format {
@@ -299,7 +299,7 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			record.SHA256 = entryHash(value)
 			if owned {
-				if err := checkClaim(ownership.Records[index], result.Compilation.Client, entry.Resource, record.requirements(), agreements, listedOutputs[identity]); err != nil {
+				if err := checkClaim(ownership.Records[index], result.Compilation.Client, record.requirements(), agreements); err != nil {
 					return err
 				}
 			}

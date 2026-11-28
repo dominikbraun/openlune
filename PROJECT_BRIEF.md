@@ -16,7 +16,9 @@ Contributors choose an AI client, review the setup and apply it.
   configuration and prerequisites without claiming actual client discovery.
 - Let maintainers see what every client makes of a manifest before
   contributors do. `check` reports each client's deviations and rejections
-  without selecting a client or reading the checkout's setup.
+  without selecting a client or reading the checkout's setup. Where the
+  repository commits generated files, it also fails when they differ from the
+  manifest.
 - Reuse working state. Unchanged apply writes nothing, launch-only edits do not
   reinstall tools, and switching clients does not repeat successful initialization.
 - Keep package resolution with mise and discovery, permissions, authentication

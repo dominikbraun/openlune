@@ -438,3 +438,22 @@ func TestRecordedListedClientIsAskedAboutNewDeviations(t *testing.T) {
 		t.Fatalf("new deviation: %#v", restricting)
 	}
 }
+
+// Launch settings hold this checkout's paths, so the listed rule leaves them
+// under the record.
+func TestListedClientsLaunchSettingsKeepTheRecordsRules(t *testing.T) {
+	command, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, service := mcpFixture(t, "version: \"0.1\"\ncommit: [claude-code]\nmcp:\n  probe:\n    transport: stdio\n    command: '"+command+"'\n")
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, ".openlune/mcp.json", append(read(t, root, ".openlune/mcp.json"), ' '))
+	if _, err := service.Plan(ctx, planning.Request{RepositoryRoot: root}); err == nil || !strings.Contains(err.Error(), ".openlune/mcp.json was changed or deleted after OpenLune wrote it") {
+		t.Fatalf("edited launch settings: %v", err)
+	}
+}

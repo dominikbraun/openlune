@@ -170,8 +170,11 @@ func safeManifestPath(name string) bool {
 	return name != "" && utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && !strings.HasPrefix(name, "~") && !strings.ContainsAny(name, "\\:\x00") && filepath.ToSlash(filepath.Clean(name)) == name
 }
 
-func checkClaim(record Record, id client.ID, resource spec.Resource, desired OutputRequirements, agreements map[string]OutputRequirements) error {
-	if previous, found := record.Claims[id]; found && previous != resource {
+// checkClaim checks a client's claim on an output it renders. A claim on a
+// listed output follows a renamed resource; any other names the resource
+// that published it.
+func checkClaim(record Record, id client.ID, resource spec.Resource, desired OutputRequirements, agreements map[string]OutputRequirements, listed bool) error {
+	if previous, found := record.Claims[id]; found && previous != resource && !listed {
 		return fmt.Errorf("ownership identity conflict at %s", recordIdentity(record))
 	}
 

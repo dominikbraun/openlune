@@ -52,7 +52,8 @@ The optional top-level `commit` lists the clients whose generated outputs the
 repository commits; omitted commits nothing, and `[]`, unknown and duplicate IDs
 are rejected. With it, one plan, apply or verify covers every listed client
 without prompting, with one review and one confirmation. A chosen client the
-list omits is set up beside them for this checkout and keeps the rules below.
+list omits is set up beside them for this checkout and keeps the rules below,
+except for the listed outputs it shares.
 
 The [loader](internal/manifest/manifest.go) owns the schema. Unknown or
 unimplemented fields fail rather than disappear. IDs are lowercase portable path
@@ -80,7 +81,8 @@ cannot express is not applied rather than widened to the whole repository,
 which would merge it into the shared project-wide file. The project-wide file
 is the same for every ID, so moving the whole-repository role to another ID,
 by renaming the entry or by scoping it and adding a new one, is an ownership
-identity conflict until the old entry's output is removed.
+identity conflict until the old entry's output is removed. A listed output's
+record follows the rename instead.
 
 ### Agents and tool choices
 
@@ -232,10 +234,14 @@ Listed clients' outputs follow the rendering, not the checkout's record. One
 equal to the rendering is up to date whoever wrote it; one that differs or is
 missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
-Apply records the listed outputs it writes or finds in place; recording alone
-needs no approval. Outputs no longer rendered are removed only with a record,
-as above. A committing repository has no MCP launch settings; ones saved
-before are removed under the usual rules.
+An output a listed client renders is a listed output for every client of the
+run that renders it. Apply records the listed outputs it writes or finds in
+place, under the resource that renders them now, and drops records of ones
+already gone; recording alone needs no approval. A contributor's own client
+keeps the record's rules for its other outputs and its deviations. Outputs no
+longer rendered are removed only with a record, as above. A committing
+repository has no MCP launch settings; ones saved before are removed under the
+usual rules.
 
 Publish complete files with ownership last. On a returned publication error,
 undo writes only while the published result remains unchanged; preserve intervening

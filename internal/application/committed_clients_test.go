@@ -511,3 +511,196 @@ func TestListedClientsLaunchSettingsKeepTheRecordsRules(t *testing.T) {
 		t.Fatalf("edited launch settings: %v", err)
 	}
 }
+
+// Copilot and Claude Code share .mcp.json, where only Claude Code cannot
+// limit a server's tools. The run writes the entry once, for whichever the
+// manifest lists first, and asks about the deviation either way.
+func TestSharedOutputsDeviationNeedsAcceptanceInEitherOrder(t *testing.T) {
+	probe := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "probe",
+	}
+
+	for _, listed := range []string{"[copilot, claude-code]", "[claude-code, copilot]"} {
+		t.Run(listed, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: "+listed+"\n"))
+			service := planner(t)
+
+			if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: "+listed+"\nmcp:\n  probe:\n    transport: stdio\n    command: probe-mcp\n    tools: [read]\n"))
+			added := plan(t, service, root, "")
+
+			if deviations := added.UnacceptedDeviations; len(deviations) != 1 || deviations[0].Resource != probe {
+				t.Fatalf("unaccepted deviations = %#v", deviations)
+			}
+
+			for _, setup := range added.Clients {
+				if setup.ResourceActions[probe] != "create" {
+					t.Errorf("%s: probe action %q", setup.Client, setup.ResourceActions[probe])
+				}
+
+				if unaccepted := len(setup.UnacceptedDeviations) != 0; unaccepted != (setup.Client == client.ClaudeCode) {
+					t.Errorf("%s: unaccepted deviations %#v", setup.Client, setup.UnacceptedDeviations)
+				}
+			}
+		})
+	}
+}
+
+// pull makes the clone's working tree the upstream's, as a Git pull would,
+// and keeps the clone's local records.
+func pull(t *testing.T, upstream, clone string) {
+	t.Helper()
+	entries, err := os.ReadDir(clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, entry := range entries {
+		if entry.Name() != ".openlune" {
+			if err := os.RemoveAll(filepath.Join(clone, entry.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	tree := t.TempDir()
+	if err := os.CopyFS(tree, os.DirFS(upstream)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(tree, ".openlune")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.CopyFS(clone, os.DirFS(tree)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A checkout that applied pulls commits that regenerated the listed
+// outputs. Recording what each pull left needs no review, also for a
+// personal client that shares those outputs, and plan, verify and check
+// agree on that.
+func TestCheckoutFollowsPulledCommits(t *testing.T) {
+	const listed = "commit: [codex, cursor, claude-code, copilot]\n"
+	instructions := "instructions:\n  project:\n    source: instructions.md\n"
+	renamed := "instructions:\n  main:\n    source: instructions.md\n"
+	skills := "skills:\n  repository-notes:\n    source: skills/repository-notes\n"
+	third := "  third:\n    source: skills/third\n"
+	docs := "mcp:\n  docs:\n    transport: http\n    url: https://docs.example.invalid/mcp\n"
+	steps := []struct {
+		name     string
+		manifest string
+		sources  map[string]string
+		// shared marks steps whose outputs a personal Antigravity also
+		// renders; its MCP entries are its own.
+		shared bool
+	}{
+		{
+			name:     "pull that adds a file",
+			manifest: instructions + skills + third,
+			sources:  map[string]string{"skills/third/SKILL.md": "---\nname: third\ndescription: A third skill.\n---\nFirst.\n"},
+			shared:   true,
+		},
+		{
+			name:     "pull that changes a file",
+			manifest: instructions + skills + third,
+			sources:  map[string]string{"skills/third/SKILL.md": "---\nname: third\ndescription: A third skill.\n---\nSecond.\n"},
+			shared:   true,
+		},
+		{
+			name:     "pull that renames a resource",
+			manifest: renamed + skills + third,
+			shared:   true,
+		},
+		{
+			name:     "pull that removes a file",
+			manifest: renamed + skills,
+			shared:   true,
+		},
+		{
+			name:     "pull that adds a shared-document entry",
+			manifest: renamed + skills + docs,
+		},
+		{
+			name:     "pull that changes a shared-document entry",
+			manifest: renamed + skills + strings.Replace(docs, "docs.example", "search.example", 1),
+		},
+	}
+
+	for _, personal := range []client.ID{"", client.Antigravity} {
+		t.Run("personal "+string(personal), func(t *testing.T) {
+			upstream := fixture(t)
+			write(t, upstream, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"+instructions+skills+listed))
+			service := planner(t)
+			applier := application.Service{Planner: service}
+
+			if _, err := applier.Apply(ctx, request(upstream, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			clone := t.TempDir()
+			pull(t, upstream, clone)
+
+			if _, err := applier.Apply(ctx, request(clone, personal)); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, step := range steps {
+				if personal != "" && !step.shared {
+					continue
+				}
+
+				write(t, upstream, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"+step.manifest+listed))
+				for name, content := range step.sources {
+					write(t, upstream, filepath.Join("openlune", name), []byte(content))
+				}
+
+				if _, err := applier.Apply(ctx, request(upstream, "")); err != nil {
+					t.Fatalf("%s upstream: %v", step.name, err)
+				}
+
+				pull(t, upstream, clone)
+				result, err := service.Plan(ctx, planning.Request{
+					RepositoryRoot: clone,
+					Client:         personal,
+				})
+				if err != nil {
+					t.Fatalf("%s: %v", step.name, err)
+				}
+
+				if len(result.Changes) != 0 || len(result.UnacceptedDeviations) != 0 || !result.OwnershipChanged || !result.RecordOnly {
+					t.Fatalf("%s: %d changes, unaccepted %v, ownership changed %t, record only %t", step.name, len(result.Changes), result.UnacceptedDeviations, result.OwnershipChanged, result.RecordOnly)
+				}
+
+				if findings := verifyFindings(t, service, clone, personal); len(findings) != 0 {
+					t.Fatalf("%s: verify %#v", step.name, findings)
+				}
+
+				checked, err := service.Check(ctx, planning.CheckRequest{RepositoryRoot: clone})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				for _, check := range checked.Clients {
+					if check.Err != nil || len(check.Stale) != 0 {
+						t.Fatalf("%s: check of %s: %v, stale %#v", step.name, check.Client, check.Err, check.Stale)
+					}
+				}
+
+				if _, err := applier.Apply(ctx, request(clone, personal)); err != nil {
+					t.Fatalf("%s: %v", step.name, err)
+				}
+
+				if again := plan(t, service, clone, personal); again.OwnershipChanged {
+					t.Fatalf("%s: apply left the record to update", step.name)
+				}
+			}
+		})
+	}
+}

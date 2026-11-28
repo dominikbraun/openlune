@@ -43,12 +43,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 			return nil, fmt.Errorf("decode desired entry %s: %w", entry.Path, err)
 		}
 
-		identity := recordIdentity(Record{
-			Path:   entry.Path,
-			Object: entry.Object,
-			Key:    entry.Key,
-		})
-		outputs[identity] = desiredOutput{
+		outputs[entryIdentity(entry)] = desiredOutput{
 			resource:     entry.Resource,
 			requirements: OutputRequirements{SHA256: entryHash(value)},
 			sharingLimit: entry.SharingLimit,
@@ -63,8 +58,10 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // has not applied keeps its applied bytes. The shared MCP launch map compares
 // each client's bindings so such servers do not prevent changes to unrelated
 // server IDs. Servers the plan removes are released by every client claiming
-// them in the same run, so they are not that client's to keep.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides) (map[string]OutputRequirements, error) {
+// them in the same run, so they are not that client's to keep. Another
+// client's claim on one of the listed outputs may name a resource the
+// manifest has since renamed.
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides, listed map[string]bool) (map[string]OutputRequirements, error) {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
 		return nil, err
@@ -110,7 +107,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 
 			expected := record.requirements()
 			if output, active := outputs[identity]; active {
-				if output.resource != record.Claims[other] {
+				if output.resource != record.Claims[other] && !listed[identity] {
 					return nil, fmt.Errorf("ownership identity conflict for client %s at %s", other, identity)
 				}
 

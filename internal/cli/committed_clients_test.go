@@ -116,3 +116,39 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 		t.Fatal("check did not name a committed file it cannot read", &stdout, &stderr)
 	}
 }
+
+// Copilot and Claude Code share .mcp.json and Codex and Antigravity share
+// AGENTS.md, so the run writes each once, for the first of them. Every
+// client's section still shows its output as the run changes it.
+func TestCommittedClientsShowSharedOutputsTheRunWrites(t *testing.T) {
+	root, app := workflow(t)
+	manifest := "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\nmcp:\n  probe:\n    transport: stdio\n    command: probe-mcp\ncommit: [copilot, claude-code, codex, antigravity]\n"
+	if err := os.WriteFile(filepath.Join(root, "openlune/manifest.yaml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+
+		return cli.Run(context.Background(), args, root, app, cli.Options{
+			Output:      &stdout,
+			ErrorOutput: &stderr,
+		})
+	}
+
+	if run("verify") != 1 || strings.Contains(stdout.String(), "✓") {
+		t.Fatal("verify marked an output nothing wrote yet as matching", &stdout, &stderr)
+	}
+
+	if run("apply", "--yes") != 0 {
+		t.Fatal("apply", &stdout, &stderr)
+	}
+
+	for _, hint := range []string{"Check the MCP server connections in GitHub Copilot.", "Run /mcp in Claude Code", "Check the MCP server connections in Codex.", "Check the MCP server connections in Antigravity."} {
+		if !strings.Contains(stdout.String(), hint) {
+			t.Fatalf("apply does not say %q\n%s", hint, &stdout)
+		}
+	}
+}

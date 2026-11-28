@@ -177,6 +177,84 @@ func TestTOMLValidNativeLayoutsCanUpdateOwnedEntry(t *testing.T) {
 	}
 }
 
+func TestTOMLRewrittenEntryLeavesNoLinesBehind(t *testing.T) {
+	owned, err := planning.Reconcile(tomlCompilation(`{"command":"/bin/cat","args":["0"]}`), planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(owned.Changes) != 1 {
+		t.Fatalf("want one change creating the document, got %d", len(owned.Changes))
+	}
+
+	if created := owned.Changes[0].After.Content; bytes.HasPrefix(created, []byte("\n")) {
+		t.Fatalf("created document starts with a blank line: %q", created)
+	}
+
+	for _, test := range []struct {
+		before string
+		rest   string
+	}{
+		{
+			before: "[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n",
+			rest:   "",
+		},
+		{
+			// The blank line before the entry keeps its neighbours apart.
+			before: "model = 'm'\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n[mcp_servers.other]\ncommand = 'keep'\n",
+			rest:   "model = 'm'\n\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nargs = ['0']\n",
+			rest:   "model = 'm' # keep\n\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "model = 'm'\n\n[mcp_servers.probe]\ncommand = '/bin/cat' # local note\nargs = ['0']\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+			rest:   "model = 'm'\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
+			before: "[mcp_servers]\nprobe.command = '/bin/cat'\nprobe.args = ['0']\nother.command = 'keep'\n",
+			rest:   "[mcp_servers]\nother.command = 'keep'\n",
+		},
+	} {
+		ownership := owned.NextOwnership
+		content := test.before
+
+		// Every rewrite must read like the first write into the rest of the
+		// document, however often the entry was rewritten before.
+		for _, argument := range []string{"1", "2", "3"} {
+			compilation := tomlCompilation(`{"command":"/bin/cat","args":["` + argument + `"]}`)
+			fresh, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {
+				Exists:  true,
+				Content: []byte(test.rest),
+			}}, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			rewritten, err := planning.Reconcile(compilation, ownership, map[string]state.Snapshot{codexConfigPath: {
+				Exists:  true,
+				Content: []byte(content),
+			}}, nil, nil)
+			if err != nil {
+				t.Fatalf("%q: %v", content, err)
+			}
+
+			if len(fresh.Changes) != 1 || len(rewritten.Changes) != 1 {
+				t.Fatalf("%q: want one change each, got %d and %d", content, len(fresh.Changes), len(rewritten.Changes))
+			}
+
+			want := string(fresh.Changes[0].After.Content)
+			if got := string(rewritten.Changes[0].After.Content); got != want {
+				t.Fatalf("rewrote %q into %q, want %q", content, got, want)
+			}
+
+			ownership = rewritten.NextOwnership
+			content = want
+		}
+	}
+}
+
 func TestTOMLAddingEntryToExistingInlineContainer(t *testing.T) {
 	for _, native := range []string{
 		"mcp_servers = {}\n",

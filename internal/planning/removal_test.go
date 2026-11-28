@@ -39,6 +39,11 @@ func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 			after:  "# about probe\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
 		},
 		{
+			// One blank line stays where none follows the entry.
+			before: "model = 'm'\n\n\n[mcp_servers.probe]\ncommand = '/bin/cat'\nenv = { A = '1' }\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+			after:  "model = 'm'\n\n# about other\n[mcp_servers.other]\ncommand = 'keep'\n",
+		},
+		{
 			before: "mcp_servers.probe.command = '/bin/cat'\n# about other\nmcp_servers.other.command = 'keep'\nmcp_servers.probe.env.A = '1'\n",
 			after:  "# about other\nmcp_servers.other.command = 'keep'\n",
 		},

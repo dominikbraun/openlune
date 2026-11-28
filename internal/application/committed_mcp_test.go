@@ -156,3 +156,48 @@ func TestCommitReleasesLaunchSettingsFromBefore(t *testing.T) {
 		})
 	}
 }
+
+// Adding commit drops the saved launches of the whole checkout. Clients set up
+// before and left out of the run keep entries that start them, so the plan
+// that drops them names those clients.
+func TestCommitNamesClientsLeftWithoutTheirLaunches(t *testing.T) {
+	root, service := mcpFixture(t, "version: '0.1'\n")
+	launched := fmt.Sprintf("version: '0.1'\nmcp:\n  probe:\n    transport: stdio\n    command: %q\n", service.Executable)
+	write(t, root, "openlune/manifest.yaml", []byte(launched))
+	applier := application.Service{Planner: service}
+
+	for _, id := range []client.ID{client.ClaudeCode, client.Codex, client.Cursor} {
+		if _, err := applier.Apply(ctx, request(root, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte(launched+"commit: [claude-code]\n"))
+	service.Executable = ""
+
+	unlaunched := func(reviewed planning.Result) []client.ID {
+		var clients []client.ID
+
+		for _, setup := range append([]planning.Result{reviewed}, reviewed.Clients...) {
+			clients = append(clients, setup.Unlaunched...)
+		}
+
+		return clients
+	}
+
+	if clients := unlaunched(plan(t, service, root, client.Codex)); !slices.Equal(clients, []client.ID{client.Cursor}) {
+		t.Fatalf("a run covering Codex names %v", clients)
+	}
+
+	if clients := unlaunched(plan(t, service, root, "")); !slices.Equal(clients, []client.ID{client.Codex, client.Cursor}) {
+		t.Fatalf("a run covering Claude Code names %v", clients)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	if clients := unlaunched(plan(t, service, root, "")); clients != nil {
+		t.Fatalf("a plan that drops no launches names %v", clients)
+	}
+}

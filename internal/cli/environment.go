@@ -814,7 +814,7 @@ func (p *presenter) expand(item entry, child func(lead, text string)) {
 }
 
 // notices reports undeclared outputs kept because another client still uses
-// them.
+// them, and clients outside the plan whose saved launches it drops.
 // --details adds repository conditions that do not change what apply does.
 func (p *presenter) notices(result planning.Result) {
 	var notices []string
@@ -837,6 +837,10 @@ func (p *presenter) notices(result planning.Result) {
 		}
 
 		notices = append(notices, "Kept "+location+": "+strings.Join(users, ", ")+" still uses it. Only "+clientName(result.Client)+"'s record of it is removed.")
+	}
+
+	for _, id := range result.Unlaunched {
+		notices = append(notices, clientName(id)+" still starts MCP servers through OpenLune, and their saved launches are dropped; apply "+clientName(id)+" again to update its entries.")
 	}
 
 	if p.details {

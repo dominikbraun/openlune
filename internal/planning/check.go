@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -69,7 +70,7 @@ func (s Service) Check(ctx context.Context, req CheckRequest) ([]ClientCheck, er
 		for index, earlier := range rendered {
 			for _, identity := range differingOutputs(earlier, outputs) {
 				if slices.Contains(committed, check.Client) && slices.Contains(committed, checks[index].Client) {
-					check.Err = errors.Join(check.Err, committedConflict(checks[index].Client, check.Client, identity, outputs[identity].resource))
+					check.Err = errors.Join(check.Err, committedConflict(checks[index].Client, check.Client, identity, earlier[identity], outputs[identity]))
 
 					continue
 				}
@@ -112,7 +113,7 @@ func (s Service) checkCommitted(repositoryRoot string, document manifest.Manifes
 
 		for index, earlier := range rendered {
 			if identities := differingOutputs(earlier, outputs); len(identities) != 0 {
-				return committedConflict(listed[index], definition.Client, identities[0], outputs[identities[0]].resource)
+				return committedConflict(listed[index], definition.Client, identities[0], earlier[identities[0]], outputs[identities[0]])
 			}
 		}
 
@@ -137,7 +138,13 @@ func differingOutputs(earlier, later map[string]desiredOutput) []string {
 	return identities
 }
 
-func committedConflict(earlier, later client.ID, identity string, resource spec.Resource) error {
+// committedConflict names the way out an adapter knows for the output, if any.
+func committedConflict(earlier, later client.ID, identity string, earlierOutput, laterOutput desiredOutput) error {
+	resource := laterOutput.resource
+	if limit := cmp.Or(earlierOutput.sharingLimit, laterOutput.sharingLimit); limit != "" {
+		return fmt.Errorf("commit lists %s and %s, which render %s differently for %s %s: %s, or list only one of them", earlier, later, identity, resource.Kind, resource.ID, limit)
+	}
+
 	return fmt.Errorf("commit lists %s and %s, which render %s differently for %s %s; list only one of them", earlier, later, identity, resource.Kind, resource.ID)
 }
 

@@ -146,7 +146,7 @@ mcp:
 				client.ClaudeCode: {remote},
 				client.Cursor:     {remote},
 			},
-			rejectedBy: map[client.ID]string{client.Copilot: "commit lists claude-code and copilot, which render .mcp.json#/mcpServers/remote differently for mcp remote; list only one of them"},
+			rejectedBy: map[client.ID]string{client.Copilot: "commit lists claude-code and copilot, which render .mcp.json#/mcpServers/remote differently for mcp remote: Claude Code rejects the tool list Copilot needs on HTTP MCP server remote; remove its tools restriction to set up both clients, or list only one of them"},
 		},
 		{
 			manifest: "openlune/one-committed.yaml",

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/initialization"
@@ -56,6 +57,9 @@ type ServerPlan struct {
 	Status              ServerStatus
 	External            *ExternalLaunch
 	Initialization      *initialization.Plan
+	// Variables lists, sorted, the variables of the client's environment that
+	// a plain stdio entry reads in any client.
+	Variables []string
 }
 
 type Plan struct {
@@ -313,6 +317,18 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 					Arguments:   slices.Clone(server.Arguments),
 					Environment: maps.Clone(server.Environment),
 				}
+
+				// A client that forwards variables only under their own name
+				// reads such a target from that name instead.
+				variables := adapter.PlainVariables(server)
+
+				for target, sources := range server.EnvironmentFrom {
+					if adapter.ReadsOwnName(target, sources) {
+						variables = append(variables, target)
+					}
+				}
+
+				operation.Variables = slices.Compact(slices.Sorted(slices.Values(variables)))
 			}
 
 			result.Servers = append(result.Servers, operation)

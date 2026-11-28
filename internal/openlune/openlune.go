@@ -30,6 +30,6 @@ func (a *OpenLune) Verify(ctx context.Context, req verification.Request) (verifi
 	return a.Verifier.Verify(ctx, req)
 }
 
-func (a *OpenLune) Check(ctx context.Context, req planning.CheckRequest) ([]planning.ClientCheck, error) {
+func (a *OpenLune) Check(ctx context.Context, req planning.CheckRequest) (planning.CheckResult, error) {
 	return a.Planner.Check(ctx, req)
 }

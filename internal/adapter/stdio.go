@@ -24,6 +24,13 @@ func PlainVariable(target string, sources spec.EnvironmentSources) string {
 	return target
 }
 
+// ReadsOwnName reports whether a plain stdio entry may read an envFrom target
+// from the variable of the target's own name, which is all a client that
+// forwards variables only under their own name can do.
+func ReadsOwnName(target string, sources spec.EnvironmentSources) bool {
+	return PlainVariable(target, sources) == target || slices.Contains(sources, "env:"+target)
+}
+
 // PlainEnvironment renders a plain stdio entry's env for a client that expands
 // references in env values: literal values as declared and each envFrom target
 // as reference(variable). Nil means the server declares neither.

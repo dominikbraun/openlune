@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
+	"github.com/dominikbraun/openlune/internal/verification"
 )
 
 const committedStdioManifest = `version: "0.1"
@@ -82,12 +84,114 @@ func TestCommittedStdioServerInstallsAndInitializesNothing(t *testing.T) {
 		t.Fatalf("variable references missing: %s %s", read(t, root, ".mcp.json"), read(t, root, ".codex/config.toml"))
 	}
 
-	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
+	// The client cannot start the command, but nothing is installed,
+	// initialized or stored, so verify names nothing else.
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 1 || findings[0].Resource.ID != "tracker" || findings[0].Path != "" || findings[0].Remedy != verification.InstallCommand || !strings.Contains(findings[0].Message, `command "openlune-test-command-not-on-this-machine" was not found`) {
 		t.Fatalf("verify: %#v", findings)
 	}
 
 	if again, err := applier.Apply(ctx, request(root, "")); err != nil || again.Changed != 0 || again.OwnershipChanged {
 		t.Fatalf("unchanged apply: %#v %v", again, err)
+	}
+}
+
+// Verify finds a plain entry's command by the rules external commands
+// follow. A variable an entry reads in any client is a notice when verify's
+// environment lacks it, since only the launching client's environment
+// decides, and its value is never reported.
+func TestVerifyOfAPlainStdioServer(t *testing.T) {
+	const sentinel = "tracker-token-value-that-must-not-appear"
+
+	for _, test := range []struct {
+		name     string
+		command  string
+		location string
+		set      []string
+		findings int
+		unset    []string
+	}{
+		{
+			name:     "missing command",
+			command:  "tracker-mcp.exe",
+			findings: 1,
+			unset:    []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"},
+		},
+		{
+			name:     "command on PATH",
+			command:  "tracker-mcp.exe",
+			location: "PATH",
+			set:      []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"},
+		},
+		{
+			// Claude Code reads TRACKER_KEY for API_KEY; Codex reads API_KEY.
+			name:     "command relative to the project root",
+			command:  "./tools/tracker-mcp.exe",
+			location: "tools",
+			set:      []string{"TRACKER_KEY"},
+			unset:    []string{"API_KEY", "TRACKER_TOKEN"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			bin := t.TempDir()
+			t.Setenv("PATH", "")
+
+			// TRACKER_TOKEN reads the variable of its own name, whatever its
+			// secret: source.
+			manifest := "version: \"0.1\"\ncommit: [claude-code, codex]\nmcp:\n  tracker:\n    transport: stdio\n    command: " + test.command + "\n    envFrom:\n      TRACKER_TOKEN: secret:tracker-token\n      API_KEY: [env:TRACKER_KEY, env:API_KEY]\n"
+			write(t, root, "openlune/manifest.yaml", []byte(manifest))
+
+			switch test.location {
+			case "PATH":
+				t.Setenv("PATH", bin)
+				write(t, bin, "tracker-mcp.exe", []byte("#!/bin/sh\n"))
+			case "tools":
+				write(t, root, "tools/tracker-mcp.exe", []byte("#!/bin/sh\n"))
+			}
+
+			for _, directory := range []string{bin, filepath.Join(root, "tools")} {
+				if err := os.Chmod(filepath.Join(directory, "tracker-mcp.exe"), 0700); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+
+			for _, variable := range []string{"API_KEY", "TRACKER_KEY", "TRACKER_TOKEN"} {
+				t.Setenv(variable, sentinel)
+
+				if !slices.Contains(test.set, variable) {
+					os.Unsetenv(variable)
+				}
+			}
+
+			service := planner(t)
+			if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			verified, err := (verification.Service{Planner: service}).Verify(ctx, verification.Request{RepositoryRoot: root})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(verified.Findings) != test.findings || strings.Contains(fmt.Sprintf("%#v", verified), sentinel) {
+				t.Fatalf("verify = %#v / %#v", verified.Findings, verified.Notices)
+			}
+
+			var unset []string
+
+			for _, notice := range verified.Notices {
+				variable, _, found := strings.Cut(notice.Message, " is not set here")
+				if notice.Resource.ID != "tracker" || !found {
+					t.Fatalf("notice = %#v", notice)
+				}
+
+				unset = append(unset, strings.Trim(variable, `"`))
+			}
+
+			if !slices.Equal(unset, test.unset) {
+				t.Fatalf("unset variables = %q, want %q", unset, test.unset)
+			}
+		})
 	}
 }
 

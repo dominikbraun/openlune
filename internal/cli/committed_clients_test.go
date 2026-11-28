@@ -54,6 +54,10 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 		t.Fatal("a run without a choice saved one", err)
 	}
 
+	if run("check") != 0 || strings.Contains(stdout.String(), "✗") {
+		t.Fatal("check of committed outputs in place", &stdout, &stderr)
+	}
+
 	// A clone without local records only records what is in place, which
 	// needs no approval.
 	if err := os.RemoveAll(filepath.Join(root, ".openlune")); err != nil {
@@ -89,5 +93,26 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 	// Nobody in this checkout accepted the deviation of the outputs in place.
 	if !strings.Contains(stdout.String(), "Deviation: Codex cannot restrict") || strings.Contains(stdout.String(), "Accepted deviation") {
 		t.Fatal("plan called a committed deviation accepted", &stdout, &stderr)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ claude-code  CLAUDE.md differs from the manifest\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.") {
+		t.Fatal("check did not fail on a directly edited generated file", &stdout, &stderr)
+	}
+
+	server := "mcp:\n  probe:\n    transport: stdio\n    command: probe-mcp\n    initialize:\n      command: probe-mcp\n"
+	if err := os.WriteFile(manifestPath, append(content, ("commit: [claude-code, codex]\n"+server)...), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ codex        .codex/config.toml entry probe is missing\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "! MCP server probe: initialize has no effect without OpenLune;") {
+		t.Fatal("check did not name a missing entry and the server's unused declarations", &stdout, &stderr)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte("{\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ claude-code  .mcp.json cannot be read as Claude Code's format: ") || strings.Contains(stdout.String(), "rejected") {
+		t.Fatal("check did not name a committed file it cannot read", &stdout, &stderr)
 	}
 }

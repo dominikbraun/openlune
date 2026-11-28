@@ -165,7 +165,7 @@ func (s Service) checkClient(repositoryRoot string, document manifest.Manifest, 
 	// stand-in keeps the result independent of both.
 	for serverID, server := range setup.MCP {
 		if server.Transport == "stdio" {
-			server.Launcher = spec.MCPLauncher{
+			server.Launcher = &spec.MCPLauncher{
 				Command:   "openlune",
 				Arguments: []string{"mcp", "run", "--server", serverID},
 			}

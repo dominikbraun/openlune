@@ -433,7 +433,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		}
 
 		launches.Servers[id] = launch
-		server.Launcher = spec.MCPLauncher{
+		server.Launcher = &spec.MCPLauncher{
 			Command:   executable,
 			Arguments: []string{"mcp", "run", "--root", root, "--server", id},
 		}

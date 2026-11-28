@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -11,6 +12,10 @@ import (
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
+
+// plainExpansion matches the forms Copilot expands in stdio entries: ${...}
+// and the bare $NAME form Copilot CLI documents for its configuration values.
+var plainExpansion = regexp.MustCompile(`\$[{A-Za-z_]`)
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
 	return (path == ".mcp.json" || path == ".github/mcp.json") && object == "mcpServers" && validMCPName(key)
@@ -38,17 +43,29 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 
 		switch server.Transport {
 		case "stdio":
-			if server.Launcher.Command == "" {
-				return nil, fmt.Errorf("MCP server %s requires a prepared stdio launcher", id)
-			}
-
 			native["tools"] = server.Tools
 			if unrestricted {
 				native["tools"] = []string{"*"}
 			}
 
-			native["command"] = server.Launcher.Command
-			native["args"] = server.Launcher.Arguments
+			if server.Launcher != nil {
+				native["command"] = server.Launcher.Command
+				native["args"] = server.Launcher.Arguments
+
+				break
+			}
+
+			if err := adapter.CheckPlainStdio("Copilot", server, plainExpansion, "${...} and $NAME"); err != nil {
+				return nil, fmt.Errorf("MCP server %s %w", id, err)
+			}
+
+			// Both clients sharing .mcp.json expand ${NAME} inside env values.
+			native["command"] = server.Command
+			native["args"] = append([]string{}, server.Arguments...)
+
+			if environment := adapter.PlainEnvironment(server, func(variable string) string { return "${" + variable + "}" }); environment != nil {
+				native["env"] = environment
+			}
 		case "http":
 			if server.URL == "" {
 				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)

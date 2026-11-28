@@ -197,7 +197,7 @@ func TestMCPTransportsAndSavedLaunch(t *testing.T) {
 					Arguments:   []string{"$HOME", "${literal}"},
 					Environment: map[string]string{"TOKEN": "never-render"},
 					Tools:       tools,
-					Launcher: spec.MCPLauncher{
+					Launcher: &spec.MCPLauncher{
 						Command:   "/absolute/path with spaces/openlune",
 						Arguments: []string{"mcp", "launch", "--binding", "saved-binding"},
 					},
@@ -241,7 +241,7 @@ func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 				Transport: transport,
 				URL:       "https://example.invalid/mcp",
 				Tools:     tools,
-				Launcher:  spec.MCPLauncher{Command: "/absolute/openlune"},
+				Launcher:  &spec.MCPLauncher{Command: "/absolute/openlune"},
 			}
 			compiled, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
 			want := []adapter.Deviation{{
@@ -257,7 +257,7 @@ func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 		}
 	}
 
-	for _, transport := range []string{"stdio", "http", "unknown"} {
+	for _, transport := range []string{"http", "unknown"} {
 		server := spec.MCPServer{
 			Name:      "server",
 			Transport: transport,

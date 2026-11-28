@@ -153,11 +153,14 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		native := make(map[string]any)
 
 		var rendered map[string]spec.HeaderTemplate
+		var disclosures []string
 
 		switch server.Transport {
 		case "stdio":
-			if server.Launcher.Command == "" {
-				return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q requires a prepared stdio launcher", id)
+			if server.Launcher == nil {
+				disclosures = plainStdio(id, server, native, &result)
+
+				break
 			}
 
 			native["command"] = server.Launcher.Command
@@ -231,11 +234,43 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			NativeName:  server.Name,
 			Tools:       slices.Clone(server.Tools),
 			Inherited:   server.Tools == nil,
-			Disclosures: adapter.HeaderEnvironmentDisclosures("Codex", rendered),
+			Disclosures: append(adapter.HeaderEnvironmentDisclosures("Codex", rendered), disclosures...),
 		}
 	}
 
 	return result, nil
+}
+
+// plainStdio writes a plain stdio entry into native and returns its
+// disclosures. Codex passes entry text literally and has no reference syntax:
+// env_vars forwards a variable under its own name, so a target that reads a
+// differently named variable is omitted.
+func plainStdio(id string, server spec.MCPServer, native map[string]any, result *adapter.Compilation) []string {
+	native["command"] = server.Command
+	native["args"] = append([]string{}, server.Arguments...)
+
+	if len(server.Environment) != 0 {
+		native["env"] = maps.Clone(server.Environment)
+	}
+
+	var forwarded []string
+
+	for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
+		variable := adapter.PlainVariable(target, server.EnvironmentFrom[target])
+		if variable == target {
+			forwarded = append(forwarded, target)
+
+			continue
+		}
+
+		result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, name the envFrom target %s.", target, variable, variable))
+	}
+
+	if forwarded != nil {
+		native["env_vars"] = forwarded
+	}
+
+	return adapter.PlainEnvironmentDisclosures("Codex", forwarded)
 }
 
 // httpHeaderSources writes the templates Codex can express into native and

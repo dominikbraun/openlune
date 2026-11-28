@@ -327,3 +327,62 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 		t.Fatalf("verify after removal: %#v", findings)
 	}
 }
+
+const skillManifest = "version: \"0.1\"\nskills:\n  repository-notes:\n    source: skills/repository-notes\n"
+
+// Codex and Antigravity read the same skill files, which one apply writes
+// once for both and a removal deletes once.
+func TestListedClientsShareWholeFiles(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte(skillManifest+"commit: [codex, antigravity]\n"))
+	service := planner(t)
+	applier := application.Service{Planner: service}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	// The later client sees the file the earlier one writes in the same run,
+	// so an update of a recorded file replaces nothing unknown.
+	write(t, root, "openlune/skills/repository-notes/SKILL.md", append(read(t, root, "openlune/skills/repository-notes/SKILL.md"), "Updated.\n"...))
+	updated := plan(t, service, root, "")
+	if len(updated.Changes) != 1 || updated.Changes[0].Action != "update" || len(updated.Clients[0].Replaced)+len(updated.Clients[1].Replaced) != 0 {
+		t.Fatalf("shared update: %#v", updated)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [codex, antigravity]\n"))
+	removal := plan(t, service, root, "")
+
+	// The output is removed in this run, not kept for Antigravity.
+	if kept := removal.Clients[0].Removed; len(kept) != 0 {
+		t.Fatalf("codex keeps outputs the run removes: %#v", kept)
+	}
+
+	var removed []string
+
+	for _, change := range removal.Changes {
+		if change.Action == "remove" {
+			removed = append(removed, change.File.Path)
+		}
+	}
+
+	if len(removed) != 3 || len(removal.Clients[1].Removed) != 3 {
+		t.Fatalf("removal: %v, %#v", removed, removal.Clients[1].Removed)
+	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 3 || slices.ContainsFunc(findings, func(finding verification.Finding) bool { return finding.Client != client.Antigravity }) {
+		t.Fatalf("verify reports each removal once: %#v", findings)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".agents/skills/repository-notes")); !os.IsNotExist(err) {
+		t.Fatal("shared skill outlived its removal", err)
+	}
+}

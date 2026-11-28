@@ -220,6 +220,10 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 		return results[0], nil
 	}
 
+	for index := range results {
+		results[index].Removed = keptAfterRun(results[index].Removed, results[index+1:])
+	}
+
 	last := results[len(results)-1]
 	combined := Result{
 		Clients:          results,
@@ -240,6 +244,35 @@ func (s Service) planRun(ctx context.Context, req Request, document manifest.Man
 	combined.RecordOnly = combined.RecordOnly && combined.OwnershipChanged
 
 	return combined, nil
+}
+
+// keptAfterRun drops the clients that release an output later in the run
+// from the clients it is kept for. An output none of them keeps is reported
+// by the client that removes it.
+func keptAfterRun(removed []RemovedOutput, later []Result) []RemovedOutput {
+	var outputs []RemovedOutput
+
+	for _, output := range removed {
+		if len(output.KeptFor) == 0 {
+			outputs = append(outputs, output)
+
+			continue
+		}
+
+		output.KeptFor = slices.DeleteFunc(slices.Clone(output.KeptFor), func(id client.ID) bool {
+			return slices.ContainsFunc(later, func(result Result) bool {
+				return result.Client == id && slices.ContainsFunc(result.Removed, func(other RemovedOutput) bool {
+					return other.Path == output.Path && other.NativeName == output.NativeName
+				})
+			})
+		})
+
+		if len(output.KeptFor) != 0 {
+			outputs = append(outputs, output)
+		}
+	}
+
+	return outputs
 }
 
 // runChanges merges the clients' changes into one per file: what the file

@@ -79,8 +79,6 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 	}
 
 	for _, setup := range covered {
-		found := len(result.Findings)
-
 		for _, change := range setup.Changes {
 			result.Findings = append(result.Findings, Finding{
 				Client:   setup.Client,
@@ -109,7 +107,12 @@ func (s Service) Verify(ctx context.Context, req Request) (Result, error) {
 			})
 		}
 
-		if setup.OwnershipChanged && !setup.RecordOnly && len(result.Findings) == found {
+	}
+
+	// A record left to update is a finding only when nothing else in the run
+	// is: a client releasing what a later one removes needs no own report.
+	for _, setup := range covered {
+		if len(result.Findings) == 0 && setup.OwnershipChanged && !setup.RecordOnly {
 			result.Findings = append(result.Findings, Finding{
 				Client:  setup.Client,
 				Path:    planning.OwnershipPath,

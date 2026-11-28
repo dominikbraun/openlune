@@ -104,13 +104,18 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 	}
 
 	if chosen.Client == "" && r.Manifests != nil {
-		// A manifest that does not load is reported by the command itself,
-		// with the same result as before this check.
+		// A manifest that does not load is reported before a client is asked
+		// for: the choice may not be needed once it is fixed, and a saved one
+		// would add a client nobody meant to set up.
 		document, err := r.Manifests.Load(ctx, manifest.Request{
 			RepositoryRoot: req.RepositoryRoot,
 			Path:           manifestPath,
 		})
-		if err == nil && document.Committed() != nil {
+		if err != nil {
+			return state.Selection{}, err
+		}
+
+		if document.Committed() != nil {
 			return chosen, nil
 		}
 	}

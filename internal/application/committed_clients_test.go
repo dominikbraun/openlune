@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -321,5 +322,134 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 
 	if findings := verifyFindings(t, service, root, ""); len(findings) != 0 {
 		t.Fatalf("verify after removal: %#v", findings)
+	}
+}
+
+const skillManifest = "version: \"0.1\"\nskills:\n  repository-notes:\n    source: skills/repository-notes\n"
+
+// Codex and Antigravity read the same skill files, which one apply writes
+// once for both and a removal deletes once.
+func TestListedClientsShareWholeFiles(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte(skillManifest+"commit: [codex, antigravity]\n"))
+	service := planner(t)
+	applier := application.Service{Planner: service}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	// The later client sees the file the earlier one writes in the same run,
+	// so an update of a recorded file replaces nothing unknown.
+	write(t, root, "openlune/skills/repository-notes/SKILL.md", append(read(t, root, "openlune/skills/repository-notes/SKILL.md"), "Updated.\n"...))
+	updated := plan(t, service, root, "")
+	if len(updated.Changes) != 1 || updated.Changes[0].Action != "update" || len(updated.Clients[0].Replaced)+len(updated.Clients[1].Replaced) != 0 {
+		t.Fatalf("shared update: %#v", updated)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [codex, antigravity]\n"))
+	removal := plan(t, service, root, "")
+
+	// The output is removed in this run, not kept for Antigravity.
+	if kept := removal.Clients[0].Removed; len(kept) != 0 {
+		t.Fatalf("codex keeps outputs the run removes: %#v", kept)
+	}
+
+	var removed []string
+
+	for _, change := range removal.Changes {
+		if change.Action == "remove" {
+			removed = append(removed, change.File.Path)
+		}
+	}
+
+	if len(removed) != 3 || len(removal.Clients[1].Removed) != 3 {
+		t.Fatalf("removal: %v, %#v", removed, removal.Clients[1].Removed)
+	}
+
+	if findings := verifyFindings(t, service, root, ""); len(findings) != 3 || slices.ContainsFunc(findings, func(finding verification.Finding) bool { return finding.Client != client.Antigravity }) {
+		t.Fatalf("verify reports each removal once: %#v", findings)
+	}
+
+	if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".agents/skills/repository-notes")); !os.IsNotExist(err) {
+		t.Fatal("shared skill outlived its removal", err)
+	}
+}
+
+// Releasing a claim is reviewed work for a listed client, as for any other.
+func TestListedClientReleasingAClaimNeedsReview(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte(skillManifest+"commit: [antigravity]\n"))
+	service := planner(t)
+
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.Codex)); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [antigravity]\n"))
+	release := plan(t, service, root, "")
+
+	if len(release.Changes) != 0 || len(release.Removed) != 3 || !release.OwnershipChanged || release.RecordOnly {
+		t.Fatalf("release: %#v", release)
+	}
+}
+
+// A personal client's record needs approval though the listed clients' only
+// records what is in place.
+func TestPersonalClientsRecordNeedsApproval(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ncommit: [claude-code]\n"))
+	run := plan(t, planner(t), root, client.Codex)
+
+	if len(run.Changes) != 0 || !run.Clients[0].RecordOnly || !run.OwnershipChanged || run.RecordOnly {
+		t.Fatalf("run: %#v", run)
+	}
+}
+
+// A checkout that recorded a listed client is asked about its new
+// deviations, though its outputs do not change.
+func TestRecordedListedClientIsAskedAboutNewDeviations(t *testing.T) {
+	root := committedFixture(t, "[codex]", "")
+	manifest := read(t, root, "openlune/manifest.yaml")
+	restricted := []byte("    capabilities: [files.read, files.find, files.search]\n")
+	write(t, root, "openlune/manifest.yaml", bytes.Replace(manifest, restricted, nil, 1))
+	service := planner(t)
+
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, "openlune/manifest.yaml", manifest)
+	restricting := plan(t, service, root, "")
+
+	if len(restricting.Changes) != 0 || len(restricting.UnacceptedDeviations) != 1 || restricting.RecordOnly {
+		t.Fatalf("new deviation: %#v", restricting)
+	}
+}
+
+// Launch settings hold this checkout's paths, so the listed rule leaves them
+// under the record.
+func TestListedClientsLaunchSettingsKeepTheRecordsRules(t *testing.T) {
+	command, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, service := mcpFixture(t, "version: \"0.1\"\ncommit: [claude-code]\nmcp:\n  probe:\n    transport: stdio\n    command: '"+command+"'\n")
+	if _, err := (application.Service{Planner: service}).Apply(ctx, request(root, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, root, ".openlune/mcp.json", append(read(t, root, ".openlune/mcp.json"), ' '))
+	if _, err := service.Plan(ctx, planning.Request{RepositoryRoot: root}); err == nil || !strings.Contains(err.Error(), ".openlune/mcp.json was changed or deleted after OpenLune wrote it") {
+		t.Fatalf("edited launch settings: %v", err)
 	}
 }

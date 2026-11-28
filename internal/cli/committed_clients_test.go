@@ -90,6 +90,11 @@ func TestCommittedClientsRunWithoutAChoice(t *testing.T) {
 		t.Fatal("plan did not name the unrecorded content it replaces", &stdout, &stderr)
 	}
 
+	// Nobody in this checkout accepted the deviation of the outputs in place.
+	if !strings.Contains(stdout.String(), "Deviation: Codex cannot restrict") || strings.Contains(stdout.String(), "Accepted deviation") {
+		t.Fatal("plan called a committed deviation accepted", &stdout, &stderr)
+	}
+
 	if run("check") != 1 || !strings.Contains(stdout.String(), "✗ claude-code  CLAUDE.md differs from the manifest\n") || !strings.Contains(strings.Join(strings.Fields(stdout.String()), " "), "Undo direct edits to generated files: change the manifest's sources instead, then run openlune apply and commit the result.") {
 		t.Fatal("check did not fail on a directly edited generated file", &stdout, &stderr)
 	}

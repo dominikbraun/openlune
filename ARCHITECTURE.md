@@ -176,9 +176,9 @@ adapter renders the client's closest behavior and reports the resource and the
 outcome; invalid input still fails. Plan flags each deviation on its resource.
 Apply needs explicit acceptance of unaccepted ones: the interactive confirmation
 or `--deviate`. Ownership records each client's accepted deviations by outcome,
-so only new or changed ones are asked again. A listed client this checkout has
-not recorded yet needs acceptance only when apply writes its outputs; outputs
-already in place were accepted by whoever committed them.
+so only new or changed ones are asked again. A listed client's deviations need
+acceptance only when apply writes its outputs; outputs already in place were
+accepted by whoever committed them.
 
 Check renders the manifest for every registered client from the manifest and
 its sources. It reads no selection, ownership or installation and writes

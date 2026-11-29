@@ -281,7 +281,7 @@ func TestPersonalClientKeepsTodaysOwnershipRules(t *testing.T) {
 	if _, err := service.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.Cursor,
-	}); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+	}); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 		t.Fatalf("personal client's edited output: %v", err)
 	}
 }
@@ -507,7 +507,7 @@ func TestListedClientsLaunchSettingsKeepTheRecordsRules(t *testing.T) {
 
 	write(t, root, ".openlune/mcp.json", append(read(t, root, ".openlune/mcp.json"), ' '))
 	write(t, root, "openlune/manifest.yaml", []byte(launched+"commit: [claude-code]\n"))
-	if _, err := service.Plan(ctx, planning.Request{RepositoryRoot: root}); err == nil || !strings.Contains(err.Error(), ".openlune/mcp.json was changed or deleted after OpenLune wrote it") {
+	if _, err := service.Plan(ctx, planning.Request{RepositoryRoot: root}); err == nil || !strings.Contains(err.Error(), ".openlune/mcp.json was changed after OpenLune wrote it") {
 		t.Fatalf("edited launch settings: %v", err)
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -43,7 +42,7 @@ func ValidateDeclaration(declaration Declaration, managed bool) error {
 		}
 	}
 
-	if err := validateEnvironment(declaration.Environment, false); err != nil {
+	if err := validateEnvironment(declaration.Environment); err != nil {
 		return fmt.Errorf("initialize.env: %w", err)
 	}
 
@@ -98,11 +97,7 @@ func (inputs Inputs) Validate() error {
 		return fmt.Errorf("MCP server %s initializer executable must be an absolute clean path", inputs.ServerID)
 	}
 
-	if err := validateEnvironment(inputs.Environment, true); err != nil {
-		return fmt.Errorf("MCP server %s initializer environment: %w", inputs.ServerID, err)
-	}
-
-	if err := validateEnvironment(inputs.ServerEnvironment, false); err != nil {
+	if err := validateEnvironment(inputs.ServerEnvironment); err != nil {
 		return fmt.Errorf("MCP server %s initializer server environment: %w", inputs.ServerID, err)
 	}
 
@@ -151,15 +146,13 @@ func literal(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
 }
 
-func validateEnvironment(values map[string]string, inherited bool) error {
+func validateEnvironment(values map[string]string) error {
 	if err := processenv.ValidateAliases(values); err != nil {
 		return err
 	}
 
 	for name, value := range values {
-		// Windows carries per-drive working directories as inherited =C: keys.
-		driveDirectory := inherited && runtime.GOOS == "windows" && len(name) == 3 && name[0] == '=' && name[2] == ':' && ((name[1] >= 'A' && name[1] <= 'Z') || (name[1] >= 'a' && name[1] <= 'z'))
-		if name == "" || (strings.ContainsRune(name, '=') && !driveDirectory) || !literal(name) || !literal(value) {
+		if name == "" || strings.ContainsRune(name, '=') || !literal(name) || !literal(value) {
 			return fmt.Errorf("expected nonempty variable names without = or NUL and UTF-8 values without NUL")
 		}
 	}

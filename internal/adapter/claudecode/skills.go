@@ -24,10 +24,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 		skill := skills[id]
 		name := skill.Metadata.Name
 
-		if err := spec.ValidateNativeName(name); err != nil {
-			return nil, nil, fmt.Errorf("skill %q name: %w", id, err)
-		}
-
 		if strings.Trim(name, " ") != name || strings.Contains(name, "  ") {
 			return nil, nil, fmt.Errorf("skill %q name: Claude Code permits only single spaces between words", id)
 		}
@@ -67,8 +63,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 	}
 
 	for id, skill := range compiled {
-		skill.InvocationNames = []string{skill.Metadata.Name}
-
 		if id != skill.Metadata.Name {
 			skill.InvocationNames = append(skill.InvocationNames, id)
 		}

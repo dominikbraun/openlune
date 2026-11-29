@@ -20,7 +20,7 @@ func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 
 	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
 		p, err := registry.Lookup(id)
-		if err != nil || p.Definition().Client != id {
+		if err != nil || p.Client() != id {
 			t.Fatalf("lookup %q: adapter=%v error=%v", id, p, err)
 		}
 	}
@@ -40,7 +40,7 @@ func TestRegistryRequiresExplicitUniqueIdentity(t *testing.T) {
 	}
 }
 
-func TestRegistryDefinitionsAreDeterministicAndIndependent(t *testing.T) {
+func TestRegistryClientsAreDeterministic(t *testing.T) {
 	first, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{})
 	if err != nil {
 		t.Fatal(err)
@@ -51,22 +51,14 @@ func TestRegistryDefinitionsAreDeterministicAndIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	definitions := first.Definitions()
-
-	if !reflect.DeepEqual(definitions, second.Definitions()) {
-		t.Fatal("registration order changed adapter definitions")
-	}
-
-	definitions[0].InstructionPaths[0] = "changed"
-
-	if !reflect.DeepEqual(first.Definitions(), second.Definitions()) {
-		t.Fatal("definition slices alias adapter state")
+	if !reflect.DeepEqual(first.Clients(), second.Clients()) || !reflect.DeepEqual(first.Clients(), []client.ID{client.ClaudeCode, client.Copilot}) {
+		t.Fatal("registration order changed the registered clients")
 	}
 }
 
 type invalidAdapter struct{}
 
-func (invalidAdapter) Definition() adapter.Definition { return adapter.Definition{} }
+func (invalidAdapter) Client() client.ID { return "" }
 func (invalidAdapter) Compile(spec.Setup) (adapter.Compilation, error) {
 	panic("registry validation must not compile specs")
 }

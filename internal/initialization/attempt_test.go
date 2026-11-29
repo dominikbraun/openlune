@@ -79,15 +79,15 @@ func TestInvalidAttemptsNeverBecomeFreshWork(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			inputs := externalInputs()
-			attempt := successfulAttempt(t, inputs)
+			attempt := successfulAttempt(t, externalInputs())
 			test.change(&attempt)
-			if _, err := attempt.Encode(); err == nil {
-				t.Fatal("invalid attempt encoded successfully")
+			content, err := attempt.Encode()
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			if _, err := initialization.Assess(inputs, &attempt); err == nil {
-				t.Fatal("invalid attempt assessed successfully")
+			if _, err := initialization.DecodeAttempt(content); err == nil {
+				t.Fatal("invalid attempt decoded successfully")
 			}
 		})
 	}
@@ -149,7 +149,7 @@ func TestExplicitDecisions(t *testing.T) {
 	for _, requirement := range []initialization.Requirement{initialization.Fresh, initialization.Unchanged, initialization.RerunRequired, initialization.RetryRequired, "unknown"} {
 		for _, decision := range []initialization.Decision{initialization.NoDecision, initialization.Retry, initialization.Rerun, "unknown"} {
 			want, permitted := allowed[requirement][decision]
-			action, err := requirement.Authorize(decision)
+			action, err := requirement.Authorize("index", decision)
 			if permitted {
 				if err != nil || action != want {
 					t.Fatalf("%q with %q = %q, %v; want %q", requirement, decision, action, err, want)

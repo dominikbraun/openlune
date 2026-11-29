@@ -595,8 +595,8 @@ mcp:
 			}
 
 			server := plan.MCP.Servers[0]
-			if server.External.Command != filepath.Join(root, "server", "indexer") || server.Initialization.Inputs.Executable != filepath.Join(root, initializerName, "indexer") {
-				t.Fatalf("inconsistent effective command selection: %#v / %#v", server.External, server.Initialization.Inputs)
+			if server.Launch.Command != filepath.Join(root, "server", "indexer") || server.Initialization.Inputs.Executable != filepath.Join(root, initializerName, "indexer") {
+				t.Fatalf("inconsistent effective command selection: %#v / %#v", server.Launch, server.Initialization.Inputs)
 			}
 
 			verifier := verification.Service{Planner: planner}
@@ -647,7 +647,7 @@ func TestExternalRelativeInitializerAndServerCommands(t *testing.T) {
 		server := plan.MCP.Servers[0]
 		want := filepath.Join(root, "initializer")
 
-		if server.External.Command != want || server.Initialization.Inputs.Executable != want {
+		if server.Launch.Command != want || server.Initialization.Inputs.Executable != want {
 			t.Fatalf("relative commands not checked against project: %#v", server)
 		}
 

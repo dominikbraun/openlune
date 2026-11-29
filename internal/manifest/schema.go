@@ -99,10 +99,6 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("expected exactly one YAML document")
 	}
 
-	if err := nonblank(declared.Version, "version"); err != nil {
-		return Manifest{}, err
-	}
-
 	if declared.Version != "0.1" {
 		return Manifest{}, fmt.Errorf("unsupported format version %q; expected \"0.1\"", declared.Version)
 	}

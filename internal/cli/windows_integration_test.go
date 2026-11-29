@@ -162,8 +162,14 @@ mcp:
 					t.Fatalf("repeat apply wrote files or reran initialization: %s", repeated)
 				}
 
+				// Client entries pass the canonical root apply saved.
+				canonicalRoot, err := filepath.EvalSymlinks(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+
 				protocol := "{\"jsonrpc\":\"2.0\",\"id\":1}\n日本語\t\r\n"
-				output, err := run(protocol, "mcp", "run", "--server", "probe")
+				output, err := run(protocol, "mcp", "run", "--root", canonicalRoot, "--server", "probe")
 				if err != nil || string(output) != protocol {
 					t.Fatalf("saved launch changed protocol bytes: %v: %q", err, output)
 				}
@@ -176,7 +182,7 @@ mcp:
 					t.Fatal(err)
 				}
 
-				output, launchErr := run(protocol, "mcp", "run", "--server", "probe")
+				output, launchErr := run(protocol, "mcp", "run", "--root", canonicalRoot, "--server", "probe")
 				restoreErr := os.Rename(savedExecutable, executable)
 
 				if restoreErr != nil {

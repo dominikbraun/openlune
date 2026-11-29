@@ -199,11 +199,8 @@ func TestDownloadFailuresLeaveNoExecutableAndCanRetry(t *testing.T) {
 }
 
 func TestStoredExecutableMustStillBeValid(t *testing.T) {
-	for _, change := range []string{"content", "not executable", "writable by others", "symlink", "directory"} {
+	for _, change := range []string{"content", "symlink", "directory"} {
 		t.Run(change, func(t *testing.T) {
-			if runtime.GOOS == "windows" && (change == "not executable" || change == "writable by others") {
-				t.Skip("Windows does not expose POSIX permission bits")
-			}
 			downloader := testDownloader(t, func(*http.Request) (*http.Response, error) {
 				return response(testExecutable, http.StatusOK), nil
 			})
@@ -215,10 +212,6 @@ func TestStoredExecutableMustStillBeValid(t *testing.T) {
 			switch change {
 			case "content":
 				err = os.WriteFile(executable, []byte(strings.Repeat("x", len(testExecutable))), 0700)
-			case "not executable":
-				err = os.Chmod(executable, 0600)
-			case "writable by others":
-				err = os.Chmod(executable, 0720)
 			case "symlink", "directory":
 				if err := os.Remove(executable); err != nil {
 					t.Fatal(err)

@@ -77,12 +77,12 @@ func TestLaunchChangesReuseToolsAndSeparateSettings(t *testing.T) {
 		t.Fatalf("launch change installed tools: %s %v", reused, err)
 	}
 
-	launch, err := LoadLaunchSpec(t.Context(), path, changed.Recipe.Launch)
+	launch, err := LoadLaunchSpec(path, changed.Recipe.Launch)
 	if err != nil || !slices.Equal(launch.Arguments, changed.Recipe.Launch.Arguments) || !slices.Contains(launch.Environment, "MODE=other") {
 		t.Fatalf("changed launch = %+v, %v", launch, err)
 	}
 
-	original, err := LoadLaunchSpec(t.Context(), path, installation.Recipe.Launch)
+	original, err := LoadLaunchSpec(path, installation.Recipe.Launch)
 	if err != nil || !slices.Equal(original.Arguments, installation.Recipe.Launch.Arguments) || slices.Contains(original.Environment, "MODE=other") {
 		t.Fatalf("original launch changed: %+v %v", original, err)
 	}
@@ -213,7 +213,7 @@ func TestOfflineLaunchIgnoresDisposablePreparation(t *testing.T) {
 
 	calls := fixture.calls
 	before := treeMetadata(t, service.storageDirectory)
-	if _, err := loadSavedLaunch(t.Context(), path); err != nil {
+	if _, err := loadSavedLaunch(path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -295,7 +295,7 @@ func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
 	name := filepath.Join(filepath.Dir(path), "empty.toml")
 	content := "[env]\nMODE = 'contributor edit'\n"
 	writeTestFile(t, name, content, 0600)
-	if _, err := loadSavedLaunch(t.Context(), path); err != nil {
+	if _, err := loadSavedLaunch(path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -341,7 +341,7 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 
 	before := treeMetadata(t, service.storageDirectory)
 	calls := fixture.calls
-	if launch, err := LoadLaunchSpec(t.Context(), path, second.Launch); err != nil || launch.Command != secondCommand {
+	if launch, err := LoadLaunchSpec(path, second.Launch); err != nil || launch.Command != secondCommand {
 		t.Fatalf("second launch depends on unused original executable: %+v %v", launch, err)
 	}
 
@@ -349,22 +349,11 @@ func TestSelectedCommandDoesNotRequireOriginalExecutable(t *testing.T) {
 		t.Fatalf("second command reuse: %s %v", reused, err)
 	}
 
-	if _, err := loadSavedLaunch(t.Context(), path); err == nil {
+	if _, err := loadSavedLaunch(path); err == nil {
 		t.Fatal("original launch accepted missing executable")
 	}
 
 	if fixture.calls != calls || !reflect.DeepEqual(before, treeMetadata(t, service.storageDirectory)) {
 		t.Fatal("independent selected launch performed preparation")
-	}
-}
-
-func TestCanceledInstallationEffectsRequireInspection(t *testing.T) {
-	t.Parallel()
-
-	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		effects := installationRecoveryError("/private/installations/example/launch.json", cause)
-		if !errors.Is(effects, cause) || !strings.Contains(effects.Error(), "move that one directory elsewhere") {
-			t.Fatalf("uncertain package effects omitted recovery: %v", effects)
-		}
 	}
 }

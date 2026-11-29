@@ -99,7 +99,6 @@ mcp:
 	}
 
 	for _, args := range [][]string{
-		{"apply", "--yes", "--retry-init", "../index"},
 		{"apply", "--yes", "--retry-init", "index", "--retry-init", "index"},
 		{"apply", "--yes", "--retry-init", "index", "--rerun-init", "index"},
 		{"plan", "--retry-init", "index"},
@@ -110,8 +109,10 @@ mcp:
 		}
 	}
 
-	if run("apply", "--yes", "--rerun-init", "absent") != 1 {
-		t.Fatal("accepted a decision for an undeclared initializer")
+	for _, id := range []string{"absent", "../index"} {
+		if run("apply", "--yes", "--rerun-init", id) != 1 {
+			t.Fatalf("accepted a decision for undeclared initializer %q", id)
+		}
 	}
 }
 

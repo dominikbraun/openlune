@@ -90,27 +90,17 @@ mcp:
 		t.Fatalf("lost MCP declaration distinctions: %#v / %#v", managed, external)
 	}
 
-	managed.Install.Tools[0].Version = "changed"
-	managed.Arguments[1] = "changed"
-	managed.Environment["LITERAL"] = "changed"
-	managed.EnvironmentFrom["TOKEN"][0] = "env:CHANGED"
-	managed.Install.Environment["NPM_CONFIG_REGISTRY"] = "changed"
-	managed.Install.EnvironmentFrom["NPM_TOKEN"][0] = "env:CHANGED"
-	managed.Initialize.Arguments[0] = "changed"
-	managed.Initialize.Environment["MODE"] = "changed"
-	setup.MCP["external"] = managed
-	fresh, err := document.Resolve(client.ClaudeCode)
-	if err != nil || fresh.MCP["managed"].Install.Tools[0].Version != "candidate" || fresh.MCP["managed"].Arguments[1] != "${literal}" || fresh.MCP["managed"].Environment["LITERAL"] != "${not-expanded}" || fresh.MCP["managed"].Environment["SOURCE_LIKE"] != "env:foo" || fresh.MCP["external"].Install != nil || fresh.MCP["managed"].EnvironmentFrom["TOKEN"][0] != "env:OPENLUNE_SOURCE" {
-		t.Fatalf("resolved MCP declarations alias manifest data: %#v %v", fresh, err)
+	if managed.Install.Tools[0].Version != "candidate" || managed.Arguments[1] != "${literal}" || managed.Environment["LITERAL"] != "${not-expanded}" || managed.Environment["SOURCE_LIKE"] != "env:foo" || managed.EnvironmentFrom["TOKEN"][0] != "env:OPENLUNE_SOURCE" {
+		t.Fatalf("resolved MCP declarations changed literal values: %#v", managed)
 	}
 
-	install := fresh.MCP["managed"].Install
+	install := managed.Install
 	if install.Environment["NPM_CONFIG_REGISTRY"] != "${not-expanded}" || install.Environment["EMPTY"] != "" || len(install.Environment) != 2 || !reflect.DeepEqual(install.EnvironmentFrom["NPM_TOKEN"], spec.EnvironmentSources{"env:ACME_NPM_TOKEN", "secret:acme-npm"}) {
-		t.Fatalf("install environment lost or aliases manifest data: %#v", install)
+		t.Fatalf("install environment lost: %#v", install)
 	}
 
-	if fresh.MCP["managed"].Initialize.Arguments[0] != "init" || fresh.MCP["managed"].Initialize.Environment["MODE"] != "${literal}" || fresh.MCP["external"].Initialize != nil {
-		t.Fatal("initialization choices alias manifest data or lost null omission")
+	if managed.Initialize.Arguments[0] != "init" || managed.Initialize.Environment["MODE"] != "${literal}" || external.Initialize != nil {
+		t.Fatal("initialization choices changed or lost null omission")
 	}
 }
 

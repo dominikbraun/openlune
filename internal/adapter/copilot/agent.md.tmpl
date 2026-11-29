@@ -1,9 +1,0 @@
----
-name: {{json .Name}}
-description: {{json .Description}}
-{{if not .InheritTools}}tools: {{json .Tools}}
-{{end}}{{if not .Model.Inherited}}model: {{json .Model.Value}}
-{{end}}{{if not .Effort.Inherited}}reasoning-effort: {{json .Effort.Value}}
-{{end}}---
-
-{{.Instructions -}}

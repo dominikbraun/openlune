@@ -31,14 +31,14 @@ type Record struct {
 	Claims     map[client.ID]spec.Resource
 }
 
-// OutputRequirements describes the contents and optional owner-execute bit that
+// outputRequirements describes the contents and optional owner-execute bit that
 // all clients sharing one output must agree on. Nil differs from explicit false.
-type OutputRequirements struct {
+type outputRequirements struct {
 	SHA256     [32]byte
 	Executable *bool
 }
 
-func (r OutputRequirements) equal(other OutputRequirements) bool {
+func (r outputRequirements) equal(other outputRequirements) bool {
 	if (r.Executable == nil) != (other.Executable == nil) {
 		return false
 	}
@@ -46,8 +46,8 @@ func (r OutputRequirements) equal(other OutputRequirements) bool {
 	return r.SHA256 == other.SHA256 && (r.Executable == nil || *r.Executable == *other.Executable)
 }
 
-func (r Record) requirements() OutputRequirements {
-	return OutputRequirements{
+func (r Record) requirements() outputRequirements {
+	return outputRequirements{
 		SHA256:     r.SHA256,
 		Executable: r.Executable,
 	}
@@ -55,7 +55,7 @@ func (r Record) requirements() OutputRequirements {
 
 // holds reports whether the file is still what the record was written for.
 func (r Record) holds(snapshot state.Snapshot) bool {
-	return r.requirements().equal(OutputRequirements{
+	return r.requirements().equal(outputRequirements{
 		SHA256:     contentHash(snapshot.Content, r.Executable),
 		Executable: snapshot.Executable,
 	})
@@ -193,22 +193,7 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 }
 
 func safeManifestPath(name string) bool {
-	return name != "" && utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && !strings.HasPrefix(name, "~") && !strings.ContainsAny(name, "\\:\x00") && filepath.ToSlash(filepath.Clean(name)) == name
-}
-
-// checkClaim checks a client's claim on an output it renders against the
-// other clients claiming it. The client's own claim follows the resource that
-// renders the output now, since one compilation renders each output once.
-func checkClaim(record Record, id client.ID, desired OutputRequirements, agreements map[string]OutputRequirements) error {
-	for other := range record.Claims {
-		if other != id {
-			if agreed, found := agreements[recordIdentity(record)]; !found || !agreed.equal(desired) {
-				return fmt.Errorf("shared output conflict at %s with client %s", recordIdentity(record), other)
-			}
-		}
-	}
-
-	return nil
+	return name != "" && utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && !strings.ContainsAny(name, "\\:\x00") && filepath.ToSlash(filepath.Clean(name)) == name
 }
 
 func cloneExecutable(value *bool) *bool {

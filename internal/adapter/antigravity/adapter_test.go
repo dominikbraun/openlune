@@ -218,10 +218,6 @@ func TestUnsupportedAgentSemantics(t *testing.T) {
 		agent spec.Agent
 	}{
 		{
-			name:  "invalid name",
-			agent: spec.Agent{Name: ""},
-		},
-		{
 			name: "unsupported capability",
 			agent: spec.Agent{
 				Name:         "reviewer",
@@ -334,19 +330,12 @@ func TestMCPTransportsExposureAndLaunchBoundary(t *testing.T) {
 		}
 	}
 
-	for _, server := range []spec.MCPServer{
-		{
-			Name:      "server",
-			Transport: "http",
-		},
-		{
-			Name:      "server",
-			Transport: "unknown",
-		},
-	} {
-		if _, err := (antigravity.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "antigravity MCP server \"server\"") {
-			t.Fatalf("invalid native requirement did not identify server: %v", err)
-		}
+	server := spec.MCPServer{
+		Name:      "server",
+		Transport: "unknown",
+	}
+	if _, err := (antigravity.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "antigravity MCP server \"server\"") {
+		t.Fatalf("invalid native requirement did not identify server: %v", err)
 	}
 }
 
@@ -404,11 +393,6 @@ func TestSkillsAndInstructionBytes(t *testing.T) {
 
 	if compiled.Files[0].Path != "AGENTS.md" || !bytes.Equal(compiled.Files[0].Content, instructions) || !bytes.Equal(compiled.Files[1].Content, skillBody) || compiled.Files[2].Executable == nil || !*compiled.Files[2].Executable || compiled.Skills["review"].Directory != ".agents/skills/review" || !slices.Equal(compiled.Skills["review"].InvocationNames, []string{"review-code"}) {
 		t.Fatal("instructions, literal skills, executable intent or native invocation changed")
-	}
-
-	other := skill
-	if _, err := (antigravity.Adapter{}).Compile(spec.Setup{Skills: map[string]spec.Skill{"review": skill, "other": other}}); err == nil || !strings.Contains(err.Error(), "duplicate native name") {
-		t.Fatalf("native skill invocation collision went unnoticed: %v", err)
 	}
 }
 

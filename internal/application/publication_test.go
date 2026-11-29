@@ -277,12 +277,8 @@ func TestPublicationCancellationAndCommitCutoff(t *testing.T) {
 }
 
 func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
-	for _, mutation := range []string{"content", "permissions", "special permissions", "restore failure"} {
+	for _, mutation := range []string{"content", "restore failure"} {
 		t.Run(mutation, func(t *testing.T) {
-			if runtime.GOOS == "windows" && (mutation == "permissions" || mutation == "special permissions") {
-				t.Skip("requires POSIX permission bits")
-			}
-
 			root, workspace := publicationFixture(t)
 			failure := errors.New("publication failed")
 			undoFailure := errors.New("cleanup failed")
@@ -295,10 +291,6 @@ func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 				switch mutation {
 				case "content":
 					err = os.WriteFile(filepath.Join(root, "edited.md"), []byte("user edit"), 0644)
-				case "permissions":
-					err = os.Chmod(filepath.Join(root, "edited.md"), 0600)
-				case "special permissions":
-					err = os.Chmod(filepath.Join(root, "edited.md"), 0644|os.ModeSticky)
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -335,18 +327,6 @@ func TestPublicationRollbackPreservesEditsAndContinues(t *testing.T) {
 			}
 
 			assertPublicationContent(t, workspace, "edited.md", expected)
-			if mutation == "permissions" {
-				info, err := os.Stat(filepath.Join(root, "edited.md"))
-				if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
-					t.Fatalf("lost permission edit: %v, %v", info, err)
-				}
-			}
-			if mutation == "special permissions" {
-				info, err := os.Stat(filepath.Join(root, "edited.md"))
-				if err != nil || runtime.GOOS != "windows" && info.Mode()&os.ModeSticky == 0 {
-					t.Fatalf("lost special permission edit: %v, %v", info, err)
-				}
-			}
 		})
 	}
 }

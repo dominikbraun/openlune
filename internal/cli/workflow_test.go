@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -506,21 +505,7 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 		})
 	}
 
-	if err := os.Mkdir(filepath.Join(root, ".third"), 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	conflict := filepath.Join(root, ".third/instructions.txt")
-
-	if err := os.WriteFile(conflict, []byte("other client instructions\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	if run("plan", "--manifest", "openlune/instructions-only.yaml", "--client", "claude-code") != 0 || !strings.Contains(stdout.String(), ".third/instructions.txt") {
-		t.Fatal("planner ignored adapter-declared discovery path", &stderr)
-	}
-
-	if run("apply", "--manifest", "openlune/instructions-only.yaml", "--yes") != 0 {
+	if run("apply", "--manifest", "openlune/instructions-only.yaml", "--client", "claude-code", "--yes") != 0 {
 		t.Fatal("custom native workflow failed", &stderr)
 	}
 
@@ -533,16 +518,12 @@ func TestWorkflowUsesAdapterDeclaredPaths(t *testing.T) {
 // This adapter deliberately uses paths and a file format unrelated to either
 // production client. Only the selected ID must exist in the manifest catalog.
 type nativeTestAdapter struct {
-	id      client.ID
-	file    string
-	aliases []string
+	id   client.ID
+	file string
 }
 
-func (implementation nativeTestAdapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           implementation.id,
-		InstructionPaths: append([]string{implementation.file}, implementation.aliases...),
-	}
+func (implementation nativeTestAdapter) Client() client.ID {
+	return implementation.id
 }
 
 func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
@@ -551,7 +532,7 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 	}
 
 	return adapter.Compilation{
-		Client:       implementation.Definition().Client,
+		Client:       implementation.Client(),
 		Instructions: map[string]adapter.InstructionsCompilation{"project": {}},
 		Files: []artifact.File{
 			{
@@ -568,54 +549,6 @@ func (implementation nativeTestAdapter) Compile(setup spec.Setup) (adapter.Compi
 
 func (implementation nativeTestAdapter) AllowsNativePath(name string) bool {
 	return name == implementation.file
-}
-
-func TestSharedInstructionDiscoveryAliasConverges(t *testing.T) {
-	root, app := workflow(t,
-		nativeTestAdapter{
-			id:      client.ClaudeCode,
-			file:    "AGENTS.md",
-			aliases: []string{"SHARED.md"},
-		},
-		nativeTestAdapter{
-			id:      client.Copilot,
-			file:    "AGENTS.md",
-			aliases: []string{"SHARED.md", "OTHER.md"},
-		},
-	)
-	var stdout, stderr bytes.Buffer
-	run := func(command string, extra ...string) int {
-		stdout.Reset()
-		stderr.Reset()
-		args := append([]string{command, "--manifest", "openlune/instructions-only.yaml"}, extra...)
-
-		return cli.Run(context.Background(), append(args, "--details"), root, app, cli.Options{
-			Output:      &stdout,
-			ErrorOutput: &stderr,
-		})
-	}
-	write := func(name, content string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	// A discovery alias shared with the selected adapter is not evidence
-	// that a different client owns configuration in this checkout.
-	write("SHARED.md", "Shared instruction alias.\n")
-
-	if run("apply", "--client", "claude-code", "--yes") != 0 {
-		t.Fatal("initial shared-path apply failed", &stderr)
-	}
-
-	before := snapshot(t, root)
-	if run("verify") != 0 || run("plan") != 0 || run("apply", "--yes") != 0 {
-		t.Fatal("shared discovery alias blocked unchanged configuration", &stdout, &stderr)
-	}
-	if !reflect.DeepEqual(before, snapshot(t, root)) {
-		t.Fatal("unchanged shared-path workflow changed files")
-	}
 }
 
 func requirePOSIXFixture(t *testing.T, reason string) {

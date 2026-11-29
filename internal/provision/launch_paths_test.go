@@ -49,6 +49,7 @@ func TestLaunchPathsAcrossInstallations(t *testing.T) {
 			name:   "external link into installation",
 			parent: outside,
 			target: filepath.Join(first, "bin"),
+			valid:  true,
 		},
 		{
 			name:   "dangling link",

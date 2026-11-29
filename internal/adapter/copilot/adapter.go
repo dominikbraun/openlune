@@ -80,16 +80,13 @@ type Adapter struct{}
 
 var _ adapter.Adapter = Adapter{}
 
-func (a Adapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           client.Copilot,
-		InstructionPaths: []string{instructionPath},
-	}
+func (Adapter) Client() client.ID {
+	return client.Copilot
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Client: a.Definition().Client,
+		Client: a.Client(),
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
@@ -99,11 +96,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return artifact.File{}, "Copilot splits applyTo at commas and cannot express a pattern that contains one; these instructions are not applied."
 		}
 
-		applyTo, _ = encodeMetadata(applyTo)
-
 		return artifact.File{
 			Path:    scopedInstructionDirectory + id + scopedInstructionSuffix,
-			Content: append([]byte("---\napplyTo: "+applyTo+"\n---\n\n"), instructions.Source.Content...),
+			Content: append([]byte("---\napplyTo: "+adapter.FrontmatterValue(applyTo)+"\n---\n\n"), instructions.Source.Content...),
 		}, ""
 	}, &result)
 
@@ -122,10 +117,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("Copilot agent %q: profile filenames permit only letters, digits, dots, hyphens and underscores", agentID)
 		}
 
-		if err := spec.ValidateNativeName(agent.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q name: %w", agentID, err)
-		}
-
 		model, err := modelSetting(agent.Model)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("agent %q model: %w", agentID, err)
@@ -136,7 +127,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q effort: %w", agentID, err)
 		}
 
-		mapping, broadened, err := mapCapabilities(agent.Capabilities)
+		mapping, broadened, err := adapter.MapCapabilities(agent.Capabilities, capabilityTools)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
 		}
@@ -169,21 +160,23 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Deviate(spec.AgentKind, agentID, "Copilot keeps its skill tool available to every custom agent; this agent can still invoke skills.")
 		}
 
-		profile := agentProfile{
-			Tools:        tools,
-			Name:         agent.Name,
-			Description:  agent.Description,
-			InheritTools: mapping.Inherited,
-			Model:        model,
-			Effort:       effort,
-			Instructions: string(agent.Instructions.Content),
+		content := []byte("---\nname: " + adapter.FrontmatterValue(agent.Name) + "\ndescription: " + adapter.FrontmatterValue(agent.Description) + "\n")
+		if !mapping.Inherited {
+			content = append(content, "tools: "+adapter.FrontmatterValue(tools)+"\n"...)
 		}
 
-		content, err := renderAgent(profile)
-		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("copilot agent %q: %w", agentID, err)
+		if !model.Inherited {
+			content = append(content, "model: "+adapter.FrontmatterValue(model.Value)+"\n"...)
 		}
 
+		// The Markdown loader uses reasoning-effort, despite the documented
+		// camelCase field: https://github.com/github/copilot-cli/issues/4963
+		if !effort.Inherited {
+			content = append(content, "reasoning-effort: "+adapter.FrontmatterValue(effort.Value)+"\n"...)
+		}
+
+		content = append(content, "---\n\n"...)
+		content = append(content, agent.Instructions.Content...)
 		result.Files = append(result.Files, artifact.File{
 			Resource: spec.Resource{
 				Kind: spec.AgentKind,
@@ -262,26 +255,6 @@ func effortSetting(value *string) (adapter.Setting, error) {
 	}
 
 	return adapter.Setting{Value: *value}, nil
-}
-
-func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []string, error) {
-	mapping := adapter.CapabilityMapping{
-		Requested: slices.Clone(requested),
-		Inherited: requested == nil,
-	}
-
-	if requested == nil {
-		return mapping, nil, nil
-	}
-
-	tools, broadened, err := adapter.MapTools(requested, capabilityTools)
-	if err != nil {
-		return mapping, nil, err
-	}
-
-	mapping.Granted = tools
-
-	return mapping, broadened, nil
 }
 
 // AllowsNativePath accepts this adapter's instruction files, agent profiles and

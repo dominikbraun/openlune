@@ -30,10 +30,6 @@ func ComposeTools(mapping CapabilityMapping, native []string) ([]string, error) 
 	}
 
 	for index, name := range native {
-		if err := spec.ValidateNativeName(name); err != nil {
-			return nil, fmt.Errorf("nativeTools[%d]: %w", index, err)
-		}
-
 		if strings.TrimSpace(name) == "*" {
 			return nil, fmt.Errorf("nativeTools[%d]: all-tool wildcard is outside explicit native-tool additions", index)
 		}

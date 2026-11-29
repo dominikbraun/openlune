@@ -4,7 +4,6 @@ package mcp
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,7 +54,6 @@ type ServerPlan struct {
 	Installation        *provision.Installation
 	RecordPath          string
 	Status              ServerStatus
-	External            *ExternalLaunch
 	Initialization      *initialization.Plan
 	// Variables lists, sorted, the variables of the client's environment that
 	// a plain stdio entry reads in any client.
@@ -166,11 +164,8 @@ func literal(value string) bool {
 
 // Overrides supplies prospective launch state for offline
 // checks during apply. Nil fields use the files currently in the workspace.
-// InstallationStatuses shares inspected readiness across clients within one plan.
-// Supply a new empty map for each plan; never reuse it after filesystem changes.
 type Overrides struct {
-	LaunchState          *state.Snapshot
-	InstallationStatuses map[string]ServerStatus
+	LaunchState *state.Snapshot
 	// ClaimedServers lists the server IDs published for this client, including
 	// ones its manifest no longer declares. Until the client applies that
 	// removal, their bindings must survive prospective state changes.
@@ -191,7 +186,7 @@ type Overrides struct {
 //
 // A nil locator selects the checkout's own Storage. The locator runs only when
 // a managed installation is declared or saved.
-func Prepare(ctx context.Context, repositoryRoot, executable string, locate StorageLocator, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
+func Prepare(repositoryRoot, executable string, locate StorageLocator, servers map[string]spec.MCPServer, overrides Overrides) (Plan, map[string]spec.MCPServer, error) {
 	workspace, err := state.OpenWorkspace(repositoryRoot)
 	if err != nil {
 		return Plan{}, nil, err
@@ -226,12 +221,6 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 	}
 
 	if hasStdio {
-		if locate == nil {
-			if _, err := workspace.Read(".openlune/provision/.path-check"); err != nil {
-				return Plan{}, nil, err
-			}
-		}
-
 		if !filepath.IsAbs(executable) || strings.Contains(root, "${") || strings.Contains(executable, "${") {
 			return Plan{}, nil, fmt.Errorf("MCP needs an absolute OpenLune executable and paths without native ${...} interpolation syntax")
 		}
@@ -285,12 +274,6 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 	}
 
 	ids := slices.Sorted(maps.Keys(servers))
-	// Several server IDs may use the same private environment. Recheck it on
-	// every plan, but inspect it only once within this plan.
-	installationStatuses := overrides.InstallationStatuses
-	if installationStatuses == nil {
-		installationStatuses = make(map[string]ServerStatus)
-	}
 
 	for _, id := range ids {
 		server := servers[id]
@@ -350,7 +333,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 				return Plan{}, nil, fmt.Errorf("MCP server %s external prerequisite: %w; install it or declare install.tools", id, err)
 			}
 
-			launch.External = &ExternalLaunch{
+			launch.External = &externalLaunch{
 				Command:     command,
 				Arguments:   slices.Clone(server.Arguments),
 				Environment: maps.Clone(server.Environment),
@@ -365,7 +348,6 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 			proposedExternal, _ := json.Marshal(launch.External)
 			operation.LaunchChanged = !bytes.Equal(previousExternal, proposedExternal)
 
-			operation.External = launch.External
 			operation.Status = External
 		} else {
 			recipe := Recipe(server)
@@ -389,34 +371,29 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 			}
 
 			operation.Installation = &installation
-			operation.RecordPath, err = provision.FindRecordPath(ctx, directory, installation, launches.Servers[id].RecordPath)
+			operation.RecordPath, err = provision.FindRecordPath(directory, installation)
 			if err != nil {
 				return Plan{}, nil, err
 			}
 
-			if status, checked := installationStatuses[operation.RecordPath]; checked {
-				operation.Status = status
-			} else {
-				if err := checkRepositoryPath(workspace, root, operation.RecordPath); err != nil {
-					return Plan{}, nil, err
-				}
+			if err := checkRepositoryPath(workspace, root, operation.RecordPath); err != nil {
+				return Plan{}, nil, err
+			}
 
-				_, err = os.Lstat(filepath.Dir(operation.RecordPath))
-				if os.IsNotExist(err) {
+			_, err = os.Lstat(filepath.Dir(operation.RecordPath))
+			if os.IsNotExist(err) {
+				operation.Status = Install
+			} else if err != nil {
+				return Plan{}, nil, err
+			} else {
+				err := provision.CheckInstallation(operation.RecordPath)
+				if errors.Is(err, provision.ErrInstallationUnfinished) {
 					operation.Status = Install
 				} else if err != nil {
-					return Plan{}, nil, err
+					return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
 				} else {
-					err := provision.CheckInstallation(ctx, operation.RecordPath)
-					if errors.Is(err, provision.ErrInstallationUnfinished) {
-						operation.Status = Install
-					} else if err != nil {
-						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
-					} else {
-						operation.Status = Reuse
-					}
+					operation.Status = Reuse
 				}
-				installationStatuses[operation.RecordPath] = operation.Status
 			}
 
 			previous := launches.Servers[id]
@@ -425,7 +402,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 			previousJSON, _ := json.Marshal(previousSpec)
 			operation.LaunchChanged = !bytes.Equal(desiredJSON, previousJSON)
 			if operation.Status == Reuse {
-				if _, err := provision.LoadLaunchSpec(ctx, operation.RecordPath, recipe.Launch); err != nil {
+				if _, err := provision.LoadLaunchSpec(operation.RecordPath, recipe.Launch); err != nil {
 					if !errors.Is(err, provision.ErrCommandLookupMissing) {
 						return Plan{}, nil, fmt.Errorf("MCP server %s launch: %w", id, err)
 					}
@@ -438,7 +415,7 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 		operation.LaunchChanged = operation.LaunchChanged || !maps.EqualFunc(launches.Servers[id].EnvironmentFrom, launch.EnvironmentFrom, slices.Equal[spec.EnvironmentSources])
 
 		if server.Initialize != nil {
-			initializer, err := prepareInitialization(ctx, root, id, server, operation)
+			initializer, err := prepareInitialization(root, id, server, operation)
 			if err != nil {
 				return Plan{}, nil, err
 			}

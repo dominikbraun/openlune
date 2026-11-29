@@ -16,7 +16,7 @@ import (
 
 func TestNativeToolComposition(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Client
+		id := implementation.Client()
 		t.Run(string(id), func(t *testing.T) {
 			read := "read"
 			native := "web"
@@ -90,18 +90,6 @@ func TestNativeToolComposition(t *testing.T) {
 					capabilities: []spec.Capability{},
 					native:       []string{qualified},
 					wantError:    "namespace-qualified",
-				},
-				{
-					name:         "blank",
-					capabilities: []spec.Capability{},
-					native:       []string{" "},
-					wantError:    "nonblank",
-				},
-				{
-					name:         "NUL",
-					capabilities: []spec.Capability{},
-					native:       []string{"Bad\x00Tool"},
-					wantError:    "NUL",
 				},
 			} {
 				t.Run(test.name, func(t *testing.T) {

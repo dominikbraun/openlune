@@ -31,7 +31,7 @@ func TestExternalLaunchUsesSavedExecutableAndLiteralEnvironment(t *testing.T) {
 	saved := launches{
 		Version:        1,
 		RepositoryRoot: root,
-		Servers: map[string]binding{"external": {External: &ExternalLaunch{
+		Servers: map[string]binding{"external": {External: &externalLaunch{
 			Command:     command,
 			Arguments:   []string{"${argument}"},
 			Environment: map[string]string{"LITERAL": "${not-expanded}; $(not-run)"},

@@ -43,16 +43,13 @@ type Adapter struct{}
 
 var _ adapter.Adapter = Adapter{}
 
-func (Adapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           client.Codex,
-		InstructionPaths: []string{instructionPath, "AGENTS.override.md"},
-	}
+func (Adapter) Client() client.ID {
+	return client.Codex
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Client: a.Definition().Client,
+		Client: a.Client(),
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
@@ -63,9 +60,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
-		if err := spec.ValidateNativeName(agent.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("Codex agent %q name: %w", id, err)
-		}
 
 		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
 			result.Deviate(spec.AgentKind, id, "Codex cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
@@ -136,18 +130,13 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		return adapter.Compilation{}, fmt.Errorf("Codex: %w", err)
 	}
 
-	for id, skill := range skills {
-		skill.InvocationNames = []string{skill.Metadata.Name}
-		skills[id] = skill
-	}
-
 	result.Files = append(result.Files, files...)
 	result.Skills = skills
 
 	for _, id := range slices.Sorted(maps.Keys(setup.MCP)) {
 		server := setup.MCP[id]
 		if !mcpNamePattern.MatchString(server.Name) {
-			return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q name %q: must match %s", id, server.Name, mcpNamePattern)
+			return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q name %q: may contain only letters, digits, underscores, colons, at signs, slashes, dots and hyphens", id, server.Name)
 		}
 
 		native := make(map[string]any)
@@ -185,10 +174,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 				native["env_vars"] = environmentSources
 			}
 		case "http":
-			if server.URL == "" {
-				return adapter.Compilation{}, fmt.Errorf("Codex MCP server %q requires an HTTP url", id)
-			}
-
 			native["url"] = server.URL
 
 			if len(server.Headers) != 0 {

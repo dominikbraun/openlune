@@ -112,25 +112,20 @@ type Adapter struct{}
 
 var _ adapter.Adapter = Adapter{}
 
-func (a Adapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           client.ClaudeCode,
-		InstructionPaths: []string{instructionPath, alternateInstructionPath},
-	}
+func (Adapter) Client() client.ID {
+	return client.ClaudeCode
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Client: a.Definition().Client,
+		Client: a.Client(),
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
 	adapter.CompileInstructions(setup.Instructions, instructionPath, func(id string, instructions spec.Instructions) (artifact.File, string) {
-		paths, _ := encodeMetadata(instructions.Paths)
-
 		return artifact.File{
 			Path:    ruleDirectory + id + markdownSuffix,
-			Content: append([]byte("---\npaths: "+paths+"\n---\n\n"), instructions.Source.Content...),
+			Content: append([]byte("---\npaths: "+adapter.FrontmatterValue(instructions.Paths)+"\n---\n\n"), instructions.Source.Content...),
 		}, ""
 	}, &result)
 
@@ -144,10 +139,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, agentID := range ids {
 		agent := setup.Agents[agentID]
-
-		if err := spec.ValidateNativeName(agent.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q name: %w", agentID, err)
-		}
 
 		if strings.HasPrefix(agent.Name, "-") || strings.ContainsRune(agent.Name, ':') || utf8.RuneCountInString(agent.Name) > 256 {
 			return adapter.Compilation{}, fmt.Errorf("agent %q name: Claude Code requires at most 256 characters, no leading hyphen and no colon", agentID)
@@ -163,7 +154,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("agent %q effort: %w", agentID, err)
 		}
 
-		mapping, broadened, err := mapCapabilities(agent.Capabilities)
+		mapping, broadened, err := adapter.MapCapabilities(agent.Capabilities, capabilityTools)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("claude-code agent %q: %w", agentID, err)
 		}
@@ -256,22 +247,25 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			}
 		}
 
-		profile := agentProfile{
-			Tools:        tools,
-			Name:         agent.Name,
-			Description:  agent.Description,
-			InheritTools: mapping.Inherited,
-			Disallowed:   disallowed,
-			Model:        model,
-			Effort:       effort,
-			Instructions: string(agent.Instructions.Content),
+		content := []byte("---\nname: " + adapter.FrontmatterValue(agent.Name) + "\ndescription: " + adapter.FrontmatterValue(agent.Description) + "\n")
+		if !mapping.Inherited {
+			content = append(content, "tools: "+adapter.FrontmatterValue(tools)+"\n"...)
 		}
 
-		content, err := renderAgent(profile)
-		if err != nil {
-			return adapter.Compilation{}, fmt.Errorf("agent %q: %w", agentID, err)
+		if len(disallowed) != 0 {
+			content = append(content, "disallowedTools: "+adapter.FrontmatterValue(disallowed)+"\n"...)
 		}
 
+		if !model.Inherited {
+			content = append(content, "model: "+adapter.FrontmatterValue(model.Value)+"\n"...)
+		}
+
+		if !effort.Inherited {
+			content = append(content, "effort: "+adapter.FrontmatterValue(effort.Value)+"\n"...)
+		}
+
+		content = append(content, "---\n\n"...)
+		content = append(content, agent.Instructions.Content...)
 		result.Files = append(result.Files, artifact.File{
 			Resource: spec.Resource{
 				Kind: spec.AgentKind,
@@ -355,26 +349,6 @@ func effortSetting(value *string) (adapter.Setting, error) {
 	default:
 		return adapter.Setting{}, fmt.Errorf("unsupported effort %q: expected low, medium, high, xhigh, or max", *value)
 	}
-}
-
-func mapCapabilities(requested []spec.Capability) (adapter.CapabilityMapping, []string, error) {
-	mapping := adapter.CapabilityMapping{
-		Requested: slices.Clone(requested),
-		Inherited: requested == nil,
-	}
-
-	if requested == nil {
-		return mapping, nil, nil
-	}
-
-	tools, broadened, err := adapter.MapTools(requested, capabilityTools)
-	if err != nil {
-		return mapping, nil, err
-	}
-
-	mapping.Granted = tools
-
-	return mapping, broadened, nil
 }
 
 // AllowsNativePath accepts this adapter's instruction files, agent profiles and

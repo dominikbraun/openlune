@@ -14,7 +14,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/cli"
 	"github.com/dominikbraun/openlune/internal/client"
-	"github.com/dominikbraun/openlune/internal/openlune"
 	"github.com/dominikbraun/openlune/internal/planning"
 	"github.com/dominikbraun/openlune/internal/releasecheck"
 	"github.com/dominikbraun/openlune/internal/verification"
@@ -65,10 +64,6 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"--help"}, 0},
 		{[]string{"plan", "--help"}, 0},
 		{[]string{"unknown"}, 2},
-		{[]string{"apply", "--out", "plan.json"}, 2},
-		{[]string{"plan", "--out", "review.json"}, 2},
-		{[]string{"apply", "--plan", "review.json"}, 2},
-		{[]string{"apply", "--recover", "--yes"}, 2},
 		{[]string{"verify", "extra"}, 2},
 		{[]string{"version", "extra"}, 2},
 		{[]string{"check", "extra"}, 2},
@@ -94,51 +89,19 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 }
 
 func TestVersionPrintsTheSuppliedBuildVersion(t *testing.T) {
-	services := &recordingServices{}
-	var stdout, stderr bytes.Buffer
-
-	code := cli.Run(context.Background(), []string{"version"}, t.TempDir(), services, cli.Options{
-		Output:      &stdout,
-		ErrorOutput: &stderr,
-		Version:     "v1.2.3",
-	})
-
-	if code != 0 || stdout.String() != "v1.2.3\n" || stderr.Len() != 0 || len(services.calls) != 0 {
-		t.Fatalf("code=%d calls=%v stdout=%q stderr=%q", code, services.calls, &stdout, &stderr)
-	}
-}
-
-// Verification without a service must fail without saving a choice or changing
-// repository configuration or the fake home.
-func TestUnwiredServicesFailWithoutNativeWrites(t *testing.T) {
-	root, home := t.TempDir(), t.TempDir()
-
-	t.Setenv("HOME", home)
-
-	for _, dir := range []string{root, home} {
-		if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("user-owned instructions\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	beforeRoot, beforeHome := snapshot(t, root), snapshot(t, home)
-	app := &openlune.OpenLune{}
-
-	for _, command := range []string{"verify"} {
+	for _, command := range []string{"version", "--version"} {
+		services := &recordingServices{}
 		var stdout, stderr bytes.Buffer
 
-		code := cli.Run(context.Background(), []string{command, "--client", "copilot"}, root, app, cli.Options{
+		code := cli.Run(context.Background(), []string{command}, t.TempDir(), services, cli.Options{
 			Output:      &stdout,
 			ErrorOutput: &stderr,
+			Version:     "v1.2.3",
 		})
 
-		if code != 1 || !strings.Contains(stderr.String(), "planner requires") || stdout.Len() != 0 {
-			t.Fatalf("%s: code=%d stdout=%q stderr=%q", command, code, &stdout, &stderr)
+		if code != 0 || stdout.String() != "v1.2.3\n" || stderr.Len() != 0 || len(services.calls) != 0 {
+			t.Fatalf("%s: code=%d calls=%v stdout=%q stderr=%q", command, code, services.calls, &stdout, &stderr)
 		}
-	}
-
-	if !reflect.DeepEqual(beforeRoot, snapshot(t, root)) || !reflect.DeepEqual(beforeHome, snapshot(t, home)) {
-		t.Fatal("foundation commands mutated repository or home configuration")
 	}
 }
 

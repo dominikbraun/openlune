@@ -21,10 +21,6 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 	for _, id := range slices.Sorted(maps.Keys(skills)) {
 		metadata := skills[id].Metadata
 
-		if err := spec.ValidateNativeName(metadata.Name); err != nil {
-			return nil, nil, fmt.Errorf("skill %q name: %w", id, err)
-		}
-
 		if utf8.RuneCountInString(metadata.Name) > 64 {
 			return nil, nil, fmt.Errorf("skill %q name: Copilot requires at most 64 characters", id)
 		}
@@ -42,15 +38,5 @@ func compileSkills(skills map[string]spec.Skill) ([]artifact.File, map[string]ad
 		}
 	}
 
-	files, compiled, err := adapter.CompileSkills(skills, skillDirectory)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	for id, skill := range compiled {
-		skill.InvocationNames = []string{skill.Metadata.Name}
-		compiled[id] = skill
-	}
-
-	return files, compiled, nil
+	return adapter.CompileSkills(skills, skillDirectory)
 }

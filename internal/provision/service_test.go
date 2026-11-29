@@ -360,7 +360,7 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 		t.Fatalf("launch: %v: %s", err, &errorOutput)
 	}
 
-	record, err := loadRecord(ctx, recordPath)
+	record, err := loadRecord(recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestInstallReuseAndLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reinstalled, err := loadRecord(ctx, recordPath)
+	reinstalled, err := loadRecord(recordPath)
 	if err != nil || reinstalled.Home == record.Home {
 		t.Fatalf("reinstallation reused managed HOME %s: %v", record.Home, err)
 	}
@@ -632,7 +632,7 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 				t.Fatalf("unfinished installation files survived: %v", err)
 			}
 
-			if _, err := LoadLaunchSpec(context.Background(), reinstalled, installation.Recipe.Launch); err != nil {
+			if _, err := LoadLaunchSpec(reinstalled, installation.Recipe.Launch); err != nil {
 				t.Fatal(err)
 			}
 
@@ -748,7 +748,7 @@ func TestRunLaunchReportsServerExitStatus(t *testing.T) {
 }
 
 func runSavedLaunch(ctx context.Context, recordPath, repositoryRoot string, input io.Reader, output, errorOutput io.Writer) error {
-	launch, err := loadSavedLaunch(ctx, recordPath)
+	launch, err := loadSavedLaunch(recordPath)
 	if err != nil {
 		return err
 	}
@@ -756,8 +756,8 @@ func runSavedLaunch(ctx context.Context, recordPath, repositoryRoot string, inpu
 	return RunLaunch(ctx, launch, repositoryRoot, input, output, errorOutput)
 }
 
-func loadSavedLaunch(ctx context.Context, recordPath string) (Launch, error) {
-	record, err := loadRecord(ctx, recordPath)
+func loadSavedLaunch(recordPath string) (Launch, error) {
+	record, err := loadRecord(recordPath)
 	if err != nil {
 		return Launch{}, err
 	}

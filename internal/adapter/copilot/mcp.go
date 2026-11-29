@@ -67,9 +67,6 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 				native["env"] = environment
 			}
 		case "http":
-			if server.URL == "" {
-				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)
-			}
 			native["url"] = server.URL
 
 			// Copilot exposes every tool when tools is omitted. Claude Code skips an

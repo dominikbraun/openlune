@@ -257,14 +257,12 @@ func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 		}
 	}
 
-	for _, transport := range []string{"http", "unknown"} {
-		server := spec.MCPServer{
-			Name:      "server",
-			Transport: transport,
-		}
-		if _, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "cursor MCP server \"server\"") {
-			t.Fatalf("missing transport prerequisite was accepted: %v", err)
-		}
+	server := spec.MCPServer{
+		Name:      "server",
+		Transport: "unknown",
+	}
+	if _, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "cursor MCP server \"server\"") {
+		t.Fatalf("missing transport prerequisite was accepted: %v", err)
 	}
 }
 

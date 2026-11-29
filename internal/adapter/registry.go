@@ -2,8 +2,8 @@ package adapter
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"strings"
 
 	"github.com/dominikbraun/openlune/internal/client"
 )
@@ -23,8 +23,7 @@ func NewRegistry(adapters ...Adapter) (*Registry, error) {
 			return nil, fmt.Errorf("register adapter: nil implementation")
 		}
 
-		definition := p.Definition()
-		id := definition.Client
+		id := p.Client()
 
 		if id == "" {
 			return nil, fmt.Errorf("register adapter: client ID is required")
@@ -54,18 +53,7 @@ func (r *Registry) Lookup(id client.ID) (Adapter, error) {
 	return p, nil
 }
 
-// Definitions returns declarations in client-ID order for deterministic plans.
-// Each implementation supplies independent slices through Definition.
-func (r *Registry) Definitions() []Definition {
-	definitions := make([]Definition, 0, len(r.adapters))
-
-	for _, implementation := range r.adapters {
-		definitions = append(definitions, implementation.Definition())
-	}
-
-	slices.SortFunc(definitions, func(left, right Definition) int {
-		return strings.Compare(string(left.Client), string(right.Client))
-	})
-
-	return definitions
+// Clients returns the registered client IDs in order for deterministic plans.
+func (r *Registry) Clients() []client.ID {
+	return slices.Sorted(maps.Keys(r.adapters))
 }

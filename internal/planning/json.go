@@ -117,7 +117,7 @@ func entryHash(value any) [32]byte {
 	return sha256.Sum256(content)
 }
 
-func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool) error {
+func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string]bool, jsonc adapter.JSONCAdapter, listed bool) error {
 	paths := make(map[string]string)
 	setFormat := func(path, format string) error {
 		if previous, found := paths[path]; found && previous != format {
@@ -241,14 +241,16 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 
 			value, exists := object[record.Key]
 
-			// An undeclared entry that is already gone needs no restoring. A
-			// listed client's entry is decided by the rendering instead.
-			if !exists && !wantedEntries[recordIdentity(record)] || listed && wantedEntries[recordIdentity(record)] {
+			// An entry that is already gone has no edits to protect: an
+			// undeclared one only releases its record, a declared one is
+			// created again. A listed client's entry is decided by the
+			// rendering instead.
+			if !exists || listed && wantedEntries[recordIdentity(record)] {
 				continue
 			}
 
-			if !before.Exists || entryHash(value) != record.SHA256 {
-				return fmt.Errorf("%s entry %s was changed or deleted after OpenLune wrote it; undo that change, then run the command again", label, recordIdentity(record))
+			if entryHash(value) != record.SHA256 {
+				return fmt.Errorf("%s entry %s was changed after OpenLune wrote it; undo that change, then run the command again", label, recordIdentity(record))
 			}
 		}
 
@@ -298,11 +300,6 @@ func reconcileEntries(result *Result, ownership Ownership, wholeFiles map[string
 			}
 
 			record.SHA256 = entryHash(value)
-			if owned {
-				if err := checkClaim(ownership.Records[index], result.Compilation.Client, record.requirements(), agreements); err != nil {
-					return err
-				}
-			}
 
 			if !exists || entryHash(previous) != record.SHA256 {
 				if listed && exists && !(owned && entryHash(previous) == ownership.Records[index].SHA256) {

@@ -13,10 +13,6 @@ type initializationOptions struct {
 }
 
 func (options *initializationOptions) add(id string, decision initialization.Decision) error {
-	if _, err := initialization.AttemptPath(id); err != nil {
-		return err
-	}
-
 	if options.decisions == nil {
 		options.decisions = make(map[string]initialization.Decision)
 	}

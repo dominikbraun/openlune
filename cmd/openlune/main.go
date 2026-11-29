@@ -138,7 +138,7 @@ func run() int {
 		Input:               os.Stdin,
 		Output:              os.Stdout,
 		ErrorOutput:         os.Stderr,
-		Interactive:         term.IsTerminal(os.Stdin.Fd()),
+		Interactive:         term.IsTerminal(os.Stdin.Fd()) && (term.IsTerminal(os.Stdout.Fd()) || term.IsTerminal(os.Stderr.Fd())),
 		OutputTerminal:      outputTerminal(os.Stdout),
 		ErrorTerminal:       outputTerminal(os.Stderr),
 		Version:             version,

@@ -265,6 +265,24 @@ func TestUnownedAndOwnedConflicts(t *testing.T) {
 				}
 			}
 
+			// A missing owned output holds no local edit: verify reports it as
+			// not applied and apply creates it again.
+			if scenario == "missing-owned" {
+				verified, err := (verification.Service{Planner: planner}).Verify(ctx, verification.Request{
+					RepositoryRoot: root,
+					Client:         id,
+				})
+				if err != nil || len(verified.Findings) != 1 || verified.Findings[0].Path != target || verified.Findings[0].Message != "not applied yet" {
+					t.Fatalf("verify of a missing output: %+v, %v", verified.Findings, err)
+				}
+
+				if _, err := applier.Apply(ctx, request(root, id)); err != nil || string(read(t, root, target)) != string(initial.Changes[0].After.Content) {
+					t.Fatalf("apply did not restore the missing output: %v", err)
+				}
+
+				return
+			}
+
 			_, err := planner.Plan(ctx, planning.Request{
 				RepositoryRoot: root,
 				Client:         id,
@@ -423,7 +441,7 @@ func TestWorkflowWithSymlinkedManifestDirectory(t *testing.T) {
 }
 
 func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
-	for _, mutation := range []string{"source", "target", "ownership", "overlap"} {
+	for _, mutation := range []string{"source", "target", "ownership"} {
 		t.Run(mutation, func(t *testing.T) {
 			root := fixture(t)
 			req := request(root, client.ClaudeCode)
@@ -432,7 +450,6 @@ func TestChangesDuringReviewStopBeforeWrites(t *testing.T) {
 					"source":    "openlune/agents/reviewer.md",
 					"target":    ".claude/agents/reviewer.md",
 					"ownership": planning.OwnershipPath,
-					"overlap":   ".github/copilot-instructions.md",
 				}[mutation]
 				write(t, root, name, []byte("changed during review\n"))
 

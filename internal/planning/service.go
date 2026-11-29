@@ -132,10 +132,6 @@ func (s Service) Plan(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 
-	if s.Loader == nil || s.Registry == nil {
-		return Result{}, fmt.Errorf("planner requires a manifest loader and adapter registry")
-	}
-
 	document, err := s.Loader.Load(ctx, manifest.Request{
 		RepositoryRoot: req.RepositoryRoot,
 		Path:           req.ManifestPath,
@@ -421,14 +417,12 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		listedOutputs = progress.listed
 	}
 
-	installationStatuses := make(map[string]mcp.ServerStatus)
 	overrides := mcp.Overrides{
-		InstallationStatuses: installationStatuses,
-		RemovedServers:       removedServers,
-		Plain:                document.Committed() != nil,
+		RemovedServers: removedServers,
+		Plain:          document.Committed() != nil,
 	}
 
-	mcpPlan, servers, err := mcp.Prepare(ctx, req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
+	mcpPlan, servers, err := mcp.Prepare(req.RepositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
 	if err != nil {
 		return Result{}, err
 	}
@@ -459,34 +453,12 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		return Result{}, err
 	}
 
-	// Only discovery paths exclusive to other adapters are overlaps. Clients can
-	// share instruction conventions; ownership still protects selected outputs.
-	var overlap []string
-	selectedPaths := implementation.Definition().InstructionPaths
-
-	for _, definition := range s.Registry.Definitions() {
-		if definition.Client != req.Client {
-			for _, name := range definition.InstructionPaths {
-				if !slices.Contains(selectedPaths, name) {
-					overlap = append(overlap, name)
-				}
-			}
-		}
-	}
-
-	slices.Sort(overlap)
-	overlap = slices.Compact(overlap)
-
 	observed := make(map[string]state.Snapshot)
 	trackExecutable := make(map[string]bool)
 
 	for _, file := range compilation.Files {
 		if !allowsFile(implementation, file.Path, file.Resource) {
 			return Result{}, fmt.Errorf("adapter returned unsupported output %s", file.Path)
-		}
-
-		if (file.Resource.Kind == spec.SkillKind) != (file.Executable != nil) {
-			return Result{}, fmt.Errorf("adapter returned invalid executable requirement for %s", file.Path)
 		}
 
 		observed[file.Path] = state.Snapshot{}
@@ -530,11 +502,6 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		observed[name] = snapshot
 	}
 
-	notices, err := instructionOverlapNotices(req.RepositoryRoot, overlap)
-	if err != nil {
-		return Result{}, err
-	}
-
 	if listed {
 		for _, file := range compilation.Files {
 			if file.Resource.Kind != spec.MCPLaunchKind {
@@ -547,13 +514,12 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		}
 	}
 
-	agreements, err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, overrides)
-	if err != nil {
+	if err := s.sharedAgreements(ctx, req, compilation, ownership, mcpPlan, overrides); err != nil {
 		return Result{}, err
 	}
 
 	jsonc, _ := implementation.(adapter.JSONCAdapter)
-	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed, listedOutputs)
+	result, err := reconcile(compilation, ownership, observed, jsonc, listed, listedOutputs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -598,6 +564,8 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 		result.Listed = listed
 		result.RecordOnly = result.OwnershipChanged && len(result.Removed) == 0 && (listed || onlyListedRecords(req.Client, ownership, result.NextOwnership, listedOutputs))
 	}
+
+	var notices []string
 
 	for _, record := range result.NextOwnership.Records {
 		if _, used := record.Claims[req.Client]; !used || len(record.Claims) < 2 {
@@ -667,15 +635,16 @@ func onlyListedRecords(id client.ID, previous, next Ownership, listed map[string
 }
 
 // Reconcile compares desired files with observed files and recorded ownership.
-// Local edits, missing owned files and unowned destinations block apply, even if
-// an unowned file already has the desired bytes. Outputs the client no longer
+// Local edits and unowned destinations block apply, even if an unowned file
+// already has the desired bytes. A missing owned output that is still declared
+// is created again. Outputs the client no longer
 // declares are removed with their ownership; an output another client still
 // uses stays and only the client's claim is released.
-// Agreements contains the requirements approved by every other client claiming
-// a shared output. The caller must check their manifests before reconciliation.
+// The caller must check that every other client claiming a shared output
+// renders it the same way before reconciliation.
 // JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
-func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
-	return reconcile(compilation, ownership, observed, agreements, jsonc, false, nil)
+func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, jsonc adapter.JSONCAdapter) (Result, error) {
+	return reconcile(compilation, ownership, observed, jsonc, false, nil)
 }
 
 // reconcile applies the rule for a listed client's outputs when listed is
@@ -684,7 +653,7 @@ func Reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 // rather than a refusal. Outputs it no longer renders keep the record's rule.
 // ListedOutputs holds the identities of the run's listed outputs, which any
 // of its clients may render or have a record of.
-func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) (Result, error) {
+func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -714,14 +683,15 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			continue
 		}
 
-		// An undeclared output that is already gone needs no restoring: an
-		// interrupted apply or the contributor removed it first.
-		if !snapshot.Exists && !desiredPaths[record.Path] || committedPaths[record.Path] {
+		// An output that is already gone has no edits to protect: an
+		// undeclared one only releases its record, a declared one is created
+		// again.
+		if !snapshot.Exists || committedPaths[record.Path] {
 			continue
 		}
 
-		if !snapshot.Exists || !record.holds(snapshot) {
-			return Result{}, fmt.Errorf("%s was changed or deleted after OpenLune wrote it; undo that change and edit the manifest's sources instead, then run the command again", record.Path)
+		if !record.holds(snapshot) {
+			return Result{}, fmt.Errorf("%s was changed after OpenLune wrote it; undo that change and edit the manifest's sources instead, then run the command again", record.Path)
 		}
 	}
 
@@ -744,16 +714,6 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 
 		recordIndex, owned := records[file.Path]
-
-		if owned {
-			desired := OutputRequirements{
-				SHA256:     contentHash(file.Content, file.Executable),
-				Executable: file.Executable,
-			}
-			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, desired, agreements); err != nil {
-				return Result{}, err
-			}
-		}
 
 		if !owned && before.Exists && !committedPaths[file.Path] {
 			return Result{}, fmt.Errorf("%s already exists and OpenLune did not write it; move or delete it, then run the command again", file.Path)
@@ -844,7 +804,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		}
 	}
 
-	if err := reconcileEntries(&result, ownership, seen, agreements, jsonc, listed); err != nil {
+	if err := reconcileEntries(&result, ownership, seen, jsonc, listed); err != nil {
 		return Result{}, err
 	}
 

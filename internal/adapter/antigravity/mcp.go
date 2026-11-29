@@ -28,10 +28,6 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
-		if err := spec.ValidateNativeName(server.Name); err != nil {
-			return fmt.Errorf("antigravity MCP server %q name: %w", id, err)
-		}
-
 		exposure := adapter.MCPCompilation{
 			NativeName: server.Name,
 			Tools:      slices.Clone(server.Tools),
@@ -69,10 +65,6 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 
 			exposure.Disclosures = adapter.PlainEnvironmentDisclosures("Antigravity", adapter.OwnNameTargets("Antigravity", id, server, result))
 		case "http":
-			if server.URL == "" {
-				return fmt.Errorf("antigravity MCP server %q requires an HTTP url", id)
-			}
-
 			native["serverUrl"] = server.URL
 
 			if len(server.Headers) != 0 {

@@ -141,7 +141,7 @@ func (d *Downloader) Ensure(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	root, err := d.openStorage(true)
+	root, err := d.openStorage()
 	if err != nil {
 		return "", err
 	}
@@ -204,11 +204,9 @@ func (d *Downloader) Ensure(ctx context.Context) (string, error) {
 	return d.executablePath(), nil
 }
 
-func (d *Downloader) openStorage(create bool) (*os.Root, error) {
-	if create {
-		if err := os.MkdirAll(d.storageDirectory, 0700); err != nil {
-			return nil, fmt.Errorf("create mise storage %s: %w", d.storageDirectory, err)
-		}
+func (d *Downloader) openStorage() (*os.Root, error) {
+	if err := os.MkdirAll(d.storageDirectory, 0700); err != nil {
+		return nil, fmt.Errorf("create mise storage %s: %w", d.storageDirectory, err)
 	}
 
 	info, err := os.Lstat(d.storageDirectory)
@@ -226,13 +224,11 @@ func (d *Downloader) openStorage(create bool) (*os.Root, error) {
 	}
 
 	for _, name := range []string{"mise", path.Join("mise", d.release.version), d.directory()} {
-		if create {
-			err = root.Mkdir(name, 0700)
-			if err != nil && !errors.Is(err, os.ErrExist) {
-				root.Close()
+		err = root.Mkdir(name, 0700)
+		if err != nil && !errors.Is(err, os.ErrExist) {
+			root.Close()
 
-				return nil, fmt.Errorf("create mise directory %s: %w", name, err)
-			}
+			return nil, fmt.Errorf("create mise directory %s: %w", name, err)
 		}
 
 		info, err := root.Lstat(name)
@@ -261,12 +257,6 @@ func (d *Downloader) verifyStored(ctx context.Context, root *os.Root) error {
 
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("managed mise %s must be a regular file, not a symlink", d.executablePath())
-	}
-
-	// Windows reports synthetic POSIX mode bits; executable access and storage
-	// permissions are controlled by the filesystem ACL. Content is verified below.
-	if runtime.GOOS != "windows" && (info.Mode().Perm()&0100 == 0 || info.Mode().Perm()&0022 != 0) {
-		return fmt.Errorf("managed mise %s must be owner-executable and not group/world-writable; remove the invalid file and retry acquisition", d.executablePath())
 	}
 
 	file, err := root.Open(name)

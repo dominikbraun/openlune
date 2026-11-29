@@ -3,17 +3,19 @@
 package adapter
 
 import (
+	"encoding/json"
+
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-type Definition struct {
-	Client client.ID
-	// InstructionPaths lists repository-wide instruction discovery locations,
-	// including supported aliases. Several adapters may share a path. Planning
-	// reports other-client instruction overlaps independently of ownership.
-	InstructionPaths []string
+// FrontmatterValue encodes a value for YAML frontmatter. JSON strings and arrays
+// are valid YAML, so authored text cannot change the surrounding structure.
+func FrontmatterValue(value any) string {
+	encoded, _ := json.Marshal(value)
+
+	return string(encoded)
 }
 
 // Deviation names declared intent the client cannot express and what the
@@ -69,9 +71,10 @@ type AgentCompilation struct {
 }
 
 // SkillCompilation describes a rendered skill without claiming client discovery.
-// Metadata and Files are independent copies. Source paths are relative to the
-// manifest directory; output paths are relative to the repository. Disclosures
-// follow the same rule as CapabilityMapping.
+// Files are independent copies; Metadata is shared with the setup and must not
+// be changed. Source is relative to the manifest directory; output paths are
+// relative to the repository. Disclosures follow the same rule as
+// CapabilityMapping.
 type SkillCompilation struct {
 	Metadata        spec.SkillMetadata
 	Source          string
@@ -82,7 +85,6 @@ type SkillCompilation struct {
 }
 
 type SkillFileMapping struct {
-	Source     string
 	Output     string
 	Executable bool
 }
@@ -151,10 +153,10 @@ type SkillAdapter interface {
 // Adapter renders validated, already-loaded settings with repeatable output.
 // Invalid input must return an error. Valid declarations the client cannot
 // express render its closest behavior and report a Deviation. Implementations must
-// leave inputs unchanged and copy any mutable data they return. Callers may
-// inspect or change the slices returned by Definition.
+// leave inputs unchanged and copy any mutable data they return.
 type Adapter interface {
-	Definition() Definition
+	// Client identifies the client the adapter renders for.
+	Client() client.ID
 	Compile(spec.Setup) (Compilation, error)
 	// AllowsNativePath reports whether this adapter may render a whole file at
 	// the path. Writing it still requires the shared ownership checks.

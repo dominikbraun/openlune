@@ -15,12 +15,11 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-const skillFilename = "SKILL.md"
-
 // CompileSkills copies loaded skill files into resource-ID directories and
-// records their source mappings and executable requirements. The caller checks
-// client-specific metadata and fills in native invocation behavior. This function
-// reads and writes no files and executes nothing.
+// records their output paths and executable requirements. Invocation names
+// default to the native name; the caller checks client-specific metadata and
+// adds native invocation behavior. This function reads and writes no files and
+// executes nothing.
 func CompileSkills(skills map[string]spec.Skill, directory string) ([]artifact.File, map[string]SkillCompilation, error) {
 	if len(skills) == 0 {
 		return nil, nil, nil
@@ -28,61 +27,21 @@ func CompileSkills(skills map[string]spec.Skill, directory string) ([]artifact.F
 
 	var files []artifact.File
 	compiled := make(map[string]SkillCompilation, len(skills))
-	names := make(map[string]string)
 
 	for _, id := range slices.Sorted(maps.Keys(skills)) {
 		skill := skills[id]
-
-		if previous, found := names[skill.Metadata.Name]; found {
-			return nil, nil, fmt.Errorf("skill %q: duplicate native name %q, also used by skill %q", id, skill.Metadata.Name, previous)
-		}
-
-		names[skill.Metadata.Name] = id
-		metadata := skill.Metadata
-		metadata.Metadata = maps.Clone(metadata.Metadata)
-
-		if metadata.License != nil {
-			value := *metadata.License
-			metadata.License = &value
-		}
-
-		if metadata.Compatibility != nil {
-			value := *metadata.Compatibility
-			metadata.Compatibility = &value
-		}
-
-		if metadata.AllowedTools != nil {
-			value := *metadata.AllowedTools
-			metadata.AllowedTools = &value
-		}
-
 		rendered := SkillCompilation{
-			Metadata:  metadata,
-			Source:    skill.Source.Path,
-			Directory: path.Join(directory, id),
+			Metadata:        skill.Metadata,
+			Source:          skill.Source.Path,
+			Directory:       path.Join(directory, id),
+			InvocationNames: []string{skill.Metadata.Name},
 		}
-		sourceFiles := slices.Clone(skill.Source.Files)
-		slices.SortFunc(sourceFiles, func(left, right spec.SkillFile) int {
-			return strings.Compare(left.Path, right.Path)
-		})
-		seen := make(map[string]bool)
 
-		for _, source := range sourceFiles {
+		for _, source := range skill.Source.Files {
 			if !validSkillFilePath(source.Path) {
 				return nil, nil, fmt.Errorf("skill %q: invalid supporting file path %q", id, source.Path)
 			}
 
-			if seen[source.Path] {
-				return nil, nil, fmt.Errorf("skill %q: duplicate output path %q", id, source.Path)
-			}
-
-			for parent := path.Dir(source.Path); parent != "."; parent = path.Dir(parent) {
-				if seen[parent] {
-					return nil, nil, fmt.Errorf("skill %q: output path %q is both a file and a directory", id, parent)
-				}
-			}
-
-			seen[source.Path] = true
 			executable := source.Executable
 			output := path.Join(rendered.Directory, source.Path)
 			files = append(files, artifact.File{
@@ -95,14 +54,9 @@ func CompileSkills(skills map[string]spec.Skill, directory string) ([]artifact.F
 				Executable: &executable,
 			})
 			rendered.Files = append(rendered.Files, SkillFileMapping{
-				Source:     path.Join(skill.Source.Path, source.Path),
 				Output:     output,
 				Executable: executable,
 			})
-		}
-
-		if !seen[skillFilename] {
-			return nil, nil, fmt.Errorf("skill %q: %s is missing from the loaded source", id, skillFilename)
 		}
 
 		compiled[id] = rendered
@@ -125,5 +79,5 @@ func AllowsSkillPath(name, directory string) bool {
 }
 
 func validSkillFilePath(name string) bool {
-	return name != "." && fs.ValidPath(name) && !strings.HasPrefix(name, "~") && !strings.ContainsAny(name, "\\:\x00")
+	return name != "." && fs.ValidPath(name) && !strings.ContainsAny(name, "\\:\x00")
 }

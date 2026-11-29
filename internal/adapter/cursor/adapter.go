@@ -14,7 +14,6 @@
 package cursor
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"regexp"
@@ -39,16 +38,13 @@ type Adapter struct{}
 
 var _ adapter.Adapter = Adapter{}
 
-func (Adapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           client.Cursor,
-		InstructionPaths: []string{"AGENTS.md"},
-	}
+func (Adapter) Client() client.ID {
+	return client.Cursor
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Client: a.Definition().Client,
+		Client: a.Client(),
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
@@ -72,9 +68,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
-		if err := spec.ValidateNativeName(agent.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("cursor agent %q name: %w", id, err)
-		}
 
 		if agent.Capabilities != nil || len(agent.NativeTools) != 0 {
 			result.Deviate(spec.AgentKind, id, "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.")
@@ -98,9 +91,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			return adapter.Compilation{}, fmt.Errorf("cursor agent %q: %w", id, err)
 		}
 
-		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\n")
+		content := []byte("---\nname: " + adapter.FrontmatterValue(agent.Name) + "\ndescription: " + adapter.FrontmatterValue(agent.Description) + "\n")
 		if !model.Inherited {
-			content = append(content, []byte("model: "+jsonValue(nativeModel)+"\n")...)
+			content = append(content, []byte("model: "+adapter.FrontmatterValue(nativeModel)+"\n")...)
 		}
 
 		content = append(content, []byte("---\n\n")...)
@@ -139,11 +132,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		return adapter.Compilation{}, fmt.Errorf("cursor: %w", err)
 	}
 
-	for id, skill := range skills {
-		skill.InvocationNames = []string{skill.Metadata.Name}
-		skills[id] = skill
-	}
-
 	result.Files = append(result.Files, files...)
 	result.Skills = skills
 	if err := compileMCP(setup.MCP, &result); err != nil {
@@ -151,12 +139,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	}
 
 	return result, nil
-}
-
-func jsonValue(value any) string {
-	encoded, _ := json.Marshal(value)
-
-	return string(encoded)
 }
 
 func (Adapter) AllowsNativePath(name string) bool {

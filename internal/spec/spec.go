@@ -1,6 +1,7 @@
 // Package spec describes the configuration an adapter will render. A Setup holds
 // validated declarations, loaded instruction text and the selected client's
-// settings. These types are used in memory and do not define a file format.
+// settings. The manifest, skill frontmatter and saved launch settings decode
+// some of these types directly; their loaders validate what they read.
 package spec
 
 // ResourceKind identifies an ownership namespace.
@@ -16,7 +17,7 @@ const (
 
 // Resource identifies a declaration separately from its native name. Declared
 // resources use their manifest map key; the shared MCP launch settings have an
-// empty ID. Changing an ID does not transfer ownership.
+// empty ID.
 type Resource struct {
 	Kind ResourceKind
 	ID   string

@@ -36,7 +36,7 @@ func TestReuseDoesNotAuditInstalledFileContents(t *testing.T) {
 
 			before := treeMetadata(t, service.storageDirectory)
 			operations := client.calls
-			if _, err := loadSavedLaunch(context.Background(), recordPath); err != nil {
+			if _, err := loadSavedLaunch(recordPath); err != nil {
 				t.Fatalf("installed-file change triggered an audit: %v", err)
 			}
 

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -23,109 +21,43 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestPlanNextCommandPreservesManifest(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("suggestion is parsed by /bin/sh")
-	}
-
-	for _, manifestPath := range []string{
-		"", "openlune/manifest.yaml", "custom/manifest.yaml",
-		"team config/manifest.yaml", "team's/manifest.yaml",
-		"$(touch should-not-exist)/`literal` $MODEL; manifest.yaml",
+func TestPlanNextNamesNonDefaultArguments(t *testing.T) {
+	for _, test := range []struct {
+		directory    string
+		manifestPath string
+		want         string
+	}{
+		{
+			want: "Next: openlune apply",
+		},
+		{
+			directory:    ".",
+			manifestPath: "openlune/manifest.yaml",
+			want:         "Next: openlune apply",
+		},
+		{
+			directory:    "../project",
+			manifestPath: "custom/manifest.yaml",
+			want:         "Next: openlune apply --directory ../project --manifest custom/manifest.yaml",
+		},
+		{
+			manifestPath: "team's config/manifest.yaml",
+			want:         "Next: run openlune apply with the --manifest shown above, quoted for your shell.",
+		},
+		{
+			directory:    "team\nproject",
+			manifestPath: "custom/manifest.yaml",
+			want:         "Next: run openlune apply with the --directory and --manifest shown above, quoted for your shell.",
+		},
 	} {
-		t.Run(manifestPath, func(t *testing.T) {
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", "", manifestPath, planning.Result{OwnershipChanged: true})
-			_, command, found := strings.Cut(output.String(), "Next: ")
-			command = strings.TrimSuffix(command, "\n")
-			if !found {
-				t.Fatal("plan omitted next command", output.String())
-			}
-
-			// Let the shell parse the suggestion without running OpenLune. The
-			// function requires the exact argument list, including literal text.
-			script := "openlune() { [ \"$#\" -eq 1 ] && [ \"$1\" = apply ]; }; " + command
-			if manifestPath != "" && manifestPath != "openlune/manifest.yaml" {
-				script = "openlune() { [ \"$#\" -eq 3 ] && [ \"$1\" = apply ] && [ \"$2\" = --manifest ] && [ \"$3\" = \"$EXPECTED_MANIFEST\" ]; }; " + command
-			} else if command != "openlune apply" {
-				t.Fatalf("default suggestion changed: %s", command)
-			}
-
-			check := exec.Command("/bin/sh", "-c", script)
-			check.Dir = t.TempDir()
-			check.Env = []string{"EXPECTED_MANIFEST=" + manifestPath, "PATH="}
-			if content, err := check.CombinedOutput(); err != nil || len(content) != 0 {
-				t.Fatalf("suggestion changed or evaluated manifest input: %s: %s, %v", command, content, err)
-			}
-		})
-	}
-}
-
-func TestPlanNextInstructionDisclosesNonprintingManifestPath(t *testing.T) {
-	for _, manifestPath := range []string{"team\nconfig/manifest.yaml", "team\tconfig/manifest.yaml", "team\x1b[2J/manifest.yaml", "team\u202e/manifest.yaml"} {
-		t.Run(manifestPath, func(t *testing.T) {
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", "", manifestPath, planning.Result{OwnershipChanged: true})
-			_, instruction, found := strings.Cut(words(output.String()), "Next: ")
-			if !found || !strings.Contains(instruction, "run openlune apply with the same --manifest argument") || !strings.Contains(instruction, "nonprinting characters") {
-				t.Fatal("plan omitted accurate manifest guidance", output.String())
-			}
-
-			if strings.Contains(instruction, "--manifest '") || terminalText(instruction) != instruction {
-				t.Fatal("plan displayed an inaccurate command or unsafe controls", instruction)
-			}
-		})
-	}
-}
-
-func TestPlanNextCommandPreservesDirectoryAndManifest(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("suggestion is parsed by /bin/sh")
-	}
-
-	for _, directory := range []string{
-		"project", "/tmp/team's project", "../other project",
-		"$(touch should-not-exist)/`literal` $PROJECT; directory",
-	} {
-		t.Run(directory, func(t *testing.T) {
-			manifestPath := "team's config/manifest.yaml"
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", directory, manifestPath, planning.Result{OwnershipChanged: true})
-			_, command, found := strings.Cut(output.String(), "Next: ")
-			command = strings.TrimSuffix(command, "\n")
-			if !found {
-				t.Fatal("plan omitted next command", output.String())
-			}
-
-			script := "openlune() { [ \"$#\" -eq 5 ] && [ \"$1\" = apply ] && [ \"$2\" = --directory ] && [ \"$3\" = \"$EXPECTED_DIRECTORY\" ] && [ \"$4\" = --manifest ] && [ \"$5\" = \"$EXPECTED_MANIFEST\" ]; }; " + command
-			check := exec.Command("/bin/sh", "-c", script)
-			check.Dir = t.TempDir()
-			check.Env = []string{"EXPECTED_DIRECTORY=" + directory, "EXPECTED_MANIFEST=" + manifestPath, "PATH="}
-			if content, err := check.CombinedOutput(); err != nil || len(content) != 0 {
-				t.Fatalf("suggestion changed or evaluated path inputs: %s: %s, %v", command, content, err)
-			}
-		})
-	}
-}
-
-func TestPlanNextInstructionDisclosesNonprintingDirectory(t *testing.T) {
-	for _, directory := range []string{"team\nproject", "team\tproject", "team\x1b[2J/project", "team\u202e/project"} {
-		t.Run(directory, func(t *testing.T) {
-			var output bytes.Buffer
-			view := newPresenter(&output, Terminal{}, "never", true)
-			view.plan("plan", directory, "openlune/manifest.yaml", planning.Result{OwnershipChanged: true})
-			_, instruction, found := strings.Cut(words(output.String()), "Next: ")
-			if !found || !strings.Contains(instruction, "same --directory and --manifest arguments") || !strings.Contains(instruction, "nonprinting characters") {
-				t.Fatal("plan omitted accurate directory guidance", output.String())
-			}
-
-			if strings.Contains(instruction, "--directory '") || terminalText(instruction) != instruction {
-				t.Fatal("plan displayed an inaccurate command or unsafe controls", instruction)
-			}
-		})
+		var output bytes.Buffer
+		view := newPresenter(&output, Terminal{}, "never", true)
+		view.plan("plan", test.directory, test.manifestPath, planning.Result{OwnershipChanged: true})
+		// The hint sentence wraps with the terminal width; the command never does.
+		_, next, found := strings.Cut(output.String(), "Next: ")
+		if !found || "Next: "+strings.Join(strings.Fields(next), " ") != test.want {
+			t.Fatalf("directory %q, manifest %q: %q", test.directory, test.manifestPath, output.String())
+		}
 	}
 }
 

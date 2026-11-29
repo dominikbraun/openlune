@@ -17,7 +17,6 @@
 package antigravity
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -88,16 +87,13 @@ type Adapter struct{}
 
 var _ adapter.Adapter = Adapter{}
 
-func (Adapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           client.Antigravity,
-		InstructionPaths: []string{"AGENTS.md", "GEMINI.md", ".agents/AGENTS.md", ".agents/GEMINI.md"},
-	}
+func (Adapter) Client() client.ID {
+	return client.Antigravity
 }
 
 func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	result := adapter.Compilation{
-		Client: a.Definition().Client,
+		Client: a.Client(),
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
@@ -109,9 +105,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
 		agent := setup.Agents[id]
-		if err := spec.ValidateNativeName(agent.Name); err != nil {
-			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q name: %w", id, err)
-		}
 
 		if agent.Effort != nil {
 			result.Deviate(spec.AgentKind, id, "Antigravity custom agents have no effort setting; the declared effort is not applied.")
@@ -119,10 +112,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		model := adapter.Setting{Inherited: agent.Model == nil}
 		if agent.Model != nil {
-			if err := spec.ValidateNativeName(*agent.Model); err != nil {
-				return adapter.Compilation{}, fmt.Errorf("antigravity agent %q model: %w", id, err)
-			}
-
 			// The Markdown loader accepts model tiers, not the SDK's arbitrary
 			// model names. Validate as the native parser does; keep authored text.
 			switch strings.ToLower(strings.TrimSpace(*agent.Model)) {
@@ -134,20 +123,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			model.Value = *agent.Model
 		}
 
-		mapping := adapter.CapabilityMapping{
-			Requested: slices.Clone(agent.Capabilities),
-			Inherited: agent.Capabilities == nil,
+		mapping, broadened, err := adapter.MapCapabilities(agent.Capabilities, capabilityTools)
+		if err != nil {
+			return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
 		}
 
-		if !mapping.Inherited {
-			tools, broadened, err := adapter.MapTools(agent.Capabilities, capabilityTools)
-			if err != nil {
-				return adapter.Compilation{}, fmt.Errorf("antigravity agent %q: %w", id, err)
-			}
-
-			mapping.Granted = tools
-			result.Deviate(spec.AgentKind, id, broadened...)
-		}
+		result.Deviate(spec.AgentKind, id, broadened...)
 
 		for _, tool := range agent.NativeTools {
 			if strings.HasPrefix(strings.TrimSpace(tool), "mcp_") || tool == "call_mcp_tool" || tool == "read_resource" || tool == "list_resources" {
@@ -195,9 +176,9 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 		result.Deviate(spec.AgentKind, id, adapter.InheritedMCPDeviation(agent)...)
 
-		content := []byte("---\nname: " + jsonValue(agent.Name) + "\ndescription: " + jsonValue(agent.Description) + "\nsubagent: true\n")
+		content := []byte("---\nname: " + adapter.FrontmatterValue(agent.Name) + "\ndescription: " + adapter.FrontmatterValue(agent.Description) + "\nsubagent: true\n")
 		if !mapping.Inherited {
-			content = append(content, []byte("tools: "+jsonValue(tools)+"\nexcludeDefaultComponents: true\n")...)
+			content = append(content, []byte("tools: "+adapter.FrontmatterValue(tools)+"\nexcludeDefaultComponents: true\n")...)
 		}
 
 		if grantsMCP {
@@ -207,7 +188,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		}
 
 		if !model.Inherited {
-			content = append(content, []byte("model: "+jsonValue(model.Value)+"\n")...)
+			content = append(content, []byte("model: "+adapter.FrontmatterValue(model.Value)+"\n")...)
 		}
 
 		content = append(content, []byte("---\n\n")...)
@@ -238,11 +219,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		return adapter.Compilation{}, fmt.Errorf("antigravity: %w", err)
 	}
 
-	for id, skill := range skills {
-		skill.InvocationNames = []string{skill.Metadata.Name}
-		skills[id] = skill
-	}
-
 	result.Files = append(result.Files, files...)
 	result.Skills = skills
 	if err := compileMCP(setup.MCP, &result); err != nil {
@@ -250,12 +226,6 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	}
 
 	return result, nil
-}
-
-func jsonValue(value any) string {
-	encoded, _ := json.Marshal(value)
-
-	return string(encoded)
 }
 
 func (Adapter) AllowsNativePath(name string) bool {

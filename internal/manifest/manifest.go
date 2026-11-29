@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -33,7 +32,7 @@ type Request struct {
 
 // Manifest contains validated declarations and loaded instruction and skill sources,
 // including settings for all declared clients. Path is repository-relative.
-// Resolve returns the selected client's settings and copies data the caller may change.
+// Resolve returns the selected client's settings.
 type Manifest struct {
 	Path    string
 	setup   spec.Setup
@@ -146,15 +145,7 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 		document.setup.Instructions[id] = instructions
 	}
 
-	ids := make([]string, 0, len(document.setup.Agents))
-
-	for id := range document.setup.Agents {
-		ids = append(ids, id)
-	}
-
-	slices.Sort(ids)
-
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(document.setup.Agents)) {
 		agent := document.setup.Agents[id]
 		field := "agents." + id + ".instructions"
 
@@ -192,8 +183,9 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 // Resolve returns a setup using only the selected client's settings. A nil model
 // or effort inherits that client's session defaults.
 //
-// The caller may change the returned setup. Maps, slices, source bytes and setting
-// pointers are copied, so changes cannot affect the manifest or later resolutions.
+// The resource maps are new, so the caller may add, replace or remove entries.
+// Nested slices, maps, source bytes and setting pointers are shared with the
+// manifest and every other resolution and must not be changed.
 func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 	if !id.Valid() {
 		return spec.Setup{}, fmt.Errorf("resolve manifest %q: unknown client %q", m.Path, id)
@@ -206,14 +198,7 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 	setup := spec.Setup{Agents: make(map[string]spec.Agent, len(m.setup.Agents))}
 
 	if len(m.setup.Instructions) != 0 {
-		setup.Instructions = make(map[string]spec.Instructions, len(m.setup.Instructions))
-
-		for id, instructions := range m.setup.Instructions {
-			setup.Instructions[id] = spec.Instructions{
-				Source: cloneSource(instructions.Source),
-				Paths:  slices.Clone(instructions.Paths),
-			}
-		}
+		setup.Instructions = maps.Clone(m.setup.Instructions)
 	}
 
 	for agentID, agent := range m.setup.Agents {
@@ -223,62 +208,18 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 			agent.Capabilities = settings.Capabilities
 		}
 
-		agent.Instructions = cloneSource(agent.Instructions)
-		agent.Capabilities = slices.Clone(agent.Capabilities)
-		agent.Skills = slices.Clone(agent.Skills)
-		agent.MCP = slices.Clone(agent.MCP)
-		agent.NativeTools = slices.Clone(settings.NativeTools)
-		agent.Model = cloneString(settings.Model)
-		agent.Effort = cloneString(settings.Effort)
+		agent.NativeTools = settings.NativeTools
+		agent.Model = settings.Model
+		agent.Effort = settings.Effort
 		setup.Agents[agentID] = agent
 	}
 
 	if len(m.setup.Skills) != 0 {
-		setup.Skills = make(map[string]spec.Skill, len(m.setup.Skills))
-
-		for skillID, skill := range m.setup.Skills {
-			skill.Metadata.License = cloneString(skill.Metadata.License)
-			skill.Metadata.Compatibility = cloneString(skill.Metadata.Compatibility)
-			skill.Metadata.AllowedTools = cloneString(skill.Metadata.AllowedTools)
-			skill.Metadata.Metadata = maps.Clone(skill.Metadata.Metadata)
-			skill.Source.Files = slices.Clone(skill.Source.Files)
-
-			for index := range skill.Source.Files {
-				skill.Source.Files[index].Content = bytes.Clone(skill.Source.Files[index].Content)
-			}
-
-			setup.Skills[skillID] = skill
-		}
+		setup.Skills = maps.Clone(m.setup.Skills)
 	}
 
 	if len(m.setup.MCP) != 0 {
-		setup.MCP = make(map[string]spec.MCPServer, len(m.setup.MCP))
-
-		for id, server := range m.setup.MCP {
-			server.Arguments = slices.Clone(server.Arguments)
-			server.Headers = maps.Clone(server.Headers)
-			server.HeadersFrom = maps.Clone(server.HeadersFrom)
-			server.Environment = maps.Clone(server.Environment)
-			server.EnvironmentFrom = spec.CloneEnvironmentFrom(server.EnvironmentFrom)
-			server.Tools = slices.Clone(server.Tools)
-
-			if server.Initialize != nil {
-				declaration := *server.Initialize
-				declaration.Arguments = slices.Clone(declaration.Arguments)
-				declaration.Environment = maps.Clone(declaration.Environment)
-				server.Initialize = &declaration
-			}
-
-			if server.Install != nil {
-				server.Install = &spec.MCPInstallation{
-					Tools:           slices.Clone(server.Install.Tools),
-					Environment:     maps.Clone(server.Install.Environment),
-					EnvironmentFrom: spec.CloneEnvironmentFrom(server.Install.EnvironmentFrom),
-				}
-			}
-
-			setup.MCP[id] = server
-		}
+		setup.MCP = maps.Clone(m.setup.MCP)
 	}
 
 	return setup, nil
@@ -288,22 +229,6 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 // in declared order. Nil means the manifest omits commit: nothing is committed.
 func (m Manifest) Committed() []client.ID {
 	return slices.Clone(m.commit)
-}
-
-func cloneSource(source spec.Source) spec.Source {
-	source.Content = bytes.Clone(source.Content)
-
-	return source
-}
-
-func cloneString(value *string) *string {
-	if value == nil {
-		return nil
-	}
-
-	copy := *value
-
-	return &copy
 }
 
 // NormalizePath checks and cleans a manifest or source path without reading files.
@@ -327,8 +252,8 @@ func NormalizePath(value string) (string, error) {
 func normalizeRelativePath(value string) (string, error) {
 	value = filepath.ToSlash(value)
 
-	if value == "" || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "\\:\x00") {
-		return "", fmt.Errorf("expected a relative path without absolute, drive, tilde, backslash, or NUL syntax")
+	if value == "" || strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\\:\x00") {
+		return "", fmt.Errorf("expected a relative path without absolute, drive, backslash, or NUL syntax")
 	}
 
 	for _, component := range strings.Split(value, "/") {
@@ -356,20 +281,5 @@ func readRegular(root *os.Root, name string) ([]byte, error) {
 		return nil, fmt.Errorf("%q must be a regular file", name)
 	}
 
-	file, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	info, err = file.Stat()
-	if err != nil {
-		return nil, err
-	}
-
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%q must be a regular file", name)
-	}
-
-	return io.ReadAll(file)
+	return root.ReadFile(name)
 }

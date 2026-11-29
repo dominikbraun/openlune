@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/dominikbraun/openlune/internal/externalcommand"
 	"github.com/dominikbraun/openlune/internal/processcommand"
@@ -28,25 +27,12 @@ import (
 // cancellation kills the direct child; descendant supervision is not provided.
 // Failed or interrupted execution can leave effects that need manual cleanup.
 func Execute(ctx context.Context, inputs Inputs, decision Decision, output, errorOutput io.Writer) (Action, error) {
-	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("MCP server %s initialization canceled before execution: %w", inputs.ServerID, err)
-	}
-
 	attempt, err := NewAttempt(inputs)
 	if err != nil {
 		return "", err
 	}
 
-	repositoryRoot, err := filepath.EvalSymlinks(inputs.RepositoryRoot)
-	if err != nil {
-		return "", fmt.Errorf("MCP server %s initialization root: %w", inputs.ServerID, err)
-	}
-
-	if repositoryRoot != inputs.RepositoryRoot {
-		return "", fmt.Errorf("MCP server %s initialization requires the canonical repository root", inputs.ServerID)
-	}
-
-	workspace, err := state.OpenWorkspace(repositoryRoot)
+	workspace, err := state.OpenWorkspace(inputs.RepositoryRoot)
 	if err != nil {
 		return "", fmt.Errorf("MCP server %s initialization state: %w", inputs.ServerID, err)
 	}
@@ -78,13 +64,9 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 		return "", err
 	}
 
-	action, err := requirement.Authorize(decision)
+	action, err := requirement.Authorize(inputs.ServerID, decision)
 	if err != nil {
 		return "", fmt.Errorf("MCP server %s: %w", inputs.ServerID, err)
-	}
-
-	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("MCP server %s initialization canceled before execution: %w", inputs.ServerID, err)
 	}
 
 	if action == Reuse {
@@ -95,7 +77,7 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 		return "", fmt.Errorf("MCP server %s initializer executable: %w", inputs.ServerID, err)
 	}
 
-	command, err := processcommand.CommandContext(ctx, repositoryRoot, inputs.Executable, inputs.Declaration.Arguments...)
+	command, err := processcommand.CommandContext(ctx, inputs.RepositoryRoot, inputs.Executable, inputs.Declaration.Arguments...)
 	if err != nil {
 		return "", fmt.Errorf("MCP server %s prepare initializer: %w", inputs.ServerID, err)
 	}
@@ -151,7 +133,7 @@ func Execute(ctx context.Context, inputs Inputs, decision Decision, output, erro
 			operationError = errors.Join(operationError, publicationError)
 		}
 
-		return "", fmt.Errorf("MCP server %s initialization: %w; anything the initializer changed in %s remains; check it, clean up if needed, then run openlune apply --retry-init %s", inputs.ServerID, operationError, repositoryRoot, inputs.ServerID)
+		return "", fmt.Errorf("MCP server %s initialization: %w; anything the initializer changed in %s remains; check it, clean up if needed, then run openlune apply --retry-init %s", inputs.ServerID, operationError, inputs.RepositoryRoot, inputs.ServerID)
 	}
 
 	return Run, nil

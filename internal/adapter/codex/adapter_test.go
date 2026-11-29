@@ -222,7 +222,7 @@ func TestMCPNamesFollowCodexCharacterSet(t *testing.T) {
 						Launcher:  &spec.MCPLauncher{Command: "/openlune"},
 					},
 				}})
-				if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"stable-id\"") || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), `^[a-zA-Z0-9_:@/.-]+$`) {
+				if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"stable-id\"") || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), "may contain only letters, digits") {
 					t.Fatalf("invalid native name lacked its client, resource, authored name or constraint: %q: %v", name, err)
 				}
 			})
@@ -328,20 +328,13 @@ func TestMCPForwardsAllEnvironmentSourceNamesOnlyForStdio(t *testing.T) {
 	}
 }
 
-func TestMCPRequiresHTTPURLAndKnownTransport(t *testing.T) {
-	for _, server := range []spec.MCPServer{
-		{
-			Name:      "probe",
-			Transport: "http",
-		},
-		{
-			Name:      "probe",
-			Transport: "unsupported",
-		},
-	} {
-		_, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"probe": server}})
-		if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"probe\"") {
-			t.Fatalf("invalid launch boundary lacked resource context: %v", err)
-		}
+func TestMCPRequiresKnownTransport(t *testing.T) {
+	server := spec.MCPServer{
+		Name:      "probe",
+		Transport: "unsupported",
+	}
+	_, err := (codex.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"probe": server}})
+	if err == nil || !strings.Contains(err.Error(), "Codex MCP server \"probe\"") {
+		t.Fatalf("invalid launch boundary lacked resource context: %v", err)
 	}
 }

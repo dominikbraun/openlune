@@ -44,8 +44,6 @@ type Application interface {
 // progress and failures go to ErrorOutput, as do prompts unless only Output is
 // a terminal. A nil Input behaves as EOF. Terminal descriptions control
 // presentation independently of permission to prompt.
-// Cancellation interrupts file input without closing it. For other readers,
-// callers must unblock any pending Read after cancellation before reusing Input.
 type Options struct {
 	Input          io.Reader
 	Output         io.Writer
@@ -80,7 +78,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 
 	command := args[0]
 
-	if command == "version" {
+	if command == "version" || command == "--version" {
 		if len(args) != 1 {
 			fmt.Fprintf(stderr, "openlune version: unexpected argument %q; run openlune --help\n", terminalText(args[1]))
 
@@ -97,7 +95,7 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	if command == "mcp" {
-		return runMCP(ctx, args[1:], invocationDirectory, options)
+		return runMCP(ctx, args[1:], options)
 	}
 
 	if command != "plan" && command != "apply" && command != "verify" && command != "check" {
@@ -220,7 +218,6 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	reader := &promptReader{input: options.Input}
-	defer reader.close()
 
 	resolver := selection.Resolver{
 		Store:     state.FileSelectionStore{},
@@ -483,19 +480,16 @@ func resolveProjectDirectory(invocationDirectory, directory string) (string, err
 	return repositoryRoot, nil
 }
 
-func runMCP(ctx context.Context, args []string, invocationDirectory string, options Options) int {
+func runMCP(ctx context.Context, args []string, options Options) int {
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run [--directory <project> | --root <absolute repository>] --server <id>")
+		fmt.Fprintln(options.ErrorOutput, "Usage: openlune mcp run --root <absolute repository> --server <id>")
 		return 2
 	}
 
 	flags := flag.NewFlagSet("mcp run", flag.ContinueOnError)
 	flags.SetOutput(options.ErrorOutput)
-	root := flags.String("root", "", "absolute repository root saved by apply")
+	root := flags.String("root", "", "absolute repository root saved by apply (required)")
 	id := flags.String("server", "", "saved MCP server resource ID (required; one stdio connection per server)")
-	var directory string
-	flags.StringVar(&directory, "directory", ".", "target project directory, relative to the invocation directory or absolute")
-	flags.StringVar(&directory, "C", ".", "alias for --directory")
 
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -505,36 +499,9 @@ func runMCP(ctx context.Context, args []string, invocationDirectory string, opti
 		return 2
 	}
 
-	if flags.NArg() != 0 || *id == "" {
-		fmt.Fprintln(options.ErrorOutput, "openlune mcp run: pass --server <id> and no other arguments")
+	if flags.NArg() != 0 || *root == "" || *id == "" {
+		fmt.Fprintln(options.ErrorOutput, "openlune mcp run: pass --root <absolute repository> and --server <id> and no other arguments")
 		return 2
-	}
-
-	var rootSet, directorySet bool
-	flags.Visit(func(option *flag.Flag) {
-		rootSet = rootSet || option.Name == "root"
-		directorySet = directorySet || option.Name == "directory" || option.Name == "C"
-	})
-
-	if rootSet && directorySet {
-		fmt.Fprintln(options.ErrorOutput, "use either --root or --directory/-C, not both")
-		return 2
-	}
-
-	if !rootSet {
-		resolvedRoot, err := resolveProjectDirectory(invocationDirectory, directory)
-		if err != nil {
-			fmt.Fprintf(options.ErrorOutput, "openlune mcp run: %s\n", terminalText(err.Error()))
-			return 1
-		}
-
-		resolvedRoot, err = filepath.EvalSymlinks(resolvedRoot)
-		if err != nil {
-			fmt.Fprintf(options.ErrorOutput, "openlune mcp run: resolve project directory: %s\n", terminalText(err.Error()))
-			return 1
-		}
-
-		*root = resolvedRoot
 	}
 
 	// The server's own exit status is the result, as if it had been launched

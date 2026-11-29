@@ -57,7 +57,7 @@ func TestRecordedPathsRequirePortableResourceIDs(t *testing.T) {
 			skillDirectory: ".agents/skills/",
 		},
 	} {
-		t.Run(string(test.implementation.Definition().Client), func(t *testing.T) {
+		t.Run(string(test.implementation.Client()), func(t *testing.T) {
 			for _, id := range []string{"my_server", "2fa-helper", "release.v2", "Upper", "nul.txt", "trailing.", "trailing ", "../escape", "a\x01b"} {
 				valid := id == "my_server" || id == "2fa-helper" || id == "release.v2"
 

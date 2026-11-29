@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -97,7 +96,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 		return "", err
 	}
 
-	if err := privateDirectories(service.storageDirectory); err != nil {
+	if err := mise.PrivateDirectories(service.storageDirectory); err != nil {
 		return "", err
 	}
 
@@ -106,7 +105,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 		return "", fmt.Errorf("resolve private storage path: %w", err)
 	}
 
-	recordPath, err := FindRecordPath(ctx, storageDirectory, installation, "")
+	recordPath, err := FindRecordPath(storageDirectory, installation)
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +113,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	directory := filepath.Dir(recordPath)
 	_, err = os.Lstat(directory)
 	if err == nil {
-		_, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch)
+		_, err := LoadLaunchSpec(recordPath, installation.Recipe.Launch)
 		if err == nil {
 			return recordPath, nil
 		}
@@ -129,7 +128,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 		return "", fmt.Errorf("inspect installation %s: %w", directory, err)
 	}
 
-	if err := privateDirectories(storageDirectory, "installations"); err != nil {
+	if err := mise.PrivateDirectories(storageDirectory, "installations"); err != nil {
 		return "", err
 	}
 
@@ -217,46 +216,4 @@ func redactResolved(err error, resolved map[string]string) error {
 
 func safeRelative(name string) bool {
 	return filepath.IsLocal(name) && name != "." && name == filepath.Clean(name) && !strings.ContainsAny(name, "\\:\x00")
-}
-
-func privateDirectories(directory string, names ...string) error {
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return fmt.Errorf("create private storage %s: %w", directory, err)
-	}
-
-	info, err := os.Lstat(directory)
-	if err != nil {
-		return fmt.Errorf("inspect private storage %s: %w", directory, err)
-	}
-
-	if !info.IsDir() {
-		return fmt.Errorf("private storage %s must be a directory, not a symlink", directory)
-	}
-
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-
-	for _, name := range names {
-		if !safeRelative(name) || strings.Contains(name, "/") {
-			return fmt.Errorf("invalid private directory %q", name)
-		}
-
-		if err := root.Mkdir(name, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-
-		info, err := root.Lstat(name)
-		if err != nil {
-			return fmt.Errorf("inspect private directory %s: %w", name, err)
-		}
-
-		if !info.IsDir() {
-			return fmt.Errorf("private directory %s must not be a symlink", name)
-		}
-	}
-
-	return nil
 }

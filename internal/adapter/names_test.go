@@ -15,8 +15,8 @@ import (
 
 func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Client
-		for _, name := range []string{"Security Auditor", "Review_v2.0", "../Display/Name", strings.Repeat("界", 256), "-Reviewer", "Review: code", strings.Repeat("a", 257), "", " \t", "bad\x00name", "\xff"} {
+		id := implementation.Client()
+		for _, name := range []string{"Security Auditor", "Review_v2.0", "../Display/Name", strings.Repeat("界", 256), "-Reviewer", "Review: code", strings.Repeat("a", 257)} {
 			t.Run(string(id)+"/"+name, func(t *testing.T) {
 				setup := spec.Setup{Agents: map[string]spec.Agent{"stable-id": {
 					Name:         name,
@@ -24,10 +24,7 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 					Instructions: spec.Source{Content: []byte("\ufeff\n---\r\nmodel: literal prompt text\r\n---\r\nReview.\r\n")},
 				}}}
 				compilation, err := implementation.Compile(setup)
-				invalid := spec.ValidateNativeName(name) != nil
-				if id == client.ClaudeCode && (strings.HasPrefix(name, "-") || strings.ContainsRune(name, ':') || len([]rune(name)) > 256) {
-					invalid = true
-				}
+				invalid := id == client.ClaudeCode && (strings.HasPrefix(name, "-") || strings.ContainsRune(name, ':') || len([]rune(name)) > 256)
 
 				if (err != nil) != invalid {
 					t.Fatalf("name %q: %v", name, err)
@@ -59,7 +56,7 @@ func TestAgentNamesAreIndependentOfOutputPaths(t *testing.T) {
 
 func TestMCPNamesFollowClientRules(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		id := implementation.Definition().Client
+		id := implementation.Client()
 		for _, test := range []struct {
 			name    string
 			copilot bool
@@ -106,8 +103,10 @@ func TestMCPNamesFollowClientRules(t *testing.T) {
 					Transport: "stdio",
 					Launcher:  &spec.MCPLauncher{Command: "/openlune"},
 				}}})
+				// Claude Code has no MCP naming rule of its own; the manifest
+				// rejects blank and NUL names before compilation.
 				entries := implementation.(adapter.JSONAdapter)
-				if (err == nil) != allowed || entries.AllowsJSONEntry(".mcp.json", "mcpServers", test.name) != allowed {
+				if (err == nil) != (allowed || id == client.ClaudeCode) || entries.AllowsJSONEntry(".mcp.json", "mcpServers", test.name) != allowed {
 					t.Fatalf("name %q: allowed=%v error=%v", test.name, allowed, err)
 				}
 

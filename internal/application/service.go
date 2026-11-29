@@ -77,8 +77,11 @@ type Result struct {
 
 // Provisioner owns installation. Planning and launch never use it. Resolved
 // holds the installation's envFrom values for this install only.
+// PrepareCommand discovers a command within an existing managed installation;
+// plan and verify read saved lookup data instead.
 type Provisioner interface {
 	Install(ctx context.Context, installation provision.Installation, resolved map[string]string) (string, error)
+	PrepareCommand(ctx context.Context, recordPath, command string) error
 }
 
 type Service struct {
@@ -134,21 +137,32 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 	}
 
 	result := Result{}
-	var provisioner Provisioner
+	var constructed Provisioner
+
+	// Provisioning is constructed once, when apply first installs or prepares.
+	provisioner := func() (Provisioner, error) {
+		if constructed != nil {
+			return constructed, nil
+		}
+
+		if s.ProvisionerFor == nil {
+			return nil, fmt.Errorf("MCP provisioning is not configured")
+		}
+
+		created, err := s.ProvisionerFor(req.RepositoryRoot)
+		if err != nil {
+			return nil, err
+		}
+
+		constructed = created
+
+		return constructed, nil
+	}
 
 	for _, server := range current.MCP.Servers {
 		if server.Recipe != nil && server.Status != mcp.Reuse {
-			if s.ProvisionerFor == nil {
-				return result, fmt.Errorf("MCP provisioning is not configured")
-			}
-
-			provisioner, err = s.ProvisionerFor(req.RepositoryRoot)
-			if err != nil {
+			if _, err := provisioner(); err != nil {
 				return result, err
-			}
-
-			if provisioner == nil {
-				return result, fmt.Errorf("MCP provisioning requires a non-nil service")
 			}
 
 			break
@@ -189,10 +203,6 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			continue
 		}
 
-		if server.Installation == nil {
-			return result, fmt.Errorf("MCP server %s has no installation inputs; no client configuration was written", server.ID)
-		}
-
 		progress := ProvisioningProgress{
 			ServerID:  server.ID,
 			Completed: result.Installed,
@@ -207,7 +217,7 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			return result, fmt.Errorf("install MCP server %s environment: %w; completed installations are kept; no client configuration was written", server.ID, err)
 		}
 
-		recordPath, err := provisioner.Install(ctx, *server.Installation, resolved)
+		recordPath, err := constructed.Install(ctx, *server.Installation, resolved)
 		if err != nil {
 			req.finish(progress, err)
 
@@ -235,22 +245,15 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 			continue
 		}
 
-		if _, err := provision.LoadLaunchSpec(ctx, server.RecordPath, *server.Launch); err == nil {
+		if _, err := provision.LoadLaunchSpec(server.RecordPath, *server.Launch); err == nil {
 			continue
 		} else if !errors.Is(err, provision.ErrCommandLookupMissing) {
 			return result, err
 		}
 
-		if provisioner == nil && s.ProvisionerFor != nil {
-			provisioner, err = s.ProvisionerFor(req.RepositoryRoot)
-			if err != nil {
-				return result, err
-			}
-		}
-
-		preparer, ok := provisioner.(CommandPreparer)
-		if !ok {
-			return result, fmt.Errorf("MCP server %s requires managed launch command preparation", server.ID)
+		preparer, err := provisioner()
+		if err != nil {
+			return result, err
 		}
 
 		if err := preparer.PrepareCommand(ctx, server.RecordPath, server.Launch.Command); err != nil {

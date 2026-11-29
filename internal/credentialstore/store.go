@@ -88,15 +88,7 @@ func (OS) Get(name string) (string, error) {
 }
 
 func (OS) Set(name, value string) error {
-	name = storageName(name)
-
-	// go-keyring's macOS backend starts security before checking its interactive
-	// command limit. Check the same limit first so oversized input leaves no child.
-	if runtime.GOOS == "darwin" && keychainCommandSize(name, value) > 4096 {
-		return ErrTooLarge
-	}
-
-	return SafeError(keyring.Set(Service, name, value))
+	return SafeError(keyring.Set(Service, storageName(name), value))
 }
 
 func (OS) Delete(name string) error {
@@ -113,17 +105,4 @@ func storageName(name string) string {
 	}
 
 	return name
-}
-
-// keychainCommandSize mirrors go-keyring's quoting and base64 payload overhead
-// so the preflight limit includes the complete security -i command.
-func keychainCommandSize(name, value string) int {
-	quotedNameSize := len(name)
-	if strings.ContainsFunc(name, func(character rune) bool {
-		return !(character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.ContainsRune("_@%+=:,./-", character))
-	}) {
-		quotedNameSize += 2 + 4*strings.Count(name, "'")
-	}
-
-	return len("add-generic-password -U -s "+Service+" -a "+" -w go-keyring-base64:"+"\n") + quotedNameSize + base64.StdEncoding.EncodedLen(len(value))
 }

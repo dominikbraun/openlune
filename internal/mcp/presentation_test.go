@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -23,7 +22,7 @@ func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 	saved := launches{
 		Version:        1,
 		RepositoryRoot: root,
-		Servers:        map[string]binding{"existing": {External: &ExternalLaunch{Command: "/bin/cat"}}},
+		Servers:        map[string]binding{"existing": {External: &externalLaunch{Command: "/bin/cat"}}},
 	}
 
 	content, err := json.Marshal(saved)
@@ -59,7 +58,7 @@ func TestInstallBindingActionsSelectDeclaredLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, _, err := Prepare(context.Background(), root, "/bin/cat", nil, servers, Overrides{})
+	result, _, err := Prepare(root, "/bin/cat", nil, servers, Overrides{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +179,7 @@ func TestBindingActionsMatchPersistedLaunch(t *testing.T) {
 			prepare := func() Plan {
 				t.Helper()
 
-				result, _, err := Prepare(context.Background(), root, "/bin/cat", nil, map[string]spec.MCPServer{"external": server}, Overrides{})
+				result, _, err := Prepare(root, "/bin/cat", nil, map[string]spec.MCPServer{"external": server}, Overrides{})
 				if err != nil {
 					t.Fatal(err)
 				}

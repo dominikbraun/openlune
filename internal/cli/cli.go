@@ -236,10 +236,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 	}
 
 	chosen, err := resolver.Resolve(ctx, selection.Request{
-		RepositoryRoot:   repositoryRoot,
-		ExplicitClient:   client.ID(*clientID),
-		ExplicitManifest: *manifestPath,
-		ReadOnly:         command == "verify",
+		RepositoryRoot: repositoryRoot,
+		ExplicitClient: client.ID(*clientID),
+		ManifestPath:   *manifestPath,
+		ReadOnly:       command == "verify",
 	})
 	if err != nil {
 		return fail(err)

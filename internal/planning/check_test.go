@@ -102,10 +102,7 @@ mcp:
 		t.Fatal(err)
 	}
 
-	remembered := state.Selection{
-		Client:       client.Cursor,
-		ManifestPath: "openlune/instructions-only.yaml",
-	}
+	remembered := client.Cursor
 	if err := (state.FileSelectionStore{}).SaveSelection(context.Background(), root, remembered); err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +277,7 @@ mcp:
 	}
 
 	if saved, err := (state.FileSelectionStore{}).LoadSelection(context.Background(), root); err != nil || saved != remembered {
-		t.Fatalf("remembered selection = %+v, %v; want %+v", saved, err, remembered)
+		t.Fatalf("remembered selection = %q, %v; want %q", saved, err, remembered)
 	}
 }
 

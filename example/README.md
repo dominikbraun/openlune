@@ -21,7 +21,8 @@ project, copy a fresh `example/` and use that path with `-C`.
 
 ## Alternative manifests
 
-Add `--manifest openlune/<file>` to the first plan; the choice is remembered.
+Add `--manifest openlune/<file>` to every plan, apply, verify and check; only
+the client is remembered.
 These are complete alternatives. Use a fresh copy when switching manifests.
 
 | File | Demonstrates |

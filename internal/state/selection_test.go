@@ -21,7 +21,7 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 	store := state.FileSelectionStore{}
 	ctx := context.Background()
 
-	if chosen, err := store.LoadSelection(ctx, root); err != nil || chosen != (state.Selection{}) {
+	if chosen, err := store.LoadSelection(ctx, root); err != nil || chosen != "" {
 		t.Fatalf("absent state: %#v, %v", chosen, err)
 	}
 
@@ -29,13 +29,13 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		t.Fatalf("read created state: %v", err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.Copilot)); err != nil {
+	if err := store.SaveSelection(ctx, root, client.Copilot); err != nil {
 		t.Fatal(err)
 	}
 
 	filename := filepath.Join(root, ".openlune/selection.json")
 	content, err := os.ReadFile(filename)
-	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot\",\"manifest\":\"config/custom.yaml\"}\n" {
+	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot\"}\n" {
 		t.Fatalf("stored state: %q, %v", content, err)
 	}
 
@@ -60,7 +60,7 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.Copilot)); err != nil {
+	if err := store.SaveSelection(ctx, root, client.Copilot); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,11 +69,11 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 		t.Fatalf("unchanged selection was rewritten: %v", err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.ClaudeCode)); err != nil {
+	if err := store.SaveSelection(ctx, root, client.ClaudeCode); err != nil {
 		t.Fatal(err)
 	}
 
-	if chosen, err := store.LoadSelection(ctx, root); err != nil || chosen != choiceFor(client.ClaudeCode) {
+	if chosen, err := store.LoadSelection(ctx, root); err != nil || chosen != client.ClaudeCode {
 		t.Fatalf("changed choice: %#v, %v", chosen, err)
 	}
 
@@ -86,10 +86,6 @@ func TestSelectionRoundTripAndUnchangedSave(t *testing.T) {
 func TestSelectionRejectsCorruptStateAndExplicitSaveRepairsChoice(t *testing.T) {
 	for _, content := range []string{
 		"", "null", "[]", "{", "{}",
-		`{"version":2,"client":"copilot"}`,
-		`{"version":2,"client":"copilot","manifest":null}`,
-		`{"version":2,"client":"copilot","manifest":""}`,
-		`{"version":2,"client":"copilot","manifest":"bad\u0000path"}`,
 		`{"version":99,"client":"copilot","manifest":"custom.yaml"}`,
 		`{"version":"2","client":"copilot","manifest":"openlune/manifest.yaml"}`,
 		`{"version":null,"client":"copilot","manifest":"openlune/manifest.yaml"}`,
@@ -115,11 +111,11 @@ func TestSelectionRejectsCorruptStateAndExplicitSaveRepairsChoice(t *testing.T) 
 				t.Fatalf("read changed corrupt state: %v", err)
 			}
 
-			if err := store.SaveSelection(context.Background(), root, choiceFor(client.ClaudeCode)); err != nil {
+			if err := store.SaveSelection(context.Background(), root, client.ClaudeCode); err != nil {
 				t.Fatal(err)
 			}
 
-			if chosen, err := store.LoadSelection(context.Background(), root); err != nil || chosen != choiceFor(client.ClaudeCode) {
+			if chosen, err := store.LoadSelection(context.Background(), root); err != nil || chosen != client.ClaudeCode {
 				t.Fatalf("explicit choice did not repair selection: %#v, %v", chosen, err)
 			}
 		})
@@ -174,7 +170,7 @@ func TestSelectionRejectsUnsafePaths(t *testing.T) {
 				t.Fatal("read accepted unsafe state")
 			}
 
-			if err := store.SaveSelection(context.Background(), root, choiceFor(client.ClaudeCode)); err == nil {
+			if err := store.SaveSelection(context.Background(), root, client.ClaudeCode); err == nil {
 				t.Fatal("save accepted unsafe state")
 			}
 
@@ -196,7 +192,7 @@ func TestSelectionValidationAndCancellation(t *testing.T) {
 		t.Fatalf("load cancellation: %v", err)
 	}
 
-	if err := store.SaveSelection(ctx, root, choiceFor(client.ClaudeCode)); !errors.Is(err, context.Canceled) {
+	if err := store.SaveSelection(ctx, root, client.ClaudeCode); !errors.Is(err, context.Canceled) {
 		t.Fatalf("save cancellation: %v", err)
 	}
 
@@ -206,7 +202,7 @@ func TestSelectionValidationAndCancellation(t *testing.T) {
 		}
 	}
 
-	if err := store.SaveSelection(context.Background(), root, choiceFor("unknown")); err == nil {
+	if err := store.SaveSelection(context.Background(), root, client.ID("unknown")); err == nil {
 		t.Fatal("saved invalid client")
 	}
 
@@ -239,31 +235,24 @@ func symlink(t *testing.T, target, filename string) {
 	}
 }
 
-func choiceFor(id client.ID) state.Selection {
-	return state.Selection{
-		Client:       id,
-		ManifestPath: "config/custom.yaml",
-	}
-}
-
-func TestManifestOnlySelectionUpdate(t *testing.T) {
+// A selection file that still names a manifest loads; saving the same client
+// again rewrites it without the manifest.
+func TestSelectionIgnoresRememberedManifest(t *testing.T) {
 	root := t.TempDir()
+	writeState(t, root, `{"version":2,"client":"copilot","manifest":"config/custom.yaml"}`)
 	store := state.FileSelectionStore{}
-	chosen := choiceFor(client.Copilot)
 
-	if err := store.SaveSelection(context.Background(), root, chosen); err != nil {
+	if chosen, err := store.LoadSelection(context.Background(), root); err != nil || chosen != client.Copilot {
+		t.Fatalf("selection with manifest: %q, %v", chosen, err)
+	}
+
+	if err := store.SaveSelection(context.Background(), root, client.Copilot); err != nil {
 		t.Fatal(err)
 	}
 
-	chosen.ManifestPath = "another team's/manifest.yaml"
-
-	if err := store.SaveSelection(context.Background(), root, chosen); err != nil {
-		t.Fatal(err)
-	}
-
-	saved, err := store.LoadSelection(context.Background(), root)
-	if err != nil || saved != chosen {
-		t.Fatalf("manifest update lost choices: %#v, %v", saved, err)
+	content, err := os.ReadFile(filepath.Join(root, ".openlune/selection.json"))
+	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot\"}\n" {
+		t.Fatalf("stored state: %q, %v", content, err)
 	}
 }
 

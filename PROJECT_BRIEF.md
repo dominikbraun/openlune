@@ -2,9 +2,10 @@
 
 OpenLune is a FOSS CLI that treats a repository's AI development environment as
 code. Maintainers declare instructions, agents, skills and MCP servers once in
-`openlune/manifest.yaml`. Contributors choose an AI client (`copilot`,
-`claude-code`, `codex`, `antigravity` or `cursor`), review the setup and apply
-it.
+`openlune/manifest.yaml`. A repository has one manifest, so every client set up
+in a checkout works from the same declarations. Contributors choose an AI
+client (`copilot`, `claude-code`, `codex`, `antigravity` or `cursor`), review
+the setup and apply it.
 
 This document records intent and the desired experience. Code and tests own
 behavior and formats; that something is implemented a certain way does not make

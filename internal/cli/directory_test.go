@@ -13,7 +13,6 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/cli"
 	"github.com/dominikbraun/openlune/internal/client"
-	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
@@ -98,11 +97,7 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	store := state.FileSelectionStore{}
-	invocationSelection := state.Selection{
-		Client:       client.ClaudeCode,
-		ManifestPath: "invocation/manifest.yaml",
-	}
-	if err := store.SaveSelection(context.Background(), invocationRoot, invocationSelection); err != nil {
+	if err := store.SaveSelection(context.Background(), invocationRoot, client.ClaudeCode); err != nil {
 		t.Fatal(err)
 	}
 
@@ -123,8 +118,8 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	chosen, err := store.LoadSelection(context.Background(), targetRoot)
-	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != manifest.DefaultPath {
-		t.Fatalf("target default selection = %#v, %v", chosen, err)
+	if err != nil || chosen != client.Copilot {
+		t.Fatalf("target default selection = %q, %v", chosen, err)
 	}
 
 	if run("apply", "--directory", targetRoot, "--yes") != 0 || run("verify", "-C", "project") != 0 {
@@ -142,7 +137,7 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 	}
 
 	beforeVerify := snapshot(t, invocationRoot)
-	if run("verify", "-C", "project", "--client", "claude-code") != 1 || !strings.Contains(stdout.String(), "not applied yet") {
+	if run("verify", "-C", "project", "--client", "claude-code", "--manifest", customManifest) != 1 || !strings.Contains(stdout.String(), "not applied yet") {
 		t.Fatal("target verify override failed", &stdout, &stderr)
 	}
 
@@ -156,14 +151,14 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 		{"plan", "-C", "project"},
 		{"apply", "--directory", "project", "--yes"},
 	} {
-		if run(args...) != 0 {
+		if run(append(args, "--manifest", customManifest)...) != 0 {
 			t.Fatalf("target saved choices failed for %v: %s / %s", args, &stdout, &stderr)
 		}
 	}
 
 	chosen, err = store.LoadSelection(context.Background(), targetRoot)
-	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != customManifest {
-		t.Fatalf("target choices were replaced: %#v, %v", chosen, err)
+	if err != nil || chosen != client.Copilot {
+		t.Fatalf("target choice was replaced: %q, %v", chosen, err)
 	}
 
 	if !equalSnapshots(invocationState, snapshot(t, filepath.Join(invocationRoot, ".openlune"))) {
@@ -192,7 +187,7 @@ func TestDirectoryUsesTargetManifestAndSavedSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if run("verify", "-C", "project-link") != 0 || run("apply", "-C", "project-link", "--yes") != 0 {
+	if run("verify", "-C", "project-link", "--manifest", customManifest) != 0 || run("apply", "-C", "project-link", "--yes", "--manifest", customManifest) != 0 {
 		t.Fatal("target directory alias did not reuse state", &stdout, &stderr)
 	}
 }

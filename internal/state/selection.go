@@ -1,11 +1,10 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/dominikbraun/openlune/internal/client"
 )
@@ -13,9 +12,11 @@ import (
 const selectionPath = ".openlune/selection.json"
 
 type selection struct {
-	Version      int       `json:"version"`
-	Client       client.ID `json:"client"`
-	ManifestPath string    `json:"manifest,omitempty"`
+	Version int       `json:"version"`
+	Client  client.ID `json:"client"`
+	// Manifest was once remembered here. It is accepted so such files still
+	// load, but never read or written.
+	Manifest json.RawMessage `json:"manifest,omitempty"`
 }
 
 // FileSelectionStore stores contributor choice, never ownership or approval.
@@ -24,41 +25,41 @@ type FileSelectionStore struct{}
 
 var _ SelectionStore = FileSelectionStore{}
 
-func (FileSelectionStore) LoadSelection(ctx context.Context, repositoryRoot string) (Selection, error) {
+func (FileSelectionStore) LoadSelection(ctx context.Context, repositoryRoot string) (client.ID, error) {
 	if err := ctx.Err(); err != nil {
-		return Selection{}, err
+		return "", err
 	}
 
 	workspace, err := OpenWorkspace(repositoryRoot)
 	if err != nil {
-		return Selection{}, err
+		return "", err
 	}
 	defer workspace.Close()
 
 	snapshot, err := workspace.Read(selectionPath)
 	if err != nil {
-		return Selection{}, fmt.Errorf("load %s: %w", selectionPath, err)
+		return "", fmt.Errorf("load %s: %w", selectionPath, err)
 	}
 
 	if !snapshot.Exists {
-		return Selection{}, nil
+		return "", nil
 	}
 
 	chosen, err := decodeSelection(snapshot.Content)
 	if err != nil {
-		return Selection{}, fmt.Errorf("decode %s: %w", selectionPath, err)
+		return "", fmt.Errorf("decode %s: %w", selectionPath, err)
 	}
 
 	return chosen, nil
 }
 
-func (FileSelectionStore) SaveSelection(ctx context.Context, repositoryRoot string, chosen Selection) error {
+func (FileSelectionStore) SaveSelection(ctx context.Context, repositoryRoot string, chosen client.ID) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	if !chosen.Client.Valid() || !validManifestChoice(chosen.ManifestPath) {
-		return fmt.Errorf("save %s: expected a known client and a nonempty UTF-8 manifest path without NUL", selectionPath)
+	if !chosen.Valid() {
+		return fmt.Errorf("save %s: unknown client %q", selectionPath, chosen)
 	}
 
 	workspace, err := OpenWorkspace(repositoryRoot)
@@ -72,43 +73,35 @@ func (FileSelectionStore) SaveSelection(ctx context.Context, repositoryRoot stri
 		return fmt.Errorf("save %s: %w", selectionPath, err)
 	}
 
-	if previousChoice, err := decodeSelection(previous.Content); err == nil && previousChoice == chosen {
-		return nil
-	}
-
 	content, err := json.Marshal(selection{
-		Version:      2,
-		Client:       chosen.Client,
-		ManifestPath: chosen.ManifestPath,
+		Version: 2,
+		Client:  chosen,
 	})
 	if err != nil {
 		return fmt.Errorf("encode selection: %w", err)
 	}
 
-	return workspace.Replace(selectionPath, previous, append(content, '\n'), 0600)
+	content = append(content, '\n')
+
+	// Comparing the encoded file rather than the decoded choice also drops
+	// a manifest entry left by an earlier version on the next save.
+	if bytes.Equal(previous.Content, content) {
+		return nil
+	}
+
+	return workspace.Replace(selectionPath, previous, content, 0600)
 }
 
-func decodeSelection(content []byte) (Selection, error) {
+func decodeSelection(content []byte) (client.ID, error) {
 	var saved selection
 
 	if err := DecodeJSON(content, &saved); err != nil {
-		return Selection{}, err
+		return "", err
 	}
 
 	if !saved.Client.Valid() || saved.Version != 2 {
-		return Selection{}, fmt.Errorf("expected selection version 2 and a known client")
+		return "", fmt.Errorf("expected selection version 2 and a known client")
 	}
 
-	if !validManifestChoice(saved.ManifestPath) {
-		return Selection{}, fmt.Errorf("invalid manifest choice for selection version %d", saved.Version)
-	}
-
-	return Selection{
-		Client:       saved.Client,
-		ManifestPath: saved.ManifestPath,
-	}, nil
-}
-
-func validManifestChoice(name string) bool {
-	return name != "" && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
+	return saved.Client, nil
 }

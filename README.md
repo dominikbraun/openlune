@@ -24,7 +24,8 @@ Define your setup in `openlune/manifest.yaml` inside your project.
 version: "0.1"
 
 instructions:
-  source: instructions.md
+  project:
+    source: instructions.md
 
 agents:
   reviewer:

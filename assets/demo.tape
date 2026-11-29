@@ -1,12 +1,12 @@
-Output openlune.gif
+Output demo.gif
 
 Require openlune
 
 Set Shell "bash"
 Set Theme "GitHub Dark"
-Set FontSize 22
+Set FontSize 21
 Set Width 1000
-Set Rows 23
+Set Rows 21
 Set Padding 30
 Set WaitTimeout 120s
 

@@ -269,6 +269,15 @@ func (d *Downloader) verifyStored(ctx context.Context, root *os.Root) error {
 		return fmt.Errorf("invalid managed mise %s: %w; remove the invalid file and retry acquisition", d.executablePath(), err)
 	}
 
+	// A verified file that lost its execute bit, as after a restore from a
+	// backup, would otherwise fail at exec with a bare "permission denied".
+	// Windows reports no execute bit and decides by the file name.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0100 == 0 {
+		if err := root.Chmod(name, 0700); err != nil {
+			return fmt.Errorf("make managed mise %s executable: %w", d.executablePath(), err)
+		}
+	}
+
 	return ctx.Err()
 }
 

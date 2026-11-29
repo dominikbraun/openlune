@@ -138,7 +138,7 @@ func run() int {
 		Input:               os.Stdin,
 		Output:              os.Stdout,
 		ErrorOutput:         os.Stderr,
-		Interactive:         term.IsTerminal(os.Stdin.Fd()) && (term.IsTerminal(os.Stdout.Fd()) || term.IsTerminal(os.Stderr.Fd())),
+		Interactive:         term.IsTerminal(os.Stdin.Fd()) && (showsPrompt(os.Stdout) || showsPrompt(os.Stderr)),
 		OutputTerminal:      outputTerminal(os.Stdout),
 		ErrorTerminal:       outputTerminal(os.Stderr),
 		Version:             version,
@@ -207,6 +207,19 @@ func userStateDirectory() (string, error) {
 	}
 
 	return filepath.Join(home, ".local", "state"), nil
+}
+
+// showsPrompt reports whether a question written to output can reach the
+// contributor: a terminal, or a pipe such as "| tee" that may end at one. A
+// file or /dev/null would hide the question while the command waits for it.
+func showsPrompt(output *os.File) bool {
+	if term.IsTerminal(output.Fd()) {
+		return true
+	}
+
+	info, err := output.Stat()
+
+	return err == nil && info.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0
 }
 
 func outputTerminal(output *os.File) cli.Terminal {

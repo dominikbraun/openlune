@@ -113,6 +113,22 @@ func TestAcquisitionAndVerifiedOfflineReuse(t *testing.T) {
 		t.Fatalf("reuse rewrote executable: %v", err)
 	}
 
+	// A verified executable that lost its execute bit is repaired, not
+	// returned to fail at exec.
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(executable, 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := downloader.Ensure(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+
+		if repaired, err := os.Stat(executable); err != nil || repaired.Mode().Perm()&0100 == 0 {
+			t.Fatalf("executable permissions after reuse: %v, %v", repaired, err)
+		}
+	}
+
 	assertNoStagingFiles(t, downloader)
 }
 

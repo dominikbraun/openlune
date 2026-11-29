@@ -562,11 +562,19 @@ func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 	}
 
 	// Still declared, the missing outputs are planned as creates.
+	agent := spec.Resource{
+		Kind: spec.AgentKind,
+		ID:   "reviewer",
+	}
+	server := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "first",
+	}
 	result, err := service.Planner.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
 	})
-	if err != nil || result.ResourceActions[spec.Resource{Kind: spec.AgentKind, ID: "reviewer"}] != "create" || result.ResourceActions[spec.Resource{Kind: spec.MCPKind, ID: "first"}] != "create" {
+	if err != nil || result.ResourceActions[agent] != "create" || result.ResourceActions[server] != "create" {
 		t.Fatalf("missing declared outputs were not created again: %v, %v", result.ResourceActions, err)
 	}
 

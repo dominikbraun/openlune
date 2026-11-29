@@ -31,6 +31,27 @@ func ReadsOwnName(target string, sources spec.EnvironmentSources) bool {
 	return PlainVariable(target, sources) == target || slices.Contains(sources, "env:"+target)
 }
 
+// OwnNameTargets returns the envFrom targets of a plain stdio entry that reach
+// the server in a client that passes variables only under their own name: a
+// target whose own name is one of its env: sources or that has none. Every
+// other target is a deviation.
+func OwnNameTargets(clientName, id string, server spec.MCPServer, result *Compilation) []string {
+	var targets []string
+
+	for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
+		if ReadsOwnName(target, server.EnvironmentFrom[target]) {
+			targets = append(targets, target)
+
+			continue
+		}
+
+		variable := PlainVariable(target, server.EnvironmentFrom[target])
+		result.Deviate(spec.MCPKind, id, fmt.Sprintf("%s can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (%s: env:%s).", clientName, target, variable, target, target))
+	}
+
+	return targets
+}
+
 // PlainEnvironment renders a plain stdio entry's env for a client that expands
 // references in env values: literal values as declared and each envFrom target
 // as reference(variable). Nil means the server declares neither.

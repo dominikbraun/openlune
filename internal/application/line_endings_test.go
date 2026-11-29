@@ -273,8 +273,9 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 		}
 	})
 
-	// Outputs recorded in place are still this checkout's once the manifest
-	// no longer lists their client, and each client can be applied alone.
+	// Recorded outputs are still this checkout's once the manifest no longer
+	// lists their client, whether apply left them in place or wrote them
+	// before Git checked them out again, and each client can be applied alone.
 	for name, listed := range map[string]string{
 		"stopping to commit": "",
 		"unlisting a client": "commit: [claude-code]\r\n",
@@ -285,6 +286,14 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 			if _, err := applier.Apply(ctx, request(root, "")); err != nil {
 				t.Fatal(err)
 			}
+
+			write(t, root, "openlune/agents/reviewer.md", append(read(t, root, "openlune/agents/reviewer.md"), "Name every risk.\r\n"...))
+
+			if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			withCRLF(t, root, frontmatterAgent, codexAgent)
 
 			manifest := read(t, root, "openlune/manifest.yaml")
 			write(t, root, "openlune/manifest.yaml", bytes.Replace(manifest, []byte("commit: [claude-code, codex]\r\n"), []byte(listed), 1))
@@ -302,8 +311,9 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 	}
 }
 
-// Without commit, sources keep their line endings and an output whose line
-// endings changed is a local edit.
+// Without commit, sources keep their line endings. An output whose line
+// endings alone changed is still OpenLune's and is written as rendered again;
+// one whose content changed is a local edit.
 func TestLocalOutputsKeepLineEndings(t *testing.T) {
 	root := fixture(t)
 	withCRLF(t, root, "openlune/agents/reviewer.md")
@@ -318,11 +328,18 @@ func TestLocalOutputsKeepLineEndings(t *testing.T) {
 	}
 
 	withCRLF(t, root, "CLAUDE.md")
+	restored := plan(t, service, root, client.ClaudeCode)
+
+	if len(restored.Changes) != 1 || restored.Changes[0].File.Path != "CLAUDE.md" || restored.Changes[0].Action != "update" {
+		t.Fatalf("output with changed line endings: %#v", restored.Changes)
+	}
+
+	write(t, root, "CLAUDE.md", append(read(t, root, "CLAUDE.md"), "Edited.\r\n"...))
 
 	if _, err := service.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
 	}); err == nil || !strings.Contains(err.Error(), "CLAUDE.md was changed or deleted after OpenLune wrote it") {
-		t.Fatalf("output with changed line endings: %v", err)
+		t.Fatalf("edited output: %v", err)
 	}
 }

@@ -5,7 +5,6 @@ package planning
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"maps"
 	"reflect"
@@ -703,13 +702,6 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		committedPaths[file.Path] = listed && file.Resource.Kind != spec.MCPLaunchKind
 	}
 
-	// Git may check a listed output out with CRLF line endings, which then
-	// count as LF. Skill files, marked by their execute requirement, are byte
-	// copies of sources checked out the same way and are compared as such.
-	ignoresLineEndings := func(path string, executable *bool) bool {
-		return executable == nil && (committedPaths[path] || listedOutputs[path])
-	}
-
 	for index, record := range ownership.Records {
 		if record.Key != "" {
 			continue
@@ -728,7 +720,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			continue
 		}
 
-		if !snapshot.Exists || !record.holds(snapshot, ignoresLineEndings(record.Path, record.Executable)) {
+		if !snapshot.Exists || !record.holds(snapshot) {
 			return Result{}, fmt.Errorf("%s was changed or deleted after OpenLune wrote it; undo that change and edit the manifest's sources instead, then run the command again", record.Path)
 		}
 	}
@@ -755,7 +747,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		if owned {
 			desired := OutputRequirements{
-				SHA256:     sha256.Sum256(file.Content),
+				SHA256:     contentHash(file.Content, file.Executable),
 				Executable: file.Executable,
 			}
 			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, desired, agreements); err != nil {
@@ -773,10 +765,12 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			Executable: cloneExecutable(file.Executable),
 		}
 
-		anyLineEndings := ignoresLineEndings(file.Path, file.Executable)
 		upToDate := state.EqualSnapshot(before, after)
 
-		if !upToDate && before.Exists && anyLineEndings {
+		// Git may check a listed output out with CRLF line endings, which
+		// then count as LF. Skill files, marked by their execute requirement,
+		// are byte copies of sources checked out the same way.
+		if !upToDate && before.Exists && file.Executable == nil && (committedPaths[file.Path] || listedOutputs[file.Path]) {
 			upToDate = bytes.Equal(withLF(before.Content), withLF(after.Content))
 		}
 
@@ -787,7 +781,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 				action = "update"
 			}
 
-			if committedPaths[file.Path] && before.Exists && !(owned && ownership.Records[recordIndex].holds(before, anyLineEndings)) {
+			if committedPaths[file.Path] && before.Exists && !(owned && ownership.Records[recordIndex].holds(before)) {
 				result.Replaced = append(result.Replaced, ReplacedOutput{
 					Resource: file.Resource,
 					Path:     file.Path,
@@ -810,18 +804,10 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			})
 		}
 
-		// The record describes the file itself: one left in place may differ
-		// from the rendering in line endings, and must still be recognized
-		// once it is no longer a listed output.
-		recorded := file.Content
-		if upToDate {
-			recorded = before.Content
-		}
-
 		record := Record{
 			Claims:     map[client.ID]spec.Resource{compilation.Client: file.Resource},
 			Path:       file.Path,
-			SHA256:     sha256.Sum256(recorded),
+			SHA256:     contentHash(file.Content, file.Executable),
 			Executable: cloneExecutable(file.Executable),
 		}
 

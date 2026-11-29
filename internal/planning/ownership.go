@@ -54,16 +54,23 @@ func (r Record) requirements() OutputRequirements {
 }
 
 // holds reports whether the file is still what the record was written for.
-// With anyLineEndings, a file checked out with CRLF line endings since is.
-func (r Record) holds(snapshot state.Snapshot, anyLineEndings bool) bool {
-	matches := func(content []byte) bool {
-		return r.requirements().equal(OutputRequirements{
-			SHA256:     sha256.Sum256(content),
-			Executable: snapshot.Executable,
-		})
+func (r Record) holds(snapshot state.Snapshot) bool {
+	return r.requirements().equal(OutputRequirements{
+		SHA256:     contentHash(snapshot.Content, r.Executable),
+		Executable: snapshot.Executable,
+	})
+}
+
+// contentHash identifies a whole file's contents for its record. A text output
+// is hashed with LF line endings, so Git or an editor changing them leaves it
+// the recorded file. Skill files, marked by their execute requirement, are
+// byte copies and hashed as such.
+func contentHash(content []byte, executable *bool) [32]byte {
+	if executable == nil {
+		content = withLF(content)
 	}
 
-	return matches(snapshot.Content) || anyLineEndings && matches(withLF(snapshot.Content))
+	return sha256.Sum256(content)
 }
 
 func withLF(content []byte) []byte {

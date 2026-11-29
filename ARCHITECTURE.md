@@ -229,8 +229,10 @@ client claims. A client's claim names the resource that renders the output
 now, so a renamed resource keeps its output; two resources rendering one output
 at once are rejected. Launch settings are removed with their last stdio server.
 A locally edited output stops planning before anything is removed; one that is
-already gone only releases its ownership. Directories emptied by a removed
-skill's files are removed up to the skill's directory.
+already gone only releases its ownership. A whole file other than a skill file
+is not edited when only its line endings changed between CRLF and LF: its
+record identifies it either way, with or without `commit`. Directories
+emptied by a removed skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.
 
@@ -238,11 +240,9 @@ Listed clients' outputs follow the rendering, not the checkout's record. One
 equal to the rendering is up to date whoever wrote it; one that differs or is
 missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
-A listed whole file other than a skill file counts as equal when it differs
-only in CRLF against LF line endings, from the rendering or from its record;
-apply still writes the rendering as it is. The record of a file left in place
-holds that file's bytes, so the file stays recognized once it is no longer
-listed.
+A listed whole file other than a skill file counts as equal to the rendering
+when it differs only in CRLF against LF line endings; apply still writes the
+rendering as it is.
 An output a listed client renders is a listed output for every client of the
 run that renders it. Apply records the listed outputs it writes or finds in
 place and drops records of ones already gone; recording alone needs no

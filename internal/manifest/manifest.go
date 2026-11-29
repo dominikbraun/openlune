@@ -87,7 +87,7 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 	// through an unrestricted filesystem operation.
 	directory, err := repository.OpenRoot(path.Dir(manifestPath))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Manifest{}, Missing(manifestPath, req.RepositoryRoot)
+		return Manifest{}, missingOrInsideFile(repository, manifestPath, req.RepositoryRoot)
 	}
 	if err != nil {
 		return Manifest{}, fmt.Errorf("manifest %q: open directory: %w", manifestPath, err)
@@ -269,6 +269,30 @@ func normalizeRelativePath(value string) (string, error) {
 // means the wrong directory or a mistyped path.
 func Missing(manifestPath, repositoryRoot string) error {
 	return fmt.Errorf("manifest %q does not exist in %s; create it, or check the manifest path and project directory", manifestPath, repositoryRoot)
+}
+
+// missingOrInsideFile reports a manifest whose directory could not be opened.
+// Windows reports a path that descends through a regular file as not existing,
+// so the nearest existing ancestor decides whether the manifest is missing or
+// the path is wrong.
+func missingOrInsideFile(repository *os.Root, manifestPath, repositoryRoot string) error {
+	for ancestor := path.Dir(manifestPath); ancestor != "."; ancestor = path.Dir(ancestor) {
+		info, err := repository.Stat(ancestor)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("manifest %q: %w", manifestPath, err)
+		}
+
+		if !info.IsDir() {
+			return fmt.Errorf("manifest %q: %q is not a directory", manifestPath, ancestor)
+		}
+
+		break
+	}
+
+	return Missing(manifestPath, repositoryRoot)
 }
 
 func readRegular(root *os.Root, name string) ([]byte, error) {

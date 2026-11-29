@@ -78,6 +78,12 @@ func TestScopedInstructionsRenderAsSeparateNativeResources(t *testing.T) {
 		{
 			implementation: antigravity.Adapter{},
 			projectPath:    "AGENTS.md",
+			files: map[string]artifact.File{
+				"frontend": {
+					Path:    ".agents/rules/frontend.md",
+					Content: append([]byte("---\ntrigger: glob\nglobs: \"web/**,docs/*.md\"\n---\n\n"), frontend...),
+				},
+			},
 		},
 	} {
 		t.Run(string(test.implementation.Client()), func(t *testing.T) {

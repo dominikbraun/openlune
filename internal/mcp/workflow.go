@@ -407,11 +407,14 @@ func Prepare(ctx context.Context, repositoryRoot, executable string, locate Stor
 				} else if err != nil {
 					return Plan{}, nil, err
 				} else {
-					if err := provision.CheckInstallation(ctx, operation.RecordPath); err != nil {
+					err := provision.CheckInstallation(ctx, operation.RecordPath)
+					if errors.Is(err, provision.ErrInstallationUnfinished) {
+						operation.Status = Install
+					} else if err != nil {
 						return Plan{}, nil, fmt.Errorf("MCP server %s: %w", id, err)
+					} else {
+						operation.Status = Reuse
 					}
-
-					operation.Status = Reuse
 				}
 				installationStatuses[operation.RecordPath] = operation.Status
 			}

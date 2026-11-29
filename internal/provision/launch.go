@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,6 +35,11 @@ type Launch struct {
 	Arguments   []string
 	Environment []string
 }
+
+// ErrInstallationUnfinished means an installation directory has no launch
+// record: its installation failed or was interrupted, or the record was removed.
+// Plan treats it as not installed and apply replaces the directory.
+var ErrInstallationUnfinished = errors.New("the tool installation did not finish")
 
 func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	if err := mise.CheckPlatform(); err != nil {
@@ -79,7 +85,7 @@ func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
 	}
 
 	if !observed.Exists {
-		return launchRecord{}, fmt.Errorf("an earlier installation did not finish (no launch record)")
+		return launchRecord{}, fmt.Errorf("%w: %s has no launch record; run openlune apply to install it again", ErrInstallationUnfinished, directory)
 	}
 
 	var record launchRecord

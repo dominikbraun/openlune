@@ -11,7 +11,8 @@ import (
 )
 
 // FindRecordPath finds a compatible local installation without changing files.
-// A bound installation must remain valid. The returned path may not exist yet.
+// A bound installation must remain valid, unless it never finished. The returned
+// path may not exist yet, or may belong to an unfinished installation.
 func FindRecordPath(ctx context.Context, storage string, installation Installation, preferred string) (string, error) {
 	defaultPath, err := RecordPath(storage, installation)
 	if err != nil {
@@ -39,17 +40,20 @@ func FindRecordPath(ctx context.Context, storage string, installation Installati
 
 	if preferred != "" {
 		record, err := loadRecord(ctx, preferred)
-		if err != nil {
-			return "", err
+		if err != nil && !errors.Is(err, ErrInstallationUnfinished) {
+			return "", installationRecoveryError(preferred, err)
 		}
 
-		if matches(record) {
+		if err == nil && matches(record) {
 			return preferred, nil
 		}
 	}
 
 	if _, err := os.Lstat(filepath.Dir(defaultPath)); err == nil {
 		record, err := loadRecord(ctx, defaultPath)
+		if errors.Is(err, ErrInstallationUnfinished) {
+			return defaultPath, nil
+		}
 		if err != nil {
 			return "", installationRecoveryError(defaultPath, err)
 		}
@@ -91,8 +95,8 @@ func CheckInstallation(ctx context.Context, recordPath string) error {
 	return err
 }
 
-// installationRecoveryError names the one directory to clear. OpenLune keeps it
-// because a failed installation may have left effects worth inspecting.
+// installationRecoveryError names the one directory to clear. OpenLune keeps an
+// installation it cannot read, because it cannot tell what replacing it loses.
 func installationRecoveryError(recordPath string, err error) error {
 	return fmt.Errorf("the tool installation in %s is unusable: %w; to recover, move that one directory elsewhere, or delete it if you do not need to inspect it, then run openlune apply again; do not remove anything else OpenLune stores", filepath.Dir(recordPath), err)
 }

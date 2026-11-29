@@ -498,13 +498,6 @@ func TestLaunchAndReuseFailWithoutExecution(t *testing.T) {
 			},
 		},
 		{
-			name: "missing record",
-			mutate: func(t *testing.T, directory string) {
-				t.Helper()
-				mustRemove(t, filepath.Join(directory, "launch.json"))
-			},
-		},
-		{
 			name: "redirected fake home",
 			mutate: func(t *testing.T, directory string) {
 				t.Helper()
@@ -614,22 +607,36 @@ func TestStorageSymlinksAndIncompleteInstallationsFail(t *testing.T) {
 			t.Fatal("failed installation succeeded")
 		}
 
-		operations := client.calls
 		client.InstallError = ""
 
-		identity, err := installation.Identity()
+		recordPath, err := RecordPath(service.storageDirectory, installation)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		// The retry names the directory to inspect, such as after a rejected install credential.
-		_, err = service.Install(context.Background(), installation, nil)
-		if err == nil || !strings.Contains(err.Error(), "did not finish") || !strings.Contains(err.Error(), identity) || !strings.Contains(err.Error(), "move that one directory elsewhere") {
-			t.Fatalf("partial installation automatically retried or lacks recovery: %v", err)
+		leftover := filepath.Join(filepath.Dir(recordPath), "leftover")
+		writeTestFile(t, leftover, "partial", 0600)
+
+		if err := runSavedLaunch(context.Background(), recordPath, t.TempDir(), nil, io.Discard, io.Discard); !errors.Is(err, ErrInstallationUnfinished) || !strings.Contains(err.Error(), filepath.Dir(recordPath)) {
+			t.Fatalf("unfinished installation launch: %v", err)
 		}
 
-		if client.calls != operations {
-			t.Fatal("partial installation reran package manager")
+		// A removed record leaves the same state as an interrupted installation.
+		for range 2 {
+			reinstalled, err := service.Install(context.Background(), installation, nil)
+			if err != nil {
+				t.Fatalf("unfinished installation was not replaced: %v", err)
+			}
+
+			if _, err := os.Lstat(leftover); !os.IsNotExist(err) {
+				t.Fatalf("unfinished installation files survived: %v", err)
+			}
+
+			if _, err := LoadLaunchSpec(context.Background(), reinstalled, installation.Recipe.Launch); err != nil {
+				t.Fatal(err)
+			}
+
+			mustRemove(t, reinstalled)
 		}
 	})
 }

@@ -25,9 +25,10 @@ import (
 // Both paths must be absolute, and their parent directories must be trusted.
 // Callers must run one operation at a time per storage directory.
 //
-// Failed installations may leave files behind. Inspect and move or remove an
-// incomplete or invalid installation before retrying. Construction reads and
-// writes no files and makes no network requests.
+// A failed installation leaves its files behind for inspection, and the next
+// Install replaces them. An installation whose launch record is invalid stays
+// until it is moved or removed. Construction reads and writes no files and
+// makes no network requests.
 type Service struct {
 	storageDirectory string
 	homeStorage      string
@@ -77,8 +78,9 @@ func directoryName(identity string) string {
 
 // Install asks mise to install declared tools and saves a launch record.
 // It returns the record's path. If the installation is already valid, it returns
-// without acquiring or running mise or writing files. Failed installation may
-// leave partial files and never publishes a launch record.
+// without acquiring or running mise or writing files. A failed installation
+// leaves partial files and never publishes a launch record; the next Install
+// removes that directory and installs again.
 // Resolved holds the installation's EnvironmentFrom values. They are added to
 // the literal install environment for mise install only and are never saved.
 func (service *Service) Install(ctx context.Context, installation Installation, resolved map[string]string) (string, error) {
@@ -112,13 +114,18 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	directory := filepath.Dir(recordPath)
 	_, err = os.Lstat(directory)
 	if err == nil {
-		if _, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch); err != nil {
+		_, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch)
+		if err == nil {
+			return recordPath, nil
+		}
+		if !errors.Is(err, ErrInstallationUnfinished) {
 			return "", installationRecoveryError(recordPath, err)
 		}
 
-		return recordPath, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+		if err := os.RemoveAll(directory); err != nil {
+			return "", installationRecoveryError(recordPath, fmt.Errorf("remove the unfinished installation: %w", err))
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("inspect installation %s: %w", directory, err)
 	}
 
@@ -131,8 +138,8 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 		return "", fmt.Errorf("acquire mise before installing %s: %w; retry openlune apply", directory, err)
 	}
 
-	// Each installation gets a fresh HOME, so moving a failed installation aside
-	// and applying again also discards the state its tools left in HOME.
+	// Each installation gets a fresh HOME, so installing again after a failure
+	// also discards the state its tools left in HOME.
 	if err := os.MkdirAll(service.homeStorage, 0700); err != nil {
 		return "", fmt.Errorf("create managed HOME storage %s: %w", service.homeStorage, err)
 	}
@@ -149,7 +156,7 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	environment := processenv.Values(installation.Recipe.Environment, resolved)
 	discovered, err := preparedClient.Install(ctx, directory, home, installation.Recipe.Tools, environment, installation.Recipe.Launch.Command)
 	if err != nil {
-		return "", installationRecoveryError(recordPath, redactResolved(err, resolved))
+		return "", fmt.Errorf("%w; what it left in %s is kept for inspection until the next openlune apply, which installs again", redactResolved(err, resolved), directory)
 	}
 
 	record := launchRecord{

@@ -802,6 +802,45 @@ func TestManagedLaunchCommandLookupRepairAndVerification(t *testing.T) {
 	}
 }
 
+func TestUnfinishedInstallationIsReviewedAndInstalledAgain(t *testing.T) {
+	t.Parallel()
+
+	root, planner := mcpFixture(t, managedManifest)
+	provisioner, _ := workflowProvisioner(t, root, workflowMise)
+	service := application.Service{
+		Planner: planner,
+		ProvisionerFor: func(string) (application.Provisioner, error) {
+			return provisioner, nil
+		},
+	}
+
+	recordPath := plan(t, planner, root, client.Copilot).MCP.Servers[0].RecordPath
+	if err := os.MkdirAll(filepath.Dir(recordPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// First an installation that never finished, then an applied one whose
+	// record went missing.
+	for range 2 {
+		review := plan(t, planner, root, client.Copilot).MCP.Servers[0]
+		if review.Status != mcp.Install || review.RecordPath != recordPath {
+			t.Fatalf("unfinished installation review: %#v", review)
+		}
+
+		if result, err := service.Apply(ctx, request(root, client.Copilot)); err != nil || result.Installed != 1 {
+			t.Fatalf("unfinished installation apply: %#v %v", result, err)
+		}
+
+		if review := plan(t, planner, root, client.Copilot).MCP.Servers[0]; review.Status != mcp.Reuse {
+			t.Fatalf("replaced installation review: %#v", review)
+		}
+
+		if err := os.Remove(recordPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestManagedLaunchReversionReviewsReusedExistingInstallations(t *testing.T) {
 	t.Parallel()
 

@@ -516,7 +516,7 @@ func TestManifestMustBeARegularFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, manifestPath := range []string{"openlune/folder.yaml", "openlune/notes.yaml/manifest.yaml"} {
+	for _, manifestPath := range []string{"openlune/folder.yaml", "openlune/notes.yaml/manifest.yaml", "openlune/notes.yaml/nested/manifest.yaml"} {
 		_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
 			RepositoryRoot: root,
 			Path:           manifestPath,

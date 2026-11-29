@@ -97,7 +97,7 @@ func TestHTTPMCPApplyShareUpdateAndVerifyWithoutLauncherOrConnection(t *testing.
 			assertMetadata(t, before, fileMetadata(t, root))
 			write(t, root, ".mcp.json", bytes.ReplaceAll(read(t, root, ".mcp.json"), []byte("/updated"), []byte("/local-edit")))
 			before = fileMetadata(t, root)
-			if _, err := service.Apply(ctx, request(root, first)); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+			if _, err := service.Apply(ctx, request(root, first)); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 				t.Fatalf("edited HTTP URL was overwritten: %v", err)
 			}
 

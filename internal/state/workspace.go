@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"runtime"
 	"strings"
 )
 
@@ -53,7 +52,7 @@ func (w *Workspace) check(name string) error {
 	components := strings.Split(name, "/")
 
 	for index, component := range components {
-		if component == ".." || component == "" {
+		if component == ".." {
 			return fmt.Errorf("unsafe path %q", name)
 		}
 
@@ -259,8 +258,7 @@ func (w *Workspace) RemoveEmptyDirectory(name string) bool {
 
 // Restore undoes a publication while its bytes and tracked owner-execute bit match.
 // Existing files regain their previous contents and any tracked owner-execute
-// bit. They keep other current permissions.
-// New files are removed only if their permissions also match the publication.
+// bit. They keep other current permissions. New files are removed.
 // It leaves parent directories and rejects detected edits or unsafe paths.
 // Checks and replacement or removal are separate operations, so concurrent
 // changes after the checks can still be lost. Callers must run one apply at a time.
@@ -273,34 +271,7 @@ func (w *Workspace) Restore(name string, published, previous Snapshot, mode os.F
 		return w.ReplaceFile(name, published, previous, mode)
 	}
 
-	if err := w.Check(name, published); err != nil {
-		return err
-	}
-
-	info, err := w.root.Stat(name)
-	if err != nil {
-		return fmt.Errorf("read permissions for %s: %w", name, err)
-	}
-
-	if restorablePermissions(info.Mode()) != restorablePermissions(mode) {
-		return fmt.Errorf("%s permissions changed after publication; preserve the file", name)
-	}
-
-	if err := w.root.Remove(name); err != nil {
-		return fmt.Errorf("remove published %s: %w", name, err)
-	}
-
-	return nil
-}
-
-// Windows Chmod represents the read-only attribute through the owner-write bit.
-// Compare what the host can preserve instead of comparing synthetic Unix bits.
-func restorablePermissions(mode os.FileMode) os.FileMode {
-	if runtime.GOOS == "windows" {
-		return mode & 0200
-	}
-
-	return mode & permissionBits
+	return w.RemoveFile(name, published)
 }
 
 // DecodeJSON rejects unknown fields and trailing values in local metadata.

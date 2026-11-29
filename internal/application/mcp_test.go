@@ -469,6 +469,10 @@ func (install installFunc) Install(ctx context.Context, installation provision.I
 	return install(ctx, installation, resolved)
 }
 
+func (installFunc) PrepareCommand(context.Context, string, string) error {
+	return fmt.Errorf("command preparation is not expected")
+}
+
 func TestInstallationUsesCallerDeadlineAndCancellation(t *testing.T) {
 	t.Parallel()
 
@@ -567,7 +571,7 @@ func TestExternalMCPPreservesUnrelatedJSONAndRejectsEdits(t *testing.T) {
 			servers["echo"].(map[string]any)["command"] = "changed"
 			content, _ = json.Marshal(document)
 			write(t, root, ".mcp.json", content)
-			if _, err := service.Apply(ctx, request(root, id)); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+			if _, err := service.Apply(ctx, request(root, id)); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 				t.Fatalf("owned edit was not rejected: %v", err)
 			}
 		})

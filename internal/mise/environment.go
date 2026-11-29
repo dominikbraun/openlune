@@ -44,7 +44,7 @@ func prepareEnvironment(directory, home string, tools []ToolRequirement) error {
 		return err
 	}
 
-	if err := privateDirectories(directory, "config", "system", "data", "cache", "state", "managed"); err != nil {
+	if err := PrivateDirectories(directory, "config", "system", "data", "cache", "state", "managed"); err != nil {
 		return err
 	}
 
@@ -170,7 +170,9 @@ func privateHome(home string) error {
 	return nil
 }
 
-func privateDirectories(directory string, names ...string) error {
+// PrivateDirectories creates directory and its named children with private
+// permissions where missing, and rejects any of them that is a symlink.
+func PrivateDirectories(directory string, names ...string) error {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return fmt.Errorf("create private storage %s: %w", directory, err)
 	}

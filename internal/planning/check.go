@@ -77,10 +77,6 @@ func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, erro
 		return CheckResult{}, err
 	}
 
-	if s.Loader == nil || s.Registry == nil {
-		return CheckResult{}, fmt.Errorf("planner requires a manifest loader and adapter registry")
-	}
-
 	document, err := s.Loader.Load(ctx, manifest.Request{
 		RepositoryRoot: req.RepositoryRoot,
 		Path:           req.ManifestPath,
@@ -93,9 +89,9 @@ func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, erro
 	var rendered []map[string]desiredOutput
 	committed := document.Committed()
 
-	for _, definition := range s.Registry.Definitions() {
-		check := ClientCheck{Client: definition.Client}
-		compilation, outputs, err := s.checkClient(req.RepositoryRoot, document, definition.Client, &check)
+	for _, id := range s.Registry.Clients() {
+		check := ClientCheck{Client: id}
+		compilation, outputs, err := s.checkClient(req.RepositoryRoot, document, id, &check)
 		check.Err = err
 
 		for index, earlier := range rendered {
@@ -168,7 +164,7 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 	// Without ownership, every output that exists and differs is one this
 	// checkout has no record of writing, so Replaced tells it from a missing one.
 	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) {
-		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true, nil)
+		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, jsonc, true, nil)
 		if err != nil {
 			if !slices.ContainsFunc(stale, func(named StaleOutput) bool { return named.Path == output.Path && named.Unreadable != nil }) {
 				stale = append(stale, StaleOutput{
@@ -300,23 +296,23 @@ func (s Service) checkCommitted(repositoryRoot string, document manifest.Manifes
 	var listed []client.ID
 	var rendered []map[string]desiredOutput
 
-	for _, definition := range s.Registry.Definitions() {
-		if !slices.Contains(committed, definition.Client) {
+	for _, id := range s.Registry.Clients() {
+		if !slices.Contains(committed, id) {
 			continue
 		}
 
-		_, outputs, err := s.checkClient(repositoryRoot, document, definition.Client, &ClientCheck{})
+		_, outputs, err := s.checkClient(repositoryRoot, document, id, &ClientCheck{})
 		if err != nil {
 			continue
 		}
 
 		for index, earlier := range rendered {
 			if identities := differingOutputs(earlier, outputs); len(identities) != 0 {
-				return committedConflict(listed[index], definition.Client, identities[0], earlier[identities[0]], outputs[identities[0]])
+				return committedConflict(listed[index], id, identities[0], earlier[identities[0]], outputs[identities[0]])
 			}
 		}
 
-		listed = append(listed, definition.Client)
+		listed = append(listed, id)
 		rendered = append(rendered, outputs)
 	}
 

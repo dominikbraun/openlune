@@ -19,7 +19,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadCommand(t.Context(), recordPath, "initializer", nil); !errors.Is(err, ErrCommandLookupMissing) {
+	if _, err := LoadCommand(recordPath, "initializer", nil); !errors.Is(err, ErrCommandLookupMissing) {
 		t.Fatalf("missing command lookup = %v", err)
 	}
 
@@ -35,7 +35,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 		t.Fatal("command preparation did not use the mise integration")
 	}
 
-	launch, err := LoadCommand(t.Context(), recordPath, "initializer", map[string]string{"CODEGRAPH_NO_DOWNLOAD": "initializer-value"})
+	launch, err := LoadCommand(recordPath, "initializer", map[string]string{"CODEGRAPH_NO_DOWNLOAD": "initializer-value"})
 	if err != nil || launch.Command != command || len(launch.Arguments) != 0 || !strings.Contains(strings.Join(launch.Environment, "\n"), "CODEGRAPH_NO_DOWNLOAD=initializer-value") {
 		t.Fatalf("selected command/environment = %#v, %v", launch, err)
 	}
@@ -55,7 +55,7 @@ func TestManagedCommandPreparationAndOfflineReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadCommand(t.Context(), recordPath, "initializer", nil); err == nil || errors.Is(err, ErrCommandLookupMissing) {
+	if _, err := LoadCommand(recordPath, "initializer", nil); err == nil || errors.Is(err, ErrCommandLookupMissing) {
 		t.Fatalf("missing saved executable treated as unprepared lookup: %v", err)
 	}
 
@@ -86,7 +86,7 @@ func TestManagedCommandRejectsOutsideExecutableAndQueryFailure(t *testing.T) {
 				t.Fatal("unsafe or failed command lookup succeeded")
 			}
 
-			if _, err := LoadCommand(t.Context(), recordPath, "initializer", nil); !errors.Is(err, ErrCommandLookupMissing) {
+			if _, err := LoadCommand(recordPath, "initializer", nil); !errors.Is(err, ErrCommandLookupMissing) {
 				t.Fatalf("failed discovery published a command record: %v", err)
 			}
 		})

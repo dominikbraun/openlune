@@ -8,6 +8,28 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
+// MapCapabilities maps an agent's requested capabilities through catalog and
+// returns the deviations of MapTools. Nil requests inherit the client's tools.
+func MapCapabilities(requested []spec.Capability, catalog []Tool) (CapabilityMapping, []string, error) {
+	mapping := CapabilityMapping{
+		Requested: slices.Clone(requested),
+		Inherited: requested == nil,
+	}
+
+	if requested == nil {
+		return mapping, nil, nil
+	}
+
+	tools, broadened, err := MapTools(requested, catalog)
+	if err != nil {
+		return mapping, nil, err
+	}
+
+	mapping.Granted = tools
+
+	return mapping, broadened, nil
+}
+
 // MapTools selects tools in catalog order. Each tool lists its full capability
 // footprint. Tools whose entire footprint was requested are selected first. A
 // requested capability they leave uncovered selects the first catalog tool

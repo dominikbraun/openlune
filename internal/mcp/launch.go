@@ -30,12 +30,12 @@ type binding struct {
 	Managed         *provision.LaunchSpec              `json:"managed,omitempty"`
 	Initialize      *initialization.Declaration        `json:"initialize,omitempty"`
 	RecordPath      string                             `json:"recordPath,omitempty"`
-	External        *ExternalLaunch                    `json:"external,omitempty"`
+	External        *externalLaunch                    `json:"external,omitempty"`
 }
 
-// ExternalLaunch saves a user-managed executable and literal settings. Its
+// externalLaunch saves a user-managed executable and literal settings. Its
 // environment overrides are added to the launching client's environment.
-type ExternalLaunch struct {
+type externalLaunch struct {
 	Command     string            `json:"command"`
 	Arguments   []string          `json:"args,omitempty"`
 	Environment map[string]string `json:"env,omitempty"`
@@ -157,11 +157,7 @@ func (runner Runner) Run(ctx context.Context, repositoryRoot, id string, input i
 	}
 
 	if launch.RecordPath != "" {
-		if err := checkRepositoryPath(workspace, repositoryRoot, launch.RecordPath); err != nil {
-			return err
-		}
-
-		selected, err := provision.LoadLaunchSpec(ctx, launch.RecordPath, *launch.Managed)
+		selected, err := provision.LoadLaunchSpec(launch.RecordPath, *launch.Managed)
 		if err != nil {
 			return err
 		}

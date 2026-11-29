@@ -37,7 +37,7 @@ func TestHTTPHeadersRenderOneShareableEntryForCopilotAndClaudeCode(t *testing.T)
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		compiled, err := implementation.Compile(setup)
 		if err != nil || compiled.Deviations != nil {
-			t.Fatalf("%s: %#v %v", implementation.Definition().Client, compiled.Deviations, err)
+			t.Fatalf("%s: %#v %v", implementation.Client(), compiled.Deviations, err)
 		}
 
 		for _, entry := range compiled.Entries {
@@ -46,13 +46,13 @@ func TestHTTPHeadersRenderOneShareableEntryForCopilotAndClaudeCode(t *testing.T)
 			}
 
 			if !bytes.Equal(shared, entry.Content) {
-				t.Fatalf("%s rendered a different entry at %s: %s != %s", implementation.Definition().Client, entry.Path, entry.Content, shared)
+				t.Fatalf("%s rendered a different entry at %s: %s != %s", implementation.Client(), entry.Path, entry.Content, shared)
 			}
 		}
 
 		disclosures := compiled.MCP["tracker"].Disclosures
 		if len(disclosures) != 1 || !strings.Contains(disclosures[0], "REGION, TENANT, TRACKER_TOKEN") {
-			t.Fatalf("%s did not name the variables once: %#v", implementation.Definition().Client, disclosures)
+			t.Fatalf("%s did not name the variables once: %#v", implementation.Client(), disclosures)
 		}
 	}
 
@@ -84,7 +84,7 @@ func TestLiteralHTTPHeadersNeedNoEnvironmentDisclosure(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		compiled, err := implementation.Compile(setup)
 		if err != nil || compiled.MCP["tracker"].Disclosures != nil || !bytes.Contains(compiled.Entries[0].Content, []byte(`"headers":{"X-Workspace":"acme"}`)) {
-			t.Fatalf("%s: %#v %v", implementation.Definition().Client, compiled, err)
+			t.Fatalf("%s: %#v %v", implementation.Client(), compiled, err)
 		}
 	}
 }

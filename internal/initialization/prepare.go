@@ -25,10 +25,6 @@ type Plan struct {
 // Preview reads the latest attempt and computes reuse requirements. Pending
 // managed commands have no matching decision until their inputs are available.
 func Preview(repositoryRoot, serverID string, declaration Declaration, inputs *Inputs) (Plan, error) {
-	if inputs != nil && (inputs.ServerID != serverID || inputs.RepositoryRoot != repositoryRoot) {
-		return Plan{}, fmt.Errorf("initializer inputs must match server %s and its repository root", serverID)
-	}
-
 	name, err := AttemptPath(serverID)
 	if err != nil {
 		return Plan{}, err

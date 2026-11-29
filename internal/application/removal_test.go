@@ -171,7 +171,7 @@ func TestRemovalStopsOnLocalEditBeforeRemovingAnything(t *testing.T) {
 	write(t, root, ".claude/agents/reviewer.md", []byte("A contributor's own notes.\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md was changed or deleted") {
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), ".claude/agents/reviewer.md was changed") {
 		t.Fatalf("edited output did not stop removal: %v", err)
 	}
 
@@ -326,7 +326,7 @@ func TestRemovalStopsOnEditedMCPEntryBeforeRemovingAnything(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\n"))
 	before := fileMetadata(t, root)
 
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 		t.Fatalf("edited entry did not stop removal: %v", err)
 	}
 
@@ -529,7 +529,8 @@ func TestRemovingLastStdioServerLeavesOtherClientsLaunchSettings(t *testing.T) {
 }
 
 // An interrupted apply, or a contributor, may remove an output before its
-// ownership is released. Nothing can restore it, so the claim is released.
+// ownership is released. A declared one is created again; an undeclared one
+// only releases its claim.
 func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 	requirePOSIXFixture(t, "fixture requires /bin/cat")
 
@@ -560,9 +561,21 @@ func TestUndeclaredOutputsAlreadyGoneReleaseTheirOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Still declared, the missing outputs must be restored by the contributor.
-	if _, err := service.Apply(ctx, req); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
-		t.Fatalf("missing declared output was accepted: %v", err)
+	// Still declared, the missing outputs are planned as creates.
+	agent := spec.Resource{
+		Kind: spec.AgentKind,
+		ID:   "reviewer",
+	}
+	server := spec.Resource{
+		Kind: spec.MCPKind,
+		ID:   "first",
+	}
+	result, err := service.Planner.Plan(ctx, planning.Request{
+		RepositoryRoot: root,
+		Client:         client.ClaudeCode,
+	})
+	if err != nil || result.ResourceActions[agent] != "create" || result.ResourceActions[server] != "create" {
+		t.Fatalf("missing declared outputs were not created again: %v, %v", result.ResourceActions, err)
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\nmcp:\n  second:\n    transport: stdio\n    command: /bin/cat\n"))

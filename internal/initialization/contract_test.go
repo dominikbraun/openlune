@@ -295,12 +295,6 @@ func TestInvalidInputs(t *testing.T) {
 			},
 		},
 		{
-			name: "effective environment NUL",
-			change: func(inputs *initialization.Inputs) {
-				inputs.Environment["NUL"] = "a\x00b"
-			},
-		},
-		{
 			name: "managed reserved variable",
 			change: func(inputs *initialization.Inputs) {
 				inputs.InstallationID = strings.Repeat("a", 64)

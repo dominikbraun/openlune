@@ -43,53 +43,37 @@ func TestMCPProtocolBypassesPresentation(t *testing.T) {
 		Width:      80,
 		Profile:    colorprofile.TrueColor,
 	}
-	for _, arguments := range [][]string{
-		{"--root", root},
-		{"--directory", root},
-		{"-C", filepath.Base(root)},
-		{},
-	} {
-		output.Reset()
-		errorOutput.Reset()
-		invocationDirectory := filepath.Dir(root)
-		if len(arguments) == 0 {
-			invocationDirectory = root
-		}
+	code := cli.Run(context.Background(), []string{"mcp", "run", "--root", root, "--server", "echo"}, filepath.Dir(root), nil, cli.Options{
+		Input:          strings.NewReader(protocol),
+		Output:         &output,
+		ErrorOutput:    &errorOutput,
+		Interactive:    true,
+		OutputTerminal: terminal,
+		ErrorTerminal:  terminal,
+	})
 
-		args := append([]string{"mcp", "run"}, arguments...)
-		args = append(args, "--server", "echo")
-		code := cli.Run(context.Background(), args, invocationDirectory, nil, cli.Options{
-			Input:          strings.NewReader(protocol),
-			Output:         &output,
-			ErrorOutput:    &errorOutput,
-			Interactive:    true,
-			OutputTerminal: terminal,
-			ErrorTerminal:  terminal,
-		})
-
-		if code != 0 || output.String() != protocol || errorOutput.Len() != 0 {
-			t.Fatalf("presentation changed MCP bytes: code=%d stdout=%q stderr=%q", code, &output, &errorOutput)
-		}
+	if code != 0 || output.String() != protocol || errorOutput.Len() != 0 {
+		t.Fatalf("presentation changed MCP bytes: code=%d stdout=%q stderr=%q", code, &output, &errorOutput)
 	}
 }
 
-func TestMCPDirectoryErrors(t *testing.T) {
+func TestMCPRootErrors(t *testing.T) {
 	root := t.TempDir()
 	for _, test := range []struct {
 		args []string
 		want string
 	}{
 		{
-			args: []string{"--directory", root},
-			want: "pass --server",
+			args: []string{"--root", root},
+			want: "pass --root <absolute repository> and --server",
 		},
 		{
-			args: []string{"--root", root, "-C", root, "--server", "echo"},
-			want: "use either --root",
+			args: []string{"--server", "echo"},
+			want: "pass --root <absolute repository> and --server",
 		},
 		{
-			args: []string{"--directory", "missing", "--server", "echo"},
-			want: "open project directory",
+			args: []string{"--root", "missing", "--server", "echo"},
+			want: "absolute clean repository root",
 		},
 	} {
 		var output, errorOutput bytes.Buffer

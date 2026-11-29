@@ -31,23 +31,23 @@ func commandPath(name string) string {
 // server's original command needs no extra lookup record. Missing lookup data
 // matches ErrCommandLookupMissing. It never acquires mise, runs commands or writes files.
 // Overrides are layered over the managed server environment under mise's rules.
-func LoadCommand(ctx context.Context, recordPath, name string, overrides map[string]string) (Launch, error) {
-	record, err := loadRecord(ctx, recordPath)
+func LoadCommand(recordPath, name string, overrides map[string]string) (Launch, error) {
+	record, err := loadRecord(recordPath)
 	if err != nil {
 		return Launch{}, err
 	}
 
-	return LoadCommandWithEnvironment(ctx, recordPath, name, record.Installation.Recipe.Launch.Environment, overrides)
+	return LoadCommandWithEnvironment(recordPath, name, record.Installation.Recipe.Launch.Environment, overrides)
 }
 
 // LoadCommandWithEnvironment selects a command with current server and initializer
 // overrides. Initializer values take precedence over server values.
-func LoadCommandWithEnvironment(ctx context.Context, recordPath, name string, serverEnvironment, overrides map[string]string) (Launch, error) {
+func LoadCommandWithEnvironment(recordPath, name string, serverEnvironment, overrides map[string]string) (Launch, error) {
 	if !literalValue(name) || strings.TrimSpace(name) == "" || !safeRelative(name) || strings.ContainsAny(name, `/\`) {
 		return Launch{}, fmt.Errorf("managed command must name an installed executable")
 	}
 
-	record, err := loadRecord(ctx, recordPath)
+	record, err := loadRecord(recordPath)
 	if err != nil {
 		return Launch{}, err
 	}
@@ -130,13 +130,13 @@ func (service *Service) PrepareCommand(ctx context.Context, recordPath, name str
 		return fmt.Errorf("command lookup must use this service's private installation storage")
 	}
 
-	if _, err := LoadCommand(ctx, recordPath, name, nil); err == nil {
+	if _, err := LoadCommand(recordPath, name, nil); err == nil {
 		return nil
 	} else if !errors.Is(err, ErrCommandLookupMissing) {
 		return err
 	}
 
-	record, err := loadRecord(ctx, recordPath)
+	record, err := loadRecord(recordPath)
 	if err != nil {
 		return err
 	}

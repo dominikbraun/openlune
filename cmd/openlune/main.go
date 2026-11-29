@@ -133,13 +133,16 @@ func run() int {
 	}
 
 	version := buildVersion()
+	output := outputTerminal(os.Stdout)
 
 	return cli.Run(ctx, os.Args[1:], repositoryRoot, app, cli.Options{
-		Input:               os.Stdin,
-		Output:              os.Stdout,
-		ErrorOutput:         os.Stderr,
-		Interactive:         term.IsTerminal(os.Stdin.Fd()),
-		OutputTerminal:      outputTerminal(os.Stdout),
+		Input:       os.Stdin,
+		Output:      os.Stdout,
+		ErrorOutput: os.Stderr,
+		// The CLI asks on standard error, or on standard output when only
+		// that is a terminal.
+		Interactive:         term.IsTerminal(os.Stdin.Fd()) && (output.IsTerminal || showsPrompt(os.Stderr)),
+		OutputTerminal:      output,
 		ErrorTerminal:       outputTerminal(os.Stderr),
 		Version:             version,
 		InstallationStorage: installationStorage,
@@ -207,6 +210,19 @@ func userStateDirectory() (string, error) {
 	}
 
 	return filepath.Join(home, ".local", "state"), nil
+}
+
+// showsPrompt reports whether a question written to standard error can reach
+// the contributor: a terminal, or a pipe such as "2>&1 | tee" that may end at
+// one. A file or /dev/null would hide the question while the command waits.
+func showsPrompt(errorOutput *os.File) bool {
+	if term.IsTerminal(errorOutput.Fd()) {
+		return true
+	}
+
+	info, err := errorOutput.Stat()
+
+	return err == nil && info.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0
 }
 
 func outputTerminal(output *os.File) cli.Terminal {

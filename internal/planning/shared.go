@@ -19,7 +19,7 @@ import (
 
 type desiredOutput struct {
 	resource     spec.Resource
-	requirements OutputRequirements
+	requirements outputRequirements
 	sharingLimit string
 }
 
@@ -29,7 +29,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 	for _, file := range compilation.Files {
 		outputs[file.Path] = desiredOutput{
 			resource: file.Resource,
-			requirements: OutputRequirements{
+			requirements: outputRequirements{
 				SHA256:     contentHash(file.Content, file.Executable),
 				Executable: file.Executable,
 			},
@@ -44,7 +44,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 
 		outputs[entryIdentity(entry)] = desiredOutput{
 			resource:     entry.Resource,
-			requirements: OutputRequirements{SHA256: entryHash(value)},
+			requirements: outputRequirements{SHA256: entryHash(value)},
 			sharingLimit: entry.SharingLimit,
 		}
 	}
@@ -60,13 +60,12 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 // them in the same run, so they are not that client's to keep. Another
 // client's claim may name a resource its manifest has since renamed; the
 // output it renders now decides.
-func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides) (map[string]OutputRequirements, error) {
+func (s Service) sharedAgreements(ctx context.Context, req Request, compilation adapter.Compilation, ownership Ownership, dependencies mcp.Plan, overrides mcp.Overrides) error {
 	desired, err := desiredOutputs(compilation)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	agreements := make(map[string]OutputRequirements)
 	compiled := make(map[client.ID]map[string]desiredOutput)
 
 	for _, record := range ownership.Records {
@@ -93,12 +92,9 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 
 				slices.Sort(servers)
 				servers = slices.Compact(servers)
-				outputs, err = s.clientOutputs(ctx, req.RepositoryRoot, other, ownership.Clients[other].ManifestPath, dependencies, mcp.Overrides{
-					InstallationStatuses: overrides.InstallationStatuses,
-					ClaimedServers:       servers,
-				})
+				outputs, err = s.clientOutputs(ctx, req.RepositoryRoot, other, ownership.Clients[other].ManifestPath, dependencies, mcp.Overrides{ClaimedServers: servers})
 				if err != nil {
-					return nil, fmt.Errorf("check shared output %s for client %s: %w", identity, other, err)
+					return fmt.Errorf("check shared output %s for client %s: %w", identity, other, err)
 				}
 
 				compiled[other] = outputs
@@ -112,17 +108,15 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 			if !expected.equal(selected.requirements) {
 				// An adapter that knows why the entry cannot be shared names the way out.
 				if limit := cmp.Or(selected.sharingLimit, outputs[identity].sharingLimit); limit != "" {
-					return nil, fmt.Errorf("shared output conflict at %s between clients %s and %s: %s", identity, req.Client, other, limit)
+					return fmt.Errorf("shared output conflict at %s between clients %s and %s: %s", identity, req.Client, other, limit)
 				}
 
-				return nil, fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)
+				return fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)
 			}
-
-			agreements[identity] = expected
 		}
 	}
 
-	return agreements, nil
+	return nil
 }
 
 func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id client.ID, manifestPath string, dependencies mcp.Plan, overrides mcp.Overrides) (map[string]desiredOutput, error) {
@@ -173,7 +167,7 @@ func (s Service) clientOutputs(ctx context.Context, repositoryRoot string, id cl
 		}
 	}
 
-	prepared, servers, err := mcp.Prepare(ctx, repositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
+	prepared, servers, err := mcp.Prepare(repositoryRoot, s.Executable, s.InstallationStorage, setup.MCP, overrides)
 	if err != nil {
 		return nil, err
 	}

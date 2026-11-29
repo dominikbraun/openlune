@@ -80,7 +80,7 @@ func TestScopedInstructionsRenderAsSeparateNativeResources(t *testing.T) {
 			projectPath:    "AGENTS.md",
 		},
 	} {
-		t.Run(string(test.implementation.Definition().Client), func(t *testing.T) {
+		t.Run(string(test.implementation.Client()), func(t *testing.T) {
 			compilation, err := test.implementation.Compile(setup)
 			if err != nil {
 				t.Fatal(err)

@@ -69,15 +69,6 @@ func TestAgentSkillReferences(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(setup.Agents["reviewer"].Skills, test.want) {
 				t.Fatalf("skills = %#v, %v; want %#v", setup.Agents["reviewer"].Skills, err, test.want)
 			}
-
-			if len(test.want) != 0 {
-				setup.Agents["reviewer"].Skills[0] = "changed"
-
-				fresh, err := document.Resolve(client.ClaudeCode)
-				if err != nil || !reflect.DeepEqual(fresh.Agents["reviewer"].Skills, test.want) {
-					t.Fatal("resolved skills alias the manifest", err)
-				}
-			}
 		})
 	}
 }

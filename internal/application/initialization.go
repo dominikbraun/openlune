@@ -10,12 +10,6 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-// CommandPreparer discovers a command within an existing managed installation.
-// Only apply uses it. Plan and verify read saved lookup data instead.
-type CommandPreparer interface {
-	PrepareCommand(context.Context, string, string) error
-}
-
 func checkInitializationDecisions(plan planning.Result, decisions map[string]initialization.Decision) error {
 	declared := make(map[string]bool)
 
@@ -30,7 +24,7 @@ func checkInitializationDecisions(plan planning.Result, decisions map[string]ini
 			continue
 		}
 
-		if _, err := initializer.Requirement.Authorize(decisions[server.ID]); err != nil {
+		if _, err := initializer.Requirement.Authorize(server.ID, decisions[server.ID]); err != nil {
 			return fmt.Errorf("MCP server %s: %w", server.ID, err)
 		}
 	}
@@ -72,7 +66,7 @@ func samePreparationInputs(before, after planning.Result) bool {
 	return planning.Equal(before, after)
 }
 
-func (s Service) initialize(ctx context.Context, req Request, planRequest planning.Request, current planning.Result, provisioner Provisioner, result *Result) (planning.Result, error) {
+func (s Service) initialize(ctx context.Context, req Request, planRequest planning.Request, current planning.Result, provisioner func() (Provisioner, error), result *Result) (planning.Result, error) {
 	hasInitialization := false
 
 	for _, server := range current.MCP.Servers {
@@ -86,18 +80,9 @@ func (s Service) initialize(ctx context.Context, req Request, planRequest planni
 			continue
 		}
 
-		if provisioner == nil && s.ProvisionerFor != nil {
-			var err error
-
-			provisioner, err = s.ProvisionerFor(req.RepositoryRoot)
-			if err != nil {
-				return current, err
-			}
-		}
-
-		preparer, ok := provisioner.(CommandPreparer)
-		if !ok || server.Installation == nil {
-			return current, fmt.Errorf("MCP server %s requires managed initializer command preparation", server.ID)
+		preparer, err := provisioner()
+		if err != nil {
+			return current, err
 		}
 
 		if err := preparer.PrepareCommand(ctx, server.RecordPath, initializer.Declaration.Command); err != nil {

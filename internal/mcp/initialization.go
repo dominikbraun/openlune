@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,7 +11,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func prepareInitialization(ctx context.Context, repositoryRoot, id string, server spec.MCPServer, operation ServerPlan) (initialization.Plan, error) {
+func prepareInitialization(repositoryRoot, id string, server spec.MCPServer, operation ServerPlan) (initialization.Plan, error) {
 	var inputs *initialization.Inputs
 
 	if server.Install == nil {
@@ -23,7 +22,7 @@ func prepareInitialization(ctx context.Context, repositoryRoot, id string, serve
 
 		inputs = &selected
 	} else if operation.Status == Reuse {
-		launch, err := provision.LoadCommandWithEnvironment(ctx, operation.RecordPath, server.Initialize.Command, server.Environment, server.Initialize.Environment)
+		launch, err := provision.LoadCommandWithEnvironment(operation.RecordPath, server.Initialize.Command, server.Environment, server.Initialize.Environment)
 		if err == nil {
 			identity, err := operation.Installation.Identity()
 			if err != nil {

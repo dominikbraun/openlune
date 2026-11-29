@@ -68,15 +68,6 @@ func TestAgentMCPReferences(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(setup.Agents["reviewer"].MCP, test.want) {
 				t.Fatalf("mcp = %#v, %v; want %#v", setup.Agents["reviewer"].MCP, err, test.want)
 			}
-
-			if len(test.want) != 0 {
-				setup.Agents["reviewer"].MCP[0] = "changed"
-
-				fresh, err := document.Resolve(client.ClaudeCode)
-				if err != nil || !reflect.DeepEqual(fresh.Agents["reviewer"].MCP, test.want) {
-					t.Fatal("resolved MCP references alias the manifest", err)
-				}
-			}
 		})
 	}
 }

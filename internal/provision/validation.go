@@ -162,63 +162,23 @@ func pathWithin(directory, name string) bool {
 	return err == nil && (relative == "." || filepath.IsLocal(relative))
 }
 
-// throughVersionLink rewrites a path that enters an installation through a link
-// beside it to the installation itself. Mise reports the installation directory
-// for a tool but its version link, such as node/22 for node/22.23.5, for
-// commands and PATH. Other paths are returned unchanged.
-func throughVersionLink(directories []string, name string) string {
-	for _, directory := range directories {
-		parent := filepath.Dir(directory)
-
-		relative, err := filepath.Rel(parent, name)
-		if err != nil || !filepath.IsLocal(relative) {
-			continue
-		}
-
-		link, rest, _ := strings.Cut(relative, string(filepath.Separator))
-
-		target, err := filepath.EvalSymlinks(filepath.Join(parent, link))
-		if err != nil {
-			continue
-		}
-
-		resolvedDirectory, err := filepath.EvalSymlinks(directory)
-		if err != nil {
-			continue
-		}
-
-		if target == resolvedDirectory {
-			return filepath.Join(directory, rest)
-		}
-	}
-
-	return name
-}
-
-// pathWithinAny checks that the path and its resolved target each belong to a
-// recorded installation. Links may connect different recorded roots, and a
-// version link beside a root stands for that root.
+// pathWithinAny checks that the path's resolved target belongs to a recorded
+// installation. Links may connect different recorded roots, and a version link
+// beside a root resolves into that root.
 func pathWithinAny(directories []string, name string) bool {
 	resolvedName, err := filepath.EvalSymlinks(name)
 	if err != nil {
 		return false
 	}
 
-	name = throughVersionLink(directories, name)
-	writtenWithin := false
-	resolvedWithin := false
-
 	for _, directory := range directories {
 		resolvedDirectory, err := filepath.EvalSymlinks(directory)
-		if err != nil {
-			continue
+		if err == nil && pathWithin(resolvedDirectory, resolvedName) {
+			return true
 		}
-
-		writtenWithin = writtenWithin || pathWithin(directory, name)
-		resolvedWithin = resolvedWithin || pathWithin(resolvedDirectory, resolvedName)
 	}
 
-	return writtenWithin && resolvedWithin
+	return false
 }
 
 func validateLaunchPath(value string, installations []string) error {

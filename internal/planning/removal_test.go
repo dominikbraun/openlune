@@ -54,12 +54,12 @@ func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 		}}
 
 		// Ownership comes from a document that already holds the entry.
-		owned, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil, nil)
+		owned, err := planning.Reconcile(compilation, planning.Ownership{}, map[string]state.Snapshot{codexConfigPath: {}}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		removed, err := planning.Reconcile(undeclared, owned.NextOwnership, observed, nil, nil)
+		removed, err := planning.Reconcile(undeclared, owned.NextOwnership, observed, nil)
 		if err != nil {
 			t.Fatalf("%q: %v", test.before, err)
 		}
@@ -77,7 +77,7 @@ func TestUndeclaredTOMLEntryIsRemovedInEveryDeclarationForm(t *testing.T) {
 			Content: []byte(strings.Replace(test.before, "/bin/cat", "/bin/edited", 1)),
 		}}
 
-		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil, nil); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+		if _, err := planning.Reconcile(undeclared, owned.NextOwnership, edited, nil); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 			t.Fatalf("edited entry was removed: %v", err)
 		}
 	}

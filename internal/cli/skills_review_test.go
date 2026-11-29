@@ -63,12 +63,12 @@ func TestSkillReviewMetadataMappingsAndBinaryFiles(t *testing.T) {
 			observed[file.Path] = state.Snapshot{}
 		}
 
-		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil)
+		result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		result.Client = implementation.Definition().Client
+		result.Client = implementation.Client()
 
 		for _, details := range []bool{false, true} {
 			for _, width := range []int{32, 100} {
@@ -158,12 +158,12 @@ func TestSkillReviewDistinguishesEmptyFromOmittedAllowedTools(t *testing.T) {
 				observed[file.Path] = state.Snapshot{}
 			}
 
-			result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil, nil)
+			result, err := planning.Reconcile(compilation, planning.Ownership{}, observed, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			result.Client = claudecode.Adapter{}.Definition().Client
+			result.Client = claudecode.Adapter{}.Client()
 
 			var output bytes.Buffer
 

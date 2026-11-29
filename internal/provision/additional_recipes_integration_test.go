@@ -91,7 +91,7 @@ func TestPythonPackageIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	launch, err := loadSavedLaunch(ctx, recordPath)
+	launch, err := loadSavedLaunch(recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestTypeScriptInitializationIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	command, err := LoadCommand(ctx, recordPath, "tsc", nil)
+	command, err := LoadCommand(recordPath, "tsc", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

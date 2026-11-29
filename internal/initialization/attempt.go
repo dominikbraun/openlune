@@ -69,10 +69,6 @@ func (attempt Attempt) Validate() error {
 }
 
 func (attempt Attempt) Encode() ([]byte, error) {
-	if err := attempt.Validate(); err != nil {
-		return nil, err
-	}
-
 	return json.MarshalIndent(attempt, "", "  ")
 }
 
@@ -112,10 +108,6 @@ func Assess(inputs Inputs, previous *Attempt) (Requirement, error) {
 		return Fresh, nil
 	}
 
-	if err := previous.Validate(); err != nil {
-		return "", fmt.Errorf("MCP server %s: %w", inputs.ServerID, err)
-	}
-
 	if previous.ServerID != inputs.ServerID {
 		return "", fmt.Errorf("MCP server %s attempt belongs to server %s", inputs.ServerID, previous.ServerID)
 	}
@@ -150,8 +142,9 @@ const (
 
 // Authorize selects an action after a valid assessment. Ordinary apply approval
 // does not authorize retry or rerun. A rerun may also deliberately repeat an
-// unchanged success. Irrelevant or unknown decisions fail rather than do nothing.
-func (requirement Requirement) Authorize(decision Decision) (Action, error) {
+// unchanged success. Irrelevant or unknown decisions fail rather than do nothing;
+// the error names the option serverID needs.
+func (requirement Requirement) Authorize(serverID string, decision Decision) (Action, error) {
 	switch {
 	case requirement == Fresh && decision == NoDecision:
 		return Run, nil
@@ -161,7 +154,13 @@ func (requirement Requirement) Authorize(decision Decision) (Action, error) {
 		return Run, nil
 	case requirement == RetryRequired && decision == Retry:
 		return Run, nil
+	case requirement == RerunRequired:
+		return "", fmt.Errorf("its initializer's inputs changed since it last succeeded; pass --rerun-init %s to run it again", serverID)
+	case requirement == RetryRequired:
+		return "", fmt.Errorf("its initializer failed or was interrupted and its effects may remain; pass --retry-init %s", serverID)
+	case decision == Retry || decision == Rerun:
+		return "", fmt.Errorf("its initializer needs no --%s-init; remove that option", decision)
 	default:
-		return "", fmt.Errorf("initialization %s does not allow decision %q; changed successful inputs require --rerun-init <server>, failed or interrupted attempts require --retry-init <server>", requirement, decision)
+		return "", fmt.Errorf("initialization %s does not allow decision %q", requirement, decision)
 	}
 }

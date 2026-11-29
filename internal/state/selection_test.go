@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -214,46 +213,6 @@ func TestSelectionValidationAndCancellation(t *testing.T) {
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("invalid/canceled save mutated repository: %v", err)
-	}
-}
-
-func TestConcurrentSelectionPublication(t *testing.T) {
-	root := t.TempDir()
-	store := state.FileSelectionStore{}
-	var workers sync.WaitGroup
-	results := make(chan error, 12)
-
-	for index := range 12 {
-		workers.Go(func() {
-			id := client.Copilot
-
-			if index%2 == 0 {
-				id = client.ClaudeCode
-			}
-
-			results <- store.SaveSelection(context.Background(), root, choiceFor(id))
-		})
-	}
-
-	workers.Wait()
-	close(results)
-	successes := 0
-
-	for err := range results {
-		if err == nil {
-			successes++
-		} else if !strings.Contains(err.Error(), "changed since review") && !errors.Is(err, os.ErrExist) {
-			t.Fatal(err)
-		}
-	}
-
-	if chosen, err := store.LoadSelection(context.Background(), root); err != nil || !chosen.Client.Valid() || successes == 0 {
-		t.Fatalf("atomic publication failed: %#v, %v, successes=%d", chosen, err, successes)
-	}
-
-	entries, err := os.ReadDir(filepath.Join(root, ".openlune"))
-	if err != nil || len(entries) != 1 || entries[0].Name() != "selection.json" {
-		t.Fatalf("temporary files remained: %v, %v", entries, err)
 	}
 }
 

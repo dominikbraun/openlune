@@ -181,7 +181,7 @@ func TestProvisionIntegration(t *testing.T) {
 	// work even when the managed mise executable is no longer available.
 	makeMiseUnavailable(t, storage)
 
-	launch, err := loadSavedLaunch(ctx, recordPath)
+	launch, err := loadSavedLaunch(recordPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestProvisionIntegration(t *testing.T) {
 
 	commands := make(map[string]Launch)
 	for _, name := range []string{"node", "python"} {
-		command, err := LoadCommand(ctx, recordPath, name, nil)
+		command, err := LoadCommand(recordPath, name, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +255,7 @@ func TestProvisionIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, launchErr := loadSavedLaunch(ctx, recordPath)
+		_, launchErr := loadSavedLaunch(recordPath)
 		restoreErr := os.Rename(hidden, original)
 		if launchErr == nil || restoreErr != nil {
 			t.Fatalf("missing %s launch=%v restore=%v", name, launchErr, restoreErr)

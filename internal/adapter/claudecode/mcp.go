@@ -24,10 +24,6 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 
 	for _, id := range slices.Sorted(maps.Keys(servers)) {
 		server := servers[id]
-		if err := spec.ValidateNativeName(server.Name); err != nil {
-			return nil, fmt.Errorf("MCP server %s name: %w", id, err)
-		}
-
 		native := map[string]any{"type": server.Transport}
 		sharingLimit := ""
 
@@ -61,10 +57,6 @@ func compileMCP(servers map[string]spec.MCPServer) ([]artifact.Entry, error) {
 				native["env"] = environment
 			}
 		case "http":
-			if server.URL == "" {
-				return nil, fmt.Errorf("MCP server %s requires an HTTP url", id)
-			}
-
 			// Claude Code skips an HTTP server whose tools are a list of names, so
 			// none render. An entry Copilot restricts therefore cannot be shared.
 			native["url"] = server.URL

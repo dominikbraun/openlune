@@ -5,16 +5,13 @@ import (
 	"context"
 	"io"
 	"strings"
-
-	"github.com/muesli/cancelreader"
 )
 
-// promptReader keeps buffered answers across prompts and owns only its reader's
-// cancellation resources. It never closes the caller's input. A non-file reader
-// may keep a pending Read until its owner unblocks it after cancellation.
+// promptReader keeps buffered answers across prompts and never closes the
+// caller's input. A canceled prompt may leave a Read pending; nothing reads
+// the input afterwards.
 type promptReader struct {
 	input    io.Reader
-	reader   cancelreader.CancelReader
 	buffered *bufio.Reader
 }
 
@@ -23,19 +20,13 @@ func (p *promptReader) readLine(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	if p.reader == nil {
+	if p.buffered == nil {
 		input := p.input
 		if input == nil {
 			input = strings.NewReader("")
 		}
 
-		reader, err := cancelreader.NewReader(input)
-		if err != nil {
-			return "", err
-		}
-
-		p.reader = reader
-		p.buffered = bufio.NewReader(reader)
+		p.buffered = bufio.NewReader(input)
 	}
 
 	type answer struct {
@@ -60,16 +51,6 @@ func (p *promptReader) readLine(ctx context.Context) (string, error) {
 
 		return result.line, result.err
 	case <-ctx.Done():
-		if p.reader.Cancel() {
-			<-completed
-		}
-
 		return "", ctx.Err()
-	}
-}
-
-func (p *promptReader) close() {
-	if p.reader != nil {
-		p.reader.Close()
 	}
 }

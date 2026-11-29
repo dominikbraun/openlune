@@ -339,7 +339,7 @@ func TestLocalOutputsKeepLineEndings(t *testing.T) {
 	if _, err := service.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
 		Client:         client.ClaudeCode,
-	}); err == nil || !strings.Contains(err.Error(), "CLAUDE.md was changed or deleted after OpenLune wrote it") {
+	}); err == nil || !strings.Contains(err.Error(), "CLAUDE.md was changed after OpenLune wrote it") {
 		t.Fatalf("edited output: %v", err)
 	}
 }

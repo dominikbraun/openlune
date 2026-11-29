@@ -41,12 +41,8 @@ type Launch struct {
 // Plan treats it as not installed and apply replaces the directory.
 var ErrInstallationUnfinished = errors.New("the tool installation did not finish")
 
-func loadRecord(ctx context.Context, recordPath string) (launchRecord, error) {
+func loadRecord(recordPath string) (launchRecord, error) {
 	if err := mise.CheckPlatform(); err != nil {
-		return launchRecord{}, err
-	}
-
-	if err := ctx.Err(); err != nil {
 		return launchRecord{}, err
 	}
 

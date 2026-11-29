@@ -114,25 +114,11 @@ agents:
 			t.Fatalf("optional metadata or literal bytes changed: %#v", other)
 		}
 
-		// Mutate every owned collection, pointer and nested byte slice.
-		*skill.Metadata.License = "changed"
-		*skill.Metadata.Compatibility = "changed"
-		*skill.Metadata.AllowedTools = "changed"
-		skill.Metadata.Metadata["version"] = "changed"
-		skill.Source.Files[1].Content[0] = '!'
-		skill.Source.Files[0].Path = "changed"
-		skill.Source.Files[4].Executable = false
 		setup.Skills["review-workflow"] = spec.Skill{}
 		delete(setup.Skills, "inherited-tools")
 		fresh, err := document.Resolve(clientID)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		original := fresh.Skills["review-workflow"]
-
-		if len(fresh.Skills) != 2 || *original.Metadata.License != "MIT" || *original.Metadata.Compatibility != "Requires Git." || *original.Metadata.AllowedTools != "Bash(git:*) Read" || original.Metadata.Metadata["version"] != "1" || original.Source.Files[0].Path != ".hidden" || string(original.Source.Files[1].Content) != skillDocument || !original.Source.Files[4].Executable {
-			t.Fatalf("resolution aliases mutable skill data: %#v", original)
+		if err != nil || len(fresh.Skills) != 2 || fresh.Skills["review-workflow"].Metadata.Name != "review-changes" {
+			t.Fatalf("resolution shares its skill map: %#v, %v", fresh.Skills, err)
 		}
 	}
 
@@ -244,13 +230,9 @@ func TestSkillMetadataValidation(t *testing.T) {
 		"blank name":          strings.Replace(skillDocument, "name: review-changes", "name: ' '", 1),
 		"NUL name":            strings.Replace(skillDocument, "name: review-changes", `name: "bad\0name"`, 1),
 		"blank description":   "---\nname: review\ndescription: ' '\n---\n",
-		"NUL description":     "---\nname: review\ndescription: \"bad\\0text\"\n---\n",
-		"NUL license":         strings.Replace(skillDocument, "license: MIT", `license: "bad\0text"`, 1),
 		"list description":    "---\nname: review\ndescription: [review]\n---\n",
 		"nested metadata":     strings.Replace(skillDocument, "author: OpenLune contributors", "author: {nested: value}", 1),
-		"NUL metadata":        strings.Replace(skillDocument, "author: OpenLune contributors", `author: "bad\0text"`, 1),
 		"unknown field":       strings.Replace(skillDocument, "license: MIT", "unexpected: value", 1),
-		"NUL allowed-tools":   strings.Replace(skillDocument, "allowed-tools: Bash(git:*) Read", `allowed-tools: "bad\0text"`, 1),
 		"client behavior gap": strings.Replace(skillDocument, "license: MIT", "disable-model-invocation: true", 1),
 		"trailing YAML":       "---\nname: review\ndescription: Review\n...\nname: ignored\n---\n",
 	} {

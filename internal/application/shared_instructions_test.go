@@ -29,7 +29,7 @@ type sharedInstructionsAdapter struct {
 }
 
 func (a sharedInstructionsAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
-	compilation := adapter.Compilation{Client: a.Definition().Client}
+	compilation := adapter.Compilation{Client: a.Client()}
 	if setup.Instructions != nil {
 		compilation.Files = []artifact.File{{
 			Resource: spec.Resource{
@@ -44,11 +44,8 @@ func (a sharedInstructionsAdapter) Compile(setup spec.Setup) (adapter.Compilatio
 	return compilation, nil
 }
 
-func (a sharedInstructionsAdapter) Definition() adapter.Definition {
-	return adapter.Definition{
-		Client:           a.id,
-		InstructionPaths: []string{a.file},
-	}
+func (a sharedInstructionsAdapter) Client() client.ID {
+	return a.id
 }
 
 func (a sharedInstructionsAdapter) AllowsNativePath(name string) bool { return name == a.file }
@@ -166,7 +163,7 @@ func TestSharedInstructionsRecordOneHashAndAllClientClaims(t *testing.T) {
 	}
 
 	for _, id := range []client.ID{client.Copilot, client.ClaudeCode} {
-		if _, err := app.Apply(context.Background(), clientApply(root, id, manifestPath)); err == nil || !strings.Contains(err.Error(), "changed or deleted after OpenLune wrote it") {
+		if _, err := app.Apply(context.Background(), clientApply(root, id, manifestPath)); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 			t.Fatalf("shared local edit was not protected for %s: %v", id, err)
 		}
 	}

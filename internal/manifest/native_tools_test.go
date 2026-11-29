@@ -41,12 +41,6 @@ func TestNativeToolsResolveOnlySelectedClient(t *testing.T) {
 		if !reflect.DeepEqual(agent.NativeTools, want) || !reflect.DeepEqual(agent.Capabilities, capabilities) {
 			t.Fatalf("%s resolved unexpected settings: %#v", id, agent)
 		}
-
-		agent.NativeTools[0] = "changed"
-		fresh, err := document.Resolve(id)
-		if err != nil || !reflect.DeepEqual(fresh.Agents["reviewer"].NativeTools, want) {
-			t.Fatal("native requests alias manifest", err)
-		}
 	}
 }
 

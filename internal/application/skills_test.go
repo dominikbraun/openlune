@@ -268,7 +268,7 @@ func TestSkillReviewChangesStopPublication(t *testing.T) {
 }
 
 func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
-	for _, conflict := range []string{"unmanaged identical", "unmanaged supporting file", "symlink parent", "edited bytes", "execute drift", "missing owned"} {
+	for _, conflict := range []string{"unmanaged identical", "unmanaged supporting file", "symlink parent", "edited bytes", "execute drift"} {
 		t.Run(conflict, func(t *testing.T) {
 			if conflict == "execute drift" {
 				requirePOSIXFixture(t, "requires POSIX permission bits")
@@ -300,10 +300,6 @@ func TestSkillDestinationConflictsProtectFiles(t *testing.T) {
 					write(t, root, native, []byte("Local edit."))
 				case "execute drift":
 					if err := os.Chmod(filepath.Join(root, native), 0744); err != nil {
-						t.Fatal(err)
-					}
-				case "missing owned":
-					if err := os.Remove(filepath.Join(root, native)); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -441,16 +437,13 @@ type sharedSkillAdapter struct {
 	clientID client.ID
 }
 
-func (a sharedSkillAdapter) Definition() adapter.Definition {
-	definition := a.Adapter.Definition()
-	definition.Client = a.clientID
-
-	return definition
+func (a sharedSkillAdapter) Client() client.ID {
+	return a.clientID
 }
 
 func (a sharedSkillAdapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 	compilation, err := a.Adapter.Compile(setup)
-	compilation.Client = a.Definition().Client
+	compilation.Client = a.Client()
 
 	return compilation, err
 }

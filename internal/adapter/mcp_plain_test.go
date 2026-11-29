@@ -51,14 +51,14 @@ func compilePlain(t *testing.T, implementation adapter.Adapter, server spec.MCPS
 
 	compiled, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": server}})
 	if err != nil {
-		t.Fatalf("%s: %v", implementation.Definition().Client, err)
+		t.Fatalf("%s: %v", implementation.Client(), err)
 	}
 
 	var entries []plainEntry
 
 	for _, entry := range compiled.Entries {
 		if strings.Contains(string(entry.Content), "mcp run") {
-			t.Fatalf("%s rendered the launcher: %s", implementation.Definition().Client, entry.Content)
+			t.Fatalf("%s rendered the launcher: %s", implementation.Client(), entry.Content)
 		}
 
 		var native plainEntry
@@ -135,7 +135,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 	var shared []byte
 
 	for _, test := range tests {
-		id := test.implementation.Definition().Client
+		id := test.implementation.Client()
 		compiled, entries := compilePlain(t, test.implementation, declared)
 
 		for _, native := range entries {
@@ -190,12 +190,12 @@ func TestPlainStdioEntriesWithoutEnvironmentOmitIt(t *testing.T) {
 
 		for index, native := range entries {
 			if native.Command != "./bin/tracker" || native.Arguments == nil || len(native.Arguments) != 0 || native.Environment != nil || native.Forwarded != nil || strings.Contains(string(compiled.Entries[index].Content), `"env`) {
-				t.Fatalf("%s rendered %s", implementation.Definition().Client, compiled.Entries[index].Content)
+				t.Fatalf("%s rendered %s", implementation.Client(), compiled.Entries[index].Content)
 			}
 		}
 
 		if compiled.Deviations != nil || compiled.MCP["tracker"].Disclosures != nil {
-			t.Fatalf("%s: %#v %#v", implementation.Definition().Client, compiled.Deviations, compiled.MCP["tracker"].Disclosures)
+			t.Fatalf("%s: %#v %#v", implementation.Client(), compiled.Deviations, compiled.MCP["tracker"].Disclosures)
 		}
 	}
 }
@@ -257,7 +257,7 @@ func TestPlainStdioRejectsTextTheClientWouldExpand(t *testing.T) {
 			test.change(&server)
 
 			for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, cursor.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
-				id := string(implementation.Definition().Client)
+				id := string(implementation.Client())
 				_, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": server}})
 
 				if !test.rejecting[id] {
@@ -287,12 +287,12 @@ func TestLaunchedStdioEntriesKeepServerTextOutOfNativeConfiguration(t *testing.T
 	for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, cursor.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
 		compiled, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": server}})
 		if err != nil || compiled.Deviations != nil || compiled.MCP["tracker"].Disclosures != nil {
-			t.Fatalf("%s: %#v %v", implementation.Definition().Client, compiled, err)
+			t.Fatalf("%s: %#v %v", implementation.Client(), compiled, err)
 		}
 
 		for _, entry := range compiled.Entries {
 			if strings.Contains(string(entry.Content), "HOME") || strings.Contains(string(entry.Content), "read-only") || !strings.Contains(string(entry.Content), "/stable/openlune") {
-				t.Fatalf("%s rendered server text beside the launcher: %s", implementation.Definition().Client, entry.Content)
+				t.Fatalf("%s rendered server text beside the launcher: %s", implementation.Client(), entry.Content)
 			}
 		}
 	}

@@ -915,11 +915,7 @@ func initializerStatus(id string, initializer *initialization.Plan) string {
 		}
 		return "inputs changed; pass --rerun-init " + id
 	default:
-		if initializer.Requirement == "" {
-			return "checked after installation"
-		}
-
-		return string(initializer.Requirement)
+		return "checked after installation"
 	}
 }
 

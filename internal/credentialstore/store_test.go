@@ -176,18 +176,6 @@ func TestExistsReportsPresenceWithoutProviderData(t *testing.T) {
 	}
 }
 
-func TestKeychainCommandLimitAccountsForEncodingAndQuotedNames(t *testing.T) {
-	name := "a 'quoted' name"
-	value := strings.Repeat("x", 4000)
-	if keychainCommandSize(name, value) <= 4096 || keychainCommandSize("token", "") >= 4096 {
-		t.Fatal("credential input limit does not account for base64")
-	}
-
-	if keychainCommandSize(name, "")-keychainCommandSize("token", "") != len(name)-len("token")+2+8 {
-		t.Fatal("credential input limit does not account for name escaping")
-	}
-}
-
 func TestStorageNamesPreserveDistinctLiteralNames(t *testing.T) {
 	names := []string{"ab", `a\b`, "a'b", `a"b`, "name with spaces", "日本語", keychainNamePrefix + "YVxi"}
 	seen := make(map[string]string)

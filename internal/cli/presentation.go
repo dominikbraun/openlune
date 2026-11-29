@@ -246,28 +246,30 @@ func clientName(id client.ID) string {
 	}
 }
 
-// next suggests the apply command for the reviewed choices. The command stays
-// on one line so it can be copied, and is quoted for a POSIX shell.
+// shellPlain matches paths every shell reads as one literal word.
+var shellPlain = regexp.MustCompile(`^[A-Za-z0-9_./-]*$`)
+
+// next suggests the apply command for the reviewed choices, on one line so it
+// can be copied. Shells quote differently, so a path that needs quoting is
+// named by its option instead of written into a command.
 func (p *presenter) next(directory, manifestPath string) {
 	command := "openlune apply"
+	var options []string
 
 	if directory != "" && directory != "." {
-		command += " --directory '" + strings.ReplaceAll(directory, "'", "'\"'\"'") + "'"
+		command += " --directory " + directory
+		options = append(options, "--directory")
 	}
 
 	if manifestPath != "" && manifestPath != manifest.DefaultPath {
-		command += " --manifest '" + strings.ReplaceAll(manifestPath, "'", "'\"'\"'") + "'"
+		command += " --manifest " + manifestPath
+		options = append(options, "--manifest")
 	}
 
 	p.blank()
 
-	if terminalText(command) != command {
-		arguments := "--manifest argument"
-		if directory != "" && directory != "." {
-			arguments = "--directory and --manifest arguments"
-		}
-
-		p.hint("Next: run openlune apply with the same " + arguments + " (a path contains nonprinting characters).")
+	if !shellPlain.MatchString(directory + manifestPath) {
+		p.hint("Next: run openlune apply with the " + strings.Join(options, " and ") + " shown above, quoted for your shell.")
 
 		return
 	}

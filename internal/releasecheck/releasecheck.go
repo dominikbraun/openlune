@@ -5,7 +5,6 @@ package releasecheck
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -82,8 +81,8 @@ func (c Checker) latest(ctx context.Context) string {
 		return known
 	}
 
-	latest, err := c.fetch(ctx)
-	if err != nil {
+	latest := c.fetch(ctx)
+	if latest == "" {
 		return known
 	}
 
@@ -100,10 +99,12 @@ func (c Checker) record(latest string) error {
 	return os.WriteFile(c.StatePath, []byte(latest+"\n"), 0o600)
 }
 
-func (c Checker) fetch(ctx context.Context) (string, error) {
+// fetch returns the newest release tag, or "" when the request or its answer
+// fails; Newer reports no failure.
+func (c Checker) fetch(ctx context.Context) string {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL, nil)
 	if err != nil {
-		return "", err
+		return ""
 	}
 
 	request.Header.Set("Accept", "application/vnd.github+json")
@@ -111,27 +112,19 @@ func (c Checker) fetch(ctx context.Context) (string, error) {
 
 	response, err := c.Client.Do(request)
 	if err != nil {
-		return "", err
+		return ""
 	}
 	defer response.Body.Close()
-
-	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fetch latest release from %s: %s", c.URL, response.Status)
-	}
 
 	var release struct {
 		TagName string `json:"tag_name"`
 	}
 
-	if err := json.NewDecoder(response.Body).Decode(&release); err != nil {
-		return "", fmt.Errorf("decode latest release from %s: %w", c.URL, err)
+	if response.StatusCode != http.StatusOK || json.NewDecoder(response.Body).Decode(&release) != nil || !releaseVersion.MatchString(release.TagName) {
+		return ""
 	}
 
-	if !releaseVersion.MatchString(release.TagName) {
-		return "", fmt.Errorf("latest release from %s has tag %q, not a release version", c.URL, release.TagName)
-	}
-
-	return release.TagName, nil
+	return release.TagName
 }
 
 // newer compares two release versions by their numeric components.

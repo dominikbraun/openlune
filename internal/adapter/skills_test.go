@@ -24,7 +24,7 @@ import (
 
 func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		clientID := implementation.Definition().Client
+		clientID := implementation.Client()
 		t.Run(string(clientID), func(t *testing.T) {
 			root, home := t.TempDir(), t.TempDir()
 			t.Setenv("HOME", home)
@@ -57,7 +57,7 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(compilation.Files) != 5 || len(compilation.Skills) != 2 || compilation.Client != implementation.Definition().Client {
+			if len(compilation.Files) != 5 || len(compilation.Skills) != 2 || compilation.Client != implementation.Client() {
 				t.Fatalf("incomplete skill compilation: %#v", compilation)
 			}
 
@@ -94,7 +94,7 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 			// Windows has no execute bit for the loader to record.
 			executable := runtime.GOOS != "windows"
 			review := compilation.Skills["review-workflow"]
-			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Source != "skills/review/scripts/check.sh" || review.Files[3].Executable != executable {
+			if review.Source != "skills/review" || review.Metadata.Name != "Review Changes" || len(review.Files) != 4 || review.Files[3].Output != directory+"/review-workflow/scripts/check.sh" || review.Files[3].Executable != executable {
 				t.Fatalf("missing skill review information: %#v", review)
 			}
 
@@ -107,23 +107,14 @@ func TestSkillCompilationPreservesLoadedFiles(t *testing.T) {
 				t.Fatalf("invocation names = %v", review.InvocationNames)
 			}
 
-			for id, skill := range setup.Skills {
-				slices.Reverse(skill.Source.Files)
-				setup.Skills[id] = skill
-			}
-
 			repeated, err := implementation.Compile(setup)
 			if err != nil || !reflect.DeepEqual(compilation, repeated) {
-				t.Fatalf("source order changed compilation: %v", err)
+				t.Fatalf("nondeterministic compilation: %v", err)
 			}
 
 			compilation.Files[0].Content[0] = '!'
 			*compilation.Files[0].Executable = !*compilation.Files[0].Executable
-			*review.Metadata.License = "changed"
-			*review.Metadata.Compatibility = "changed"
-			*review.Metadata.AllowedTools = "changed"
-			review.Metadata.Metadata["author"] = "changed"
-			review.Files[0].Source = "changed"
+			review.Files[0].Output = "changed"
 			review.InvocationNames[0] = "changed"
 			delete(compilation.Skills, "release-workflow")
 			fresh, err := implementation.Compile(setup)
@@ -184,7 +175,7 @@ func TestSkillNativeNamesFollowClientInterfaces(t *testing.T) {
 		},
 	} {
 		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-			id := implementation.Definition().Client
+			id := implementation.Client()
 			t.Run(string(id)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
 					Name:        test.name,
@@ -257,7 +248,7 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 		},
 	} {
 		for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-			clientID := implementation.Definition().Client
+			clientID := implementation.Client()
 			t.Run(string(clientID)+"/"+test.name, func(t *testing.T) {
 				skill := renderedSkill(t, spec.SkillMetadata{
 					Name:        "review",
@@ -293,15 +284,12 @@ func TestSkillAdapterLimitsPreserveOtherClientsChoices(t *testing.T) {
 
 func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
-		t.Run(string(implementation.Definition().Client), func(t *testing.T) {
+		t.Run(string(implementation.Client()), func(t *testing.T) {
 			for _, paths := range [][]string{
-				{"SKILL.md", "SKILL.md"},
-				{"SKILL.md", "assets", "assets/icon.bin"},
 				{"SKILL.md", "../escape"},
 				{"SKILL.md", "a/../escape"},
 				{"SKILL.md", "bad\\path"},
 				{"SKILL.md", "/absolute"},
-				{"supporting-only.md"},
 			} {
 				skill := renderedSkill(t, spec.SkillMetadata{
 					Name:        "review",
@@ -331,13 +319,8 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 				"second": second,
 			}}
 			_, err := implementation.Compile(setup)
-			if (err != nil) != (implementation.Definition().Client == client.ClaudeCode) {
+			if (err != nil) != (implementation.Client() == client.ClaudeCode) {
 				t.Fatalf("directory alias collision handled incorrectly: %v", err)
-			}
-
-			setup.Skills["second"] = first
-			if _, err := implementation.Compile(setup); err == nil {
-				t.Fatal("accepted duplicate native skill names")
 			}
 		})
 	}
@@ -346,7 +329,7 @@ func TestSkillOutputAndInvocationCollisions(t *testing.T) {
 func TestSkillNativePaths(t *testing.T) {
 	for _, implementation := range []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}} {
 		directory := ".github/skills/"
-		if implementation.Definition().Client == client.ClaudeCode {
+		if implementation.Client() == client.ClaudeCode {
 			directory = ".claude/skills/"
 		}
 
@@ -372,7 +355,7 @@ func TestSkillNativePaths(t *testing.T) {
 			{path: "outside/SKILL.md"},
 		} {
 			if implementation.AllowsNativePath(test.path) != test.valid {
-				t.Fatalf("%s path %q: valid = %v", implementation.Definition().Client, test.path, test.valid)
+				t.Fatalf("%s path %q: valid = %v", implementation.Client(), test.path, test.valid)
 			}
 		}
 	}

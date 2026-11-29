@@ -94,11 +94,14 @@ what they can express:
 | --- | --- |
 | Claude Code, Copilot | written as `${NAME}` |
 | Cursor | written as `${env:NAME}` |
-| Codex | passed on only under the target's own name; a target that reads a differently named variable is omitted |
-| Antigravity | omitted; it cannot pass a variable to the server |
+| Codex, Antigravity | passed on only under the target's own name; a target that reads a differently named variable is omitted |
 
 An omitted variable is a deviation that plan shows and apply asks you to
 accept.
+
+If the variable is not set, Claude Code and Copilot pass the reference itself
+to the server, such as the text `${TRACKER_TOKEN}`. Codex and Antigravity pass
+nothing.
 
 Text such as `${HOME}` in `command`, `args` or `env` cannot stay literal in a
 client that expands it, so that client rejects the server. `check` fails as
@@ -140,8 +143,10 @@ remove the files from Git with `git rm --cached`.
 
 ## Current limits
 
-- A local MCP server that runs a file from the repository depends on the
-  client starting it in the repository root. That has not been confirmed for
-  every client.
+- A local MCP server that runs a file from the repository starts only when
+  the client is launched in the repository root. Claude Code, Copilot CLI,
+  Codex CLI and Antigravity CLI start the server in the directory they were
+  launched in, and a committed entry cannot name the root. In the Antigravity
+  App such a server does not start. Cursor has not been observed.
 - A file that OpenLune generated earlier and the manifest no longer declares
   is removed only in a checkout that applied it before.

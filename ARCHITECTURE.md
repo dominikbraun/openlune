@@ -349,15 +349,19 @@ its first `env:` source, otherwise the variable named like the target. Claude
 Code and Copilot write it as `${NAME}`, Cursor as `${env:NAME}`. Codex can
 forward a variable through `env_vars` only under its own name, so it forwards a
 target that has no `env:` source or names itself among them. Antigravity has no
-reference. Targets a client cannot pass are omitted as deviations. Literal entry text a
+reference but starts the server with its own environment, so the same targets
+arrive without being written. Targets a client cannot pass are omitted as deviations. Literal entry text a
 client would expand is rejected for that client, as header text is; Codex and
 Antigravity pass it literally. Plain servers install nothing, run no
 initializer and have no launch binding; bindings saved before are dropped as
 for an HTTP server. Only verify looks up their command, by the rules external
 commands follow, and a missing one is a finding apply does not resolve; a
 variable an entry reads that verify's own environment lacks is a notice, as an
-`env:` target is. Where each client starts a project-level server is not yet
-observed.
+`env:` target is. The observed CLIs start a project-level server in the
+directory they were launched in and resolve a relative `cwd` against it, so no
+committed entry can name the repository root; a command or argument relative
+to the root needs the client launched there. Antigravity App starts the server
+in `/`.
 Copilot, Codex and Antigravity support named server tool restrictions.
 Antigravity's native empty allowlist exposes all tools, and Claude and Cursor
 have no exposure filter beyond omission or a list containing `"*"`. Those

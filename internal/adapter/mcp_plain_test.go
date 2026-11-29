@@ -127,12 +127,8 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 		{
 			implementation: antigravity.Adapter{},
 			environment:    map[string]string{"MODE": "read-only"},
-			deviations: []string{
-				"the API_KEY variable",
-				"the REGION variable",
-				"the SESSION_ID variable",
-				"the TRACKER_TOKEN variable",
-			},
+			deviations:     []string{"API_KEY, which reads TRACKER_KEY, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (API_KEY: env:API_KEY)."},
+			disclosure:     "Set REGION, SESSION_ID, TRACKER_TOKEN in the environment",
 		},
 	}
 

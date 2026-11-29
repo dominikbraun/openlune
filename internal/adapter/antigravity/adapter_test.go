@@ -430,3 +430,46 @@ func mustJSON(value any) string {
 
 	return string(content)
 }
+
+func TestScopedInstructionsBecomeGlobRules(t *testing.T) {
+	compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{Instructions: map[string]spec.Instructions{
+		"frontend": {
+			Source: spec.Source{Content: []byte("Frontend\n")},
+			Paths:  []string{"*.tsx", "web/**"},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "---\ntrigger: glob\nglobs: \"*.tsx,web/**\"\n---\n\nFrontend\n"
+	if len(compiled.Files) != 1 || compiled.Files[0].Path != ".agents/rules/frontend.md" || string(compiled.Files[0].Content) != want || len(compiled.Deviations) != 0 {
+		t.Fatalf("files = %+v, deviations = %+v; want one quoted glob rule and no deviation", compiled.Files, compiled.Deviations)
+	}
+
+	if !(antigravity.Adapter{}).AllowsNativePath(".agents/rules/frontend.md") || (antigravity.Adapter{}).AllowsNativePath(".agents/rules/frontend/extra.md") {
+		t.Fatal("rule ownership does not match the rendered path")
+	}
+}
+
+func TestInexpressibleScopedInstructionsDeviate(t *testing.T) {
+	for name, instructions := range map[string]spec.Instructions{
+		"comma": {
+			Source: spec.Source{Content: []byte("Frontend\n")},
+			Paths:  []string{"web/**/*.{ts,tsx}"},
+		},
+		"size": {
+			Source: spec.Source{Content: bytes.Repeat([]byte("x"), 24000)},
+			Paths:  []string{"web/**"},
+		},
+	} {
+		compiled, err := (antigravity.Adapter{}).Compile(spec.Setup{Instructions: map[string]spec.Instructions{"frontend": instructions}})
+		if err != nil {
+			t.Fatal(name, err)
+		}
+
+		if len(compiled.Files) != 0 || len(compiled.Deviations) != 1 {
+			t.Fatalf("%s: files = %+v, deviations = %+v; want no file and one deviation", name, compiled.Files, compiled.Deviations)
+		}
+	}
+}

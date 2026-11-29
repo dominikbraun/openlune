@@ -14,6 +14,10 @@
 // https://antigravity.google/docs/mcp/
 // Skills use the shared .agents/skills location:
 // https://antigravity.google/docs/skills/
+// Workspace rules are .md children of .agents/rules with YAML frontmatter;
+// glob rules list comma-separated patterns, invalid frontmatter discards the
+// rule silently and a file over 24,000 bytes is truncated:
+// https://antigravity.google/docs/rules
 package antigravity
 
 import (
@@ -28,7 +32,13 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-const skillDirectory = ".agents/skills"
+const (
+	ruleDirectory  = ".agents/rules/"
+	skillDirectory = ".agents/skills"
+
+	// ruleSizeLimit is the number of bytes Antigravity reads from a rule file.
+	ruleSizeLimit = 24000
+)
 
 // Native selectors keep portable capabilities separate; shell and delegation
 // reach beyond the files and agents a profile otherwise names.
@@ -97,10 +107,22 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 		Agents: make(map[string]adapter.AgentCompilation),
 	}
 
-	// Glob-activated rules are not rendered until their documented form is
-	// confirmed for the CLI and App.
-	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(string, spec.Instructions) (artifact.File, string) {
-		return artifact.File{}, "OpenLune does not render Antigravity glob rules; these instructions are not applied."
+	adapter.CompileInstructions(setup.Instructions, "AGENTS.md", func(id string, instructions spec.Instructions) (artifact.File, string) {
+		globs, expressible := adapter.CommaSeparatedPaths(instructions.Paths)
+		if !expressible {
+			return artifact.File{}, "Antigravity splits globs at commas and cannot express a pattern that contains one; these instructions are not applied."
+		}
+
+		// Quoting keeps a leading * from reading as a YAML alias.
+		content := append([]byte("---\ntrigger: glob\nglobs: "+adapter.FrontmatterValue(globs)+"\n---\n\n"), instructions.Source.Content...)
+		if len(content) > ruleSizeLimit {
+			return artifact.File{}, fmt.Sprintf("Antigravity truncates rule files over %d bytes and this rule exceeds that; these instructions are not applied.", ruleSizeLimit)
+		}
+
+		return artifact.File{
+			Path:    ruleDirectory + id + ".md",
+			Content: content,
+		}, ""
 	}, &result)
 
 	for _, id := range slices.Sorted(maps.Keys(setup.Agents)) {
@@ -231,6 +253,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 func (Adapter) AllowsNativePath(name string) bool {
 	if name == "AGENTS.md" || adapter.AllowsSkillPath(name, skillDirectory) {
 		return true
+	}
+
+	if base, found := strings.CutPrefix(name, ruleDirectory); found {
+		base, suffix := strings.CutSuffix(base, ".md")
+
+		return suffix && spec.ValidResourceID(base)
 	}
 
 	base, found := strings.CutPrefix(name, ".agents/agents/")

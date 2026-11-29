@@ -53,7 +53,7 @@ func TestExpandedClientsPlanApplyVerifyAndSavedSelection(t *testing.T) {
 				t.Fatalf("selected client missing from plan: %s", &stdout)
 			}
 
-			run("apply", "--yes", "--plain")
+			run("apply", "--yes", "--manifest", "openlune/all-clients.yaml", "--plain")
 			handoff := "Check the MCP server connections in " + name + "."
 			switch id {
 			case "claude-code":
@@ -67,8 +67,8 @@ func TestExpandedClientsPlanApplyVerifyAndSavedSelection(t *testing.T) {
 			}
 
 			before := snapshot(t, root)
-			run("verify", "--plain")
-			run("apply", "--yes", "--plain")
+			run("verify", "--manifest", "openlune/all-clients.yaml", "--plain")
+			run("apply", "--yes", "--manifest", "openlune/all-clients.yaml", "--plain")
 			if !strings.Contains(stdout.String(), "✓ Up to date.") {
 				t.Fatalf("unchanged client apply did not converge: %s", &stdout)
 			}

@@ -111,7 +111,7 @@ func (s Service) sharedAgreements(ctx context.Context, req Request, compilation 
 					return fmt.Errorf("shared output conflict at %s between clients %s and %s: %s", identity, req.Client, other, limit)
 				}
 
-				return fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; align their manifests before applying", identity, req.Client, other)
+				return fmt.Errorf("shared output conflict at %s: clients %s and %s require different contents or executable requirements; declare the same content for both in the manifest before applying", identity, req.Client, other)
 			}
 		}
 	}

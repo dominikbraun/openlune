@@ -15,121 +15,61 @@ import (
 	"github.com/dominikbraun/openlune/internal/state"
 )
 
-// repository returns a directory containing the explicitly chosen manifest,
-// which must exist to be remembered.
-func repository(t *testing.T, manifestPath string) string {
-	t.Helper()
-
-	root := t.TempDir()
-	if manifestPath == "" {
-		return root
-	}
-
-	name := filepath.Join(root, filepath.FromSlash(manifestPath))
-	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(name, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	return root
-}
-
 func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 	for _, test := range []struct {
-		name             string
-		saved            state.Selection
-		explicitClient   client.ID
-		explicitManifest string
-		readOnly         bool
-		want             state.Selection
-		wantSave         bool
+		name           string
+		saved          client.ID
+		explicitClient client.ID
+		manifestPath   string
+		readOnly       bool
+		want           selection.Choice
+		wantSave       bool
 	}{
 		{
 			name:           "fresh explicit client",
 			explicitClient: client.Copilot,
-			want: state.Selection{
+			want: selection.Choice{
 				Client:       client.Copilot,
 				ManifestPath: manifest.DefaultPath,
 			},
 			wantSave: true,
 		},
 		{
-			name: "reuse both saved choices",
-			saved: state.Selection{
+			name:  "reuse saved client with the default manifest",
+			saved: client.ClaudeCode,
+			want: selection.Choice{
 				Client:       client.ClaudeCode,
-				ManifestPath: "config/team.yaml",
-			},
-			want: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "config/team.yaml",
+				ManifestPath: manifest.DefaultPath,
 			},
 		},
 		{
-			name: "client override preserves manifest",
-			saved: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "config/team.yaml",
-			},
+			name:           "client override",
+			saved:          client.ClaudeCode,
 			explicitClient: client.Copilot,
-			want: state.Selection{
+			want: selection.Choice{
 				Client:       client.Copilot,
-				ManifestPath: "config/team.yaml",
+				ManifestPath: manifest.DefaultPath,
 			},
 			wantSave: true,
 		},
 		{
-			name: "manifest override preserves client and normalizes path",
-			saved: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "old.yaml",
-			},
-			explicitManifest: "./team's config//manifest.yaml",
-			want: state.Selection{
+			name:         "manifest applies to the command and is normalized, not saved",
+			saved:        client.ClaudeCode,
+			manifestPath: "./team's config//manifest.yaml",
+			want: selection.Choice{
 				Client:       client.ClaudeCode,
 				ManifestPath: "team's config/manifest.yaml",
 			},
-			wantSave: true,
 		},
 		{
-			name: "explicit default resets custom path",
-			saved: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "old.yaml",
-			},
-			explicitManifest: manifest.DefaultPath,
-			want: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: manifest.DefaultPath,
-			},
-			wantSave: true,
-		},
-		{
-			name: "verify overrides do not persist",
-			saved: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "old.yaml",
-			},
-			explicitClient:   client.Copilot,
-			explicitManifest: "other.yaml",
-			readOnly:         true,
-			want: state.Selection{
+			name:           "verify overrides do not persist",
+			saved:          client.ClaudeCode,
+			explicitClient: client.Copilot,
+			manifestPath:   "other.yaml",
+			readOnly:       true,
+			want: selection.Choice{
 				Client:       client.Copilot,
 				ManifestPath: "other.yaml",
-			},
-		},
-		{
-			name: "verify reuses custom path",
-			saved: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "config/team.yaml",
-			},
-			readOnly: true,
-			want: state.Selection{
-				Client:       client.ClaudeCode,
-				ManifestPath: "config/team.yaml",
 			},
 		},
 	} {
@@ -137,17 +77,17 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 			store := &recordingStore{saved: test.saved}
 			resolver := selection.Resolver{Store: store}
 			chosen, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot:   repository(t, test.explicitManifest),
-				ExplicitClient:   test.explicitClient,
-				ExplicitManifest: test.explicitManifest,
-				ReadOnly:         test.readOnly,
+				RepositoryRoot: t.TempDir(),
+				ExplicitClient: test.explicitClient,
+				ManifestPath:   test.manifestPath,
+				ReadOnly:       test.readOnly,
 			})
 			if err != nil || chosen != test.want {
 				t.Fatalf("selection: %#v, %v; want %#v", chosen, err, test.want)
 			}
 
 			if test.wantSave {
-				if !reflect.DeepEqual(store.saves, []state.Selection{test.want}) {
+				if !reflect.DeepEqual(store.saves, []client.ID{test.want.Client}) {
 					t.Fatalf("saved choices: %#v", store.saves)
 				}
 			} else if len(store.saves) != 0 {
@@ -158,26 +98,18 @@ func TestSelectionPrecedenceAndPersistence(t *testing.T) {
 }
 
 func TestExplicitSelectionRepairsMalformedState(t *testing.T) {
-	for _, explicitManifest := range []string{"", "custom.yaml"} {
-		store := &recordingStore{loadError: errors.New("corrupt state")}
-		resolver := selection.Resolver{Store: store}
-		chosen, err := resolver.Resolve(context.Background(), selection.Request{
-			RepositoryRoot:   repository(t, explicitManifest),
-			ExplicitClient:   client.ClaudeCode,
-			ExplicitManifest: explicitManifest,
-		})
-		wantManifest := explicitManifest
-		if wantManifest == "" {
-			wantManifest = manifest.DefaultPath
-		}
-
-		if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != wantManifest || !reflect.DeepEqual(store.saves, []state.Selection{chosen}) {
-			t.Fatalf("explicit repair: %#v, %v, %#v", chosen, err, store)
-		}
+	store := &recordingStore{loadError: errors.New("corrupt state")}
+	resolver := selection.Resolver{Store: store}
+	chosen, err := resolver.Resolve(context.Background(), selection.Request{
+		RepositoryRoot: t.TempDir(),
+		ExplicitClient: client.ClaudeCode,
+	})
+	if err != nil || chosen.Client != client.ClaudeCode || !reflect.DeepEqual(store.saves, []client.ID{client.ClaudeCode}) {
+		t.Fatalf("explicit repair: %#v, %v, %#v", chosen, err, store)
 	}
 }
 
-func TestInteractiveSelectionRemembersManifest(t *testing.T) {
+func TestInteractiveSelectionRemembersOnlyClient(t *testing.T) {
 	store := &recordingStore{}
 	resolver := selection.Resolver{
 		Store: store,
@@ -190,10 +122,10 @@ func TestInteractiveSelectionRemembersManifest(t *testing.T) {
 		},
 	}
 	chosen, err := resolver.Resolve(context.Background(), selection.Request{
-		RepositoryRoot:   repository(t, "custom.yaml"),
-		ExplicitManifest: "custom.yaml",
+		RepositoryRoot: t.TempDir(),
+		ManifestPath:   "custom.yaml",
 	})
-	if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != "custom.yaml" || !reflect.DeepEqual(store.saves, []state.Selection{chosen}) {
+	if err != nil || chosen.Client != client.ClaudeCode || chosen.ManifestPath != "custom.yaml" || !reflect.DeepEqual(store.saves, []client.ID{client.ClaudeCode}) {
 		t.Fatalf("interactive selection: %#v, %v, %#v", chosen, err, store)
 	}
 }
@@ -234,47 +166,20 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 			cause: failure,
 		},
 		{
-			name:     "manifest alone cannot repair unknown client",
+			name:     "manifest cannot repair unknown client",
 			store:    &recordingStore{loadError: failure},
 			manifest: "custom.yaml",
 			cause:    failure,
 		},
 		{
 			name:  "unknown saved client",
-			store: &recordingStore{saved: state.Selection{Client: "unknown"}},
-		},
-		{
-			name: "missing explicit manifest keeps the saved one",
-			store: &recordingStore{saved: state.Selection{
-				Client:       client.Copilot,
-				ManifestPath: manifest.DefaultPath,
-			}},
-			manifest: "mistyped.yaml",
-		},
-		{
-			name:     "explicit manifest is a directory",
-			store:    &recordingStore{},
-			explicit: client.Copilot,
-			manifest: "directory",
-		},
-		{
-			name:     "explicit manifest below a file",
-			store:    &recordingStore{},
-			explicit: client.Copilot,
-			manifest: "file/manifest.yaml",
+			store: &recordingStore{saved: "unknown"},
 		},
 		{
 			name:     "unsafe explicit manifest",
 			store:    &recordingStore{},
 			explicit: client.Copilot,
 			manifest: "../escape.yaml",
-		},
-		{
-			name: "unsafe saved manifest",
-			store: &recordingStore{saved: state.Selection{
-				Client:       client.Copilot,
-				ManifestPath: "../escape.yaml",
-			}},
 		},
 		{
 			name:   "prompt cancellation",
@@ -305,18 +210,13 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 				Store:  test.store,
 				Prompt: test.prompt,
 			}
-			root := repository(t, "file")
-			if err := os.Mkdir(filepath.Join(root, "directory"), 0700); err != nil {
-				t.Fatal(err)
-			}
-
 			chosen, err := resolver.Resolve(context.Background(), selection.Request{
-				RepositoryRoot:   root,
-				ExplicitClient:   test.explicit,
-				ExplicitManifest: test.manifest,
-				ReadOnly:         test.readOnly,
+				RepositoryRoot: t.TempDir(),
+				ExplicitClient: test.explicit,
+				ManifestPath:   test.manifest,
+				ReadOnly:       test.readOnly,
 			})
-			if err == nil || chosen != (state.Selection{}) || len(test.store.saves) != 0 || (test.cause != nil && !errors.Is(err, test.cause)) {
+			if err == nil || chosen != (selection.Choice{}) || len(test.store.saves) != 0 || (test.cause != nil && !errors.Is(err, test.cause)) {
 				t.Fatalf("failure handling: %#v, %v, %#v", chosen, err, test.store)
 			}
 		})
@@ -327,27 +227,32 @@ func TestResolutionFailuresDoNotRememberChoice(t *testing.T) {
 		RepositoryRoot: t.TempDir(),
 		ExplicitClient: client.Copilot,
 	})
-	if !errors.Is(err, failure) || chosen != (state.Selection{}) {
+	if !errors.Is(err, failure) || chosen != (selection.Choice{}) {
 		t.Fatalf("persistence failure was hidden: %#v, %v", chosen, err)
 	}
 }
 
 func TestResolverWithRealStore(t *testing.T) {
-	root := repository(t, "custom/manifest.yaml")
+	root := t.TempDir()
 	resolver := selection.Resolver{Store: state.FileSelectionStore{}}
 	request := selection.Request{
-		RepositoryRoot:   root,
-		ExplicitClient:   client.Copilot,
-		ExplicitManifest: "custom/manifest.yaml",
+		RepositoryRoot: root,
+		ExplicitClient: client.Copilot,
+		ManifestPath:   "custom/manifest.yaml",
 	}
 	if _, err := resolver.Resolve(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
 
+	// A plain follow-up keeps the client but not the per-command manifest.
 	request.ExplicitClient = ""
-	request.ExplicitManifest = ""
+	request.ManifestPath = ""
 	chosen, err := resolver.Resolve(context.Background(), request)
-	if err != nil || chosen.Client != client.Copilot || chosen.ManifestPath != "custom/manifest.yaml" {
+	want := selection.Choice{
+		Client:       client.Copilot,
+		ManifestPath: manifest.DefaultPath,
+	}
+	if err != nil || chosen != want {
 		t.Fatalf("saved selection round trip: %#v, %v", chosen, err)
 	}
 
@@ -364,17 +269,17 @@ func TestResolverWithRealStore(t *testing.T) {
 }
 
 type recordingStore struct {
-	saved     state.Selection
-	saves     []state.Selection
+	saved     client.ID
+	saves     []client.ID
 	loadError error
 	saveError error
 }
 
-func (s *recordingStore) LoadSelection(context.Context, string) (state.Selection, error) {
+func (s *recordingStore) LoadSelection(context.Context, string) (client.ID, error) {
 	return s.saved, s.loadError
 }
 
-func (s *recordingStore) SaveSelection(_ context.Context, _ string, chosen state.Selection) error {
+func (s *recordingStore) SaveSelection(_ context.Context, _ string, chosen client.ID) error {
 	s.saves = append(s.saves, chosen)
 
 	return s.saveError
@@ -406,7 +311,7 @@ func TestCommittedClientsNeedNoChoice(t *testing.T) {
 			RepositoryRoot: root,
 			ReadOnly:       readOnly,
 		})
-		want := state.Selection{ManifestPath: manifest.DefaultPath}
+		want := selection.Choice{ManifestPath: manifest.DefaultPath}
 
 		if err != nil || chosen != want || len(store.saves) != 0 {
 			t.Fatalf("read-only %t: %#v, %v, %#v", readOnly, chosen, err, store.saves)
@@ -414,10 +319,7 @@ func TestCommittedClientsNeedNoChoice(t *testing.T) {
 	}
 
 	// A saved or explicit client is still the personal choice.
-	store := &recordingStore{saved: state.Selection{
-		Client:       client.Cursor,
-		ManifestPath: manifest.DefaultPath,
-	}}
+	store := &recordingStore{saved: client.Cursor}
 	chosen, err := (selection.Resolver{
 		Store:     store,
 		Manifests: manifest.FileLoader{},

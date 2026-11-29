@@ -4,11 +4,7 @@ package selection
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
@@ -28,52 +24,53 @@ type Resolver struct {
 }
 
 type Request struct {
-	RepositoryRoot   string
-	ExplicitClient   client.ID
-	ExplicitManifest string
+	RepositoryRoot string
+	ExplicitClient client.ID
+	// ManifestPath applies to this command only; empty means the default path.
+	ManifestPath string
 	// ReadOnly resolves choices without prompting or saving. Verify uses it.
 	ReadOnly bool
 }
 
-// Resolve selects each explicit value over its saved value. An absent manifest
-// uses the default path. An explicit manifest must be a file. Plan/apply save the
-// pair before executing the command; ReadOnly requests never prompt or save.
-// Reusing saved choices writes nothing.
-// Explicit client selection can replace malformed metadata, using the explicit
-// manifest or default path when the old choices cannot be decoded. Save still
-// checks state-file paths. This does not confer ownership or approve an apply.
+// Choice is the client and manifest one command works with.
+type Choice struct {
+	Client       client.ID
+	ManifestPath string
+}
+
+// Resolve selects the explicit client over the saved one and the given manifest
+// path over the default. Only the client is remembered: plan/apply save a new
+// choice before executing the command, while ReadOnly requests never prompt or
+// save. Reusing the saved client writes nothing.
+// An explicit client can replace malformed metadata. Save still checks
+// state-file paths. This does not confer ownership or approve an apply.
 // Without an explicit or saved client, a manifest that commits clients yields
 // an empty Client without prompting, and nothing is saved.
-func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, error) {
+func (r Resolver) Resolve(ctx context.Context, req Request) (Choice, error) {
 	if err := ctx.Err(); err != nil {
-		return state.Selection{}, err
+		return Choice{}, err
 	}
 
 	if req.RepositoryRoot == "" || r.Store == nil {
-		return state.Selection{}, fmt.Errorf("resolve selection: repository root and selection store are required")
+		return Choice{}, fmt.Errorf("resolve selection: repository root and selection store are required")
 	}
 
-	saved := state.Selection{}
-	if req.ExplicitClient == "" || req.ExplicitManifest == "" {
+	saved := client.ID("")
+	if req.ExplicitClient == "" {
 		var err error
 
 		saved, err = r.Store.LoadSelection(ctx, req.RepositoryRoot)
 		if err != nil {
-			if req.ExplicitClient == "" {
-				return state.Selection{}, fmt.Errorf("resolve saved selection: %w", err)
-			}
-
-			saved = state.Selection{}
+			return Choice{}, fmt.Errorf("resolve saved selection: %w", err)
 		}
 	}
 
-	chosen := saved
+	chosen := Choice{
+		Client:       saved,
+		ManifestPath: req.ManifestPath,
+	}
 	if req.ExplicitClient != "" {
 		chosen.Client = req.ExplicitClient
-	}
-
-	if req.ExplicitManifest != "" {
-		chosen.ManifestPath = req.ExplicitManifest
 	}
 
 	if chosen.ManifestPath == "" {
@@ -82,26 +79,10 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 
 	manifestPath, err := manifest.NormalizePath(chosen.ManifestPath)
 	if err != nil {
-		return state.Selection{}, fmt.Errorf("select manifest %q: %w; use --manifest to choose another path", chosen.ManifestPath, err)
+		return Choice{}, fmt.Errorf("select manifest %q: %w; use --manifest to choose another path", chosen.ManifestPath, err)
 	}
 
 	chosen.ManifestPath = manifestPath
-
-	// A mistyped path must not replace the remembered manifest: every later
-	// command would fail until the contributor passed --manifest again.
-	if req.ExplicitManifest != "" && !req.ReadOnly {
-		info, err := os.Stat(filepath.Join(req.RepositoryRoot, filepath.FromSlash(manifestPath)))
-		if errors.Is(err, fs.ErrNotExist) {
-			return state.Selection{}, manifest.Missing(manifestPath, req.RepositoryRoot)
-		}
-		if err != nil {
-			return state.Selection{}, fmt.Errorf("manifest %q: %w", manifestPath, err)
-		}
-
-		if !info.Mode().IsRegular() {
-			return state.Selection{}, fmt.Errorf("manifest %q is not a file", manifestPath)
-		}
-	}
 
 	if chosen.Client == "" && r.Manifests != nil {
 		// A manifest that does not load is reported before a client is asked
@@ -112,7 +93,7 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 			Path:           manifestPath,
 		})
 		if err != nil {
-			return state.Selection{}, err
+			return Choice{}, err
 		}
 
 		if document.Committed() != nil {
@@ -122,26 +103,26 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (state.Selection, er
 
 	if chosen.Client == "" {
 		if r.Prompt == nil || req.ReadOnly {
-			return state.Selection{}, fmt.Errorf("no client selected; pass --client copilot, claude-code, codex, antigravity or cursor")
+			return Choice{}, fmt.Errorf("no client selected; pass --client copilot, claude-code, codex, antigravity or cursor")
 		}
 
 		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor})
 		if err != nil {
-			return state.Selection{}, fmt.Errorf("select client: %w", err)
+			return Choice{}, fmt.Errorf("select client: %w", err)
 		}
 	}
 
 	if !chosen.Client.Valid() {
-		return state.Selection{}, fmt.Errorf("unknown client %q; use copilot, claude-code, codex, antigravity or cursor", chosen.Client)
+		return Choice{}, fmt.Errorf("unknown client %q; use copilot, claude-code, codex, antigravity or cursor", chosen.Client)
 	}
 
 	if err := ctx.Err(); err != nil {
-		return state.Selection{}, err
+		return Choice{}, err
 	}
 
-	if !req.ReadOnly && (req.ExplicitClient != "" || req.ExplicitManifest != "" || saved.Client == "") {
-		if err := r.Store.SaveSelection(ctx, req.RepositoryRoot, chosen); err != nil {
-			return state.Selection{}, fmt.Errorf("remember selection: %w", err)
+	if !req.ReadOnly && (req.ExplicitClient != "" || saved == "") {
+		if err := r.Store.SaveSelection(ctx, req.RepositoryRoot, chosen.Client); err != nil {
+			return Choice{}, fmt.Errorf("remember selection: %w", err)
 		}
 	}
 

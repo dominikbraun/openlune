@@ -282,6 +282,41 @@ func TestAcquisitionFailureAndCancellationRetryWithoutInstallationState(t *testi
 	}
 }
 
+func TestConcurrentInstallLeavesRunningInstallationAlone(t *testing.T) {
+	t.Parallel()
+
+	service, fixture := newTestService(t)
+	installation := testInstallation(t, service)
+
+	var concurrent error
+
+	// Acquisition runs inside the first Install, where a second apply would
+	// otherwise see an unfinished installation and replace it.
+	client, err := mise.NewClient(func(ctx context.Context) (string, error) {
+		_, concurrent = service.Install(ctx, installation, nil)
+
+		return fixture.acquire(ctx)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	service.client = client
+
+	path, err := service.Install(t.Context(), installation, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if concurrent == nil || !strings.Contains(concurrent.Error(), "another openlune apply is installing into "+filepath.Dir(path)) || fixture.calls != 1 {
+		t.Fatalf("concurrent install: %v calls=%d", concurrent, fixture.calls)
+	}
+
+	if reused, err := service.Install(t.Context(), installation, nil); err != nil || reused != path || fixture.calls != 1 {
+		t.Fatalf("install after the lock was released: %s %v calls=%d", reused, err, fixture.calls)
+	}
+}
+
 func TestCommandPreparationPreservesEditedScaffolding(t *testing.T) {
 	t.Parallel()
 

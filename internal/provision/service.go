@@ -23,7 +23,8 @@ import (
 // outside the repository: tools that refuse to work in a directory containing
 // HOME would otherwise reject the repository root.
 // Both paths must be absolute, and their parent directories must be trusted.
-// Callers must run one operation at a time per storage directory.
+// Install refuses to run beside another Install of the same installation;
+// callers must otherwise run one operation at a time per storage directory.
 //
 // A failed installation leaves its files behind for inspection, and the next
 // Install replaces them. An installation whose launch record is invalid stays
@@ -112,25 +113,36 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	}
 
 	directory := filepath.Dir(recordPath)
-	_, err = os.Lstat(directory)
-	if err == nil {
-		_, err := LoadLaunchSpec(ctx, recordPath, installation.Recipe.Launch)
-		if err == nil {
-			return recordPath, nil
-		}
-		if !errors.Is(err, ErrInstallationUnfinished) {
-			return "", installationRecoveryError(recordPath, err)
-		}
 
-		if err := os.RemoveAll(directory); err != nil {
-			return "", installationRecoveryError(recordPath, fmt.Errorf("remove the unfinished installation: %w", err))
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("inspect installation %s: %w", directory, err)
+	usable, err := installed(ctx, recordPath, installation.Recipe.Launch)
+	if err != nil {
+		return "", err
+	}
+	if usable {
+		return recordPath, nil
 	}
 
 	if err := privateDirectories(storageDirectory, "installations"); err != nil {
 		return "", err
+	}
+
+	lock, err := lockInstallation(directory)
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+
+	// Another apply may have finished this installation before the lock was free.
+	usable, err = installed(ctx, recordPath, installation.Recipe.Launch)
+	if err != nil {
+		return "", err
+	}
+	if usable {
+		return recordPath, nil
+	}
+
+	if err := os.RemoveAll(directory); err != nil {
+		return "", installationRecoveryError(recordPath, fmt.Errorf("remove the unfinished installation: %w", err))
 	}
 
 	preparedClient, err := service.client.Acquire(ctx)
@@ -193,6 +205,28 @@ func (service *Service) Install(ctx context.Context, installation Installation, 
 	}
 
 	return recordPath, nil
+}
+
+// installed reports whether a usable installation exists. A missing directory
+// and one without a launch record are both left to install.
+func installed(ctx context.Context, recordPath string, launch LaunchSpec) (bool, error) {
+	directory := filepath.Dir(recordPath)
+
+	if _, err := os.Lstat(directory); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("inspect installation %s: %w", directory, err)
+	}
+
+	_, err := LoadLaunchSpec(ctx, recordPath, launch)
+	if errors.Is(err, ErrInstallationUnfinished) {
+		return false, nil
+	}
+	if err != nil {
+		return false, installationRecoveryError(recordPath, err)
+	}
+
+	return true, nil
 }
 
 // redactResolved removes resolved install values from an install error, which

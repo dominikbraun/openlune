@@ -810,10 +810,18 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			})
 		}
 
+		// The record describes the file itself: one left in place may differ
+		// from the rendering in line endings, and must still be recognized
+		// once it is no longer a listed output.
+		recorded := file.Content
+		if upToDate {
+			recorded = before.Content
+		}
+
 		record := Record{
 			Claims:     map[client.ID]spec.Resource{compilation.Client: file.Resource},
 			Path:       file.Path,
-			SHA256:     sha256.Sum256(file.Content),
+			SHA256:     sha256.Sum256(recorded),
 			Executable: cloneExecutable(file.Executable),
 		}
 

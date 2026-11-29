@@ -47,9 +47,13 @@ func crlfCheckout(t *testing.T, source string) string {
 		}
 
 		relative, err := filepath.Rel(clone, name)
+		if err != nil {
+			return err
+		}
+
 		withCRLF(t, clone, relative)
 
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +131,25 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 		}
 
 		return root
+	}
+
+	// removals plans the manifest without its agent and returns the outputs
+	// the plan removes.
+	removals := func(t *testing.T, root string) []string {
+		t.Helper()
+		write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\r\ninstructions:\r\n  project:\r\n    source: instructions.md\r\nskills:\r\n  repository-notes:\r\n    source: skills/repository-notes\r\ncommit: [claude-code, codex]\r\n"))
+
+		var removed []string
+
+		for _, change := range plan(t, service, root, "").Changes {
+			if change.Action == "remove" {
+				removed = append(removed, change.File.Path)
+			}
+		}
+
+		slices.Sort(removed)
+
+		return removed
 	}
 
 	t.Run("fresh clone has nothing to apply", func(t *testing.T) {
@@ -224,6 +247,18 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 				t.Fatalf("%s = %q", name, content)
 			}
 		}
+
+		// Git checks the committed files out again, with CRLF. They are
+		// still the files this checkout recorded.
+		withCRLF(t, root, frontmatterAgent, codexAgent)
+
+		if again := plan(t, service, root, ""); len(again.Changes) != 0 || again.OwnershipChanged && !again.RecordOnly {
+			t.Fatalf("checked out again: %d changes, ownership changed %t, record only %t", len(again.Changes), again.OwnershipChanged, again.RecordOnly)
+		}
+
+		if removed := removals(t, root); !reflect.DeepEqual(removed, []string{frontmatterAgent, codexAgent}) {
+			t.Fatalf("removals = %v", removed)
+		}
 	})
 
 	t.Run("removed declaration removes its outputs", func(t *testing.T) {
@@ -233,22 +268,38 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\r\ninstructions:\r\n  project:\r\n    source: instructions.md\r\nskills:\r\n  repository-notes:\r\n    source: skills/repository-notes\r\ncommit: [claude-code, codex]\r\n"))
-
-		var removed []string
-
-		for _, change := range plan(t, service, root, "").Changes {
-			if change.Action == "remove" {
-				removed = append(removed, change.File.Path)
-			}
-		}
-
-		slices.Sort(removed)
-
-		if !reflect.DeepEqual(removed, []string{frontmatterAgent, codexAgent}) {
+		if removed := removals(t, root); !reflect.DeepEqual(removed, []string{frontmatterAgent, codexAgent}) {
 			t.Fatalf("removals = %v", removed)
 		}
 	})
+
+	// Outputs recorded in place are still this checkout's once the manifest
+	// no longer lists their client, and each client can be applied alone.
+	for name, listed := range map[string]string{
+		"stopping to commit": "",
+		"unlisting a client": "commit: [claude-code]\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := copyOf(t)
+
+			if _, err := applier.Apply(ctx, request(root, "")); err != nil {
+				t.Fatal(err)
+			}
+
+			manifest := read(t, root, "openlune/manifest.yaml")
+			write(t, root, "openlune/manifest.yaml", bytes.Replace(manifest, []byte("commit: [claude-code, codex]\r\n"), []byte(listed), 1))
+
+			for _, id := range []client.ID{client.ClaudeCode, client.Codex} {
+				if _, err := applier.Apply(ctx, request(root, id)); err != nil {
+					t.Fatalf("apply for %s: %v", id, err)
+				}
+
+				if again := plan(t, service, root, id); len(again.Changes) != 0 || again.OwnershipChanged {
+					t.Fatalf("converged %s: %d changes, ownership changed %t", id, len(again.Changes), again.OwnershipChanged)
+				}
+			}
+		})
+	}
 }
 
 // Without commit, sources keep their line endings and an output whose line

@@ -60,8 +60,12 @@ the file.
 
 Line endings do not count as a difference. Git can check the same commit out
 with CRLF or LF, so instructions and agent prompts are generated with LF, and
-a generated file that differs only in its line endings is up to date. Skill
-files are copied as they are.
+a generated file that differs only in its line endings is up to date.
+
+Skill files are the exception: they are copied byte for byte and compared the
+same way. If you set line endings in `.gitattributes`, use the same rule for a
+skill's source and its generated copies. Otherwise `check` reports the copies
+as different.
 
 ## Local MCP servers without OpenLune
 

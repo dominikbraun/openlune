@@ -191,7 +191,8 @@ does not depend on the checkout or host. For a committing manifest it compares
 each listed client's outputs in the working tree with the rendering by the
 listed-output rule, without ownership: whole files with a skill file's
 owner-execute bit, shared-document entries alone. A clean clone gets the same
-result with either line ending. A rejection by any client, or a differing or
+result with either line ending, provided Git checks a skill's source and its
+copies out alike. A rejection by any client, or a differing or
 missing listed output, fails it; deviations do not. Each stdio server of a
 committing manifest gets one passing note naming its `install.tools`, `secret:` sources
 and `initialize`, which have no effect without OpenLune. It also names
@@ -239,7 +240,9 @@ missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
 A listed whole file other than a skill file counts as equal when it differs
 only in CRLF against LF line endings, from the rendering or from its record;
-apply still writes the rendering as it is.
+apply still writes the rendering as it is. The record of a file left in place
+holds that file's bytes, so the file stays recognized once it is no longer
+listed.
 An output a listed client renders is a listed output for every client of the
 run that renders it. Apply records the listed outputs it writes or finds in
 place and drops records of ones already gone; recording alone needs no

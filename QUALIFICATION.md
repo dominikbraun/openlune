@@ -17,9 +17,9 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
 | Copilot Desktop | unverified | unverified | unverified | 1.4.2 / macOS arm64 | unverified | 1.4.2 / macOS arm64 |
 | Copilot in JetBrains | unverified | unverified | unverified | unverified | 1.21.1-261 / IntelliJ IDEA 2026.3 / macOS arm64 | unverified |
 | Claude Code | unverified | 2.1.323 / macOS arm64 | unverified | 2.1.323 / macOS arm64; 2.1.325 / Linux amd64 (emulated, root) | 2.1.323 / macOS arm64 | unverified |
-| Codex | unverified | unverified | unverified | unverified | unverified | unverified |
-| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10, 1.5.15 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
-| Antigravity App | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 |
+| Codex | unverified | unverified | unverified | CLI 0.171.0-alpha.13 / macOS arm64 | unverified | unverified |
+| Antigravity CLI | 1.5.10 / macOS arm64 | 1.5.10, 1.5.15 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10, 1.5.16 / macOS arm64 | 1.5.10 / macOS arm64 | 1.5.10 / macOS arm64 |
+| Antigravity App | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2, 2.36.0 / macOS arm64 | 2.32.2 / macOS arm64 | 2.32.2 / macOS arm64 |
 | Cursor desktop | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 | 3.30.14 / macOS arm64 |
 
 ### Outcomes and limits
@@ -73,6 +73,20 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   Keychain rotation to empty after native Reload. Tool inheritance, model/effort
   resolution, filtering and explicit empty environment precedence are
   unverified.
+- Plain stdio entries of a committing repository, in a clone without OpenLune
+  state: Claude Code 2.1.323 (`mcp list` and print mode), Copilot CLI
+  1.0.106-8, Codex CLI 0.171.0-alpha.13 and Antigravity CLI 1.5.16 (print
+  mode) started the committed entries. A set variable reached the server
+  through `${NAME}` in Claude Code and Copilot, also under a different target
+  name, and through `env_vars` in Codex. With the variable unset, Claude Code
+  and Copilot passed the reference text itself and Codex passed nothing.
+  Antigravity's entry names no variable; the server received one set for the
+  CLI under its own name. Every CLI started the server in the directory it was
+  launched in, also from a subdirectory, where it still found the root's
+  entry. Antigravity App 2.36.0 started a server in `/` with the App's own
+  environment; the entry whose argument is a path inside the repository did
+  not start. Tool calls, Cursor, Copilot Desktop, Codex Desktop and other
+  hosts are unverified; the model was a local stub except for Antigravity.
 - Skills qualify explicit invocation only; automatic selection and
   supporting-script execution are unverified. Codex CLI/Desktop and Copilot in
   VS Code runtime behavior are unverified.
@@ -115,6 +129,18 @@ Debian 12 under Rosetta amd64 emulation in Docker, as root.
   tool-name form grants nothing.
 - Antigravity CLI 1.5.15 denies MCP calls in print mode without a permission
   rule such as `mcp(<server>/<tool>)`.
+- Claude Code 2.1.323, Copilot CLI 1.0.106-8, Codex CLI 0.171.0-alpha.13 and
+  Antigravity CLI 1.5.16 start a project stdio server in the directory the
+  client was launched in, not in the repository root. Copilot, Codex and
+  Antigravity resolve a relative `cwd` of the entry against that directory
+  too. Antigravity App 2.36.0 starts it in `/`.
+- Claude Code 2.1.323 and Copilot CLI 1.0.106-8 pass `${NAME}` as that text
+  when the variable is unset; Claude Code's `mcp list` warns about it.
+- Claude Code 2.1.323, Copilot CLI 1.0.106-8, Antigravity CLI 1.5.16 and
+  Antigravity App 2.36.0 start a stdio server with their own environment
+  besides the entry's `env`, so a variable reaches the server under its own
+  name without a reference. Codex CLI 0.171.0-alpha.13 passed only what the
+  entry names.
 - Antigravity CLI 1.5.10 has no skill tool: a custom agent with an explicit tool
   list reaches skills only with `view_file`. The profile's `skills` field alone,
   by name or path, did not make a skill reachable.
@@ -164,4 +190,7 @@ repository, open it in the client, select `reviewer` and explicitly invoke
 guidance enters the conversation. For MCP, invoke `runtime`; for credentials,
 set a named secret with `openlune secret set NAME`, reference it through
 `envFrom` and relaunch the server. These steps do not qualify HTTP or tool
-filtering without a suitable server and allowed/hidden tool calls.
+filtering without a suitable server and allowed/hidden tool calls. For plain
+entries, commit the generated files of a manifest with `commit`, clone the
+repository and launch the client in the clone and in a subdirectory, with a
+server that reports its working directory and environment.

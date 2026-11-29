@@ -57,8 +57,9 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 				break
 			}
 
-			// Antigravity passes entry text literally and documents no
-			// reference to its own environment.
+			// Antigravity passes entry text literally and has no reference
+			// syntax. It starts the server with its own environment, so a
+			// variable arrives under its own name without being written.
 			native["command"] = server.Command
 			native["args"] = append([]string{}, server.Arguments...)
 
@@ -66,9 +67,7 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 				native["env"] = server.Environment
 			}
 
-			for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-				result.Deviate(spec.MCPKind, id, fmt.Sprintf("Antigravity cannot pass the %s variable from its environment to the server; it is omitted and the server starts without it.", target))
-			}
+			exposure.Disclosures = adapter.PlainEnvironmentDisclosures("Antigravity", adapter.OwnNameTargets("Antigravity", id, server, result))
 		case "http":
 			if server.URL == "" {
 				return fmt.Errorf("antigravity MCP server %q requires an HTTP url", id)

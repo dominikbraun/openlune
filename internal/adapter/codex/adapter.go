@@ -243,9 +243,7 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 
 // plainStdio writes a plain stdio entry into native and returns its
 // disclosures. Codex passes entry text literally and has no reference syntax:
-// env_vars forwards a variable under its own name. A target is forwarded when
-// its own name is one of its env: sources or it has none; otherwise it is
-// omitted.
+// env_vars forwards a variable under its own name.
 func plainStdio(id string, server spec.MCPServer, native map[string]any, result *adapter.Compilation) []string {
 	native["command"] = server.Command
 	native["args"] = append([]string{}, server.Arguments...)
@@ -254,19 +252,7 @@ func plainStdio(id string, server spec.MCPServer, native map[string]any, result 
 		native["env"] = maps.Clone(server.Environment)
 	}
 
-	var forwarded []string
-
-	for _, target := range slices.Sorted(maps.Keys(server.EnvironmentFrom)) {
-		if adapter.ReadsOwnName(target, server.EnvironmentFrom[target]) {
-			forwarded = append(forwarded, target)
-
-			continue
-		}
-
-		variable := adapter.PlainVariable(target, server.EnvironmentFrom[target])
-		result.Deviate(spec.MCPKind, id, fmt.Sprintf("Codex can pass a variable to the server only under its own name; %s, which reads %s, is omitted and the server starts without it. To keep it, read the target from the variable of its own name (%s: env:%s).", target, variable, target, target))
-	}
-
+	forwarded := adapter.OwnNameTargets("Codex", id, server, result)
 	if forwarded != nil {
 		native["env_vars"] = forwarded
 	}

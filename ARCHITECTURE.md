@@ -318,10 +318,8 @@ Restore preparation files only when needed and preserve edits. Acquisition failu
 before package execution is retryable with ordinary apply. Failures with possible
 package effects retain them and identify the installation for inspection. An
 installation directory without a launch record never finished: plan shows it as
-an install, and apply replaces the directory after the usual approval. An
-installation in progress looks the same, so installing holds a lock beside the
-directory and a second apply stops instead of replacing it. A record that
-exists but cannot be used still stops with the directory to move.
+an install, and apply replaces the directory after the usual approval. A record
+that exists but cannot be used still stops with the directory to move.
 
 External commands use effective inherited PATH, or explicit paths relative to the
 project root/absolute paths; invalid explicit paths never fall back. They may use

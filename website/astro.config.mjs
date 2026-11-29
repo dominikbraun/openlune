@@ -32,7 +32,7 @@ export default defineConfig({
 			},
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/dominikbraun/openlune' }],
 			editLink: {
-				baseUrl: 'https://github.com/dominikbraun/openlune/edit/main/docs/',
+				baseUrl: 'https://github.com/dominikbraun/openlune/edit/main/website/',
 			},
 			sidebar: [
 				{ label: 'Overview', slug: 'docs' },

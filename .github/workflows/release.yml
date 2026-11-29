@@ -95,14 +95,14 @@ jobs:
       - name: Run install.sh
         if: runner.os != 'Windows'
         run: |
-          bash < docs/public/install.sh
-          OPENLUNE_VERSION= bash < docs/public/install.sh
+          bash < website/public/install.sh
+          OPENLUNE_VERSION= bash < website/public/install.sh
 
       - name: Run install.ps1
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          Get-Content -Raw website/public/install.ps1 | Invoke-Expression
           $env:OPENLUNE_VERSION = $null
-          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
-          Get-Content -Raw docs/public/install.ps1 | Invoke-Expression
+          Get-Content -Raw website/public/install.ps1 | Invoke-Expression
+          Get-Content -Raw website/public/install.ps1 | Invoke-Expression

@@ -58,6 +58,11 @@ Run `openlune check` in CI. In a repository that commits generated files it
 fails when a committed file differs from what the manifest renders, and names
 the file.
 
+Line endings do not count as a difference. Git can check the same commit out
+with CRLF or LF, so instructions and agent prompts are generated with LF, and
+a generated file that differs only in its line endings is up to date. Skill
+files are copied as they are.
+
 ## Local MCP servers without OpenLune
 
 A committed entry has to work on every machine, so the client starts the
@@ -135,9 +140,6 @@ remove the files from Git with `git rm --cached`.
 
 ## Current limits
 
-- If Git converts line endings on checkout, as Git for Windows does by default,
-  `check` reports generated agent files as different although nobody edited
-  them.
 - A local MCP server that runs a file from the repository depends on the
   client starting it in the repository root. That has not been confirmed for
   every client.

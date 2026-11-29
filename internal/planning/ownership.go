@@ -1,6 +1,8 @@
 package planning
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -49,6 +51,23 @@ func (r Record) requirements() OutputRequirements {
 		SHA256:     r.SHA256,
 		Executable: r.Executable,
 	}
+}
+
+// holds reports whether the file is still what the record was written for.
+// With anyLineEndings, a file checked out with CRLF line endings since is.
+func (r Record) holds(snapshot state.Snapshot, anyLineEndings bool) bool {
+	matches := func(content []byte) bool {
+		return r.requirements().equal(OutputRequirements{
+			SHA256:     sha256.Sum256(content),
+			Executable: snapshot.Executable,
+		})
+	}
+
+	return matches(snapshot.Content) || anyLineEndings && matches(withLF(snapshot.Content))
+}
+
+func withLF(content []byte) []byte {
+	return bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
 }
 
 // AppliedClient records which manifest to load when checking a shared output.

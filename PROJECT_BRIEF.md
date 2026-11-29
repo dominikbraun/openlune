@@ -10,7 +10,9 @@ Contributors choose an AI client, review the setup and apply it.
 - Preserve authored content, version requests and explicit tool choices. Use
   native features faithfully; never silently broaden access or substitute intent.
   Where a client cannot express a declaration, name the deviation and set it up
-  only once the contributor accepts it.
+  only once the contributor accepts it. One exception: where the repository
+  commits generated files, CRLF and LF line endings count as the same, so
+  instructions and agent prompts are generated with LF.
 - Make `plan → apply → verify` predictable. Plan previews without execution;
   apply prepares and publishes the reviewed setup; verify checks local
   configuration and prerequisites without claiming actual client discovery.

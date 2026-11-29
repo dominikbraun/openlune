@@ -1,6 +1,7 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -72,10 +73,6 @@ func (FileSelectionStore) SaveSelection(ctx context.Context, repositoryRoot stri
 		return fmt.Errorf("save %s: %w", selectionPath, err)
 	}
 
-	if previousChoice, err := decodeSelection(previous.Content); err == nil && previousChoice == chosen {
-		return nil
-	}
-
 	content, err := json.Marshal(selection{
 		Version: 2,
 		Client:  chosen,
@@ -84,7 +81,15 @@ func (FileSelectionStore) SaveSelection(ctx context.Context, repositoryRoot stri
 		return fmt.Errorf("encode selection: %w", err)
 	}
 
-	return workspace.Replace(selectionPath, previous, append(content, '\n'), 0600)
+	content = append(content, '\n')
+
+	// Comparing the encoded file rather than the decoded choice also drops
+	// a manifest entry left by an earlier version on the next save.
+	if bytes.Equal(previous.Content, content) {
+		return nil
+	}
+
+	return workspace.Replace(selectionPath, previous, content, 0600)
 }
 
 func decodeSelection(content []byte) (client.ID, error) {

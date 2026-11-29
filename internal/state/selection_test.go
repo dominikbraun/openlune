@@ -235,8 +235,8 @@ func symlink(t *testing.T, target, filename string) {
 	}
 }
 
-// A selection file that still names a manifest loads; the manifest is ignored
-// and is not written again.
+// A selection file that still names a manifest loads; saving the same client
+// again rewrites it without the manifest.
 func TestSelectionIgnoresRememberedManifest(t *testing.T) {
 	root := t.TempDir()
 	writeState(t, root, `{"version":2,"client":"copilot","manifest":"config/custom.yaml"}`)
@@ -246,12 +246,12 @@ func TestSelectionIgnoresRememberedManifest(t *testing.T) {
 		t.Fatalf("selection with manifest: %q, %v", chosen, err)
 	}
 
-	if err := store.SaveSelection(context.Background(), root, client.ClaudeCode); err != nil {
+	if err := store.SaveSelection(context.Background(), root, client.Copilot); err != nil {
 		t.Fatal(err)
 	}
 
 	content, err := os.ReadFile(filepath.Join(root, ".openlune/selection.json"))
-	if err != nil || string(content) != "{\"version\":2,\"client\":\"claude-code\"}\n" {
+	if err != nil || string(content) != "{\"version\":2,\"client\":\"copilot\"}\n" {
 		t.Fatalf("stored state: %q, %v", content, err)
 	}
 }

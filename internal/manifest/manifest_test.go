@@ -506,6 +506,27 @@ func TestMissingManifestNamesPathAndDirectory(t *testing.T) {
 	}
 }
 
+// A manifest path that names a directory, or that descends through a file,
+// is reported as that path rather than as a missing manifest.
+func TestManifestMustBeARegularFile(t *testing.T) {
+	root := repository(t, minimal)
+	write(t, root, "openlune/notes.yaml", minimal)
+
+	if err := os.Mkdir(filepath.Join(root, "openlune/folder.yaml"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, manifestPath := range []string{"openlune/folder.yaml", "openlune/notes.yaml/manifest.yaml"} {
+		_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
+			RepositoryRoot: root,
+			Path:           manifestPath,
+		})
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(manifestPath)) || strings.Contains(err.Error(), "does not exist") {
+			t.Fatalf("non-file manifest %s: %v", manifestPath, err)
+		}
+	}
+}
+
 func TestUnsafePathsAndSourceContents(t *testing.T) {
 	for _, unsafe := range []string{"../outside.md", "dir/../instructions.md", "/etc/passwd", "C:/guide.md", `dir\guide.md`, "\x00", "."} {
 		t.Run(fmt.Sprintf("%q", unsafe), func(t *testing.T) {

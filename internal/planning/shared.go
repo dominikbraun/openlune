@@ -3,7 +3,6 @@ package planning
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -31,7 +30,7 @@ func desiredOutputs(compilation adapter.Compilation) (map[string]desiredOutput, 
 		outputs[file.Path] = desiredOutput{
 			resource: file.Resource,
 			requirements: OutputRequirements{
-				SHA256:     sha256.Sum256(file.Content),
+				SHA256:     contentHash(file.Content, file.Executable),
 				Executable: file.Executable,
 			},
 		}

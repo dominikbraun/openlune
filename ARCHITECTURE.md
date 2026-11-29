@@ -61,7 +61,10 @@ components validated by the loader; native name and directory constraints belong
 to each adapter. Sources resolve beneath the manifest directory; contained
 relative links are supported. Preserve literal prompt and instruction bytes,
 including frontmatter-shaped text. Do not evaluate templates,
-URLs or shell substitutions in source content.
+URLs or shell substitutions in source content. A committing manifest is the one
+exception: Git can check a commit out with CRLF or LF, so its instruction and
+agent prompt sources are rendered with LF, for every client of the repository.
+Skill files stay byte copies.
 
 ### Instructions
 
@@ -188,10 +191,10 @@ does not depend on the checkout or host. For a committing manifest it compares
 each listed client's outputs in the working tree with the rendering by the
 listed-output rule, without ownership: whole files with a skill file's
 owner-execute bit, shared-document entries alone. A clean clone gets the same
-result wherever Git checks files out with the line endings they were committed
-with. A rejection by any client, or a differing or missing
-listed output, fails it; deviations do not. Each stdio server of a committing
-manifest gets one passing note naming its `install.tools`, `secret:` sources
+result with either line ending, provided Git checks a skill's source and its
+copies out alike. A rejection by any client, or a differing or
+missing listed output, fails it; deviations do not. Each stdio server of a
+committing manifest gets one passing note naming its `install.tools`, `secret:` sources
 and `initialize`, which have no effect without OpenLune. It also names
 clients that render a shared output differently from the manifest, which one
 checkout cannot set up together; each is still valid alone, so this passes.
@@ -226,8 +229,10 @@ client claims. A client's claim names the resource that renders the output
 now, so a renamed resource keeps its output; two resources rendering one output
 at once are rejected. Launch settings are removed with their last stdio server.
 A locally edited output stops planning before anything is removed; one that is
-already gone only releases its ownership. Directories emptied by a removed
-skill's files are removed up to the skill's directory.
+already gone only releases its ownership. A whole file other than a skill file
+is not edited when only its line endings changed between CRLF and LF: its
+record identifies it either way, with or without `commit`. Directories
+emptied by a removed skill's files are removed up to the skill's directory.
 Verify reports a pending removal like any other unapplied change. Adoption does
 not exist.
 
@@ -235,6 +240,9 @@ Listed clients' outputs follow the rendering, not the checkout's record. One
 equal to the rendering is up to date whoever wrote it; one that differs or is
 missing is a reviewed change, and plan warns when it replaces content this
 checkout has no record of writing. Unrelated shared-document entries stay.
+A listed whole file other than a skill file counts as equal to the rendering
+when it differs only in CRLF against LF line endings; apply still writes the
+rendering as it is.
 An output a listed client renders is a listed output for every client of the
 run that renders it. Apply records the listed outputs it writes or finds in
 place and drops records of ones already gone; recording alone needs no

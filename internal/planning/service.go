@@ -5,7 +5,6 @@ package planning
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"maps"
 	"reflect"
@@ -554,7 +553,7 @@ func (s Service) planClient(ctx context.Context, req Request, document manifest.
 	}
 
 	jsonc, _ := implementation.(adapter.JSONCAdapter)
-	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed)
+	result, err := reconcile(compilation, ownership, observed, agreements, jsonc, listed, listedOutputs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -676,14 +675,16 @@ func onlyListedRecords(id client.ID, previous, next Ownership, listed map[string
 // a shared output. The caller must check their manifests before reconciliation.
 // JSONC support is path-scoped by the selected adapter; nil keeps JSON strict.
 func Reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter) (Result, error) {
-	return reconcile(compilation, ownership, observed, agreements, jsonc, false)
+	return reconcile(compilation, ownership, observed, agreements, jsonc, false, nil)
 }
 
 // reconcile applies the rule for a listed client's outputs when listed is
 // set: the rendering, not this checkout's record, decides whether an output
 // is up to date, so an unrecorded or differing output is a reviewed change
 // rather than a refusal. Outputs it no longer renders keep the record's rule.
-func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool) (Result, error) {
+// ListedOutputs holds the identities of the run's listed outputs, which any
+// of its clients may render or have a record of.
+func reconcile(compilation adapter.Compilation, ownership Ownership, observed map[string]state.Snapshot, agreements map[string]OutputRequirements, jsonc adapter.JSONCAdapter, listed bool, listedOutputs map[string]bool) (Result, error) {
 	result := Result{
 		ResourceActions: make(map[spec.Resource]string),
 		Compilation:     compilation,
@@ -719,12 +720,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			continue
 		}
 
-		actual := OutputRequirements{
-			SHA256:     sha256.Sum256(snapshot.Content),
-			Executable: snapshot.Executable,
-		}
-
-		if !snapshot.Exists || !record.requirements().equal(actual) {
+		if !snapshot.Exists || !record.holds(snapshot) {
 			return Result{}, fmt.Errorf("%s was changed or deleted after OpenLune wrote it; undo that change and edit the manifest's sources instead, then run the command again", record.Path)
 		}
 	}
@@ -751,7 +747,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 
 		if owned {
 			desired := OutputRequirements{
-				SHA256:     sha256.Sum256(file.Content),
+				SHA256:     contentHash(file.Content, file.Executable),
 				Executable: file.Executable,
 			}
 			if err := checkClaim(ownership.Records[recordIndex], compilation.Client, desired, agreements); err != nil {
@@ -769,17 +765,23 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 			Executable: cloneExecutable(file.Executable),
 		}
 
-		if !state.EqualSnapshot(before, after) {
+		upToDate := state.EqualSnapshot(before, after)
+
+		// Git may check a listed output out with CRLF line endings, which
+		// then count as LF. Skill files, marked by their execute requirement,
+		// are byte copies of sources checked out the same way.
+		if !upToDate && before.Exists && file.Executable == nil && (committedPaths[file.Path] || listedOutputs[file.Path]) {
+			upToDate = bytes.Equal(withLF(before.Content), withLF(after.Content))
+		}
+
+		if !upToDate {
 			action := "create"
 
 			if before.Exists {
 				action = "update"
 			}
 
-			if committedPaths[file.Path] && before.Exists && !(owned && ownership.Records[recordIndex].requirements().equal(OutputRequirements{
-				SHA256:     sha256.Sum256(before.Content),
-				Executable: before.Executable,
-			})) {
+			if committedPaths[file.Path] && before.Exists && !(owned && ownership.Records[recordIndex].holds(before)) {
 				result.Replaced = append(result.Replaced, ReplacedOutput{
 					Resource: file.Resource,
 					Path:     file.Path,
@@ -805,7 +807,7 @@ func reconcile(compilation adapter.Compilation, ownership Ownership, observed ma
 		record := Record{
 			Claims:     map[client.ID]spec.Resource{compilation.Client: file.Resource},
 			Path:       file.Path,
-			SHA256:     sha256.Sum256(file.Content),
+			SHA256:     contentHash(file.Content, file.Executable),
 			Executable: cloneExecutable(file.Executable),
 		}
 

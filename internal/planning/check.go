@@ -69,9 +69,9 @@ type SharedConflict struct {
 // It reads the manifest and its sources and, for a committing manifest, the
 // working tree's outputs of the listed clients. It does not read a saved
 // selection, ownership or installations, and writes nothing, so a clean clone
-// gives the same result wherever Git checks files out with the line endings
-// they were committed with. A manifest that fails to load is the returned
-// error.
+// gives the same result on every host where Git checks a skill's source and
+// its copies out with the same line endings. A manifest that fails to load is
+// the returned error.
 func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return CheckResult{}, err
@@ -168,7 +168,7 @@ func (s Service) staleOutputs(repositoryRoot string, compilation adapter.Compila
 	// Without ownership, every output that exists and differs is one this
 	// checkout has no record of writing, so Replaced tells it from a missing one.
 	compare := func(alone adapter.Compilation, output StaleOutput, snapshot state.Snapshot) {
-		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true)
+		result, err := reconcile(alone, Ownership{}, map[string]state.Snapshot{output.Path: snapshot}, nil, jsonc, true, nil)
 		if err != nil {
 			if !slices.ContainsFunc(stale, func(named StaleOutput) bool { return named.Path == output.Path && named.Unreadable != nil }) {
 				stale = append(stale, StaleOutput{

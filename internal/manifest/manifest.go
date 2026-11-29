@@ -125,6 +125,12 @@ func (FileLoader) Load(ctx context.Context, req Request) (Manifest, error) {
 			return fmt.Errorf("manifest %q: %s (%q): source must contain nonblank UTF-8 text without NUL bytes", manifestPath, field, source.Path)
 		}
 
+		// A committing repository renders the same files from every checkout
+		// of a commit, whichever line endings Git gave its sources there.
+		if document.commit != nil {
+			content = bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
+		}
+
 		source.Content = content
 
 		return nil

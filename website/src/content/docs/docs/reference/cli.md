@@ -147,7 +147,7 @@ For `openlune mcp run`, a launched server's own exit code is passed through (or 
 
 | Path | Purpose |
 | --- | --- |
-| `.openlune/` | Per-checkout state: client selection (`selection.json`), ownership records, MCP launch bindings (`mcp.json`), initializer attempts, and managed tool installations (`.openlune/provision/` on macOS/Linux). Always add to `.gitignore`. |
+| `.openlune/` | Per-checkout state: client selection (`selection.json`), ownership records, MCP launch bindings (`mcp.json`), initializer attempts, and managed tool installations (`.openlune/provision/` on macOS/Linux). Ignores itself in Git. |
 | `~/.local/state/openlune/` *(macOS/Linux)* | Persistent machine-local state: isolated `HOME` directories for managed MCP tools (`homes/`) and the daily release-check timestamp (`release-check`). |
 | `%LocalAppData%\openlune\` *(Windows)* | Managed MCP installations, isolated `HOME` directories, and release-check timestamp (kept outside the checkout to avoid Windows path-length limits). |
 | `~/.local/bin/openlune` *(macOS/Linux)* / `%LocalAppData%\Programs\OpenLune\openlune.exe` *(Windows)* | Default binary location used by the official install scripts. |

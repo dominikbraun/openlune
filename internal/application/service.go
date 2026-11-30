@@ -11,6 +11,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/credentialstore"
+	"github.com/dominikbraun/openlune/internal/gitexclude"
 	"github.com/dominikbraun/openlune/internal/initialization"
 	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/planning"
@@ -73,6 +74,9 @@ type Result struct {
 	Initialized          int
 	InitializationReused int
 	OwnershipChanged     bool
+	// ExclusionsChanged reports that apply changed the repository's Git
+	// exclude file to keep the generated files it does not commit out of Git.
+	ExclusionsChanged bool
 }
 
 // Provisioner owns installation. Planning and launch never use it. Resolved
@@ -281,5 +285,18 @@ func (s Service) Apply(ctx context.Context, req Request) (Result, error) {
 		return result, err
 	}
 
-	return publish(ctx, workspace, current, result)
+	result, err = publish(ctx, workspace, current, result)
+	if err != nil {
+		return result, err
+	}
+
+	// The exclude file follows the saved ownership and every successful apply
+	// reconciles it, so a failure here is repaired by the next apply and
+	// rolls nothing back.
+	result.ExclusionsChanged, err = gitexclude.Update(ctx, req.RepositoryRoot, current.LocalOutputs())
+	if err != nil {
+		return result, fmt.Errorf("the setup was applied, but its generated files could not be kept out of Git: %w; run apply again once that is resolved", err)
+	}
+
+	return result, nil
 }

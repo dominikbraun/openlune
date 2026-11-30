@@ -151,3 +151,43 @@ func TestWorkspaceConditionalPublication(t *testing.T) {
 		}
 	}
 }
+
+// The state directory ignores itself from the first record written to it, so
+// no repository has to. A file the contributor put there stays theirs.
+func TestStateDirectoryIgnoresItself(t *testing.T) {
+	root := t.TempDir()
+	workspace, err := state.OpenWorkspace(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workspace.Close()
+
+	if err := workspace.Replace("CLAUDE.md", state.Snapshot{}, []byte("generated"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, ".openlune")); !os.IsNotExist(err) {
+		t.Fatalf("an output outside the state directory created it: %v", err)
+	}
+
+	if err := workspace.Replace(".openlune/ownership.json", state.Snapshot{}, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	ignore := filepath.Join(root, ".openlune", ".gitignore")
+	if content, err := os.ReadFile(ignore); err != nil || string(content) != "*\n" {
+		t.Fatalf("state ignore file = %q, %v", content, err)
+	}
+
+	if err := os.WriteFile(ignore, []byte("own rules\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := workspace.Replace(".openlune/selection.json", state.Snapshot{}, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if content, err := os.ReadFile(ignore); err != nil || string(content) != "own rules\n" {
+		t.Fatalf("contributor's ignore file = %q, %v", content, err)
+	}
+}

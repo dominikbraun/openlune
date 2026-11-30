@@ -148,6 +148,7 @@ type recordingServices struct {
 	calls    []call
 	err      error
 	verified verification.Result
+	applied  application.Result
 }
 
 func (s *recordingServices) Plan(ctx context.Context, req planning.Request) (planning.Result, error) {
@@ -159,7 +160,23 @@ func (s *recordingServices) Plan(ctx context.Context, req planning.Request) (pla
 func (s *recordingServices) Apply(ctx context.Context, req application.Request) (application.Result, error) {
 	s.calls = append(s.calls, call{"apply", req.RepositoryRoot, req.ManifestPath, req.Client, ctx})
 
-	return application.Result{}, s.err
+	return s.applied, s.err
+}
+
+// Apply says so when it changed what Git ignores, and only then.
+func TestApplyReportsChangedGitExclusions(t *testing.T) {
+	for _, changed := range []bool{true, false} {
+		var output, errorOutput bytes.Buffer
+		services := &recordingServices{applied: application.Result{ExclusionsChanged: changed}}
+
+		code := cli.Run(context.Background(), []string{"apply", "--client", "copilot", "--plain", "--yes"}, t.TempDir(), services, cli.Options{
+			Output:      &output,
+			ErrorOutput: &errorOutput,
+		})
+		if code != 0 || strings.Contains(output.String(), "info/exclude") != changed {
+			t.Fatalf("changed=%v: exit=%d / %q / %q", changed, code, &output, &errorOutput)
+		}
+	}
 }
 
 func (s *recordingServices) Verify(ctx context.Context, req verification.Request) (verification.Result, error) {

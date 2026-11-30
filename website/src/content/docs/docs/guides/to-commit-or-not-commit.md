@@ -3,7 +3,7 @@ title: To commit or not commit?
 description: Decide whether to keep generated AI client files local to each checkout or commit them to Git for contributors without OpenLune.
 ---
 
-Sooner or later, every team adopting OpenLune hits the same question: *should we `.gitignore` the generated `CLAUDE.md`, `.github/agents/`, and `.mcp.json` files—or commit them to Git?*
+Sooner or later, every team adopting OpenLune hits the same question: *should the generated `CLAUDE.md`, `.github/agents/`, and `.mcp.json` files stay local—or should we commit them to Git?*
 
 There is no single right answer here—it is a real **trade-off** between full OpenLune features and zero-friction onboarding:
 
@@ -30,51 +30,18 @@ As a rule of thumb:
 
 ## Option 1: Keep generated files local (default)
 
-Don't add a `commit` key to `openlune/manifest.yaml`. Instead, add `.openlune/` and the generated files for the clients your team uses to `.gitignore`:
+Don't add a `commit` key to `openlune/manifest.yaml`. There is nothing to add to `.gitignore` either: `openlune apply` keeps what the repository doesn't commit out of Git.
 
-```text
-# OpenLune local state (always ignore)
-.openlune/
+- **`.openlune/`** holds the checkout's own records and ignores itself.
+- **Generated files** are listed in the repository's `.git/info/exclude`, which Git neither commits nor passes on to other clones. Only the files OpenLune actually generated in your checkout are listed, so hand-written files next to them stay visible.
 
-# Claude Code
-CLAUDE.md
-.claude/rules/
-.claude/agents/
-.claude/skills/
-.mcp.json
+A file that holds generated MCP entries, such as `.mcp.json`, is ignored as a whole, because its entries start servers from your checkout. If the repository already tracks that file, Git keeps reporting changes to it.
 
-# Copilot
-.github/copilot-instructions.md
-.github/instructions/
-.github/agents/
-.github/skills/
-.github/mcp.json
-.mcp.json
-
-# Codex
-AGENTS.md
-.codex/agents/
-.codex/config.toml
-.agents/skills/
-
-# Cursor
-AGENTS.md
-.cursor/rules/
-.cursor/agents/
-.cursor/skills/
-.cursor/mcp.json
-
-# Antigravity
-AGENTS.md
-.agents/rules/
-.agents/agents/
-.agents/skills/
-.agents/mcp_config.json
-```
-
-:::note[Already have hand-written files in those folders?]
-OpenLune writes only the files and config entries declared in your manifest. If you keep personal or manual files inside `.claude/agents/` or `.github/instructions/`, ignore OpenLune's generated files by name instead of ignoring the whole directory.
+:::note[Using Git worktrees?]
+Linked worktrees share one `info/exclude`. Each checkout lists only its own files there, but Git applies every line in all of them. A path that one worktree generates is therefore ignored in the others too, until that worktree stops generating it.
 :::
+
+Outside a Git repository, or where Git isn't installed, `apply` skips this step.
 
 ## Option 2: Commit generated files for chosen clients
 
@@ -103,7 +70,7 @@ From that point on:
   ```sh
   openlune apply --client cursor
   ```
-  Files unique to Cursor stay local to their checkout. They can ignore those in their personal `.git/info/exclude` instead of changing the shared `.gitignore`.
+  Files unique to Cursor stay local to their checkout, and Git ignores them there.
 
 ### Keeping committed files in sync
 
@@ -160,15 +127,13 @@ You aren't locked into your first choice.
 
 **From local to committed:**
 1. Add `commit: [...]` to `openlune/manifest.yaml`.
-2. Run `openlune apply`.
-3. Remove the listed clients' files from `.gitignore` (keep `.openlune/` ignored).
-4. Commit the manifest and generated files.
+2. Run `openlune apply`. Git stops ignoring the listed clients' files.
+3. Commit the manifest and generated files.
 
 **From committed back to local:**
 1. Remove `commit` from `openlune/manifest.yaml`.
 2. Run `openlune apply`.
-3. Add the generated files back to `.gitignore`.
-4. Stop tracking them in Git without deleting your local copies:
+3. Stop tracking the generated files in Git without deleting your local copies:
    ```sh
    git rm --cached CLAUDE.md .claude/agents/reviewer.md
    ```

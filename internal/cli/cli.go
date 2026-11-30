@@ -351,6 +351,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			}
 		}
 
+		if result.ExclusionsChanged {
+			view.hint("Git ignores this checkout's generated files through the repository's info/exclude.")
+		}
+
 		view.credentialNotice(reviewed, options.Secrets)
 
 	case "verify":

@@ -14,6 +14,8 @@ import (
 
 const permissionBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 
+const stateDirectory = ".openlune"
+
 // Snapshot records file existence, contents and an optional owner-execute bit.
 // Nil means permissions are untracked, distinct from observed or requested false.
 type Snapshot struct {
@@ -186,6 +188,12 @@ func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os
 		return fmt.Errorf("create parent of %s: %w", name, err)
 	}
 
+	if strings.HasPrefix(name, stateDirectory+"/") {
+		if err := w.ignoreState(); err != nil {
+			return err
+		}
+	}
+
 	temporaryName := path.Join(path.Dir(name), ".openlune-"+rand.Text()+".tmp")
 	file, err := w.root.OpenFile(temporaryName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm())
 	if err != nil {
@@ -217,6 +225,33 @@ func (w *Workspace) ReplaceFile(name string, expected, desired Snapshot, mode os
 	}
 	if err != nil {
 		return fmt.Errorf("publish %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// ignoreState keeps the checkout's own records out of Git from within their
+// directory, so no repository has to ignore it. An existing file is the
+// contributor's and stays as it is.
+func (w *Workspace) ignoreState() error {
+	name := stateDirectory + "/.gitignore"
+
+	file, err := w.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("create %s: %w", name, err)
+	}
+
+	if _, err := file.WriteString("*\n"); err != nil {
+		file.Close()
+
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", name, err)
 	}
 
 	return nil

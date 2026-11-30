@@ -163,7 +163,7 @@ func (s *recordingServices) Apply(ctx context.Context, req application.Request) 
 	return s.applied, s.err
 }
 
-// Apply says so when it changed what Git ignores, and only then.
+// Apply says so when it changed the Git exclusions, and only then.
 func TestApplyReportsChangedGitExclusions(t *testing.T) {
 	for _, changed := range []bool{true, false} {
 		var output, errorOutput bytes.Buffer

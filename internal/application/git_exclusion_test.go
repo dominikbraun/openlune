@@ -26,7 +26,7 @@ func untracked(t *testing.T, root string) []string {
 	var names []string
 
 	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
-		if name := strings.TrimPrefix(line, "?? "); !strings.HasPrefix(name, "openlune/") {
+		if name := strings.TrimPrefix(line, "?? "); name != "" && !strings.HasPrefix(name, "openlune/") {
 			names = append(names, name)
 		}
 	}

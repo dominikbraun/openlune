@@ -37,6 +37,9 @@ func Update(ctx context.Context, directory string, paths []string) (bool, error)
 	command.Dir = directory
 
 	output, err := command.Output()
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("locate the Git exclude file: %w", ctx.Err())
+	}
 	if err != nil {
 		return false, nil
 	}
@@ -123,16 +126,14 @@ func rewrite(content, checkout string, block []string) (string, error) {
 
 		end := index + 1 + length
 
-		// Another checkout's block goes only when its directory is confirmed
-		// missing; one that cannot be inspected keeps it.
-		switch _, err := os.Stat(owner); {
-		case owner == checkout:
+		if owner == checkout {
 			if !written {
 				kept = append(kept, block...)
 				written = true
 			}
-
-		case !errors.Is(err, fs.ErrNotExist):
+		} else if _, err := os.Stat(owner); !errors.Is(err, fs.ErrNotExist) {
+			// Another checkout's block goes only when its directory is
+			// confirmed missing; one that cannot be inspected keeps it.
 			kept = append(kept, lines[index:end+1]...)
 		}
 

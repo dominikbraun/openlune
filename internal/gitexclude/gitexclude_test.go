@@ -1,6 +1,8 @@
 package gitexclude_test
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,6 +155,15 @@ func TestUpdateLeavesWhatItCannotOwn(t *testing.T) {
 
 		if entries, err := os.ReadDir(directory); err != nil || len(entries) != 0 {
 			t.Fatalf("directory entries = %v, %v", entries, err)
+		}
+	})
+
+	t.Run("cancelled", func(t *testing.T) {
+		cancelled, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		if _, err := gitexclude.Update(cancelled, repository(t), []string{"CLAUDE.md"}); !errors.Is(err, context.Canceled) {
+			t.Fatalf("error = %v", err)
 		}
 	})
 

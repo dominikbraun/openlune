@@ -48,8 +48,8 @@ handling.
 - The homepage is the wordmark, the slogan and two buttons (Documentation,
   GitHub), which stay hidden until launch. No navigation, footer or marketing
   sections.
-- The docs keep Starlight's layout, search and mobile navigation, with direct
-  sidebar links. No Docs nav item, "On this page" navigation or pagination.
+- The docs keep Starlight's layout, search, grouped sidebar, "On this page"
+  navigation, and mobile navigation. No Docs nav item or pagination.
 - Follow the system color scheme; there is no theme selector.
 - Keep readable contrast, visible focus, 44px touch targets and reduced-motion
   support. Check narrow screens, both color schemes and keyboard navigation

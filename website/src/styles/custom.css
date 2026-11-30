@@ -177,14 +177,23 @@ site-search button[data-open-modal]:focus-visible,
 .sidebar-content .top-level a {
 	box-sizing: border-box;
 	min-height: var(--openlune-touch);
-	padding-block: 0.75rem;
+	padding-block: 0.625rem;
 	padding-inline-start: 0.75rem;
 	font-size: var(--sl-text-sm);
 	font-weight: 400;
 }
 
 .sidebar-content .top-level > li + li {
-	margin-top: 0.25rem;
+	margin-top: 1.25rem;
+}
+
+.sidebar-content ul ul {
+	border-inline-start: 0;
+	padding-inline-start: 0;
+}
+
+.sidebar-content ul ul > li + li {
+	margin-top: 0.125rem;
 }
 
 .sidebar-content a[aria-current='page'] {

@@ -41,6 +41,9 @@ observed in real clients.
   edits, and preserve unrelated settings in shared configuration. Removing a
   declaration removes its outputs as a reviewed change, only while they still
   match what OpenLune published and no other client uses them.
+- **Local files stay out of Git.** OpenLune's records and the generated files
+  a repository does not commit are ignored through rules that stay in the
+  clone. Nobody maintains `.gitignore` entries for them.
 - **Secrets stay out.** Credential values come from the OS credential store or
   the environment at the moment they are needed. They never enter generated
   configuration, saved state, review output or process arguments.

@@ -12,6 +12,7 @@ import (
 
 	"github.com/dominikbraun/openlune/internal/adapter"
 	"github.com/dominikbraun/openlune/internal/client"
+	"github.com/dominikbraun/openlune/internal/mcp"
 	"github.com/dominikbraun/openlune/internal/spec"
 	"github.com/dominikbraun/openlune/internal/state"
 )
@@ -190,6 +191,37 @@ func decodeOwnership(snapshot state.Snapshot, registry *adapter.Registry) (Owner
 	}
 
 	return ownership, nil
+}
+
+// LocalOutputs lists the files the plan leaves generated in the checkout
+// that the repository does not commit: every recorded output except those a
+// listed client uses and OpenLune's own records. A shared document counts as
+// a whole, because the entries in it launch from this checkout.
+func (r Result) LocalOutputs() []string {
+	clients := r.Clients
+	if clients == nil {
+		clients = []Result{r}
+	}
+
+	committed := make(map[string]bool)
+
+	for _, record := range r.NextOwnership.Records {
+		for id := range record.Claims {
+			if slices.ContainsFunc(clients, func(covered Result) bool { return covered.Listed && covered.Client == id }) {
+				committed[record.Path] = true
+			}
+		}
+	}
+
+	var outputs []string
+
+	for _, record := range r.NextOwnership.Records {
+		if record.Path != mcp.LaunchPath && !committed[record.Path] && !slices.Contains(outputs, record.Path) {
+			outputs = append(outputs, record.Path)
+		}
+	}
+
+	return outputs
 }
 
 func safeManifestPath(name string) bool {

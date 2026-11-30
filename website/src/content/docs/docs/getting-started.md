@@ -116,11 +116,11 @@ openlune verify
 
 `verify` runs offline and never modifies files. If someone updates `openlune/manifest.yaml` in Git, or if a local file drifts from what OpenLune generated, `verify` tells you exactly what is out of sync.
 
-## 6. Update `.gitignore`
+## 6. Leave `.gitignore` alone
 
-OpenLune stores local checkout records—client selection, file ownership, and managed MCP installations—inside `.openlune/`. **Always add `.openlune/` to `.gitignore`.**
+OpenLune stores local checkout records—client selection, file ownership, and managed MCP installations—inside `.openlune/`, which ignores itself.
 
-By default, the generated client files (`CLAUDE.md`, `.github/agents/`, `.mcp.json`, and so on) also stay local to each developer's machine, so you should ignore them too. See [To commit or not commit?](/docs/guides/to-commit-or-not-commit/) for the complete `.gitignore` table—or to learn how to commit generated files for contributors who don't use OpenLune.
+By default, the generated client files (`CLAUDE.md`, `.github/agents/`, `.mcp.json`, and so on) also stay local to each developer's machine. `openlune apply` lists them in the repository's `.git/info/exclude`, so `git status` doesn't report them and nobody maintains `.gitignore` entries. See [To commit or not commit?](/docs/guides/to-commit-or-not-commit/) for the details—or to learn how to commit generated files for contributors who don't use OpenLune.
 
 ## 7. Add an MCP server (optional)
 

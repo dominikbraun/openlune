@@ -351,6 +351,10 @@ func Run(ctx context.Context, args []string, invocationDirectory string, app App
 			}
 		}
 
+		if result.ExclusionsChanged {
+			view.hint("Updated the Git exclusions for generated files in the repository's info/exclude.")
+		}
+
 		view.credentialNotice(reviewed, options.Secrets)
 
 	case "verify":

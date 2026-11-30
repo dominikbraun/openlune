@@ -47,11 +47,10 @@ run sets up Claude Code and Codex without asking for a client:
 ./bin/openlune check -C <copy> --manifest openlune/committed-files.yaml
 ```
 
-Remove the `.gitignore` entries of both clients and commit the generated files.
-A clone of that repository has nothing to apply. Edit `CLAUDE.md` there; check
-should fail and name the file. `apply --client cursor` adds Cursor for that
-checkout only. This directory ignores the files of all five clients, so its own
-generated files stay out of the OpenLune repository.
+Commit the generated files. A clone of that repository has nothing to apply.
+Edit `CLAUDE.md` there; check should fail and name the file.
+`apply --client cursor` adds Cursor for that checkout only, and Git ignores its
+files there.
 
 ## Updates and drift
 

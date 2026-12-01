@@ -18,8 +18,7 @@ npm run preview      # serve dist/; build first
 ```
 
 The [website workflow](../.github/workflows/website.yml) runs `check`, `build`
-and `check:links` and uploads `dist/` as an artifact. Deployment is not
-configured.
+and `check:links`. Render deploys the site from `main`.
 
 ## Layout
 
@@ -46,8 +45,7 @@ handling.
 - Import artwork from `../assets/` without copies. The homepage keeps the
   wordmark's gradient; the docs header renders it monochrome through CSS.
 - The homepage is the wordmark, the slogan and two buttons (Documentation,
-  GitHub), which stay hidden until launch. No navigation, footer or marketing
-  sections.
+  GitHub). No navigation, footer or marketing sections.
 - The docs keep Starlight's layout, search, grouped sidebar, "On this page"
   navigation, and mobile navigation. No Docs nav item or pagination.
 - Follow the system color scheme; there is no theme selector.

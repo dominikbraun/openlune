@@ -255,12 +255,12 @@ func TestPersonalClientKeepsTodaysOwnershipRules(t *testing.T) {
 	root := committedFixture(t, "[claude-code]", "")
 	service := planner(t)
 
-	// Cursor reads the AGENTS.md Codex would also write; it is Cursor's alone.
+	// Grok Build reads the AGENTS.md Codex would also write; it is Grok Build's alone.
 	write(t, root, "AGENTS.md", []byte("hand-written\n"))
 	if _, err := service.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
-		Client:         client.Cursor,
-	}); err == nil || !strings.Contains(err.Error(), "client cursor: AGENTS.md already exists and OpenLune did not write it") {
+		Client:         client.GrokBuild,
+	}); err == nil || !strings.Contains(err.Error(), "client grok-build: AGENTS.md already exists and OpenLune did not write it") {
 		t.Fatalf("personal client replaced an unrecorded file: %v", err)
 	}
 
@@ -268,7 +268,7 @@ func TestPersonalClientKeepsTodaysOwnershipRules(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.Cursor))
+	result, err := (application.Service{Planner: service}).Apply(ctx, request(root, client.GrokBuild))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestPersonalClientKeepsTodaysOwnershipRules(t *testing.T) {
 	write(t, root, "AGENTS.md", []byte("local edit\n"))
 	if _, err := service.Plan(ctx, planning.Request{
 		RepositoryRoot: root,
-		Client:         client.Cursor,
+		Client:         client.GrokBuild,
 	}); err == nil || !strings.Contains(err.Error(), "changed after OpenLune wrote it") {
 		t.Fatalf("personal client's edited output: %v", err)
 	}
@@ -314,7 +314,7 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	instructions := "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [claude-code, cursor]\n"
+	instructions := "version: \"0.1\"\ninstructions:\n  project:\n    source: instructions.md\ncommit: [claude-code, grok-build]\n"
 	root, service := mcpFixture(t, instructions+"mcp:\n  probe:\n    transport: stdio\n    command: '"+command+"'\n")
 	write(t, root, "openlune/instructions.md", []byte("Guidance.\n"))
 	applier := application.Service{Planner: service}
@@ -333,7 +333,7 @@ func TestRunRemovesAServerForEveryListedClient(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "cursor .cursor/mcp.json"}) {
+	if !reflect.DeepEqual(removed, []string{"claude-code .mcp.json", "grok-build .cursor/mcp.json"}) {
 		t.Fatalf("removed = %v", removed)
 	}
 
@@ -587,7 +587,7 @@ func pull(t *testing.T, upstream, clone string) {
 // personal client that shares those outputs, and plan, verify and check
 // agree on that.
 func TestCheckoutFollowsPulledCommits(t *testing.T) {
-	const listed = "commit: [codex, cursor, claude-code, copilot]\n"
+	const listed = "commit: [codex, grok-build, claude-code, copilot]\n"
 	instructions := "instructions:\n  project:\n    source: instructions.md\n"
 	renamed := "instructions:\n  main:\n    source: instructions.md\n"
 	skills := "skills:\n  repository-notes:\n    source: skills/repository-notes\n"

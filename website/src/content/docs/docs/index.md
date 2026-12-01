@@ -3,7 +3,7 @@ title: Overview
 description: Declare your project's instructions, agents, skills, and MCP servers once, and set them up in any supported AI client.
 ---
 
-Every AI coding client has its own idea of where configuration belongs. Claude Code looks for `CLAUDE.md` and `.claude/agents/`. Copilot expects `.github/copilot-instructions.md` and `.agent.md` files. Codex uses TOML in `.codex/`. Cursor has `.mdc` rules. Antigravity reads `.agents/`.
+Every AI coding client has its own idea of where configuration belongs. Claude Code looks for `CLAUDE.md` and `.claude/agents/`. Copilot expects `.github/copilot-instructions.md` and `.agent.md` files. Codex uses TOML in `.codex/`. Grok Build has `.mdc` rules. Antigravity reads `.agents/`.
 
 On a team where people use different tools, you end up either duplicating the same setup five times or telling new contributors to run a page of copy-pasted setup commands.
 
@@ -27,10 +27,10 @@ OpenLune currently supports five AI clients:
 | GitHub Copilot | `copilot` |
 | Claude Code | `claude-code` |
 | OpenAI Codex | `codex` |
-| Cursor | `cursor` |
+| Grok Build *(formerly Cursor)* | `grok-build` |
 | Antigravity | `antigravity` |
 
-When a client cannot express a declaration verbatim—say, an agent tool restriction in Cursor or Codex—OpenLune does not silently ignore it or blow up your manifest. It renders the client's closest behavior, names the difference clearly during review, and asks you to accept it before applying. See [Supported clients](/docs/reference/clients/) for the full breakdown.
+When a client cannot express a declaration verbatim—say, an agent tool restriction in Grok Build or Codex—OpenLune does not silently ignore it or blow up your manifest. It renders the client's closest behavior, names the difference clearly during review, and asks you to accept it before applying. See [Supported clients](/docs/reference/clients/) for the full breakdown.
 
 ## How the workflow feels
 

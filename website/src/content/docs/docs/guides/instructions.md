@@ -27,7 +27,7 @@ OpenLune copies your file's content verbatim into the client's project-wide inst
 | --- | --- |
 | Claude Code | `CLAUDE.md` |
 | Copilot | `.github/copilot-instructions.md` |
-| Codex, Cursor, Antigravity | `AGENTS.md` |
+| Codex, Grok Build, Antigravity | `AGENTS.md` |
 
 Because every client has only one project-wide instruction file, a manifest can declare **at most one** entry without `paths`. If you want to split guidelines by topic or area of the codebase, use path-scoped instructions below.
 
@@ -57,7 +57,7 @@ OpenLune passes your `paths` patterns straight through to the client's native ru
 | --- | --- |
 | Claude Code | `.claude/rules/<id>.md` |
 | Copilot | `.github/instructions/<id>.instructions.md` |
-| Cursor | `.cursor/rules/<id>.mdc` |
+| Grok Build | `.cursor/rules/<id>.mdc` |
 | Antigravity | `.agents/rules/<id>.md` |
 | Codex | Not supported (reported as a deviation) |
 
@@ -65,7 +65,7 @@ OpenLune passes your `paths` patterns straight through to the client's native ru
 
 A few client quirks are worth knowing before you write complex glob patterns:
 
-- **Avoid commas inside a single pattern.** Copilot, Cursor, and Antigravity store patterns in a comma-separated field, so brace expansions like `src/**/*.{ts,tsx}` cannot be represented there. Write separate list items instead:
+- **Avoid commas inside a single pattern.** Copilot, Grok Build, and Antigravity store patterns in a comma-separated field, so brace expansions like `src/**/*.{ts,tsx}` cannot be represented there. Write separate list items instead:
   ```yaml
   paths: ["src/**/*.ts", "src/**/*.tsx"]
   ```

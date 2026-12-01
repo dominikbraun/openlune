@@ -15,7 +15,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/cli"
@@ -43,7 +43,7 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	}
 
 	if len(implementations) == 0 {
-		implementations = []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{}}
+		implementations = []adapter.Adapter{copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, grokbuild.Adapter{}}
 	}
 
 	registry, err := adapter.NewRegistry(implementations...)
@@ -182,7 +182,7 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		stdout.Reset()
 		stderr.Reset()
 
-		return cli.Run(context.Background(), append(arguments, "--client", "cursor"), root, app, cli.Options{
+		return cli.Run(context.Background(), append(arguments, "--client", "grok-build"), root, app, cli.Options{
 			Input:       strings.NewReader(input),
 			Output:      &stdout,
 			ErrorOutput: &stderr,
@@ -194,7 +194,7 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		return strings.Join(strings.Fields(stdout.String()), " ")
 	}
 
-	if run("", "plan") != 0 || !strings.Contains(review(), "! Deviation: Cursor cannot restrict this agent's tools") {
+	if run("", "plan") != 0 || !strings.Contains(review(), "! Deviation: Grok Build cannot restrict this agent's tools") {
 		t.Fatalf("plan stopped or did not flag the agent: %s %s", &stdout, &stderr)
 	}
 
@@ -218,7 +218,7 @@ func TestCLIDeviationsNeedExplicitAcceptance(t *testing.T) {
 		t.Fatal("the agent was not set up without its restriction", err)
 	}
 
-	if run("", "apply") != 0 || !strings.Contains(review(), "Accepted deviation: Cursor cannot restrict") {
+	if run("", "apply") != 0 || !strings.Contains(review(), "Accepted deviation: Grok Build cannot restrict") {
 		t.Fatalf("accepted deviation asked again or disappeared from review: %s %s", &stdout, &stderr)
 	}
 }
@@ -238,7 +238,7 @@ func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
 		})
 	}
 
-	if code := run(); code != 0 || !strings.Contains(stdout.String(), "✓ copilot      no deviations\n") || !strings.Contains(stdout.String(), "! cursor       1 deviation\n") || !strings.Contains(stdout.String(), "agent reviewer: Cursor cannot restrict") {
+	if code := run(); code != 0 || !strings.Contains(stdout.String(), "✓ copilot      no deviations\n") || !strings.Contains(stdout.String(), "! grok-build   1 deviation\n") || !strings.Contains(stdout.String(), "agent reviewer: Grok Build cannot restrict") {
 		t.Fatalf("deviating manifest: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 

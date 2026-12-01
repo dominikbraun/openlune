@@ -41,7 +41,7 @@ When you run `openlune apply`, OpenLune copies the entire directory—`SKILL.md`
 | --- | --- |
 | Claude Code | `.claude/skills/<id>/` |
 | Copilot | `.github/skills/<id>/` |
-| Cursor | `.cursor/skills/<id>/` |
+| Grok Build | `.cursor/skills/<id>/` |
 | Codex, Antigravity | `.agents/skills/<id>/` |
 
 ## `SKILL.md` frontmatter
@@ -63,7 +63,7 @@ Client-specific frontmatter fields outside this set are rejected so a skill neve
 
 Different clients impose slightly different limits on skill names and descriptions. To keep a skill working cleanly across all five clients (and passing `openlune check`):
 
-- **Match `name` to the manifest resource ID** using lowercase letters, digits, and single hyphens (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, 1–64 characters). Cursor requires `name` to match the directory resource ID and follow this pattern.
+- **Match `name` to the manifest resource ID** using lowercase letters, digits, and single hyphens (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, 1–64 characters). Grok Build requires `name` to match the directory resource ID and follow this pattern.
 - **Avoid reserved Claude Code names:** `synced` and `anthropic-skills` (or anything starting with `anthropic-skills:`) are reserved by Claude Code.
 - **Keep `description` under 1,024 characters** (Copilot's limit; Claude Code also truncates listings past 1,536 characters) and `compatibility` under 500 characters.
 

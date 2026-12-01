@@ -82,7 +82,7 @@ Before writing a single file, preview what OpenLune will generate for your AI cl
 openlune plan --client claude-code
 ```
 
-Replace `claude-code` with `copilot`, `codex`, `cursor`, or `antigravity`—whichever client you use. If you omit `--client` in an interactive terminal, OpenLune will ask you to pick one.
+Replace `claude-code` with `copilot`, `codex`, `grok-build`, or `antigravity`—whichever client you use. If you omit `--client` in an interactive terminal, OpenLune will ask you to pick one.
 
 OpenLune remembers your client choice for this checkout (in `.openlune/selection.json`), so you don't have to pass `--client` on every command. You can switch clients anytime by passing `--client` again.
 
@@ -104,7 +104,7 @@ openlune apply
 
 OpenLune prints the plan again and asks for confirmation (`[y/N]`). Once you confirm, it writes your client's native files—for Claude Code, that's `CLAUDE.md` and `.claude/agents/reviewer.md`.
 
-If your selected client cannot express a declaration directly (for example, Cursor and Codex do not restrict subagent tools, so `reviewer` inherits parent tools), OpenLune highlights the deviation and asks whether you want to accept it before applying. You only have to accept a given deviation once unless it changes.
+If your selected client cannot express a declaration directly (for example, Grok Build and Codex do not restrict subagent tools, so `reviewer` inherits parent tools), OpenLune highlights the deviation and asks whether you want to accept it before applying. You only have to accept a given deviation once unless it changes.
 
 ## 5. Verify your checkout
 

@@ -10,7 +10,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -175,14 +175,14 @@ func TestAgentMCPAccess(t *testing.T) {
 			wantDeviates: "inherits the MCP servers of the parent session",
 		},
 		{
-			name:         "cursor inherits listed servers",
-			adapter:      cursor.Adapter{},
+			name:         "grok-build inherits listed servers",
+			adapter:      grokbuild.Adapter{},
 			mcp:          []string{"probe"},
 			wantDeviates: "inherits its tools and can use every MCP server of the session",
 		},
 		{
-			name:         "cursor cannot withhold servers",
-			adapter:      cursor.Adapter{},
+			name:         "grok-build cannot withhold servers",
+			adapter:      grokbuild.Adapter{},
 			mcp:          []string{},
 			wantDeviates: "inherits the MCP servers of the parent session",
 		},

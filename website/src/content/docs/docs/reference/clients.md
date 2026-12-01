@@ -1,13 +1,13 @@
 ---
 title: Supported clients
-description: Generated file paths, capability-to-tool mappings, and client-specific behavior across Claude Code, Copilot, Cursor, Codex, and Antigravity.
+description: Generated file paths, capability-to-tool mappings, and client-specific behavior across Claude Code, Copilot, Grok Build, Codex, and Antigravity.
 ---
 
 OpenLune supports five AI coding clients. Every client reads the same `openlune/manifest.yaml`, and where a client cannot express a declaration directly, OpenLune renders the closest behavior and surfaces a clear deviation during `plan` and `apply`.
 
 ## Feature overview
 
-| Feature | Claude Code (`claude-code`) | Copilot (`copilot`) | Cursor (`cursor`) | Codex (`codex`) | Antigravity (`antigravity`) |
+| Feature | Claude Code (`claude-code`) | Copilot (`copilot`) | Grok Build (`grok-build`) | Codex (`codex`) | Antigravity (`antigravity`) |
 | --- | --- | --- | --- | --- | --- |
 | Project-wide instructions | Yes | Yes | Yes | Yes | Yes |
 | Path-scoped rules | Yes | Yes *(no commas)* | Yes *(no commas)* | Deviation *(skipped)* | Yes *(no commas, ≤ 24 KB)* |
@@ -28,7 +28,7 @@ OpenLune supports five AI coding clients. Every client reads the same `openlune/
 
 OpenLune writes only the files and shared-config entries declared in your manifest. Unrelated entries in JSON/TOML config files are preserved.
 
-| Resource | Claude Code | Copilot | Cursor | Codex | Antigravity |
+| Resource | Claude Code | Copilot | Grok Build | Codex | Antigravity |
 | --- | --- | --- | --- | --- | --- |
 | Repo instructions | `CLAUDE.md` | `.github/copilot-instructions.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
 | Scoped instructions | `.claude/rules/<id>.md` | `.github/instructions/<id>.instructions.md` | `.cursor/rules/<id>.mdc` | — | `.agents/rules/<id>.md` |
@@ -57,7 +57,7 @@ For clients that support explicit agent tool lists, OpenLune maps the eight port
 | `shell.exec` | `Bash`, `PowerShell`, `Monitor`, `Read` | `execute` | `run_command` |
 | `agents.delegate` | `Agent` | `agent` | `invoke_subagent`, `manage_subagents` |
 
-**Codex** and **Cursor** subagents inherit all tools from the parent session, so any declared `capabilities` or `nativeTools` is reported as a deviation there.
+**Codex** and **Grok Build** subagents inherit all tools from the parent session, so any declared `capabilities` or `nativeTools` is reported as a deviation there.
 
 ---
 
@@ -81,13 +81,15 @@ For clients that support explicit agent tool lists, OpenLune maps the eight port
 - **MCP names:** Cannot contain control characters or `}`.
 - **Setup tip:** Copilot Desktop requires repository trust and **Current checkout** enabled to pick up workspace MCP servers.
 
-### Cursor (`cursor`)
+### Grok Build (`grok-build`)
+
+Grok Build (formerly Cursor) continues to read project-local configuration from `.cursor/`.
 
 - **Agents:** Subagents inherit parent tools, skills, and MCP servers—restrictions are reported as deviations.
 - **Effort:** Encoded as `model[effort=value]`, so setting `effort` requires an explicit `model` other than `inherit` (and must not conflict with an `[effort=...]` parameter already inside `model`).
 - **Skills:** Skill resource IDs must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` (1–64 characters), and `SKILL.md`'s `name` must equal the skill's resource ID.
-- **MCP server `tools` filter:** Cursor exposes all tools advertised by a server.
-- **Setup tip:** Cursor requires enabling project MCP servers in **Tools & MCP** settings the first time you open a project.
+- **MCP server `tools` filter:** Grok Build exposes all tools advertised by a server.
+- **Setup tip:** Grok Build requires enabling project MCP servers in **Tools & MCP** settings the first time you open a project.
 
 ### OpenAI Codex (`codex`)
 

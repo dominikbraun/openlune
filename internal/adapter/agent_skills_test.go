@@ -10,7 +10,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -153,13 +153,13 @@ func TestAgentSkillAccess(t *testing.T) {
 			wantDeviates: "inherits the skills of the parent session",
 		},
 		{
-			name:    "cursor inherits listed skills",
-			adapter: cursor.Adapter{},
+			name:    "grok-build inherits listed skills",
+			adapter: grokbuild.Adapter{},
 			skills:  []string{"notes"},
 		},
 		{
-			name:         "cursor cannot withhold skills",
-			adapter:      cursor.Adapter{},
+			name:         "grok-build cannot withhold skills",
+			adapter:      grokbuild.Adapter{},
 			skills:       []string{},
 			wantDeviates: "inherits the skills of the parent session",
 		},

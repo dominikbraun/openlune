@@ -17,7 +17,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/client"
 	"github.com/dominikbraun/openlune/internal/manifest"
 	"github.com/dominikbraun/openlune/internal/spec"
@@ -67,7 +67,7 @@ mcp:
 	// listed keeps the passing note.
 	for name, listed := range map[string]string{
 		"both-committed.yaml": "[claude-code, copilot]",
-		"one-committed.yaml":  "[copilot, cursor]",
+		"one-committed.yaml":  "[copilot, grok-build]",
 	} {
 		if err := os.WriteFile(filepath.Join(root, "openlune", name), []byte(restricted+"commit: "+listed+"\n"), 0600); err != nil {
 			t.Fatal(err)
@@ -102,12 +102,12 @@ mcp:
 		t.Fatal(err)
 	}
 
-	remembered := client.Cursor
+	remembered := client.GrokBuild
 	if err := (state.FileSelectionStore{}).SaveSelection(context.Background(), root, remembered); err != nil {
 		t.Fatal(err)
 	}
 
-	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{})
+	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, grokbuild.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ mcp:
 			deviations: map[client.ID][]spec.Resource{
 				client.Antigravity: reviewer,
 				client.Codex:       reviewer,
-				client.Cursor:      reviewer,
+				client.GrokBuild:   reviewer,
 			},
 		},
 		{
@@ -154,7 +154,7 @@ mcp:
 			manifest: "openlune/restricted.yaml",
 			deviations: map[client.ID][]spec.Resource{
 				client.ClaudeCode: {remote},
-				client.Cursor:     {remote},
+				client.GrokBuild:  {remote},
 			},
 			conflicts: map[client.ID][]SharedConflict{
 				client.ClaudeCode: {{
@@ -171,7 +171,7 @@ mcp:
 			manifest: "openlune/both-committed.yaml",
 			deviations: map[client.ID][]spec.Resource{
 				client.ClaudeCode: {remote},
-				client.Cursor:     {remote},
+				client.GrokBuild:  {remote},
 			},
 			rejectedBy: map[client.ID]string{client.Copilot: "commit lists claude-code and copilot, which render .mcp.json#/mcpServers/remote differently for mcp remote: Claude Code rejects the tool list Copilot needs on HTTP MCP server remote; remove its tools restriction to set up both clients, or list only one of them"},
 		},
@@ -179,7 +179,7 @@ mcp:
 			manifest: "openlune/one-committed.yaml",
 			deviations: map[client.ID][]spec.Resource{
 				client.ClaudeCode: {remote},
-				client.Cursor:     {remote},
+				client.GrokBuild:  {remote},
 			},
 			conflicts: map[client.ID][]SharedConflict{
 				client.ClaudeCode: {{
@@ -266,7 +266,7 @@ mcp:
 				}
 			}
 
-			if want := []client.ID{client.Antigravity, client.ClaudeCode, client.Codex, client.Copilot, client.Cursor}; !reflect.DeepEqual(clients, want) {
+			if want := []client.ID{client.Antigravity, client.ClaudeCode, client.Codex, client.Copilot, client.GrokBuild}; !reflect.DeepEqual(clients, want) {
 				t.Fatalf("clients = %v, want %v", clients, want)
 			}
 		})
@@ -333,7 +333,7 @@ mcp:
     transport: stdio
     command: plain-mcp
 `
-	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, cursor.Adapter{})
+	registry, err := adapter.NewRegistry(copilot.Adapter{}, claudecode.Adapter{}, codex.Adapter{}, antigravity.Adapter{}, grokbuild.Adapter{})
 	if err != nil {
 		t.Fatal(err)
 	}

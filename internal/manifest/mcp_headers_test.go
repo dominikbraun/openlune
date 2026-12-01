@@ -27,7 +27,7 @@ mcp:
       X-Route: "$${env:REGION}/${env:TENANT}-${env:REGION}"
 `)
 
-	setup, err := load(t, root, "").Resolve(client.Cursor)
+	setup, err := load(t, root, "").Resolve(client.GrokBuild)
 	if err != nil {
 		t.Fatal(err)
 	}

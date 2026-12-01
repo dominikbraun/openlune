@@ -8,11 +8,11 @@ const (
 	ClaudeCode  ID = "claude-code"
 	Codex       ID = "codex"
 	Antigravity ID = "antigravity"
-	Cursor      ID = "cursor"
+	GrokBuild   ID = "grok-build"
 )
 
 // Valid reports whether the ID names a reserved integration. It does not mean
 // the adapter's runtime behavior has been tested.
 func (id ID) Valid() bool {
-	return id == Copilot || id == ClaudeCode || id == Codex || id == Antigravity || id == Cursor
+	return id == Copilot || id == ClaudeCode || id == Codex || id == Antigravity || id == GrokBuild
 }

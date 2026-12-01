@@ -110,7 +110,7 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 		Planner:        planner,
 		ProvisionerFor: func(string) (application.Provisioner, error) { return provisioner, nil },
 	}
-	clients := []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor}
+	clients := []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.GrokBuild}
 	var launch []byte
 	var installation string
 
@@ -192,7 +192,7 @@ func TestExpandedClientsReuseManagedLaunchAndInitialization(t *testing.T) {
 func TestAllClientsVerifyHTTPWithoutInstalledClientOrLauncher(t *testing.T) {
 	t.Setenv("PATH", "")
 
-	for _, id := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
+	for _, id := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.GrokBuild} {
 		t.Run(string(id), func(t *testing.T) {
 			root := t.TempDir()
 			write(t, root, "openlune/manifest.yaml", []byte(httpManifest))

@@ -892,16 +892,16 @@ func TestCommitListsClientsInDeclaredOrder(t *testing.T) {
 		t.Fatalf("omitted commit lists %#v", committed)
 	}
 
-	write(t, root, manifest.DefaultPath, minimal+"commit: [cursor, claude-code]\n")
+	write(t, root, manifest.DefaultPath, minimal+"commit: [grok-build, claude-code]\n")
 	document := load(t, root, "")
 	committed := document.Committed()
 
-	if !slices.Equal(committed, []client.ID{client.Cursor, client.ClaudeCode}) {
+	if !slices.Equal(committed, []client.ID{client.GrokBuild, client.ClaudeCode}) {
 		t.Fatalf("committed = %#v", committed)
 	}
 
 	committed[0] = client.Codex
-	if document.Committed()[0] != client.Cursor {
+	if document.Committed()[0] != client.GrokBuild {
 		t.Fatal("Committed aliases the manifest's list")
 	}
 }

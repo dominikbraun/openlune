@@ -1,4 +1,4 @@
-package cursor
+package grokbuild
 
 import (
 	"encoding/json"
@@ -14,8 +14,8 @@ import (
 
 const mcpPath = ".cursor/mcp.json"
 
-// plainExpansion matches the ${...} forms Cursor expands in stdio entries, such
-// as ${env:NAME} and ${workspaceFolder}.
+// plainExpansion matches the ${...} forms Grok Build expands in stdio entries,
+// such as ${env:NAME} and ${workspaceFolder}.
 var plainExpansion = regexp.MustCompile(`\$\{`)
 
 func (Adapter) AllowsJSONEntry(path, object, key string) bool {
@@ -41,7 +41,7 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 
 		if server.Tools != nil && !slices.Contains(server.Tools, "*") {
 			exposure.Tools = []string{"*"}
-			result.Deviate(spec.MCPKind, id, "Cursor cannot limit this server's tools; every tool the server advertises is exposed.")
+			result.Deviate(spec.MCPKind, id, "Grok Build cannot limit this server's tools; every tool the server advertises is exposed.")
 		}
 
 		native := make(map[string]any)
@@ -56,8 +56,8 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 				break
 			}
 
-			if err := adapter.CheckPlainStdio("Cursor", server, plainExpansion, "${...}"); err != nil {
-				return fmt.Errorf("cursor MCP server %q %w", id, err)
+			if err := adapter.CheckPlainStdio("Grok Build", server, plainExpansion, "${...}"); err != nil {
+				return fmt.Errorf("grok-build MCP server %q %w", id, err)
 			}
 
 			native["command"] = server.Command
@@ -67,7 +67,7 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 				native["env"] = environment
 			}
 
-			exposure.Disclosures = adapter.PlainEnvironmentDisclosures("Cursor", adapter.PlainVariables(server))
+			exposure.Disclosures = adapter.PlainEnvironmentDisclosures("Grok Build", adapter.PlainVariables(server))
 		case "http":
 			native["url"] = server.URL
 
@@ -75,14 +75,14 @@ func compileMCP(servers map[string]spec.MCPServer, result *adapter.Compilation) 
 				native["headers"] = headers
 			}
 
-			exposure.Disclosures = adapter.HeaderEnvironmentDisclosures("Cursor", server.HeadersFrom)
+			exposure.Disclosures = adapter.HeaderEnvironmentDisclosures("Grok Build", server.HeadersFrom)
 		default:
-			return fmt.Errorf("cursor MCP server %q: unsupported transport %q", id, server.Transport)
+			return fmt.Errorf("grok-build MCP server %q: unsupported transport %q", id, server.Transport)
 		}
 
 		content, err := json.Marshal(native)
 		if err != nil {
-			return fmt.Errorf("cursor MCP server %q: %w", id, err)
+			return fmt.Errorf("grok-build MCP server %q: %w", id, err)
 		}
 
 		result.Entries = append(result.Entries, artifact.Entry{

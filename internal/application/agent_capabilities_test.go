@@ -130,27 +130,27 @@ func TestAcceptedDeviationsAreRememberedUntilTheyChange(t *testing.T) {
 	planner := planner(t)
 	service := application.Service{Planner: planner}
 
-	if unaccepted := plan(t, planner, root, client.Cursor).UnacceptedDeviations; len(unaccepted) != 1 || unaccepted[0].Resource.ID != "worker" {
+	if unaccepted := plan(t, planner, root, client.GrokBuild).UnacceptedDeviations; len(unaccepted) != 1 || unaccepted[0].Resource.ID != "worker" {
 		t.Fatalf("unrestrictable agent was not flagged before apply: %#v", unaccepted)
 	}
 
-	if _, err := service.Apply(ctx, request(root, client.Cursor)); err != nil {
+	if _, err := service.Apply(ctx, request(root, client.GrokBuild)); err != nil {
 		t.Fatal(err)
 	}
 
 	// The agent still inherits every tool, so the accepted outcome is unchanged.
 	write(t, root, "openlune/manifest.yaml", fmt.Appendf(nil, manifest, "files.read, files.write"))
-	unchanged := plan(t, planner, root, client.Cursor)
+	unchanged := plan(t, planner, root, client.GrokBuild)
 	if len(unchanged.Compilation.Deviations) != 1 || unchanged.UnacceptedDeviations != nil || unchanged.OwnershipChanged || len(unchanged.Changes) != 0 {
 		t.Fatalf("accepted deviation asks again or was forgotten: %#v", unchanged.UnacceptedDeviations)
 	}
 
 	if unaccepted := plan(t, planner, root, client.Codex).UnacceptedDeviations; len(unaccepted) != 1 {
-		t.Fatalf("acceptance for Cursor carried over to Codex: %#v", unaccepted)
+		t.Fatalf("acceptance for Grok Build carried over to Codex: %#v", unaccepted)
 	}
 
 	write(t, root, "openlune/manifest.yaml", fmt.Appendf(nil, manifest+"mcp:\n  docs:\n    transport: http\n    url: https://example.invalid/mcp\n    tools: [search]\n", "files.read"))
-	added := plan(t, planner, root, client.Cursor)
+	added := plan(t, planner, root, client.GrokBuild)
 	if len(added.Compilation.Deviations) != 2 || len(added.UnacceptedDeviations) != 1 || added.UnacceptedDeviations[0].Resource.ID != "docs" {
 		t.Fatalf("new deviation was not the only one needing acceptance: %#v", added.UnacceptedDeviations)
 	}

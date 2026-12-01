@@ -52,7 +52,7 @@ Exits `0` if everything checks out, or `1` if any finding needs action.
 
 ### `openlune check`
 
-Validates the manifest against **every supported client** (`antigravity`, `claude-code`, `codex`, `copilot`, `cursor`) independently of your checkout's saved selection or host tools. Designed for maintainers and CI.
+Validates the manifest against **every supported client** (`antigravity`, `claude-code`, `codex`, `copilot`, `grok-build`) independently of your checkout's saved selection or host tools. Designed for maintainers and CI.
 
 ```sh
 openlune check [-C <path>] [--manifest <path>]
@@ -103,7 +103,7 @@ Supported on `plan`, `apply`, `verify`, and `check` (except where noted):
 | --- | --- | --- |
 | `-C`, `--directory <path>` | `.` | Project directory containing the repository root. |
 | `--manifest <path>` | `openlune/manifest.yaml` | Path to the manifest inside the project directory. Not remembered between runs. |
-| `--client <id>` | *(remembered)* | Target AI client: `copilot`, `claude-code`, `codex`, `antigravity`, or `cursor`. Not accepted by `check`. |
+| `--client <id>` | *(remembered)* | Target AI client: `copilot`, `claude-code`, `codex`, `antigravity`, or `grok-build`. Not accepted by `check`. |
 | `--details` | `false` | Show every resource in full, including file diffs and apply summaries. Not accepted by `check`. |
 | `--plain` | `false` | Disable color and terminal animations. |
 | `--color <mode>` | `auto` | Color output mode: `auto`, `always`, or `never`. |

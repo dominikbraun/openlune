@@ -1,4 +1,4 @@
-package cursor_test
+package grokbuild_test
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/dominikbraun/openlune/internal/adapter"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/spec"
 
 	"go.yaml.in/yaml/v3"
@@ -73,12 +73,12 @@ func TestNativeAgentModelsEffortAndPrompt(t *testing.T) {
 				Effort:       test.effort,
 			}
 			setup := spec.Setup{Agents: map[string]spec.Agent{"review": agent}}
-			compiled, err := (cursor.Adapter{}).Compile(setup)
+			compiled, err := (grokbuild.Adapter{}).Compile(setup)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			repeated, err := (cursor.Adapter{}).Compile(setup)
+			repeated, err := (grokbuild.Adapter{}).Compile(setup)
 			if err != nil || !reflect.DeepEqual(compiled, repeated) {
 				t.Fatal("compilation changed on repetition", err)
 			}
@@ -115,13 +115,13 @@ func TestAgentToolChoicesDeviateToInheritance(t *testing.T) {
 		{NativeTools: []string{"read"}},
 	} {
 		agent.Name = "reviewer"
-		compiled, err := (cursor.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": agent}})
+		compiled, err := (grokbuild.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": agent}})
 		want := []adapter.Deviation{{
 			Resource: spec.Resource{
 				Kind: spec.AgentKind,
 				ID:   "review",
 			},
-			Message: "Cursor cannot restrict this agent's tools; the agent inherits every tool of the parent session.",
+			Message: "Grok Build cannot restrict this agent's tools; the agent inherits every tool of the parent session.",
 		}}
 		metadata := compiled.Agents["review"]
 		if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !metadata.Capabilities.Inherited || metadata.NativeTools != nil || strings.Contains(string(compiled.Files[0].Content), "tools") {
@@ -177,8 +177,8 @@ func TestUnsupportedAgentSettings(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.agent.Name = "reviewer"
-			compiled, err := (cursor.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": test.agent}})
-			if err == nil || !strings.Contains(err.Error(), "cursor agent \"review\"") || len(compiled.Files) != 0 {
+			compiled, err := (grokbuild.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{"review": test.agent}})
+			if err == nil || !strings.Contains(err.Error(), "grok-build agent \"review\"") || len(compiled.Files) != 0 {
 				t.Fatalf("unsupported declaration did not fail with context: %v", err)
 			}
 		})
@@ -202,7 +202,7 @@ func TestMCPTransportsAndSavedLaunch(t *testing.T) {
 						Arguments: []string{"mcp", "launch", "--binding", "saved-binding"},
 					},
 				}
-				compiled, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
+				compiled, err := (grokbuild.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -243,13 +243,13 @@ func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 				Tools:     tools,
 				Launcher:  &spec.MCPLauncher{Command: "/absolute/openlune"},
 			}
-			compiled, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
+			compiled, err := (grokbuild.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}})
 			want := []adapter.Deviation{{
 				Resource: spec.Resource{
 					Kind: spec.MCPKind,
 					ID:   "server",
 				},
-				Message: "Cursor cannot limit this server's tools; every tool the server advertises is exposed.",
+				Message: "Grok Build cannot limit this server's tools; every tool the server advertises is exposed.",
 			}}
 			if err != nil || !reflect.DeepEqual(compiled.Deviations, want) || !reflect.DeepEqual(compiled.MCP["server"].Tools, []string{"*"}) {
 				t.Fatalf("restricted exposure %v was rejected or broadened without a named deviation: %#v %v", tools, compiled.Deviations, err)
@@ -261,13 +261,13 @@ func TestMCPExposureDeviationsAndFailures(t *testing.T) {
 		Name:      "server",
 		Transport: "unknown",
 	}
-	if _, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "cursor MCP server \"server\"") {
+	if _, err := (grokbuild.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"server": server}}); err == nil || !strings.Contains(err.Error(), "grok-build MCP server \"server\"") {
 		t.Fatalf("missing transport prerequisite was accepted: %v", err)
 	}
 }
 
 func TestSkillsInstructionsAndOwnership(t *testing.T) {
-	a := cursor.Adapter{}
+	a := grokbuild.Adapter{}
 	instructions := []byte("---\nliteral: true\n---\r\n")
 	skillBody := []byte("---\nname: review\ndescription: Review\n---\n{{literal}} $HOME\r\n")
 	skill := spec.Skill{
@@ -303,7 +303,7 @@ func TestSkillsInstructionsAndOwnership(t *testing.T) {
 	}
 
 	skill.Metadata.Name = "native-other"
-	if _, err := a.Compile(spec.Setup{Skills: map[string]spec.Skill{"review": skill}}); err == nil || !strings.Contains(err.Error(), "cursor skill \"review\" name") {
+	if _, err := a.Compile(spec.Setup{Skills: map[string]spec.Skill{"review": skill}}); err == nil || !strings.Contains(err.Error(), "grok-build skill \"review\" name") {
 		t.Fatalf("directory/native name mismatch was accepted: %v", err)
 	}
 
@@ -325,7 +325,7 @@ func TestSkillsInstructionsAndOwnership(t *testing.T) {
 }
 
 func TestJSONCSupportIsScopedToMCPPath(t *testing.T) {
-	a := cursor.Adapter{}
+	a := grokbuild.Adapter{}
 	if !a.AllowsJSONC(".cursor/mcp.json") || a.AllowsJSONC(".cursor/mcp.json.backup") || a.AllowsJSONC(".agents/mcp_config.json") || a.AllowsJSONC(".mcp.json") {
 		t.Fatal("JSONC syntax support escaped the native MCP settings path")
 	}
@@ -345,7 +345,7 @@ func mustJSON(value any) string {
 }
 
 func TestScopedInstructionsWithLineBreakAreNotRendered(t *testing.T) {
-	compilation, err := (cursor.Adapter{}).Compile(spec.Setup{Instructions: map[string]spec.Instructions{
+	compilation, err := (grokbuild.Adapter{}).Compile(spec.Setup{Instructions: map[string]spec.Instructions{
 		"frontend": {
 			Source: spec.Source{Content: []byte("Frontend\n")},
 			Paths:  []string{"web/**\nalwaysApply: true"},

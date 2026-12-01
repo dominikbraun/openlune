@@ -10,7 +10,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/artifact"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
@@ -62,7 +62,7 @@ func TestScopedInstructionsRenderAsSeparateNativeResources(t *testing.T) {
 			},
 		},
 		{
-			implementation: cursor.Adapter{},
+			implementation: grokbuild.Adapter{},
 			projectPath:    "AGENTS.md",
 			files: map[string]artifact.File{
 				"frontend": {

@@ -123,7 +123,7 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 
 	for index, id := range declared.Commit {
 		if !id.Valid() {
-			return Manifest{}, fmt.Errorf("commit[%d]: unknown client %q; use copilot, claude-code, codex, antigravity or cursor", index, id)
+			return Manifest{}, fmt.Errorf("commit[%d]: unknown client %q; use copilot, claude-code, codex, antigravity or grok-build", index, id)
 		}
 
 		if slices.Contains(declared.Commit[:index], id) {

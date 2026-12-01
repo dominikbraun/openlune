@@ -2,8 +2,8 @@
 
 For implementation work, read [PROJECT_BRIEF.md](PROJECT_BRIEF.md) once per
 task: it states intent and the desired experience. Code and tests document
-behavior. Consult the example and [QUALIFICATION.md](QUALIFICATION.md) only for
-a task-specific question.
+behavior. Consult [QUALIFICATION.md](QUALIFICATION.md) only for a task-specific
+question.
 
 Do not modify [README.md](README.md); only humans maintain it. It is a loose
 project introduction and marketing document, not product documentation.

@@ -3,6 +3,8 @@ package adapter_test
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -18,9 +20,37 @@ import (
 )
 
 func TestOfflineRenderers(t *testing.T) {
+	root := t.TempDir()
+
+	for name, content := range map[string]string{
+		"openlune/manifest.yaml": `version: "0.1"
+
+instructions:
+  project:
+    source: instructions.md
+
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+`,
+		"openlune/instructions.md":    "# Project guidance\n\nKeep changes focused.\n",
+		"openlune/agents/reviewer.md": "# Reviewer\n\nReview the proposed changes. Do not modify project files.\n",
+	} {
+		path := filepath.Join(root, name)
+
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	document, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{
-		RepositoryRoot: "../../example",
-		Path:           "openlune/instructions-and-agents.yaml",
+		RepositoryRoot: root,
 	})
 	if err != nil {
 		t.Fatal(err)

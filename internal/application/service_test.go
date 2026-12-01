@@ -46,14 +46,50 @@ func fixture(t *testing.T) string {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
+	write(t, root, "openlune/instructions.md", []byte(`# Project guidance
+
+Keep changes focused and explain the behavior they affect. Read existing code
+before editing it. Preserve user-owned configuration and report unsupported
+requirements clearly. Test meaningful outcomes in temporary repositories.
+`))
+	write(t, root, "openlune/agents/reviewer.md", []byte(`# Reviewer
+
+Review the proposed changes for correctness, maintainability, and missing tests.
+Read relevant files and search for affected callers. Report actionable findings
+with file references and explain their impact. Do not modify project files.
+`))
+	write(t, root, "openlune/skills/repository-notes/SKILL.md", []byte(`---
+name: repository-notes
+description: Summarize repository changes when preparing a handoff or review.
+---
+# Repository notes
+
+Summarize repository changes using the three-part outline: scope, behavior, checks.
+`))
+	write(t, root, "openlune/skills/repository-notes/references/checklist.md", []byte("# Handoff checklist\n\n- State what changed.\n"))
+	write(t, root, "openlune/skills/repository-notes/scripts/status.sh", []byte("#!/bin/sh\nset -eu\ngit status --short\n"))
+
+	if err := os.Chmod(filepath.Join(root, "openlune/skills/repository-notes/scripts/status.sh"), 0700); err != nil {
 		t.Fatal(err)
 	}
 
-	// Keep configuration workflow tests independent of managed installation.
-	if err := os.Rename(filepath.Join(root, "openlune/instructions-and-agents.yaml"), filepath.Join(root, "openlune/manifest.yaml")); err != nil {
-		t.Fatal(err)
-	}
+	write(t, root, "openlune/manifest.yaml", []byte(`version: "0.1"
+
+instructions:
+  project:
+    source: instructions.md
+
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+`))
+	write(t, root, "openlune/instructions-only.yaml", []byte(`version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+`))
 
 	return root
 }

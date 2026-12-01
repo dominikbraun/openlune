@@ -33,13 +33,73 @@ func workflow(t *testing.T, implementations ...adapter.Adapter) (string, *openlu
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
-		t.Fatal(err)
-	}
+	for file, content := range map[string]string{
+		"openlune/instructions.md": `# Project guidance
 
-	// Keep configuration workflow tests independent of managed installation.
-	if err := os.Rename(filepath.Join(root, "openlune/instructions-and-agents.yaml"), filepath.Join(root, "openlune/manifest.yaml")); err != nil {
-		t.Fatal(err)
+Keep changes focused and explain the behavior they affect. Read existing code
+before editing it. Preserve user-owned configuration and report unsupported
+requirements clearly. Test meaningful outcomes in temporary repositories.
+`,
+		"openlune/agents/reviewer.md": `# Reviewer
+
+Review the proposed changes for correctness, maintainability, and missing tests.
+Read relevant files and search for affected callers. Report actionable findings
+with file references and explain their impact. Do not modify project files.
+`,
+		"openlune/skills/repository-notes/SKILL.md": `---
+name: repository-notes
+description: Summarize repository changes when preparing a handoff or review.
+---
+# Repository notes
+
+Summarize repository changes using the three-part outline: scope, behavior, checks.
+`,
+		"openlune/manifest.yaml": `version: "0.1"
+
+instructions:
+  project:
+    source: instructions.md
+
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+`,
+		"openlune/instructions-only.yaml": `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+`,
+		"openlune/all-clients.yaml": `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    clients:
+      copilot:
+        capabilities: [files.read, files.find, files.search]
+      claude-code:
+        capabilities: [files.read, files.find, files.search]
+      antigravity:
+        capabilities: [files.read, files.find, files.search]
+skills:
+  repository-notes:
+    source: skills/repository-notes
+`,
+	} {
+		path := filepath.Join(root, file)
+
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if len(implementations) == 0 {

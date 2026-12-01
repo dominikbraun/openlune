@@ -1,0 +1,5 @@
+version: "0.1"
+
+instructions:
+  project:
+    source: instructions.md

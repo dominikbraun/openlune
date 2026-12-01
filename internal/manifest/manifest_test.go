@@ -28,9 +28,58 @@ func TestOfflineFixturesResolveIndependently(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
-		t.Fatal(err)
-	}
+	write(t, root, "openlune/instructions.md", "# Project guidance\n\nKeep changes focused.\n")
+	write(t, root, "openlune/agents/reviewer.md", "# Reviewer\n\nReview changes without editing files.\n")
+	write(t, root, "openlune/skills/repository-notes/SKILL.md", "---\nname: repository-notes\ndescription: Summarize repository changes.\n---\n# Repository notes\n\nSummarize changes.\n")
+	write(t, root, "openlune/manifest.yaml", `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+    skills: [repository-notes]
+    mcp: [runtime-probe]
+skills:
+  repository-notes:
+    source: skills/repository-notes
+mcp:
+  runtime-probe:
+    transport: stdio
+    command: python3
+    args: [openlune/probe.py]
+    install:
+      tools:
+        - tool: python
+          version: "3.13.9"
+`)
+	write(t, root, "openlune/instructions-only.yaml", minimal)
+	write(t, root, "openlune/client-settings.yaml", `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+    clients:
+      claude-code:
+        model: sonnet
+        effort: high
+        capabilities: []
+      copilot:
+        capabilities: [files.read]
+  inherited:
+    description: Explain a proposed change using client defaults.
+    instructions: agents/reviewer.md
+  no-tools:
+    description: Review supplied context without optional tools.
+    instructions: agents/reviewer.md
+    capabilities: []
+`)
 
 	write(t, home, "CLAUDE.md", "user-owned home instructions\n")
 	write(t, root, "CLAUDE.md", "user-owned project instructions\n")

@@ -119,6 +119,5 @@ OPENLUNE_TEST_OS_CREDENTIAL_STORE=1 go test ./internal/credentialstore -run '^Te
 ```
 
 On native Windows, set the same variables in PowerShell and also run the
-`^TestWindows` tests. For client discovery, apply the
-[example](example/README.md) in a fresh repository and invoke its agent, skill
-and MCP server explicitly in the client.
+`^TestWindows` tests. For client discovery, apply a manifest in a fresh
+repository and invoke its agent, skill and MCP server explicitly in the client.

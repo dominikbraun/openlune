@@ -31,9 +31,50 @@ func TestCheckReportsEveryClientWithoutChangingTheCheckout(t *testing.T) {
 	// A managed stdio server must not need an installation or a command on PATH.
 	t.Setenv("PATH", "")
 
-	if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
-		t.Fatal(err)
-	}
+	writeCheckFixture(t, root)
+	writeFile(t, root, "openlune/manifest.yaml", `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    capabilities: [files.read, files.find, files.search]
+    skills: [repository-notes]
+    mcp: [runtime-probe]
+skills:
+  repository-notes:
+    source: skills/repository-notes
+mcp:
+  runtime-probe:
+    transport: stdio
+    command: python3
+    args: [openlune/probe.py]
+    install:
+      tools:
+        - tool: python
+          version: "3.13.9"
+`, 0600)
+	writeFile(t, root, "openlune/all-clients.yaml", `version: "0.1"
+instructions:
+  project:
+    source: instructions.md
+agents:
+  reviewer:
+    description: Review changes for correctness and maintainability.
+    instructions: agents/reviewer.md
+    clients:
+      copilot:
+        capabilities: [files.read, files.find, files.search]
+      claude-code:
+        capabilities: [files.read, files.find, files.search]
+      antigravity:
+        capabilities: [files.read, files.find, files.search]
+skills:
+  repository-notes:
+    source: skills/repository-notes
+`, 0600)
 
 	rejected := `version: "0.1"
 agents:
@@ -360,9 +401,7 @@ mcp:
 		t.Helper()
 		root := t.TempDir()
 
-		if err := os.CopyFS(filepath.Join(root, "openlune"), os.DirFS("../../example/openlune")); err != nil {
-			t.Fatal(err)
-		}
+		writeCheckFixture(t, root)
 
 		write(t, root, "openlune/committed.yaml", committed)
 		write(t, root, "openlune/local.yaml", strings.Replace(committed, "commit: [claude-code, codex]\n", "", 1))
@@ -609,4 +648,28 @@ func sharedDocument(t *testing.T, root, name, server string, edit bool) string {
 	}
 
 	return string(content)
+}
+
+func writeFile(t *testing.T, root, name, content string, mode os.FileMode) {
+	t.Helper()
+
+	path := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeCheckFixture(t *testing.T, root string) {
+	t.Helper()
+
+	writeFile(t, root, "openlune/instructions.md", "# Project guidance\n\nKeep changes focused.\n", 0600)
+	writeFile(t, root, "openlune/agents/reviewer.md", "# Reviewer\n\nReview changes without editing files.\n", 0600)
+	writeFile(t, root, "openlune/agents/researcher.md", "Research using web tools.\n", 0600)
+	writeFile(t, root, "openlune/skills/repository-notes/SKILL.md", "---\nname: repository-notes\ndescription: Summarize repository changes.\n---\n# Repository notes\n\nSummarize changes.\n", 0600)
+	writeFile(t, root, "openlune/skills/repository-notes/references/checklist.md", "# Handoff checklist\n\n- State what changed.\n", 0600)
+	writeFile(t, root, "openlune/skills/repository-notes/scripts/status.sh", "#!/bin/sh\nset -eu\ngit status --short\n", 0700)
 }

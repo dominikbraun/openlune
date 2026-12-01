@@ -11,7 +11,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
@@ -107,7 +107,7 @@ func TestPlainStdioEntriesReferenceTheClientEnvironment(t *testing.T) {
 			disclosure: disclosure,
 		},
 		{
-			implementation: cursor.Adapter{},
+			implementation: grokbuild.Adapter{},
 			environment: map[string]string{
 				"MODE":          "read-only",
 				"API_KEY":       "${env:TRACKER_KEY}",
@@ -185,7 +185,7 @@ func TestPlainStdioEntriesWithoutEnvironmentOmitIt(t *testing.T) {
 		Command:   "./bin/tracker",
 	}
 
-	for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, cursor.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, grokbuild.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
 		compiled, entries := compilePlain(t, implementation, server)
 
 		for index, native := range entries {
@@ -204,7 +204,7 @@ func TestPlainStdioRejectsTextTheClientWouldExpand(t *testing.T) {
 	expanding := map[string]bool{
 		"claude-code": true,
 		"copilot":     true,
-		"cursor":      true,
+		"grok-build":  true,
 	}
 
 	tests := []struct {
@@ -256,7 +256,7 @@ func TestPlainStdioRejectsTextTheClientWouldExpand(t *testing.T) {
 			}
 			test.change(&server)
 
-			for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, cursor.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
+			for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, grokbuild.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
 				id := string(implementation.Client())
 				_, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": server}})
 
@@ -284,7 +284,7 @@ func TestLaunchedStdioEntriesKeepServerTextOutOfNativeConfiguration(t *testing.T
 		Arguments: []string{"mcp", "run", "--server", "tracker"},
 	}
 
-	for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, cursor.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
+	for _, implementation := range []adapter.Adapter{claudecode.Adapter{}, copilot.Adapter{}, grokbuild.Adapter{}, codex.Adapter{}, antigravity.Adapter{}} {
 		compiled, err := implementation.Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": server}})
 		if err != nil || compiled.Deviations != nil || compiled.MCP["tracker"].Disclosures != nil {
 			t.Fatalf("%s: %#v %v", implementation.Client(), compiled, err)

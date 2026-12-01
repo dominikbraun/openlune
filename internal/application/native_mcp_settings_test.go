@@ -21,7 +21,7 @@ func TestNativeMCPSettingsPreserveUnrelatedValuesAndReuse(t *testing.T) {
 			path:   ".agents/mcp_config.json",
 		},
 		{
-			client: client.Cursor,
+			client: client.GrokBuild,
 			path:   ".cursor/mcp.json",
 		},
 	} {
@@ -101,8 +101,8 @@ func TestNativeMCPSettingsRejectAmbiguousOrUnsupportedJSON(t *testing.T) {
 			want:    "read shared JSON",
 		},
 		{
-			name:    "Cursor duplicate keys",
-			client:  client.Cursor,
+			name:    "Grok Build duplicate keys",
+			client:  client.GrokBuild,
 			path:    ".cursor/mcp.json",
 			content: `{"mcpServers": {}, /* duplicate */ "mcpServers": {},}`,
 			want:    "duplicate JSON member",

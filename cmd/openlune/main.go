@@ -18,7 +18,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/application"
 	"github.com/dominikbraun/openlune/internal/cli"
 	"github.com/dominikbraun/openlune/internal/manifest"
@@ -53,7 +53,7 @@ func run() int {
 		claudecode.Adapter{},
 		codex.Adapter{},
 		antigravity.Adapter{},
-		cursor.Adapter{},
+		grokbuild.Adapter{},
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "openlune: %v\n", err)

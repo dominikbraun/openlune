@@ -9,7 +9,7 @@ Here is how OpenLune keeps things predictable day to day.
 
 ## Understanding deviations
 
-Not every AI client supports every feature in `openlune/manifest.yaml`. Codex doesn't support path-scoped glob rules. Cursor and Codex don't restrict subagent tools. Antigravity doesn't have an agent `effort` setting or environment-backed HTTP headers.
+Not every AI client supports every feature in `openlune/manifest.yaml`. Codex doesn't support path-scoped glob rules. Grok Build and Codex don't restrict subagent tools. Antigravity doesn't have an agent `effort` setting or environment-backed HTTP headers.
 
 Instead of failing your manifest or silently dropping what you wrote, OpenLune treats these gaps as **deviations**:
 
@@ -79,7 +79,7 @@ jobs:
 What `openlune check` catches:
 
 - **Invalid YAML or schema mistakes** (unknown fields, missing source files, bad capability names, broken `headersFrom` templates).
-- **Client-specific rejections** (like a Cursor skill name that doesn't match its ID, an invalid Antigravity model tier, or a `${...}` literal in a committed plain stdio server).
+- **Client-specific rejections** (like a Grok Build skill name that doesn't match its ID, an invalid Antigravity model tier, or a `${...}` literal in a committed plain stdio server).
 - **Shared-output conflicts** between clients (for instance, if two committed clients render `.mcp.json` differently, such as Copilot and Claude Code sharing an HTTP server with a `tools` filter).
 - **Stale committed files** in repos using `commit: [...]`—failing with the exact path of any file that needs `openlune apply`.
 

@@ -33,7 +33,7 @@ func (p *presenter) help() {
 			title: "Options",
 			rows: [][2]string{
 				{"-C, --directory <path>", "Project directory (default: current directory)"},
-				{"    --client <id>", "copilot, claude-code, codex, antigravity or cursor"},
+				{"    --client <id>", "copilot, claude-code, codex, antigravity or grok-build"},
 				{"    --manifest <path>", "Manifest inside the project (default: " + manifest.DefaultPath + ")"},
 				{"    --details", "Show every resource in full, with file diffs"},
 				{"    --plain", "Disable color and animation"},

@@ -67,7 +67,7 @@ func TestHelpAndInvalidArgumentsDoNotInvokeServices(t *testing.T) {
 		{[]string{"verify", "extra"}, 2},
 		{[]string{"version", "extra"}, 2},
 		{[]string{"check", "extra"}, 2},
-		{[]string{"check", "--client", "cursor"}, 2},
+		{[]string{"check", "--client", "grok-build"}, 2},
 		{[]string{"plan", "--color", "rainbow"}, 2},
 		{[]string{"plan", "--directory"}, 2},
 		{[]string{"apply", "-C"}, 2},

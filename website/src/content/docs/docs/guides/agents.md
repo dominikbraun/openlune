@@ -63,7 +63,7 @@ Declaring capabilities configures your client's tool list—it is not a security
 Clients differ in how finely they slice tools:
 
 - **Combined native tools:** In Copilot, `search` covers both `files.find` and `files.search`, and `web` covers both `web.fetch` and `web.search`. If you request only `files.search`, OpenLune grants `search` and reports a deviation telling you `files.find` came along with it.
-- **Inherited-only clients:** Codex and Cursor subagents always inherit every tool from the parent session. If you declare `capabilities` or `nativeTools`, OpenLune still generates the agent and reports a deviation explaining that the client cannot restrict its tools.
+- **Inherited-only clients:** Codex and Grok Build subagents always inherit every tool from the parent session. If you declare `capabilities` or `nativeTools`, OpenLune still generates the agent and reports a deviation explaining that the client cannot restrict its tools.
 
 You'll always see these differences during `openlune plan` and be asked to accept them during `openlune apply`. See [Supported clients](/docs/reference/clients/#capability-to-tool-mapping) for the exact tool mapping per client.
 
@@ -87,7 +87,7 @@ agents:
       codex:
         model: gpt-5.4
         effort: medium
-      cursor:
+      grok-build:
         model: claude-4.6-sonnet
         effort: high
       antigravity:
@@ -99,7 +99,7 @@ A few client rules to keep in mind:
 - **Models and effort are passed through** so you can use whatever model IDs your client supports—with two native constraints:
   - **Claude Code** validates `effort` against `low`, `medium`, `high`, `xhigh`, or `max`.
   - **Antigravity** validates `model` against its four tiers (`inherit`, `flash_lite`, `flash`, `pro`) and has no `effort` setting (setting `effort` there is reported as a deviation).
-  - **Cursor** encodes effort inside the model selector (`model[effort=value]`), so setting `effort` on Cursor requires an explicit `model` other than `inherit`.
+  - **Grok Build** encodes effort inside the model selector (`model[effort=value]`), so setting `effort` on Grok Build requires an explicit `model` other than `inherit`.
 - **Overriding `capabilities` per client** completely replaces the agent's top-level `capabilities` for that client.
 
 ## Adding client-native tools (`nativeTools`)
@@ -150,5 +150,5 @@ Just like `capabilities`, omitted vs. empty has a clear meaning:
 
 Because clients handle skill and MCP scoping differently, OpenLune translates as closely as each client allows and surfaces a deviation whenever the client is broader than requested:
 
-- **Skills:** No client currently restricts an agent to *only* a subset of skills—listing skills ensures the agent has the tool needed to invoke skills (such as `Skill` in Claude Code, or `view_file` in Antigravity, which reports a deviation because it also grants `files.read`). Setting `skills: []` withholds skills in Claude Code, and reports a deviation in Copilot, Cursor, and Codex where skills remain available.
-- **MCP servers:** With an explicit `capabilities` list, Claude Code and Copilot grant access only to the listed servers. Antigravity's `inheritMcp` switch is all-or-nothing (so listing servers grants every session server and reports a deviation). In Cursor, Codex, or any agent that omits `capabilities`, MCP servers are inherited from the parent session.
+- **Skills:** No client currently restricts an agent to *only* a subset of skills—listing skills ensures the agent has the tool needed to invoke skills (such as `Skill` in Claude Code, or `view_file` in Antigravity, which reports a deviation because it also grants `files.read`). Setting `skills: []` withholds skills in Claude Code, and reports a deviation in Copilot, Grok Build, and Codex where skills remain available.
+- **MCP servers:** With an explicit `capabilities` list, Claude Code and Copilot grant access only to the listed servers. Antigravity's `inheritMcp` switch is all-or-nothing (so listing servers grants every session server and reports a deviation). In Grok Build, Codex, or any agent that omits `capabilities`, MCP servers are inherited from the parent session.

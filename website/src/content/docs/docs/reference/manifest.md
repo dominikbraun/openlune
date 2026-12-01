@@ -85,7 +85,7 @@ A valid resource ID must be:
 - Free of `/`, `\`, `<`, `>`, `:`, `"`, `|`, `?`, `*`
 - Free of trailing dots or trailing spaces
 
-Some clients add stricter naming rules on top (for example, Copilot agent filenames allow only `[a-zA-Z0-9_.-]+`, and Cursor skills require `^[a-z0-9]+(?:-[a-z0-9]+)*$` up to 64 characters). Sticking to lowercase letters, digits, and single hyphens (`code-reviewer`) works everywhere.
+Some clients add stricter naming rules on top (for example, Copilot agent filenames allow only `[a-zA-Z0-9_.-]+`, and Grok Build skills require `^[a-z0-9]+(?:-[a-z0-9]+)*$` up to 64 characters). Sticking to lowercase letters, digits, and single hyphens (`code-reviewer`) works everywhere.
 
 ### Source paths
 
@@ -102,7 +102,7 @@ Valid client IDs wherever a client is named (`commit` and `agents.<id>.clients`)
 - `claude-code`
 - `codex`
 - `antigravity`
-- `cursor`
+- `grok-build`
 
 ---
 
@@ -153,7 +153,7 @@ instructions:
 **Rules:**
 - **At most one entry** may omit `paths`; that entry becomes the repository-wide instruction file (`CLAUDE.md`, `.github/copilot-instructions.md`, or `AGENTS.md`).
 - An empty `paths: []` is rejected. Omit `paths` for repository-wide instructions.
-- Avoid commas inside individual patterns (such as `{ts,tsx}`), since Copilot, Cursor, and Antigravity split patterns on commas.
+- Avoid commas inside individual patterns (such as `{ts,tsx}`), since Copilot, Grok Build, and Antigravity split patterns on commas.
 
 ---
 
@@ -210,7 +210,7 @@ Per-client overrides applied only when rendering for that client:
 | `capabilities` | list of strings | No | Replaces the agent's top-level `capabilities` for this client. |
 | `nativeTools` | list of strings | No | Client-native tool names appended to the mapped capability tools. |
 | `model` | string | No | Native model identifier (or tier for Antigravity: `inherit`, `flash_lite`, `flash`, `pro`). |
-| `effort` | string | No | Reasoning effort (for Claude Code: `low`, `medium`, `high`, `xhigh`, `max`; for Cursor: requires an explicit non-`inherit` `model`). |
+| `effort` | string | No | Reasoning effort (for Claude Code: `low`, `medium`, `high`, `xhigh`, `max`; for Grok Build: requires an explicit non-`inherit` `model`). |
 
 **Rules for `nativeTools`:**
 - Non-empty `nativeTools` requires explicit `capabilities` (either top-level or on that client override; use `capabilities: []` for native tools only).

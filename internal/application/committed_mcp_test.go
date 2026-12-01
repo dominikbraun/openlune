@@ -204,10 +204,10 @@ func TestCommitReleasesLaunchSettingsFromBefore(t *testing.T) {
 		client client.ID
 	}{
 		{
-			commit: "[claude-code, cursor]",
+			commit: "[claude-code, grok-build]",
 		},
 		{
-			commit: "[cursor]",
+			commit: "[grok-build]",
 			client: client.ClaudeCode,
 		},
 	} {
@@ -270,7 +270,7 @@ func TestCommitNamesClientsLeftWithoutTheirLaunches(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte(launched))
 	applier := application.Service{Planner: service}
 
-	for _, id := range []client.ID{client.ClaudeCode, client.Codex, client.Cursor} {
+	for _, id := range []client.ID{client.ClaudeCode, client.Codex, client.GrokBuild} {
 		if _, err := applier.Apply(ctx, request(root, id)); err != nil {
 			t.Fatal(err)
 		}
@@ -289,11 +289,11 @@ func TestCommitNamesClientsLeftWithoutTheirLaunches(t *testing.T) {
 		return clients
 	}
 
-	if clients := unlaunched(plan(t, service, root, client.Codex)); !slices.Equal(clients, []client.ID{client.Cursor}) {
+	if clients := unlaunched(plan(t, service, root, client.Codex)); !slices.Equal(clients, []client.ID{client.GrokBuild}) {
 		t.Fatalf("a run covering Codex names %v", clients)
 	}
 
-	if clients := unlaunched(plan(t, service, root, "")); !slices.Equal(clients, []client.ID{client.Codex, client.Cursor}) {
+	if clients := unlaunched(plan(t, service, root, "")); !slices.Equal(clients, []client.ID{client.Codex, client.GrokBuild}) {
 		t.Fatalf("a run covering Claude Code names %v", clients)
 	}
 
@@ -313,14 +313,14 @@ func TestPlanNamesClientsLeftWithoutTheirLaunchesWithoutCommit(t *testing.T) {
 	write(t, root, "openlune/manifest.yaml", []byte(fmt.Sprintf("version: '0.1'\nmcp:\n  probe:\n    transport: stdio\n    command: %q\n", service.Executable)))
 	applier := application.Service{Planner: service}
 
-	for _, id := range []client.ID{client.ClaudeCode, client.Cursor} {
+	for _, id := range []client.ID{client.ClaudeCode, client.GrokBuild} {
 		if _, err := applier.Apply(ctx, request(root, id)); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	write(t, root, "openlune/manifest.yaml", []byte("version: '0.1'\nmcp:\n  probe:\n    transport: http\n    url: https://probe.example.invalid/mcp\n"))
-	if unlaunched := plan(t, service, root, client.ClaudeCode).Unlaunched; !slices.Equal(unlaunched, []client.ID{client.Cursor}) {
+	if unlaunched := plan(t, service, root, client.ClaudeCode).Unlaunched; !slices.Equal(unlaunched, []client.ID{client.GrokBuild}) {
 		t.Fatalf("unlaunched = %v", unlaunched)
 	}
 }

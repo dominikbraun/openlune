@@ -8,7 +8,7 @@ import (
 	"github.com/dominikbraun/openlune/internal/adapter/claudecode"
 	"github.com/dominikbraun/openlune/internal/adapter/codex"
 	"github.com/dominikbraun/openlune/internal/adapter/copilot"
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 )
 
 func TestRecordedPathsRequirePortableResourceIDs(t *testing.T) {
@@ -43,7 +43,7 @@ func TestRecordedPathsRequirePortableResourceIDs(t *testing.T) {
 			skillDirectory: ".agents/skills/",
 		},
 		{
-			implementation: cursor.Adapter{},
+			implementation: grokbuild.Adapter{},
 			agentDirectory: ".cursor/agents/",
 			agentSuffix:    ".md",
 			skillDirectory: ".cursor/skills/",

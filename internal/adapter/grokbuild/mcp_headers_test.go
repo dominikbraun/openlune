@@ -1,4 +1,4 @@
-package cursor_test
+package grokbuild_test
 
 import (
 	"encoding/json"
@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dominikbraun/openlune/internal/adapter/cursor"
+	"github.com/dominikbraun/openlune/internal/adapter/grokbuild"
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-func TestHTTPHeadersUseCursorEnvironmentInterpolation(t *testing.T) {
-	compiled, err := (cursor.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": {
+func TestHTTPHeadersUseGrokBuildEnvironmentInterpolation(t *testing.T) {
+	compiled, err := (grokbuild.Adapter{}).Compile(spec.Setup{MCP: map[string]spec.MCPServer{"tracker": {
 		Name:      "tracker",
 		Transport: "http",
 		URL:       "https://mcp.example.com/mcp",
@@ -49,7 +49,7 @@ func TestHTTPHeadersUseCursorEnvironmentInterpolation(t *testing.T) {
 	}
 
 	disclosures := compiled.MCP["tracker"].Disclosures
-	if len(disclosures) != 1 || !strings.Contains(disclosures[0], "TENANT, TRACKER_TOKEN") || !strings.Contains(disclosures[0], "Cursor") {
+	if len(disclosures) != 1 || !strings.Contains(disclosures[0], "TENANT, TRACKER_TOKEN") || !strings.Contains(disclosures[0], "Grok Build") {
 		t.Fatalf("disclosures = %#v", disclosures)
 	}
 }

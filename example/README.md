@@ -14,8 +14,8 @@ go build -o bin/openlune ./cmd/openlune
 Apply may download mise/Python and run backend code; plan/verify stay offline.
 The final plan should show no changes; repeat apply should write nothing.
 Keep the binary available for MCP launches. Use `--details` for generated diffs.
-Use `claude-code` for Claude; for `codex`, `antigravity` or `cursor`, select
-`openlune/all-clients.yaml`. With the default manifest, `codex` and `cursor`
+Use `claude-code` for Claude; for `codex`, `antigravity` or `grok-build`, select
+`openlune/all-clients.yaml`. With the default manifest, `codex` and `grok-build`
 report the reviewer's tool restriction as a deviation to accept. For a separate
 project, copy a fresh `example/` and use that path with `-C`.
 
@@ -49,7 +49,7 @@ run sets up Claude Code and Codex without asking for a client:
 
 Commit the generated files. A clone of that repository has nothing to apply.
 Edit `CLAUDE.md` there; check should fail and name the file.
-`apply --client cursor` adds Cursor for that checkout only, and Git ignores its
+`apply --client grok-build` adds Grok Build for that checkout only, and Git ignores its
 files there.
 
 ## Updates and drift

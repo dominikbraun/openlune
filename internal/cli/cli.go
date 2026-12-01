@@ -428,8 +428,8 @@ func connectionCheck(id client.ID) string {
 	switch id {
 	case client.ClaudeCode:
 		return "Run /mcp in Claude Code to check the server connections."
-	case client.Cursor:
-		return "Open Tools & MCP in Cursor's settings to check the server connections."
+	case client.GrokBuild:
+		return "Open Tools & MCP in Grok Build's settings to check the server connections."
 	default:
 		return "Check the MCP server connections in " + clientName(id) + "."
 	}

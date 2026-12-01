@@ -181,8 +181,8 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 	t.Run("personal client shares a listed output", func(t *testing.T) {
 		root := copyOf(t)
 
-		// Cursor reads the AGENTS.md the listed Codex renders.
-		if _, err := applier.Apply(ctx, request(root, client.Cursor)); err != nil {
+		// Grok Build reads the AGENTS.md the listed Codex renders.
+		if _, err := applier.Apply(ctx, request(root, client.GrokBuild)); err != nil {
 			t.Fatal(err)
 		}
 
@@ -190,7 +190,7 @@ func TestCommittedOutputsIgnoreLineEndings(t *testing.T) {
 			t.Fatal("apply rewrote a listed output that was up to date")
 		}
 
-		if again := plan(t, service, root, client.Cursor); len(again.Changes) != 0 || again.OwnershipChanged {
+		if again := plan(t, service, root, client.GrokBuild); len(again.Changes) != 0 || again.OwnershipChanged {
 			t.Fatalf("converged run: %d changes, ownership changed %t", len(again.Changes), again.OwnershipChanged)
 		}
 	})

@@ -48,7 +48,7 @@ func TestApplyKeepsLocalOutputsOutOfGit(t *testing.T) {
 
 	applier := application.Service{Planner: planner(t)}
 
-	result, err := applier.Apply(ctx, request(root, client.Cursor))
+	result, err := applier.Apply(ctx, request(root, client.GrokBuild))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestApplyKeepsLocalOutputsOutOfGit(t *testing.T) {
 	}
 
 	// An unchanged apply writes nothing.
-	if result, err := applier.Apply(ctx, request(root, client.Cursor)); err != nil || result.ExclusionsChanged {
+	if result, err := applier.Apply(ctx, request(root, client.GrokBuild)); err != nil || result.ExclusionsChanged {
 		t.Fatalf("unchanged apply: %+v, %v", result, err)
 	}
 

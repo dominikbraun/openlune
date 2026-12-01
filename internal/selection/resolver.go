@@ -103,17 +103,17 @@ func (r Resolver) Resolve(ctx context.Context, req Request) (Choice, error) {
 
 	if chosen.Client == "" {
 		if r.Prompt == nil || req.ReadOnly {
-			return Choice{}, fmt.Errorf("no client selected; pass --client copilot, claude-code, codex, antigravity or cursor")
+			return Choice{}, fmt.Errorf("no client selected; pass --client copilot, claude-code, codex, antigravity or grok-build")
 		}
 
-		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor})
+		chosen.Client, err = r.Prompt(ctx, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.GrokBuild})
 		if err != nil {
 			return Choice{}, fmt.Errorf("select client: %w", err)
 		}
 	}
 
 	if !chosen.Client.Valid() {
-		return Choice{}, fmt.Errorf("unknown client %q; use copilot, claude-code, codex, antigravity or cursor", chosen.Client)
+		return Choice{}, fmt.Errorf("unknown client %q; use copilot, claude-code, codex, antigravity or grok-build", chosen.Client)
 	}
 
 	if err := ctx.Err(); err != nil {

@@ -114,7 +114,7 @@ func TestInteractiveSelectionRemembersOnlyClient(t *testing.T) {
 	resolver := selection.Resolver{
 		Store: store,
 		Prompt: func(ctx context.Context, choices []client.ID) (client.ID, error) {
-			if !reflect.DeepEqual(choices, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor}) {
+			if !reflect.DeepEqual(choices, []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.GrokBuild}) {
 				t.Fatalf("choices = %v", choices)
 			}
 
@@ -319,12 +319,12 @@ func TestCommittedClientsNeedNoChoice(t *testing.T) {
 	}
 
 	// A saved or explicit client is still the personal choice.
-	store := &recordingStore{saved: client.Cursor}
+	store := &recordingStore{saved: client.GrokBuild}
 	chosen, err := (selection.Resolver{
 		Store:     store,
 		Manifests: manifest.FileLoader{},
 	}).Resolve(context.Background(), selection.Request{RepositoryRoot: root})
-	if err != nil || chosen.Client != client.Cursor {
+	if err != nil || chosen.Client != client.GrokBuild {
 		t.Fatalf("saved client beside committed ones: %#v, %v", chosen, err)
 	}
 

@@ -426,7 +426,7 @@ func TestClientsUpdateSharedManagedRecipe(t *testing.T) {
 }
 
 func TestPortableIDsApplyAndReloadOwnership(t *testing.T) {
-	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.Cursor} {
+	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.Codex, client.Antigravity, client.GrokBuild} {
 		t.Run(string(target), func(t *testing.T) {
 			root := fixture(t)
 			write(t, root, "openlune/manifest.yaml", []byte(`version: "0.1"
@@ -459,15 +459,15 @@ mcp:
 }
 
 func TestSkillDirectoryRestrictionIsClientSpecific(t *testing.T) {
-	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.Cursor} {
+	for _, target := range []client.ID{client.Copilot, client.ClaudeCode, client.GrokBuild} {
 		t.Run(string(target), func(t *testing.T) {
 			root := fixture(t)
 			write(t, root, "openlune/manifest.yaml", []byte("version: \"0.1\"\nskills:\n  my_skill:\n    source: skills/helper\n"))
 			write(t, root, "openlune/skills/helper/SKILL.md", []byte("---\nname: my_skill\ndescription: Help.\n---\nHelp.\n"))
 			service := application.Service{Planner: planner(t)}
 			_, err := service.Apply(ctx, request(root, target))
-			if target == client.Cursor {
-				if err == nil || !strings.Contains(err.Error(), "Cursor") || !strings.Contains(err.Error(), "lowercase") {
+			if target == client.GrokBuild {
+				if err == nil || !strings.Contains(err.Error(), "Grok Build") || !strings.Contains(err.Error(), "lowercase") {
 					t.Fatalf("missing native rule: %v", err)
 				}
 			} else if err != nil {

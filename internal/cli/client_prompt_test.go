@@ -12,7 +12,7 @@ import (
 
 func TestClientPickerMovesChoosesAndCancels(t *testing.T) {
 	var output bytes.Buffer
-	choices := []client.ID{client.Copilot, client.ClaudeCode, client.Cursor}
+	choices := []client.ID{client.Copilot, client.ClaudeCode, client.GrokBuild}
 	var model tea.Model = clientPicker{
 		view:    newPresenter(&output, Terminal{}, "never", true),
 		choices: choices,
@@ -27,7 +27,7 @@ func TestClientPickerMovesChoosesAndCancels(t *testing.T) {
 
 	list := model.View().Content
 
-	for _, want := range []string{"› GitHub Copilot", "Claude Code     claude-code", "Cursor          cursor", "enter select"} {
+	for _, want := range []string{"› GitHub Copilot", "Claude Code     claude-code", "Grok Build      grok-build", "enter select"} {
 		if !strings.Contains(list, want) {
 			t.Fatalf("list omitted %q: %s", want, list)
 		}
@@ -40,7 +40,7 @@ func TestClientPickerMovesChoosesAndCancels(t *testing.T) {
 	}{
 		{
 			key:  tea.KeyUp,
-			want: client.Cursor,
+			want: client.GrokBuild,
 		},
 		{
 			key:  tea.KeyDown,

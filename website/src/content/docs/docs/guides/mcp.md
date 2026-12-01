@@ -144,8 +144,8 @@ mcp:
 ```
 
 - **Omitted (or `["*"]`):** Every tool the server advertises is exposed.
-- **Named list (`[search_issues, get_issue]`):** Copilot, Codex, and Antigravity restrict the server to those tools. Claude Code and Cursor do not support per-server tool filtering, so they expose all tools and OpenLune reports a deviation.
-- **Empty list (`tools: []`):** Exposes no tools in Copilot and Codex; Antigravity, Claude Code, and Cursor cannot express an empty server tool list and report a deviation.
+- **Named list (`[search_issues, get_issue]`):** Copilot, Codex, and Antigravity restrict the server to those tools. Claude Code and Grok Build do not support per-server tool filtering, so they expose all tools and OpenLune reports a deviation.
+- **Empty list (`tools: []`):** Exposes no tools in Copilot and Codex; Antigravity, Claude Code, and Grok Build cannot express an empty server tool list and report a deviation.
 
 :::note[Server exposure vs. agent access]
 `mcp.<id>.tools` controls what tools the *server* exposes to the session. To control which *custom agents* can call that server, use `agents.<id>.mcp`. See [Portable agents](/docs/guides/agents/#giving-an-agent-skills-and-mcp-servers).

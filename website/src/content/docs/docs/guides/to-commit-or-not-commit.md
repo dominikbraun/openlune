@@ -66,11 +66,11 @@ Run `openlune apply`, review the plan, and commit the generated files alongside 
 From that point on:
 
 - Contributors using a listed client (`claude-code` or `codex`) just clone the repo and start working. No OpenLune needed.
-- A contributor who prefers an unlisted client (say, Cursor) can still run:
+- A contributor who prefers an unlisted client (say, Grok Build) can still run:
   ```sh
-  openlune apply --client cursor
+  openlune apply --client grok-build
   ```
-  Files unique to Cursor stay local to their checkout, and Git ignores them there.
+  Files unique to Grok Build stay local to their checkout, and Git ignores them there.
 
 ### Keeping committed files in sync
 
@@ -112,13 +112,13 @@ In a committed repo, every client reads `TRACKER_TOKEN` from its environment, fo
 | Client | How the variable is passed |
 | --- | --- |
 | Claude Code, Copilot | Written as `${NAME}` |
-| Cursor | Written as `${env:NAME}` |
+| Grok Build | Written as `${env:NAME}` |
 | Codex, Antigravity | Forwarded only under the target's own name; reading from a differently named variable is omitted (reported as a deviation) |
 
 Two subtleties to keep in mind:
 
 - **Unset variables:** If `TRACKER_TOKEN` isn't set, Claude Code and Copilot pass the literal text `${TRACKER_TOKEN}` to the server; Codex and Antigravity pass nothing.
-- **No `${...}` literals in `command`, `args`, or `env`:** Because Claude Code, Copilot, and Cursor expand variable placeholders in plain entries, literal strings like `${HOME}` (or `$NAME` in Copilot) cannot stay literal and are rejected. Use `envFrom` instead.
+- **No `${...}` literals in `command`, `args`, or `env`:** Because Claude Code, Copilot, and Grok Build expand variable placeholders in plain entries, literal strings like `${HOME}` (or `$NAME` in Copilot) cannot stay literal and are rejected. Use `envFrom` instead.
 - **Checking prerequisites locally:** Contributors who *do* have OpenLune installed can run `openlune verify` to see whether a plain MCP server's command is missing from `PATH` or a referenced variable isn't set.
 
 ## Switching later

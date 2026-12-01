@@ -1,4 +1,4 @@
-package cursor
+package grokbuild
 
 import (
 	"fmt"
@@ -8,8 +8,9 @@ import (
 	"github.com/dominikbraun/openlune/internal/spec"
 )
 
-// Cursor encodes effort inside its model selector. Parse only when composing a
-// separate effort request; otherwise leave native model syntax to the client.
+// Grok Build encodes effort inside its model selector. Parse only when
+// composing a separate effort request; otherwise leave native model syntax to
+// the client.
 func modelSettings(modelValue, effortValue *string) (adapter.Setting, adapter.Setting, string, error) {
 	model := adapter.Setting{Inherited: modelValue == nil}
 	effort := adapter.Setting{Inherited: effortValue == nil}
@@ -30,12 +31,12 @@ func modelSettings(modelValue, effortValue *string) (adapter.Setting, adapter.Se
 	}
 
 	if strings.ContainsAny(*effortValue, "[],\r\n") {
-		return model, effort, "", fmt.Errorf("effort %q cannot be represented as a Cursor model parameter value", *effortValue)
+		return model, effort, "", fmt.Errorf("effort %q cannot be represented as a Grok Build model parameter value", *effortValue)
 	}
 
 	effort.Value = *effortValue
 	if modelValue == nil || strings.TrimSpace(model.Value) == "inherit" {
-		return model, effort, "", fmt.Errorf("effort requires an explicit model ID: Cursor encodes effort in model[effort=value] rather than an independent setting")
+		return model, effort, "", fmt.Errorf("effort requires an explicit model ID: Grok Build encodes effort in model[effort=value] rather than an independent setting")
 	}
 
 	base, parameters, found := strings.Cut(model.Value, "[")

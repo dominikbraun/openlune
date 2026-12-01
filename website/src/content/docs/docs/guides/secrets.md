@@ -109,10 +109,10 @@ Because clients differ in what they support for HTTP headers, here is how each o
 | Client | How `headersFrom` is rendered |
 | --- | --- |
 | Claude Code, Copilot | Replaces `${env:NAME}` with `${NAME}` in header values |
-| Cursor | Keeps `${env:NAME}` in header values |
+| Grok Build | Keeps `${env:NAME}` in header values |
 | Codex | Supports whole-value headers (`"${env:NAME}"` via `env_http_headers`) and `Authorization: "Bearer ${env:NAME}"` (via `bearer_token_env_var`). Other mixed templates are omitted as a deviation. |
 | Antigravity | Cannot read HTTP headers from environment variables yet; headers in `headersFrom` are omitted as a deviation. |
 
 :::tip[Desktop apps vs. terminal shells]
-When using `env:` references or `headersFrom`, remember that desktop apps (Cursor, Copilot Desktop, Antigravity App) usually don't inherit variables exported in `~/.zshrc` or `~/.bashrc`. Launch the client from a shell that has the variable set, or use `secret:` on managed `stdio` servers so desktop clients get credentials straight from your OS keychain.
+When using `env:` references or `headersFrom`, remember that desktop apps (Grok Build, Copilot Desktop, Antigravity App) usually don't inherit variables exported in `~/.zshrc` or `~/.bashrc`. Launch the client from a shell that has the variable set, or use `secret:` on managed `stdio` servers so desktop clients get credentials straight from your OS keychain.
 :::

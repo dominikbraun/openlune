@@ -126,7 +126,7 @@ func TestProjectWideOutputFollowsTheEntryThatRendersItNow(t *testing.T) {
 			manifest: renamed,
 			clients: []client.ID{
 				client.Codex,
-				client.Cursor,
+				client.GrokBuild,
 			},
 			path: "AGENTS.md",
 		},

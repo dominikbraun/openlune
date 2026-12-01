@@ -214,7 +214,7 @@ func covered(result planning.Result) []planning.Result {
 	return clients
 }
 
-// clientNames names the clients a plan covers, as in "Claude Code and Cursor".
+// clientNames names the clients a plan covers, as in "Claude Code and Grok Build".
 func clientNames(result planning.Result) string {
 	var names []string
 
@@ -239,8 +239,8 @@ func clientName(id client.ID) string {
 		return "Codex"
 	case client.Antigravity:
 		return "Antigravity"
-	case client.Cursor:
-		return "Cursor"
+	case client.GrokBuild:
+		return "Grok Build"
 	default:
 		return string(id)
 	}

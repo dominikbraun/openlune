@@ -99,17 +99,20 @@ const socialImageURL = new URL('/og-image.png', Astro.site);
 		min-height: var(--openlune-touch);
 		box-sizing: border-box;
 		padding: 0.625rem 1.25rem;
-		border: 1px solid var(--sl-color-gray-5);
+		border: 1px solid var(--sl-color-hairline);
 		border-radius: var(--openlune-radius);
-		color: var(--sl-color-white);
+		background: var(--openlune-surface);
+		color: var(--sl-color-gray-1);
 		font-size: 0.875rem;
 		font-weight: 500;
 		text-decoration: none;
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 	}
 
 	.actions a:not(.primary):hover {
-		border-color: color-mix(in srgb, var(--sl-color-gray-5) 92%, var(--sl-color-white));
-		background: color-mix(in srgb, var(--sl-color-bg) 97%, var(--sl-color-white));
+		border-color: var(--openlune-border-hover);
+		background: var(--openlune-surface-hover);
+		color: var(--sl-color-white);
 	}
 
 	.actions .primary {
@@ -119,6 +122,7 @@ const socialImageURL = new URL('/og-image.png', Astro.site);
 	}
 
 	.actions .primary:hover {
-		background: color-mix(in srgb, var(--sl-color-white) 97%, var(--sl-color-black));
+		border-color: var(--sl-color-gray-1);
+		background: var(--sl-color-gray-1);
 	}
 </style>

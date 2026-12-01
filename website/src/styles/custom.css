@@ -238,6 +238,10 @@ h3 {
 /* Tables */
 
 .sl-markdown-content table:not(:where(.not-content *)) {
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-wrap: normal;
+	-webkit-overflow-scrolling: touch;
 	font-size: 0.9375rem;
 }
 
@@ -252,6 +256,7 @@ h3 {
 	font-size: 0.8125rem;
 	font-weight: 600;
 	letter-spacing: 0.01em;
+	white-space: nowrap;
 }
 
 .sl-markdown-content tbody tr:last-child td:not(:where(.not-content *)) {
@@ -327,11 +332,13 @@ h3 {
 }
 
 .expressive-code .copy button {
+	width: 1.75rem;
+	height: 1.75rem;
 	border-radius: var(--openlune-radius);
 }
 
 .expressive-code .copy button::after {
-	margin: 0.45rem;
+	margin: 0.4375rem;
 	transition: background-color 0.15s ease;
 }
 
@@ -556,6 +563,10 @@ site-search dialog {
 	:root {
 		--sl-nav-height: 4rem;
 		--sl-nav-pad-x: var(--sl-content-pad-x);
+	}
+
+	.sl-markdown-content td:nth-child(n + 3):last-child:not(:where(.not-content *)) {
+		min-width: 15rem;
 	}
 
 	.site-title img {

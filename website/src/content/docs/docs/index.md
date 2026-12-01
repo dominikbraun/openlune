@@ -1,13 +1,13 @@
 ---
 title: Overview
-description: Declare your project's instructions, agents, skills, and MCP servers once, and set them up in any supported AI client.
+description: Declare your project's instructions, agents, skills, and MCP servers once, provision MCP servers automatically, and apply them to any supported AI client.
 ---
 
-Every AI coding client has its own idea of where configuration belongs. Claude Code looks for `CLAUDE.md` and `.claude/agents/`. Copilot expects `.github/copilot-instructions.md` and `.agent.md` files. Codex uses TOML in `.codex/`. Grok Build has `.mdc` rules. Antigravity reads `.agents/`.
+OpenLune treats your repository's AI development environment as code. Instead of duplicating configuration across client-specific files or handing contributors a page of manual setup steps, you declare instructions, agents, skills, and MCP servers once in `openlune/manifest.yaml` as a single source of truth.
 
-On a team where people use different tools, you end up either duplicating the same setup five times or telling new contributors to run a page of copy-pasted setup commands.
+Every AI coding client expects its own directory structure and config format, which normally forces teams to either standardize on one vendor or maintain parallel setups by hand. OpenLune keeps your configuration portable across vendors: contributors keep the freedom to choose the client they work best with, and switching tools takes a single command rather than rewriting your project's AI setup.
 
-OpenLune fixes that by treating your AI development environment as code. You declare everything once in `openlune/manifest.yaml`, and each contributor applies it to the client they actually use.
+Beyond translating configuration, OpenLune also handles **automatic MCP server provisioning**. Local `stdio` servers can declare pinned runtimes, packages, and one-time initialization commands, and OpenLune installs and initializes them automatically in an isolated directory—giving every contributor working MCP servers without manually managing runtimes or running copy-pasted setup commands.
 
 ## What you can declare
 
@@ -16,7 +16,7 @@ A single OpenLune manifest covers four parts of a project's AI setup:
 - **[Instructions](/docs/guides/instructions/)** — Project-wide coding guidelines and path-scoped rules that apply only to specific files or directories.
 - **[Agents](/docs/guides/agents/)** — Custom agents with portable tool capabilities, optional per-client models and reasoning effort, and access to skills or MCP servers.
 - **[Skills](/docs/guides/skills/)** — Reusable `SKILL.md` directories and supporting files following the Agent Skills format.
-- **[MCP servers](/docs/guides/mcp/)** — Both local `stdio` servers (optionally installed with pinned runtimes and initialized once) and remote `http` servers.
+- **[MCP servers](/docs/guides/mcp/)** — Local `stdio` servers with automatic, isolated runtime and package provisioning plus one-time initializers, as well as remote `http` servers.
 
 ## Supported clients
 

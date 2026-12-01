@@ -54,12 +54,3 @@ jobs:
 
       - name: Check internal links and anchors
         run: npm run check:links
-
-      - name: Save checked website
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: website-${{ github.sha }}
-          path: website/dist/
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 7

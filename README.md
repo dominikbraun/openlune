@@ -4,7 +4,7 @@
 
 Declare your instructions, agents, skills, and MCP servers in one manifest. OpenLune sets them up in the AI client of your choice. It replaces duplicated definitions for each client, custom setup scripts, and manual onboarding steps.
 
-**Supported clients:** Claude Code · Copilot · Grok Build · Codex · Antigravity
+![OpenLune | Supported clients: Claude Code · Copilot · Grok Build · Codex · Antigravity](assets/banner.png)
 
 ## Features
 
@@ -13,8 +13,6 @@ Declare your instructions, agents, skills, and MCP servers in one manifest. Open
 - **Secrets management:** Credentials stay in your OS credential store, never in the manifest or generated config.
 - **Portable agents:** Declare capabilities once, with client-specific models and reasoning effort where needed.
 - **Reviewable changes:** See what will be installed and configured. None of it happens without your approval.
-
-![OpenLune CLI Demo](assets/demo.gif)
 
 ## Example
 

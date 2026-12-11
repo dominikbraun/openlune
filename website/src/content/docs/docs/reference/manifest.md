@@ -184,6 +184,7 @@ agents:
 | `capabilities` | list of strings | No | Portable tool capabilities. Omit to inherit parent tools; `[]` requests no built-in tools. |
 | `skills` | list of strings | No | Declared skill IDs the agent may use. Omit for client default; `[]` requests no skills. |
 | `mcp` | list of strings | No | Declared MCP server IDs the agent may use. Omit for client default; `[]` requests no MCP servers. |
+| `effort` | string | No | Portable reasoning effort: `low`, `medium`, or `high`. A non-null client override takes precedence. |
 | `clients` | map | No | Per-client overrides keyed by client ID. |
 
 ### Portable `capabilities`

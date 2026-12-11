@@ -87,7 +87,12 @@ func (a Adapter) Compile(setup spec.Setup) (adapter.Compilation, error) {
 			result.Deviate(spec.AgentKind, id, "Grok Build cannot withhold MCP servers from this agent; the agent inherits the MCP servers of the parent session.")
 		}
 
-		model, effort, nativeModel, err := modelSettings(agent.Model, agent.Effort)
+		effortValue := agent.Effort
+		if agent.EffortIsDefault && (agent.Model == nil || strings.TrimSpace(*agent.Model) == "inherit") {
+			result.Deviate(spec.AgentKind, id, "Grok Build needs an explicit model ID to apply portable effort; the agent inherits the session effort.")
+			effortValue = nil
+		}
+		model, effort, nativeModel, err := modelSettings(agent.Model, effortValue, agent.EffortIsDefault)
 		if err != nil {
 			return adapter.Compilation{}, fmt.Errorf("grok-build agent %q: %w", id, err)
 		}

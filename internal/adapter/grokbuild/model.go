@@ -11,7 +11,7 @@ import (
 // Grok Build encodes effort inside its model selector. Parse only when
 // composing a separate effort request; otherwise leave native model syntax to
 // the client.
-func modelSettings(modelValue, effortValue *string) (adapter.Setting, adapter.Setting, string, error) {
+func modelSettings(modelValue, effortValue *string, effortIsDefault bool) (adapter.Setting, adapter.Setting, string, error) {
 	model := adapter.Setting{Inherited: modelValue == nil}
 	effort := adapter.Setting{Inherited: effortValue == nil}
 	if modelValue != nil {
@@ -54,6 +54,10 @@ func modelSettings(modelValue, effortValue *string) (adapter.Setting, adapter.Se
 		key, value, assigned := strings.Cut(parameter, "=")
 		if strings.TrimSpace(key) != "effort" {
 			continue
+		}
+
+		if effortIsDefault && assigned {
+			return model, adapter.Setting{Inherited: true}, model.Value, nil
 		}
 
 		if !assigned || value != effort.Value {

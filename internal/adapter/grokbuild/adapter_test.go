@@ -108,6 +108,40 @@ func TestNativeAgentModelsEffortAndPrompt(t *testing.T) {
 	}
 }
 
+func TestPortableEffort(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		model, wantModel    *string
+		inherited, deviates bool
+	}{
+		{"omitted model", nil, nil, true, true},
+		{"inherit model", setting("inherit"), setting("inherit"), true, true},
+		{"concrete model", setting("future-model"), setting("future-model[effort=high]"), false, false},
+		{"inline effort wins", setting("future-model[effort=low]"), setting("future-model[effort=low]"), true, false},
+		{"inline matching effort wins", setting("future-model[context=300k,effort=high]"), setting("future-model[context=300k,effort=high]"), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := (grokbuild.Adapter{}).Compile(spec.Setup{Agents: map[string]spec.Agent{
+				"review": {Name: "reviewer", Description: "Review changes.", Model: tc.model, Effort: setting("high"), EffortIsDefault: true},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata := result.Agents["review"].Effort
+			if metadata.Inherited != tc.inherited || !tc.inherited && metadata.Value != "high" || (len(result.Deviations) > 0) != tc.deviates {
+				t.Fatalf("effort=%#v, deviations=%#v", metadata, result.Deviations)
+			}
+			native, _, _ := strings.Cut(strings.TrimPrefix(string(result.Files[0].Content), "---\n"), "---\n\n")
+			var profile struct {
+				Model *string `yaml:"model"`
+			}
+			if err := yaml.Unmarshal([]byte(native), &profile); err != nil || !reflect.DeepEqual(profile.Model, tc.wantModel) {
+				t.Fatalf("native profile = %q (%v), want model %v", native, err, tc.wantModel)
+			}
+		})
+	}
+}
+
 func TestAgentToolChoicesDeviateToInheritance(t *testing.T) {
 	for _, agent := range []spec.Agent{
 		{Capabilities: []spec.Capability{}},

@@ -55,9 +55,11 @@ When you delete an instruction, agent, skill, or MCP server from `openlune/manif
 
 ## Validating manifests in CI with `openlune check`
 
-`openlune check` compiles your manifest against **every supported client**—regardless of which client you use locally, without reading `.openlune/`, and without touching disk or network.
+`openlune check` compiles your manifest against **every supported client**. It reads the manifest and its source files without writing files, reading local `.openlune/` state, consulting the OS credential store, or making network requests.
 
-Run it locally before opening a PR, and add it to CI:
+Run `check` in CI and use `verify` to check a contributor's local setup. A runner doesn't need credentials to validate the manifest or its committed outputs. `verify` instead reports a required `secret:` credential missing from an accessible store as a finding, which makes it exit with status `1`. If the store is unavailable, `verify` reports a notice because it couldn't check, not because the credential is present.
+
+Run `check` locally before opening a PR, and add it to CI:
 
 ```yaml
 # .github/workflows/openlune.yml

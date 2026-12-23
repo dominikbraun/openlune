@@ -48,7 +48,7 @@ openlune verify [--client <id>] [--details]
 - MCP initializers have succeeded with the current inputs
 - Required `secret:` credentials exist in the OS credential store (and prints notices for `env:` references that only the launching client's environment can satisfy)
 
-Exits `0` if everything checks out, or `1` if any finding needs action.
+Exits `0` if everything checks out, or `1` if any finding needs action. A required credential missing from an accessible store is a finding; a store that can't be checked only produces a notice. Use [`openlune check`](#openlune-check) to validate manifests and committed outputs in CI without consulting the runner's store.
 
 ### `openlune check`
 

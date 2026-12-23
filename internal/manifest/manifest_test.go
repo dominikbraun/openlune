@@ -337,8 +337,8 @@ func TestStrictSchema(t *testing.T) {
 			want:    "field model",
 		},
 		{
-			content: reviewer + "    effort: high\n",
-			want:    "field effort",
+			content: reviewer + "    effort: max\n",
+			want:    "agents.reviewer.effort",
 		},
 		{
 			content: reviewer + "    nativeTools: [LSP]\n",
@@ -454,6 +454,51 @@ func TestStrictSchema(t *testing.T) {
 	}
 }
 
+func TestPortableAgentEffort(t *testing.T) {
+	for _, tc := range []struct {
+		name, declaration, wantDefault string
+	}{
+		{"low", "    effort: low\n", "low"},
+		{"medium", "    effort: medium\n", "medium"},
+		{"high", "    effort: high\n", "high"},
+		{"null", "    effort: null\n", ""},
+		{"omitted", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := repository(t, reviewer+tc.declaration+`    clients:
+      claude-code:
+        effort: max
+      copilot:
+        effort: null
+`)
+			document := load(t, root, "")
+			for _, id := range []client.ID{client.ClaudeCode, client.Copilot, client.Codex, client.Antigravity, client.GrokBuild} {
+				setup, err := document.Resolve(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := tc.wantDefault
+				if id == client.ClaudeCode {
+					want = "max"
+				}
+				effort := setup.Agents["reviewer"].Effort
+				if want == "" && effort != nil || want != "" && (effort == nil || *effort != want) {
+					t.Fatalf("%s: effort = %v, want %q", id, effort, want)
+				}
+			}
+		})
+	}
+	for _, value := range []string{"max", "xhigh", "inherit", "\"\""} {
+		t.Run("invalid/"+value, func(t *testing.T) {
+			root := repository(t, reviewer+"    effort: "+value+"\n")
+			_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
+			if err == nil || !strings.Contains(err.Error(), "agents.reviewer.effort") || !strings.Contains(err.Error(), "agents.reviewer.clients.<client>.effort") {
+				t.Fatalf("error = %v, want both effort field paths", err)
+			}
+		})
+	}
+}
+
 func TestClientSettingsResolvePerField(t *testing.T) {
 	root := repository(t, reviewer+`    name: native-reviewer
     capabilities: [files.read]
@@ -526,10 +571,10 @@ func TestInstructionFrontmatterIsLiteralText(t *testing.T) {
 }
 
 func TestDiagnosticLocations(t *testing.T) {
-	root := repository(t, reviewer+"    model: sonnet\n    effort: high\n")
+	root := repository(t, reviewer+"    model: sonnet\n    effrot: high\n")
 	_, err := (manifest.FileLoader{}).Load(context.Background(), manifest.Request{RepositoryRoot: root})
 
-	for _, part := range []string{manifest.DefaultPath, "line 6: field model not found; line 7: field effort not found"} {
+	for _, part := range []string{manifest.DefaultPath, "line 6: field model not found; line 7: field effrot not found"} {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Fatalf("diagnostic missing %q: %v", part, err)
 		}

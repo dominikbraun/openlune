@@ -333,6 +333,42 @@ func TestCLICheckReportsEveryClientAndFailsOnRejection(t *testing.T) {
 	}
 }
 
+func TestCLIPortableEffortPlanAndCheck(t *testing.T) {
+	root, app := workflow(t)
+	manifestPath := filepath.Join(root, "openlune/portable-effort.yaml")
+	content := `version: "0.1"
+agents:
+  reviewer:
+    description: Review changes.
+    instructions: agents/reviewer.md
+    effort: high
+    clients:
+      claude-code:
+        effort: max
+      copilot:
+        effort: null
+`
+	if err := os.WriteFile(manifestPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	run := func(args ...string) int {
+		stdout.Reset()
+		stderr.Reset()
+		return cli.Run(context.Background(), append(args, "--manifest", "openlune/portable-effort.yaml"), root, app, cli.Options{Output: &stdout, ErrorOutput: &stderr})
+	}
+	for clientID, want := range map[string]string{"claude-code": "max", "copilot": "high", "codex": "high", "antigravity": "client default", "grok-build": "client default"} {
+		if run("plan", "--client", clientID, "--details") != 0 || !strings.Contains(agentPlanSummary(stdout.String(), "reviewer"), "effort "+want) {
+			t.Fatalf("plan for %s: stdout=%q stderr=%q", clientID, &stdout, &stderr)
+		}
+	}
+	code := run("check")
+	summary := strings.Join(strings.Fields(stdout.String()), " ")
+	if code != 0 || !strings.Contains(summary, "Grok Build needs an explicit model ID to apply portable effort") || !strings.Contains(summary, "Antigravity custom agents have no effort setting") {
+		t.Fatalf("check: code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+}
+
 func TestCLIModelAndEffortWorkflow(t *testing.T) {
 	for _, clientID := range []string{"copilot", "claude-code"} {
 		for _, test := range []struct {

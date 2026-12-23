@@ -60,6 +60,7 @@ type agentDeclaration struct {
 	Capabilities []spec.Capability           `yaml:"capabilities"`
 	Skills       []string                    `yaml:"skills"`
 	MCP          []string                    `yaml:"mcp"`
+	Effort       *string                     `yaml:"effort"`
 	Clients      map[client.ID]agentSettings `yaml:"clients"`
 }
 
@@ -224,6 +225,14 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 			}
 		}
 
+		if declaredAgent.Effort != nil {
+			switch *declaredAgent.Effort {
+			case "low", "medium", "high":
+			default:
+				return Manifest{}, fmt.Errorf("%s.effort: expected low, medium, or high; use %s.clients.<client>.effort for client-specific levels", field, field)
+			}
+		}
+
 		for clientID, settings := range declaredAgent.Clients {
 			clientField := field + ".clients." + string(clientID)
 
@@ -252,12 +261,14 @@ func decode(content []byte, manifestPath string) (Manifest, error) {
 
 		names[name] = id
 		document.setup.Agents[id] = spec.Agent{
-			Name:         name,
-			Description:  declaredAgent.Description,
-			Instructions: source,
-			Capabilities: declaredAgent.Capabilities,
-			Skills:       declaredAgent.Skills,
-			MCP:          declaredAgent.MCP,
+			Name:            name,
+			Description:     declaredAgent.Description,
+			Instructions:    source,
+			Capabilities:    declaredAgent.Capabilities,
+			Skills:          declaredAgent.Skills,
+			MCP:             declaredAgent.MCP,
+			Effort:          declaredAgent.Effort,
+			EffortIsDefault: declaredAgent.Effort != nil,
 		}
 		document.clients[id] = declaredAgent.Clients
 	}

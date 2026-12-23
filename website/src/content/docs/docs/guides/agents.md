@@ -7,7 +7,7 @@ Custom agents let you carve out focused roles—a read-only code reviewer, a tes
 
 The tricky part is that every AI client names its tools differently. Reading a file is `Read` in Claude Code, `read` in Copilot, and `view_file` in Antigravity. Models and reasoning effort differ across clients too.
 
-OpenLune solves this by separating **portable intent** (the prompt, capabilities, skills, and MCP servers) from **client-specific tuning** (models, effort, and native tools).
+OpenLune solves this by separating **portable intent** (the prompt, capabilities, skills, MCP servers, and a default effort) from **client-specific tuning** (models, effort overrides, and native tools).
 
 ## A basic agent
 
@@ -69,6 +69,8 @@ You'll always see these differences during `openlune plan` and be asked to accep
 
 ## Tuning per client
 
+Set `effort: low`, `medium`, or `high` on the agent for a portable default. A non-null client effort overrides it; omitted or null client effort inherits it. If neither is set, the client session decides.
+
 Under `clients.<client-id>`, you can override `model`, `effort`, `capabilities`, or add `nativeTools` for a specific client without affecting the others:
 
 ```yaml
@@ -77,13 +79,12 @@ agents:
     description: Review changes for correctness and maintainability.
     instructions: agents/reviewer.md
     capabilities: [files.read, files.find, files.search]
+    effort: high
     clients:
       claude-code:
         model: sonnet
-        effort: high
       copilot:
         model: claude-sonnet-4.6
-        effort: high
       codex:
         model: gpt-5.4
         effort: medium
@@ -96,10 +97,10 @@ agents:
 
 A few client rules to keep in mind:
 
-- **Models and effort are passed through** so you can use whatever model IDs your client supports—with two native constraints:
+- **Models and effort are passed through** so you can use whatever model IDs your client supports—with a few native constraints:
   - **Claude Code** validates `effort` against `low`, `medium`, `high`, `xhigh`, or `max`.
   - **Antigravity** validates `model` against its four tiers (`inherit`, `flash_lite`, `flash`, `pro`) and has no `effort` setting (setting `effort` there is reported as a deviation).
-  - **Grok Build** encodes effort inside the model selector (`model[effort=value]`), so setting `effort` on Grok Build requires an explicit `model` other than `inherit`.
+  - **Grok Build** encodes effort inside the model selector (`model[effort=value]`). Without a concrete model it reports a deviation for portable effort. An inline setting takes precedence over the portable default. An explicit client effort still requires a concrete model and must agree with any inline effort.
 - **Overriding `capabilities` per client** completely replaces the agent's top-level `capabilities` for that client.
 
 ## Adding client-native tools (`nativeTools`)

@@ -66,10 +66,12 @@ type Agent struct {
 	// its own Tools. Nil leaves MCP access to the client; non-nil empty requests
 	// none. Inherited tools already include every server.
 	MCP []string
-	// Model and effort come only from the selected client's manifest settings.
-	// Nil values intentionally inherit client/session defaults.
+	// Model comes from the selected client's manifest settings. Effort may
+	// also come from the agent-wide default. Nil inherits the session setting.
 	Model  *string
 	Effort *string
+	// EffortIsDefault distinguishes portable intent from a client override.
+	EffortIsDefault bool
 }
 
 // Setup is the configuration to render for a client. Map keys keep the resource

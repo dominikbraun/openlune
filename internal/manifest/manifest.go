@@ -210,7 +210,10 @@ func (m Manifest) Resolve(id client.ID) (spec.Setup, error) {
 
 		agent.NativeTools = settings.NativeTools
 		agent.Model = settings.Model
-		agent.Effort = settings.Effort
+		if settings.Effort != nil {
+			agent.Effort = settings.Effort
+			agent.EffortIsDefault = false
+		}
 		setup.Agents[agentID] = agent
 	}
 
